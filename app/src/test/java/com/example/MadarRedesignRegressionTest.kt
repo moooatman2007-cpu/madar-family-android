@@ -33,7 +33,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [35])
 class MadarRedesignRegressionTest {
 
     @get:Rule
@@ -162,7 +162,7 @@ class MadarRedesignRegressionTest {
     }
 
     @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h640dp")
+    @Config(sdk = [35], qualifiers = "w360dp-h640dp")
     fun `compact phone viewport renders parent dashboard and student home without clipping`() {
         val sessionVm = ParentSessionViewModel(initialPreviewMode = true)
         composeRule.setContent {
@@ -176,7 +176,7 @@ class MadarRedesignRegressionTest {
     }
 
     @Test
-    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
+    @Config(sdk = [35], qualifiers = "w840dp-h600dp")
     fun `tablet viewport renders navigation rail and parent dashboard`() {
         composeRule.setContent {
             MadarAppRoot(
