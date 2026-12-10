@@ -4,9 +4,12 @@ import com.example.data.SupabaseClientProvider
 import com.example.data.remote.*
 import com.example.domain.model.*
 import com.example.domain.repository.StudentDataRepository
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Student-scoped Supabase repository.
@@ -302,18 +305,72 @@ class SupabaseStudentRepository(
             message = "ربط مدرس جديد يتم عبر كود الدعوة في حساب ولي الأمر، وبعدها يظهر المعلم تلقائياً في حساب الطالب.",
         )
 
-    suspend fun sendMessage(threadId: String, body: String): Result<String> {
+    suspend fun sendMessage(
+        threadId: String,
+        body: String,
+        attachment: MessageAttachment? = null,
+    ): Result<String> {
         if (!SupabaseClientProvider.isConfigured) {
             return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
         }
         return runCatching {
-            client.postgrest.rpc(
-                function = "send_family_message",
-                parameters = buildJsonObject {
-                    put("p_thread_id", threadId)
-                    put("p_body", body.trim())
-                },
-            ).decodeAs<String>()
+            val path = attachment?.let { uploadThreadAttachment(threadId, it).getOrThrow() }
+            try {
+                val messageId = client.postgrest.rpc(
+                    function = "send_family_message",
+                    parameters = buildJsonObject {
+                        put("p_thread_id", threadId)
+                        put("p_body", body.trim())
+                        if (path != null) put("p_attachment_path", path)
+                    },
+                ).decodeAs<String>()
+                if (attachment != null && path != null) {
+                    client.postgrest.rpc(
+                        function = "register_family_message_attachment",
+                        parameters = buildJsonObject {
+                            put("p_message_id", messageId)
+                            put("p_storage_path", path)
+                            put("p_file_name", attachment.fileName)
+                            put("p_mime_type", attachment.mimeType)
+                            put("p_byte_size", attachment.byteSize)
+                        },
+                    )
+                }
+                messageId
+            } catch (error: Throwable) {
+                if (path != null) runCatching { client.storage.from("family-message-attachments").delete(path) }
+                throw error
+            }
+        }
+    }
+
+    suspend fun uploadThreadAttachment(
+        threadId: String,
+        attachment: MessageAttachment,
+    ): Result<String> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
+        }
+        return runCatching {
+            require(attachment.isAllowed()) { "نوع الملف أو حجمه غير مسموح" }
+            val uploaderUserId = client.auth.currentUserOrNull()?.id
+                ?: error("لا توجد جلسة مستخدم صالحة")
+            val safeName = attachment.fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val path = "$threadId/$uploaderUserId/${System.currentTimeMillis()}_$safeName"
+            client.storage.from("family-message-attachments").upload(path, attachment.content)
+            path
+        }
+    }
+
+    suspend fun createSignedAttachmentUrl(storagePath: String): Result<String> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
+        }
+        return runCatching {
+            client.storage.from("family-message-attachments").createSignedUrl(
+                storagePath,
+                expiresIn = 5.minutes,
+            )
         }
     }
 

@@ -363,8 +363,26 @@ data class ChatMessage(
     val text: String,
     val timestampLabel: String,
     val attachmentName: String? = null,
+    val attachmentPath: String? = null,
     val deliveryStatusLabel: String? = null,
 )
+
+data class MessageAttachment(
+    val fileName: String,
+    val mimeType: String,
+    val byteSize: Int,
+    val content: ByteArray,
+) {
+    fun isAllowed(): Boolean =
+        mimeType in ALLOWED_MIME_TYPES &&
+            byteSize in 1..MAX_BYTES &&
+            content.size == byteSize
+
+    companion object {
+        const val MAX_BYTES = 5_242_880
+        val ALLOWED_MIME_TYPES = setOf("image/jpeg", "image/png", "image/webp", "application/pdf")
+    }
+}
 
 data class MessageThread(
     val id: String,

@@ -8,7 +8,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 interface SignupRequestBody {
-  accountType: "PARENT" | "STUDENT";
+  action?: "RESEND_OTP";
+  accountType?: "PARENT" | "STUDENT";
   email: string;
   password: string;
   fullName?: string;
@@ -72,6 +73,24 @@ Deno.serve(async (req: Request) => {
     return jsonResponse(400, { error_code: "INVALID_REQUEST", message: "Invalid JSON payload" });
   }
 
+  // This response intentionally does not disclose whether an email is registered.
+  // The caller can safely retry verification for an existing, unconfirmed account.
+  if (body.action === "RESEND_OTP") {
+    const resendEmail = (body.email ?? "").trim().toLowerCase();
+    if (resendEmail.includes("@")) {
+      const userClient = createClient(supabaseUrl, anonKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      await userClient.auth.signInWithOtp({
+        email: resendEmail,
+        options: { shouldCreateUser: false },
+      });
+    }
+    return jsonResponse(202, {
+      message: "إذا كان الحساب موجودًا وقابلًا للتحقق، فسيصلك رمز جديد على بريدك.",
+    });
+  }
+
   const accountType = body.accountType;
   const email = (body.email ?? "").trim().toLowerCase();
   const password = body.password ?? "";
@@ -124,7 +143,9 @@ Deno.serve(async (req: Request) => {
   const { data: created, error: createErr } = await adminClient.auth.admin.createUser({
     email,
     password,
-    email_confirm: false,
+    // Student invitations are redeemed immediately below; Parent accounts use the
+    // explicit email OTP flow and remain unconfirmed until the user verifies it.
+    email_confirm: accountType === "STUDENT",
     user_metadata: {
       full_name: fullName || undefined,
       phone: phone || undefined,
@@ -183,9 +204,32 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  // admin.createUser does not itself send an email OTP. Ask Auth to send the
+  // verification code for the already-created, unconfirmed Parent account.
+  const userClient = createClient(supabaseUrl, anonKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const { error: otpErr } = await userClient.auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: false },
+  });
+  if (otpErr) {
+    // Keep the unconfirmed user so the resend path can resume this registration
+    // without creating a second account.
+    return jsonResponse(201, {
+      user_id: created.user.id,
+      account_type: "PARENT",
+      requires_email_verification: true,
+      otp_delivery_status: "RETRY_REQUIRED",
+      message: "تم إنشاء الحساب. لم نتمكن من تأكيد إرسال الرمز؛ استخدم إعادة الإرسال.",
+    });
+  }
+
   return jsonResponse(201, {
     user_id: created.user.id,
     account_type: "PARENT",
     requires_email_verification: true,
+    otp_delivery_status: "SENT",
+    message: "تم إرسال رمز التحقق إلى بريدك الإلكتروني.",
   });
 });

@@ -139,6 +139,15 @@ private val studentRoutesSet = setOf(
     MadarRoutes.STUDENT_MESSAGE_THREAD,
 )
 
+private val authRoutesSet = setOf(
+    MadarRoutes.WELCOME,
+    MadarRoutes.SIGN_IN,
+    MadarRoutes.REGISTER_PARENT,
+    MadarRoutes.RECOVER_ACCOUNT,
+    MadarRoutes.VERIFY_CODE,
+    MadarRoutes.STUDENT_LOGIN_INFO,
+)
+
 @Composable
 fun MadarAppRoot(
     sessionViewModel: ParentSessionViewModel = viewModel(),
@@ -207,14 +216,14 @@ fun MadarAppRoot(
             val role = sessionState.activeRole
             when (role) {
                 AccountRole.PARENT -> {
-                    if (currentRoute in studentRoutesSet || currentRoute == MadarRoutes.SIGN_IN) {
+                    if (currentRoute in studentRoutesSet || currentRoute in authRoutesSet) {
                         navController.navigate(MadarRoutes.HOME) {
                             popUpTo(0) { inclusive = true }
                         }
                     }
                 }
                 AccountRole.STUDENT -> {
-                    if (currentRoute in parentRoutesSet || currentRoute == MadarRoutes.STUDENT_LOGIN_INFO) {
+                    if (currentRoute in parentRoutesSet || currentRoute in authRoutesSet) {
                         navController.navigate(MadarRoutes.STUDENT_HOME) {
                             popUpTo(0) { inclusive = true }
                         }
@@ -472,6 +481,7 @@ fun MadarAppRoot(
                                 authState = authState,
                                 onUpdateCode = { sessionViewModel.updateAuthField(otpCode = it) },
                                 onSubmit = { sessionViewModel.submitVerifyCode() },
+                                onResendClick = { sessionViewModel.resendOtpCode() },
                                 onBack = { navController.popBackStack() },
                             )
                         }
@@ -805,7 +815,10 @@ fun MadarAppRoot(
                             MessageThreadScreen(
                                 threadId = threadId,
                                 uiState = uiState,
-                                onAttemptSend = { dataViewModel.sendMessage(threadId, it) },
+                                onAttemptSend = { text, attachment -> dataViewModel.sendMessage(threadId, text, attachment) },
+                                onAttachmentSelected = { dataViewModel.selectMessageAttachment(it) },
+                                onOpenAttachment = { dataViewModel.openMessageAttachment(it) },
+                                onClearAttachmentUrl = { dataViewModel.clearAttachmentUrl() },
                                 onDismissBlockedNotice = { dataViewModel.dismissMessagingNotice() },
                                 onBack = { navController.popBackStack() },
                             )
@@ -1043,7 +1056,10 @@ fun MadarAppRoot(
                             StudentMessageThreadScreen(
                                 threadId = threadId,
                                 uiState = studentUiState,
-                                onAttemptSend = { studentDataViewModel.sendMessage(threadId, it) },
+                                onAttemptSend = { text, attachment -> studentDataViewModel.sendMessage(threadId, text, attachment) },
+                                onAttachmentSelected = { studentDataViewModel.selectMessageAttachment(it) },
+                                onOpenAttachment = { studentDataViewModel.openMessageAttachment(it) },
+                                onClearAttachmentUrl = { studentDataViewModel.clearAttachmentUrl() },
                                 onDismissBlockedNotice = { studentDataViewModel.dismissMessagingNotice() },
                                 onBack = { navController.popBackStack() },
                             )

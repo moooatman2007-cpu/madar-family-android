@@ -7,6 +7,7 @@ interface AuthContract {
     suspend fun signInStudent(identifier: String, password: String): ScreenUiState<VerifiedAccountSession>
     suspend fun registerParent(fullName: String, email: String, phone: String, password: String): ScreenUiState<ParentAccount>
     suspend fun requestPasswordReset(identifier: String): ScreenUiState<String>
+    suspend fun resendOtpCode(email: String): ScreenUiState<String>
     suspend fun verifyOtpCode(email: String, code: String): ScreenUiState<Boolean>
 }
 
@@ -241,6 +242,12 @@ class UnconfiguredAuthContract : AuthContract {
         ScreenUiState.DataUnavailable(
             title = "استعادة الحساب غير متصلة",
             description = "سيتم إرسال رمز التحقق عبر الخلفية عند تفعيل الربط الإنتاجي.",
+        )
+
+    override suspend fun resendOtpCode(email: String): ScreenUiState<String> =
+        ScreenUiState.DataUnavailable(
+            title = "إعادة الإرسال غير متصلة",
+            description = "إعادة إرسال رمز التحقق تتطلب ربط خدمة المصادقة.",
         )
 
     override suspend fun verifyOtpCode(email: String, code: String): ScreenUiState<Boolean> =
