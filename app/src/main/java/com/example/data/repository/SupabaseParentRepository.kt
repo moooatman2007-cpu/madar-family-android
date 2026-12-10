@@ -15,7 +15,14 @@ class SupabaseParentRepository : ParentDataRepository {
 
     private val client get() = SupabaseClientProvider.client
 
-    override suspend fun getParentAccount(): ScreenUiState<ParentAccount> = runCatching {
+    private fun notConfiguredState(): ScreenUiState.DataUnavailable = ScreenUiState.DataUnavailable(
+        title = "إعدادات Supabase غير مكتملة",
+        description = "يرجى ضبط SUPABASE_URL و SUPABASE_ANON_KEY للاتصال بالخادم.",
+    )
+
+    override suspend fun getParentAccount(): ScreenUiState<ParentAccount> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
         val dto = client.postgrest.rpc("get_parent_profile").decodeList<ParentProfileDto>().firstOrNull()
             ?: return ScreenUiState.Error("بيانات غير متوفرة", "تعذر تحميل ملف ولي الأمر.")
         ScreenUiState.Success(
@@ -29,8 +36,11 @@ class SupabaseParentRepository : ParentDataRepository {
             ),
         )
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل ملف ولي الأمر") }
+    }
 
-    override suspend fun getChildren(): ScreenUiState<List<ChildStudent>> = runCatching {
+    override suspend fun getChildren(): ScreenUiState<List<ChildStudent>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
         val rows = client.postgrest.rpc("get_parent_children").decodeList<ParentChildDto>()
         if (rows.isEmpty()) {
             return ScreenUiState.Empty(
@@ -70,8 +80,11 @@ class SupabaseParentRepository : ParentDataRepository {
             },
         )
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل قائمة الأبناء") }
+    }
 
-    override suspend fun getTeachersForStudent(studentId: String): ScreenUiState<List<TeacherLink>> = runCatching {
+    override suspend fun getTeachersForStudent(studentId: String): ScreenUiState<List<TeacherLink>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
         val rows = client.postgrest.rpc(
             function = "get_parent_child_teachers",
             parameters = buildJsonObject { put("p_family_student_id", studentId) },
@@ -81,16 +94,22 @@ class SupabaseParentRepository : ParentDataRepository {
         }
         ScreenUiState.Success(rows.map(MadarDtoMappers::mapTeacherLink))
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل مدرسي الطالب") }
+    }
 
-    override suspend fun getAllTeachers(): ScreenUiState<List<TeacherLink>> = runCatching {
+    override suspend fun getAllTeachers(): ScreenUiState<List<TeacherLink>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
         val rows = client.postgrest.rpc("get_parent_teachers").decodeList<ChildTeacherDto>()
         if (rows.isEmpty()) {
             return ScreenUiState.Empty("لا يوجد مدرسون مرتبطون", "سيظهر هنا جميع المدرسين المرتبطين بأبنائك.")
         }
         ScreenUiState.Success(rows.map(MadarDtoMappers::mapTeacherLink))
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل المدرسين") }
+    }
 
-    override suspend fun getRecentActivities(studentId: String): ScreenUiState<List<ActivityEvent>> = runCatching {
+    override suspend fun getRecentActivities(studentId: String): ScreenUiState<List<ActivityEvent>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
         if (studentId.isBlank()) return ScreenUiState.Empty("لا توجد أحداث حديثة", "اختر طالباً لعرض آخر التحديثات.")
         val rows = client.postgrest.rpc(
             function = "get_parent_child_activity",
@@ -122,8 +141,11 @@ class SupabaseParentRepository : ParentDataRepository {
             },
         )
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل آخر التحديثات") }
+    }
 
-    override suspend fun getUpcomingScheduleItems(studentId: String): ScreenUiState<List<UpcomingScheduleItem>> = runCatching {
+    override suspend fun getUpcomingScheduleItems(studentId: String): ScreenUiState<List<UpcomingScheduleItem>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
         val sessions = client.postgrest.rpc(
             function = "get_parent_schedule",
             parameters = buildJsonObject {
@@ -148,8 +170,11 @@ class SupabaseParentRepository : ParentDataRepository {
             },
         )
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الحصص القادمة") }
+    }
 
-    override suspend fun getAttendanceRecords(studentId: String): ScreenUiState<List<AttendanceRecord>> = runCatching {
+    override suspend fun getAttendanceRecords(studentId: String): ScreenUiState<List<AttendanceRecord>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
         val rows = client.postgrest.rpc(
             function = "get_parent_attendance",
             parameters = buildJsonObject {
@@ -161,8 +186,11 @@ class SupabaseParentRepository : ParentDataRepository {
         if (rows.isEmpty()) return ScreenUiState.Empty("لا يوجد سجل حضور", "لم تُسجل حصص حضور لهذا الطالب بعد.")
         ScreenUiState.Success(rows.map(MadarDtoMappers::mapAttendance))
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل سجل الحضور") }
+    }
 
-    override suspend fun getHomeworkTasks(studentId: String?): ScreenUiState<List<HomeworkTask>> = runCatching {
+    override suspend fun getHomeworkTasks(studentId: String?): ScreenUiState<List<HomeworkTask>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
         val rows = client.postgrest.rpc(
             function = "get_parent_homework",
             parameters = buildJsonObject {
@@ -174,8 +202,11 @@ class SupabaseParentRepository : ParentDataRepository {
         if (rows.isEmpty()) return ScreenUiState.Empty("لا توجد واجبات", "ستظهر الواجبات المضافة من المدرسين هنا.")
         ScreenUiState.Success(rows.map { MadarDtoMappers.mapHomework(it) })
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الواجبات") }
+    }
 
-    override suspend fun getExamResults(studentId: String): ScreenUiState<List<ExamResult>> = runCatching {
+    override suspend fun getExamResults(studentId: String): ScreenUiState<List<ExamResult>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
         if (studentId.isBlank()) return ScreenUiState.Empty("لا توجد اختبارات", "اختر طالباً لعرض نتائجه.")
         val rows = client.postgrest.rpc(
             function = "get_parent_exams",
@@ -188,8 +219,11 @@ class SupabaseParentRepository : ParentDataRepository {
         if (rows.isEmpty()) return ScreenUiState.Empty("لا توجد اختبارات مسجلة", "لم تُرصد نتائج اختبارات بعد.")
         ScreenUiState.Success(rows.map(MadarDtoMappers::mapExam))
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الاختبارات") }
+    }
 
-    override suspend fun getSubjectProgressSeries(studentId: String): ScreenUiState<List<SubjectProgressSeries>> = runCatching {
+    override suspend fun getSubjectProgressSeries(studentId: String): ScreenUiState<List<SubjectProgressSeries>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
         if (studentId.isBlank()) return ScreenUiState.Empty("لا توجد بيانات تطور", "اختر طالباً لعرض منحنى التقدم.")
         val rows = client.postgrest.rpc(
             function = "get_parent_academic_progress",
@@ -198,8 +232,11 @@ class SupabaseParentRepository : ParentDataRepository {
         if (rows.isEmpty()) return ScreenUiState.Empty("لا توجد بيانات تطور", "تظهر سلسلة التقدم عند توفر درجات اختبارات.")
         ScreenUiState.Success(MadarDtoMappers.mapProgressSeries(rows))
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل التقدم الدراسي") }
+    }
 
-    override suspend fun getTeacherEvaluations(studentId: String): ScreenUiState<List<TeacherEvaluation>> = runCatching {
+    override suspend fun getTeacherEvaluations(studentId: String): ScreenUiState<List<TeacherEvaluation>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
         if (studentId.isBlank()) return ScreenUiState.Empty("لا توجد تقييمات", "اختر طالباً لعرض التقييمات.")
         val rows = client.postgrest.rpc(
             function = "get_parent_monthly_reports",
@@ -227,8 +264,11 @@ class SupabaseParentRepository : ParentDataRepository {
             },
         )
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل التقييمات") }
+    }
 
-    override suspend fun getAcademicReports(studentId: String): ScreenUiState<List<AcademicReport>> = runCatching {
+    override suspend fun getAcademicReports(studentId: String): ScreenUiState<List<AcademicReport>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
         if (studentId.isBlank()) return ScreenUiState.Empty("لا توجد تقارير", "اختر طالباً لعرض التقارير.")
         val rows = client.postgrest.rpc(
             function = "get_parent_child_reports",
@@ -258,8 +298,11 @@ class SupabaseParentRepository : ParentDataRepository {
             },
         )
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل التقارير") }
+    }
 
-    override suspend fun getPaymentRecords(studentId: String?): ScreenUiState<List<PaymentRecord>> = runCatching {
+    override suspend fun getPaymentRecords(studentId: String?): ScreenUiState<List<PaymentRecord>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
         val rows = client.postgrest.rpc(
             function = "get_parent_payments",
             parameters = buildJsonObject {
@@ -290,14 +333,20 @@ class SupabaseParentRepository : ParentDataRepository {
             },
         )
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل المدفوعات") }
+    }
 
-    override suspend fun getWeeklySchedule(): ScreenUiState<List<ScheduleSession>> = runCatching {
+    override suspend fun getWeeklySchedule(): ScreenUiState<List<ScheduleSession>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
         val rows = client.postgrest.rpc("get_parent_schedule").decodeList<ScheduleDto>()
         if (rows.isEmpty()) return ScreenUiState.Empty("الجدول الأسبوعي فارغ", "ستظهر المواعيد بعد ربط المعلمين.")
         ScreenUiState.Success(rows.map { MadarDtoMappers.mapSchedule(it) })
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الجدول الأسبوعي") }
+    }
 
-    override suspend fun getAnnouncements(studentId: String?): ScreenUiState<List<AnnouncementItem>> = runCatching {
+    override suspend fun getAnnouncements(studentId: String?): ScreenUiState<List<AnnouncementItem>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
         val rows = client.postgrest.rpc(
             function = "get_parent_announcements",
             parameters = buildJsonObject {
@@ -309,8 +358,11 @@ class SupabaseParentRepository : ParentDataRepository {
         if (rows.isEmpty()) return ScreenUiState.Empty("لا توجد إعلانات", "ستظهر إعلانات المعلمين الموجهة لأبنائك هنا.")
         ScreenUiState.Success(rows.map(MadarDtoMappers::mapAnnouncement))
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الإعلانات") }
+    }
 
-    override suspend fun getNotifications(): ScreenUiState<List<NotificationItem>> = runCatching {
+    override suspend fun getNotifications(): ScreenUiState<List<NotificationItem>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
         val rows = client.postgrest.rpc(
             function = "get_parent_notifications",
             parameters = buildJsonObject {
@@ -321,8 +373,11 @@ class SupabaseParentRepository : ParentDataRepository {
         if (rows.isEmpty()) return ScreenUiState.Empty("لا توجد إشعارات", "ستصلك إشعارات الحضور والواجبات والنتائج والمدفوعات هنا.")
         ScreenUiState.Success(rows.map(MadarDtoMappers::mapNotification))
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الإشعارات") }
+    }
 
-    override suspend fun getMessageThreads(studentId: String?): ScreenUiState<List<MessageThread>> = runCatching {
+    override suspend fun getMessageThreads(studentId: String?): ScreenUiState<List<MessageThread>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
         val threads = client.postgrest.rpc(
             function = "get_parent_message_threads",
             parameters = buildJsonObject {
@@ -345,8 +400,11 @@ class SupabaseParentRepository : ParentDataRepository {
         }
         ScreenUiState.Success(mapped)
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل المحادثات") }
+    }
 
-    override suspend fun getPendingLinkRequests(): ScreenUiState<List<PendingLinkRequest>> = runCatching {
+    override suspend fun getPendingLinkRequests(): ScreenUiState<List<PendingLinkRequest>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
         val rows = client.postgrest.rpc("get_parent_pending_links").decodeList<PendingLinkDto>()
         if (rows.isEmpty()) return ScreenUiState.Empty("لا توجد طلبات معلقة", "طلبات الربط بانتظار الموافقة ستظهر هنا.")
         ScreenUiState.Success(
@@ -362,8 +420,11 @@ class SupabaseParentRepository : ParentDataRepository {
             },
         )
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الطلبات المعلقة") }
+    }
 
-    override suspend fun getFamilyRelations(): ScreenUiState<List<FamilyRelation>> = runCatching {
+    override suspend fun getFamilyRelations(): ScreenUiState<List<FamilyRelation>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
         val children = client.postgrest.rpc("get_parent_children").decodeList<ParentChildDto>()
         if (children.isEmpty()) return ScreenUiState.Empty("لا توجد علاقات أسرية", "ستظهر هنا صلات القرابة والصلاحيات بعد ربط الأبناء.")
         ScreenUiState.Success(
@@ -377,6 +438,7 @@ class SupabaseParentRepository : ParentDataRepository {
             },
         )
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل العلاقات الأسرية") }
+    }
 
     override suspend fun evaluateLinkCode(code: String): LinkCodePreviewResult =
         redeemLinkCode(code = code, targetFamilyStudentId = null, studentDisplayName = null)
@@ -386,7 +448,14 @@ class SupabaseParentRepository : ParentDataRepository {
         targetFamilyStudentId: String?,
         studentDisplayName: String?,
         relationship: String = "guardian",
-    ): LinkCodePreviewResult = runCatching {
+    ): LinkCodePreviewResult {
+        if (!SupabaseClientProvider.isConfigured) {
+            return LinkCodePreviewResult(
+                validationState = LinkCodeValidationState.INVALID,
+                message = "إعدادات Supabase غير مكتملة أو غير صالحة.",
+            )
+        }
+        return runCatching {
         val clean = code.trim()
         if (clean.length < 8) {
             return LinkCodePreviewResult(
@@ -432,27 +501,38 @@ class SupabaseParentRepository : ParentDataRepository {
             message = "تعذر الاتصال بالخادم للتحقق من الكود.",
         )
     }
-
-    suspend fun createOrOpenThread(familyStudentId: String, teacherId: String): Result<String> = runCatching {
-        client.postgrest.rpc(
-            function = "create_family_message_thread",
-            parameters = buildJsonObject {
-                put("p_family_student_id", familyStudentId)
-                put("p_teacher_id", teacherId)
-                put("p_allow_student_participation", true)
-            },
-        ).decodeAs<String>()
     }
 
-    suspend fun sendMessage(threadId: String, body: String, attachmentPath: String? = null): Result<String> = runCatching {
-        client.postgrest.rpc(
-            function = "send_family_message",
-            parameters = buildJsonObject {
-                put("p_thread_id", threadId)
-                put("p_body", body.trim())
-                if (attachmentPath != null) put("p_attachment_path", attachmentPath)
-            },
-        ).decodeAs<String>()
+    suspend fun createOrOpenThread(familyStudentId: String, teacherId: String): Result<String> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
+        }
+        return runCatching {
+            client.postgrest.rpc(
+                function = "create_family_message_thread",
+                parameters = buildJsonObject {
+                    put("p_family_student_id", familyStudentId)
+                    put("p_teacher_id", teacherId)
+                    put("p_allow_student_participation", true)
+                },
+            ).decodeAs<String>()
+        }
+    }
+
+    suspend fun sendMessage(threadId: String, body: String, attachmentPath: String? = null): Result<String> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
+        }
+        return runCatching {
+            client.postgrest.rpc(
+                function = "send_family_message",
+                parameters = buildJsonObject {
+                    put("p_thread_id", threadId)
+                    put("p_body", body.trim())
+                    if (attachmentPath != null) put("p_attachment_path", attachmentPath)
+                },
+            ).decodeAs<String>()
+        }
     }
 
     suspend fun uploadThreadAttachment(
@@ -460,19 +540,30 @@ class SupabaseParentRepository : ParentDataRepository {
         uploaderUserId: String,
         fileName: String,
         bytes: ByteArray,
-    ): Result<String> = runCatching {
-        require(bytes.size <= 5_242_880) { "الحد الأقصى لحجم المرفق 5 ميجابايت" }
-        val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val path = "$threadId/$uploaderUserId/${System.currentTimeMillis()}_$safeName"
-        client.storage.from("family-message-attachments").upload(path, bytes)
-        path
+    ): Result<String> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
+        }
+        return runCatching {
+            require(bytes.size <= 5_242_880) { "الحد الأقصى لحجم المرفق 5 ميجابايت" }
+            val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val path = "$threadId/$uploaderUserId/${System.currentTimeMillis()}_$safeName"
+            client.storage.from("family-message-attachments").upload(path, bytes)
+            path
+        }
     }
 
-    suspend fun createSignedAttachmentUrl(storagePath: String): Result<String> = runCatching {
-        client.storage.from("family-message-attachments").createSignedUrl(storagePath, expiresIn = 5.minutes)
+    suspend fun createSignedAttachmentUrl(storagePath: String): Result<String> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
+        }
+        return runCatching {
+            client.storage.from("family-message-attachments").createSignedUrl(storagePath, expiresIn = 5.minutes)
+        }
     }
 
     suspend fun markNotificationRead(notificationId: String) {
+        if (!SupabaseClientProvider.isConfigured) return
         runCatching {
             client.postgrest.rpc(
                 function = "mark_family_notification_read",
@@ -482,6 +573,7 @@ class SupabaseParentRepository : ParentDataRepository {
     }
 
     suspend fun saveNotificationPreferences(prefs: NotificationSettingsState) {
+        if (!SupabaseClientProvider.isConfigured) return
         runCatching {
             client.postgrest.rpc(
                 function = "update_notification_preferences",
@@ -497,13 +589,18 @@ class SupabaseParentRepository : ParentDataRepository {
         }
     }
 
-    suspend fun createStudentAccountInvitation(familyStudentId: String): Result<StudentAccountInvitationDto> = runCatching {
-        client.postgrest.rpc(
-            function = "create_student_account_invitation",
-            parameters = buildJsonObject {
-                put("p_family_student_id", familyStudentId)
-                put("p_ttl_hours", 48)
-            },
-        ).decodeList<StudentAccountInvitationDto>().first()
+    suspend fun createStudentAccountInvitation(familyStudentId: String): Result<StudentAccountInvitationDto> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
+        }
+        return runCatching {
+            client.postgrest.rpc(
+                function = "create_student_account_invitation",
+                parameters = buildJsonObject {
+                    put("p_family_student_id", familyStudentId)
+                    put("p_ttl_hours", 48)
+                },
+            ).decodeList<StudentAccountInvitationDto>().first()
+        }
     }
 }

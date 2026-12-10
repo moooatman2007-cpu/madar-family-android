@@ -795,8 +795,9 @@ fun VerifyCodeScreen(
                 style = MaterialTheme.typography.headlineSmall,
                 color = ext.navyHeading,
             )
+            val emailToDisplay = authState.pendingVerificationEmail.ifBlank { authState.email }.ifBlank { "البريد المسجل" }
             Text(
-                text = "عند تفعيل خدمة المصادقة سيتم إرسال رمز تحقق إلى وسيلة الاتصال المسجلة.",
+                text = "أرسلنا رمز التحقق إلى: $emailToDisplay",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

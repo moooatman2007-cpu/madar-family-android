@@ -1,22 +1,78 @@
+import java.io.StringReader
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
-  alias(libs.plugins.secrets)
   alias(libs.plugins.kotlin.serialization)
 }
 
-fun configValue(name: String, fallback: String): String =
-  providers.gradleProperty(name)
-    .orElse(providers.environmentVariable(name))
-    .orElse(fallback)
-    .get()
+fun loadPropertiesMap(content: String?): Map<String, String> {
+  if (content.isNullOrBlank()) return emptyMap()
+  val props = Properties()
+  props.load(StringReader(content))
+  return props.stringPropertyNames().associateWith { props.getProperty(it).orEmpty().trim() }
+}
+
+fun loadDotEnvMap(content: String?): Map<String, String> {
+  if (content.isNullOrBlank()) return emptyMap()
+  val result = mutableMapOf<String, String>()
+  content.lineSequence().forEach { rawLine ->
+    val line = rawLine.trim()
+    if (line.isEmpty() || line.startsWith("#")) return@forEach
+    val cleaned = if (line.startsWith("export ")) line.removePrefix("export ").trim() else line
+    val idx = cleaned.indexOf('=')
+    if (idx <= 0) return@forEach
+    val key = cleaned.substring(0, idx).trim()
+    var value = cleaned.substring(idx + 1).trim()
+    if ((value.startsWith("\"") && value.endsWith("\"") && value.length >= 2) ||
+      (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
+    ) {
+      value = value.substring(1, value.length - 1)
+    }
+    if (key.isNotEmpty()) {
+      result[key] = value
+    }
+  }
+  return result
+}
+
+val localPropertiesText = providers.fileContents(
+  rootProject.layout.projectDirectory.file("local.properties"),
+).asText.orElse("")
+
+val dotEnvText = providers.fileContents(
+  rootProject.layout.projectDirectory.file(".env"),
+).asText.orElse("")
+
+// Strict priority order:
+// 1. Gradle properties (-P)
+// 2. Environment variables
+// 3. local.properties (if present locally, never committed)
+// 4. .env (if present locally, never committed)
+// 5. Empty string (never reads .env.example or placeholder constants)
+fun configValue(name: String): String {
+  val fromGradle = providers.gradleProperty(name).orNull?.trim().orEmpty()
+  if (fromGradle.isNotEmpty()) return fromGradle
+
+  val fromEnv = providers.environmentVariable(name).orNull?.trim().orEmpty()
+  if (fromEnv.isNotEmpty()) return fromEnv
+
+  val fromLocalProps = loadPropertiesMap(localPropertiesText.get())[name]?.trim().orEmpty()
+  if (fromLocalProps.isNotEmpty()) return fromLocalProps
+
+  val fromDotEnv = loadDotEnvMap(dotEnvText.get())[name]?.trim().orEmpty()
+  if (fromDotEnv.isNotEmpty()) return fromDotEnv
+
+  return ""
+}
 
 fun quoteBuildConfig(value: String): String =
   "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
-val supabaseUrl = configValue("SUPABASE_URL", "https://placeholder.supabase.co")
-val supabaseAnonKey = configValue("SUPABASE_ANON_KEY", "placeholder-key")
+val supabaseUrl = configValue("SUPABASE_URL")
+val supabaseAnonKey = configValue("SUPABASE_ANON_KEY")
 
 android {
   namespace = "com.example"
@@ -29,8 +85,8 @@ android {
     versionCode = 1
     versionName = "1.0"
 
-    // Values come from local Gradle properties or environment variables. The fallback values
-    // keep CI and preview/unit-test builds safe without pretending to be production config.
+    // Values come strictly from Gradle properties, environment variables, local.properties, or .env.
+    // Defaults remain empty so unconfigured builds never masquerade as production config.
     buildConfigField("String", "SUPABASE_URL", quoteBuildConfig(supabaseUrl))
     buildConfigField("String", "SUPABASE_ANON_KEY", quoteBuildConfig(supabaseAnonKey))
 
@@ -87,13 +143,8 @@ android {
   }
 }
 
-// Configure the Secrets Gradle Plugin to use .env and .env.example files
-// to match the convention used in Web projects.
-secrets {
-  propertiesFileName = ".env"
-  defaultPropertiesFileName = ".env.example"
-  ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
-}
+// Configuration values are resolved explicitly above without the Secrets Gradle Plugin
+// so .env.example never overwrites BuildConfig fields.
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.

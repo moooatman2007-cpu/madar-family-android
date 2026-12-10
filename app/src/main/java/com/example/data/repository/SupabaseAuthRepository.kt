@@ -235,24 +235,25 @@ class SupabaseAuthRepository : AuthContract {
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر إرسال رابط الاستعادة") }
     }
 
-    override suspend fun verifyOtpCode(code: String): ScreenUiState<Boolean> {
+    override suspend fun verifyOtpCode(email: String, code: String): ScreenUiState<Boolean> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
-            val clean = code.trim()
-            val email = SupabaseClientProvider.client.auth.currentUserOrNull()?.email
-            if (email.isNullOrBlank()) {
-                return ScreenUiState.Error("البريد غير محدد", "يرجى تسجيل الدخول أو إدخال البريد الإلكتروني أولاً.")
+            val cleanEmail = email.trim().lowercase()
+            val cleanCode = code.trim()
+            if (cleanEmail.isBlank() || cleanCode.length < 4) {
+                return ScreenUiState.Error("بيانات غير صالحة", "يرجى إدخال البريد الإلكتروني ورمز التحقق بشكل صحيح.")
             }
             SupabaseClientProvider.client.auth.verifyEmailOtp(
                 type = OtpType.Email.SIGNUP,
-                email = email,
-                token = clean,
+                email = cleanEmail,
+                token = cleanCode,
             )
             ScreenUiState.Success(true)
-        }.getOrElse { MadarErrorMapper.mapException(it, "رمز التحقق غير صحيح") }
+        }.getOrElse { MadarErrorMapper.mapException(it, "رمز التحقق غير صحيح أو منتهي الصلاحية") }
     }
 
     private suspend fun callSignupEdgeFunction(jsonBody: String): SignupResponseDto = withContext(Dispatchers.IO) {
+        check(SupabaseClientProvider.isConfigured) { "Supabase configuration is missing or invalid." }
         val url = URL(SupabaseClientProvider.edgeFunctionUrl("madar-family-auth-signup"))
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"

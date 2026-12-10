@@ -93,10 +93,10 @@ fun PaymentsScreen(
             }
 
             val totalDue = filtered
-                .filter { !it.isBackendConfirmed && (it.status == PaymentStatus.DUE || it.status == PaymentStatus.OVERDUE) }
+                .filter { it.status == PaymentStatus.DUE || it.status == PaymentStatus.OVERDUE || it.status == PaymentStatus.PENDING_CONFIRMATION }
                 .sumOf { it.amountSar }
             val totalConfirmedPaid = filtered
-                .filter { it.isBackendConfirmed && it.status == PaymentStatus.PAID }
+                .filter { it.status == PaymentStatus.PAID }
                 .sumOf { it.amountSar }
 
             val studentOptions = buildList {

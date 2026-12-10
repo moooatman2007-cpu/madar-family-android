@@ -112,7 +112,7 @@ class MadarStudentUnitTest {
             override suspend fun requestPasswordReset(identifier: String) =
                 ScreenUiState.DataUnavailable("", "")
 
-            override suspend fun verifyOtpCode(code: String) =
+            override suspend fun verifyOtpCode(email: String, code: String) =
                 ScreenUiState.DataUnavailable("", "")
         }
 

@@ -7,7 +7,7 @@ interface AuthContract {
     suspend fun signInStudent(identifier: String, password: String): ScreenUiState<VerifiedAccountSession>
     suspend fun registerParent(fullName: String, email: String, phone: String, password: String): ScreenUiState<ParentAccount>
     suspend fun requestPasswordReset(identifier: String): ScreenUiState<String>
-    suspend fun verifyOtpCode(code: String): ScreenUiState<Boolean>
+    suspend fun verifyOtpCode(email: String, code: String): ScreenUiState<Boolean>
 }
 
 interface ParentDataRepository {
@@ -243,7 +243,7 @@ class UnconfiguredAuthContract : AuthContract {
             description = "سيتم إرسال رمز التحقق عبر الخلفية عند تفعيل الربط الإنتاجي.",
         )
 
-    override suspend fun verifyOtpCode(code: String): ScreenUiState<Boolean> =
+    override suspend fun verifyOtpCode(email: String, code: String): ScreenUiState<Boolean> =
         ScreenUiState.DataUnavailable(
             title = "التحقق غير متصل",
             description = "التحقق من الرمز يتطلب ربط خدمة المصادقة.",

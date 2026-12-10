@@ -43,6 +43,7 @@ data class AuthUiState(
     val email: String = "",
     val phone: String = "",
     val otpCode: String = "",
+    val pendingVerificationEmail: String = "",
     val isSubmitting: Boolean = false,
     val feedbackTitle: String? = null,
     val feedbackMessage: String? = null,
@@ -402,11 +403,12 @@ class ParentSessionViewModel(
 
     fun submitRegister() {
         val current = _authState.value
-        if (current.fullName.isBlank() || current.email.isBlank() || current.password.length < 6) {
+        val normalizedEmail = current.email.trim().lowercase()
+        if (current.fullName.isBlank() || normalizedEmail.isBlank() || current.password.length < 8) {
             _authState.update {
                 it.copy(
                     feedbackTitle = "تحقق من المدخلات",
-                    feedbackMessage = "يرجى إدخال الاسم الكامل، البريد الإلكتروني، وكلمة مرور لا تقل عن 6 أحرف.",
+                    feedbackMessage = "يرجى إدخال الاسم الكامل، البريد الإلكتروني، وكلمة مرور لا تقل عن 8 أحرف.",
                 )
             }
             return
@@ -415,18 +417,20 @@ class ParentSessionViewModel(
             _authState.update { it.copy(isSubmitting = true) }
             val result = authContract.registerParent(
                 current.fullName,
-                current.email,
+                normalizedEmail,
                 current.phone,
                 current.password,
             )
+            val isSuccessOrPendingVerification = result is ScreenUiState.DataUnavailable || result is ScreenUiState.Success
             val msg = when (result) {
                 is ScreenUiState.DataUnavailable -> result.title to result.description
                 is ScreenUiState.Error -> result.title to result.description
-                else -> "تمت المحاولة" to "واجهة التسجيل جاهزة للربط."
+                else -> "تم إنشاء الحساب" to "تم إنشاء الحساب بنجاح. أرسلنا رمز التحقق إلى بريدك."
             }
             _authState.update {
                 it.copy(
                     isSubmitting = false,
+                    pendingVerificationEmail = if (isSuccessOrPendingVerification) normalizedEmail else it.pendingVerificationEmail,
                     feedbackTitle = msg.first,
                     feedbackMessage = msg.second,
                 )
@@ -464,20 +468,23 @@ class ParentSessionViewModel(
 
     fun submitVerifyCode() {
         val current = _authState.value
-        if (current.otpCode.length < 4) {
+        val targetEmail = current.pendingVerificationEmail.ifBlank { current.email.trim().lowercase() }
+        if (targetEmail.isBlank() || current.otpCode.length < 4) {
             _authState.update {
                 it.copy(
-                    feedbackTitle = "رمز غير مكتمل",
-                    feedbackMessage = "يرجى إدخال رمز التحقق المكون من 4 أرقام على الأقل.",
+                    feedbackTitle = "بيانات غير مكتملة",
+                    feedbackMessage = "يرجى التأكد من توفر البريد الإلكتروني وإدخال رمز التحقق المكون من 4 أرقام على الأقل.",
                 )
             }
             return
         }
         viewModelScope.launch {
             _authState.update { it.copy(isSubmitting = true) }
-            val result = authContract.verifyOtpCode(current.otpCode)
+            val result = authContract.verifyOtpCode(targetEmail, current.otpCode)
             val msg = when (result) {
+                is ScreenUiState.Success -> "تم التحقق بنجاح" to "تم تأكيد بريدك الإلكتروني وجلسة الحساب بنجاح."
                 is ScreenUiState.DataUnavailable -> result.title to result.description
+                is ScreenUiState.Error -> result.title to result.description
                 else -> "تمت المحاولة" to "واجهة التحقق جاهزة للربط."
             }
             _authState.update {
