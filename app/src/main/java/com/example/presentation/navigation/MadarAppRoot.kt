@@ -658,7 +658,13 @@ fun MadarAppRoot(
                                 uiState = uiState,
                                 onBack = { navController.popBackStack() },
                                 onOpenMessagingThread = { threadId ->
-                                    navController.navigate(MadarRoutes.messageThread(threadId))
+                                    if (threadId.startsWith("new_")) {
+                                        dataViewModel.openOrCreateTeacherThread(studentId, teacherId) { realId ->
+                                            navController.navigate(MadarRoutes.messageThread(realId))
+                                        }
+                                    } else {
+                                        navController.navigate(MadarRoutes.messageThread(threadId))
+                                    }
                                 },
                             )
                         }
@@ -799,7 +805,7 @@ fun MadarAppRoot(
                             MessageThreadScreen(
                                 threadId = threadId,
                                 uiState = uiState,
-                                onAttemptSend = { dataViewModel.attemptSendMessage(it) },
+                                onAttemptSend = { dataViewModel.sendMessage(threadId, it) },
                                 onDismissBlockedNotice = { dataViewModel.dismissMessagingNotice() },
                                 onBack = { navController.popBackStack() },
                             )
@@ -814,6 +820,7 @@ fun MadarAppRoot(
                                 uiState = uiState,
                                 onCodeChange = { dataViewModel.updateLinkCodeInput(it) },
                                 onEvaluateCode = { dataViewModel.evaluateLinkCode(it) },
+                                onSelectTargetChild = { dataViewModel.setLinkTargetChild(it) },
                                 onRetry = { dataViewModel.refresh(sessionState.selectedChildId) },
                                 onBack = { navController.popBackStack() },
                             )
@@ -1036,7 +1043,7 @@ fun MadarAppRoot(
                             StudentMessageThreadScreen(
                                 threadId = threadId,
                                 uiState = studentUiState,
-                                onAttemptSend = { studentDataViewModel.attemptSendMessage(it) },
+                                onAttemptSend = { studentDataViewModel.sendMessage(threadId, it) },
                                 onDismissBlockedNotice = { studentDataViewModel.dismissMessagingNotice() },
                                 onBack = { navController.popBackStack() },
                             )

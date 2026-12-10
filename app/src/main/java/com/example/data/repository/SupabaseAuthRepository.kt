@@ -1,0 +1,291 @@
+package com.example.data.repository
+
+import com.example.data.SupabaseClientProvider
+import com.example.data.remote.AccountContextDto
+import com.example.data.remote.MadarErrorMapper
+import com.example.data.remote.ParentProfileDto
+import com.example.data.remote.SignupResponseDto
+import com.example.domain.model.AccountRole
+import com.example.domain.model.ParentAccount
+import com.example.domain.model.ScreenUiState
+import com.example.domain.model.VerifiedAccountSession
+import com.example.domain.repository.AuthContract
+import io.github.jan.supabase.auth.OtpType
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.net.HttpURLConnection
+import java.net.URL
+
+class SupabaseAuthRepository : AuthContract {
+
+    private fun notConfiguredState(): ScreenUiState.DataUnavailable = ScreenUiState.DataUnavailable(
+        title = "إعدادات Supabase غير مكتملة",
+        description = "يرجى ضبط SUPABASE_URL و SUPABASE_ANON_KEY للاتصال بالخادم.",
+    )
+
+    suspend fun restoreVerifiedSession(): VerifiedAccountSession? {
+        if (!SupabaseClientProvider.isConfigured) return null
+        return runCatching {
+            val client = SupabaseClientProvider.client
+            client.auth.awaitInitialization()
+            val user = client.auth.currentUserOrNull() ?: return null
+            val ctx = fetchAccountContext() ?: return null
+            mapContextToSession(ctx, user.email ?: "")
+        }.getOrNull()
+    }
+
+    suspend fun fetchAccountContext(): AccountContextDto? {
+        if (!SupabaseClientProvider.isConfigured) return null
+        val client = SupabaseClientProvider.client
+        return client.postgrest
+            .rpc("get_my_madar_account_context")
+            .decodeList<AccountContextDto>()
+            .firstOrNull()
+    }
+
+    suspend fun switchActiveRole(targetRole: AccountRole): ScreenUiState<VerifiedAccountSession> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            val client = SupabaseClientProvider.client
+            client.postgrest.rpc(
+                function = "set_my_active_madar_role",
+                parameters = buildJsonObject { put("p_role", targetRole.name) },
+            )
+            val ctx = fetchAccountContext()
+                ?: return ScreenUiState.Error("تعذر تحديث الدور", "لم يتم العثور على سياق الحساب.")
+            val email = client.auth.currentUserOrNull()?.email ?: ""
+            val session = mapContextToSession(ctx, email)
+                ?: return ScreenUiState.NoPermission("تبديل الدور", "هذا الدور غير مرتبط بحسابك.")
+            ScreenUiState.Success(session)
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تبديل الدور") }
+    }
+
+    suspend fun registerFcmToken(deviceToken: String): Result<Unit> = runCatching {
+        if (!SupabaseClientProvider.isConfigured || deviceToken.isBlank()) return@runCatching
+        SupabaseClientProvider.client.postgrest.rpc(
+            function = "register_fcm_token",
+            parameters = buildJsonObject {
+                put("p_device_token", deviceToken)
+                put("p_platform", "android")
+            },
+        )
+    }
+
+    suspend fun signOut() {
+        if (!SupabaseClientProvider.isConfigured) return
+        runCatching { SupabaseClientProvider.client.auth.signOut() }
+    }
+
+    override suspend fun signIn(identifier: String, password: String): ScreenUiState<ParentAccount> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            val client = SupabaseClientProvider.client
+            client.auth.signInWith(Email) {
+                email = identifier.trim().lowercase()
+                this.password = password
+            }
+
+            val ctx = fetchAccountContext()
+                ?: return ScreenUiState.NoPermission("صلاحية الحساب", "لا يوجد ملف ولي أمر مرتبط بهذا الحساب.")
+
+            if ("PARENT" !in ctx.availableRoles) {
+                client.auth.signOut()
+                return ScreenUiState.NoPermission(
+                    permissionName = "حساب ولي أمر",
+                    description = "هذا الحساب غير مسجل كولي أمر. استخدم بوابة الطالب إذا كان حسابك لطالب.",
+                )
+            }
+
+            if (ctx.activeRole != "PARENT") {
+                client.postgrest.rpc(
+                    function = "set_my_active_madar_role",
+                    parameters = buildJsonObject { put("p_role", "PARENT") },
+                )
+            }
+
+            val profile = client.postgrest
+                .rpc("get_parent_profile")
+                .decodeList<ParentProfileDto>()
+                .firstOrNull()
+                ?: return ScreenUiState.Error("بيانات الحساب غير مكتملة", "تعذر تحميل ملف ولي الأمر.")
+
+            ScreenUiState.Success(
+                ParentAccount(
+                    id = profile.id,
+                    fullName = profile.fullName,
+                    email = profile.email ?: identifier.trim(),
+                    phone = profile.phone ?: "",
+                    roleLabel = "ولي أمر موثق",
+                    isPreviewMode = false,
+                ),
+            )
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تسجيل الدخول") }
+    }
+
+    override suspend fun signInStudent(identifier: String, password: String): ScreenUiState<VerifiedAccountSession> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            val client = SupabaseClientProvider.client
+            client.auth.signInWith(Email) {
+                email = identifier.trim().lowercase()
+                this.password = password
+            }
+
+            val ctx = fetchAccountContext()
+                ?: return ScreenUiState.NoPermission("هوية الطالب", "تعذر التحقق من هوية الطالب.")
+
+            if ("STUDENT" !in ctx.availableRoles || ctx.boundStudentId.isNullOrBlank()) {
+                client.auth.signOut()
+                return ScreenUiState.NoPermission(
+                    permissionName = "حساب طالب موثق",
+                    description = "هذا الحساب غير مرتبط بهوية طالب معتمدة. اطلب من ولي الأمر إصدار كود دعوة للطالب.",
+                )
+            }
+
+            if (ctx.activeRole != "STUDENT") {
+                client.postgrest.rpc(
+                    function = "set_my_active_madar_role",
+                    parameters = buildJsonObject { put("p_role", "STUDENT") },
+                )
+            }
+
+            val session = mapContextToSession(ctx.copy(activeRole = "STUDENT"), identifier.trim())
+                ?: return ScreenUiState.NoPermission("هوية الطالب", "لا يمكن تأكيد هوية الطالب.")
+
+            ScreenUiState.Success(session)
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تسجيل دخول الطالب") }
+    }
+
+    override suspend fun registerParent(
+        fullName: String,
+        email: String,
+        phone: String,
+        password: String,
+    ): ScreenUiState<ParentAccount> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            val payload = buildJsonObject {
+                put("accountType", "PARENT")
+                put("email", email.trim().lowercase())
+                put("password", password)
+                put("fullName", fullName.trim())
+                if (phone.isNotBlank()) put("phone", phone.trim())
+            }
+            val resp = callSignupEdgeFunction(payload.toString())
+            if (resp.userId.isNullOrBlank()) {
+                return ScreenUiState.Error(
+                    title = "تعذر إنشاء الحساب",
+                    description = resp.message ?: "يرجى التحقق من البيانات والمحاولة مرة أخرى.",
+                )
+            }
+            ScreenUiState.DataUnavailable(
+                title = if (resp.requiresEmailVerification) "تم إنشاء الحساب — فعّل بريدك" else "تم إنشاء الحساب",
+                description = if (resp.requiresEmailVerification) {
+                    "أرسلنا رابط تأكيد إلى ${email.trim()}. بعد التفعيل يمكنك تسجيل الدخول مباشرة."
+                } else {
+                    "تم إنشاء حساب ولي الأمر بنجاح. يمكنك تسجيل الدخول الآن."
+                },
+            )
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر إنشاء حساب ولي الأمر") }
+    }
+
+    suspend fun registerStudentWithInvite(
+        email: String,
+        password: String,
+        inviteCode: String,
+    ): ScreenUiState<String> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            val payload = buildJsonObject {
+                put("accountType", "STUDENT")
+                put("email", email.trim().lowercase())
+                put("password", password)
+                put("studentInviteCode", inviteCode.trim())
+            }
+            val resp = callSignupEdgeFunction(payload.toString())
+            if (resp.userId.isNullOrBlank()) {
+                return ScreenUiState.Error(
+                    title = "تعذر تفعيل حساب الطالب",
+                    description = resp.message ?: MadarErrorMapper.mapCodeErrorMessage(resp.errorCode),
+                )
+            }
+            ScreenUiState.Success(
+                if (resp.requiresEmailVerification) {
+                    "تم إنشاء حساب الطالب. يرجى تأكيد البريد الإلكتروني ثم تسجيل الدخول."
+                } else {
+                    "تم إنشاء وربط حساب الطالب بنجاح. يمكنك تسجيل الدخول الآن."
+                },
+            )
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر إنشاء حساب الطالب") }
+    }
+
+    override suspend fun requestPasswordReset(identifier: String): ScreenUiState<String> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            SupabaseClientProvider.client.auth.resetPasswordForEmail(identifier.trim().lowercase())
+            ScreenUiState.DataUnavailable(
+                title = "تم إرسال رابط الاستعادة",
+                description = "إذا كان البريد الإلكتروني مسجلاً لدينا فستصلك رسالة استعادة كلمة المرور.",
+            )
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر إرسال رابط الاستعادة") }
+    }
+
+    override suspend fun verifyOtpCode(code: String): ScreenUiState<Boolean> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            val clean = code.trim()
+            val email = SupabaseClientProvider.client.auth.currentUserOrNull()?.email
+            if (email.isNullOrBlank()) {
+                return ScreenUiState.Error("البريد غير محدد", "يرجى تسجيل الدخول أو إدخال البريد الإلكتروني أولاً.")
+            }
+            SupabaseClientProvider.client.auth.verifyEmailOtp(
+                type = OtpType.Email.SIGNUP,
+                email = email,
+                token = clean,
+            )
+            ScreenUiState.Success(true)
+        }.getOrElse { MadarErrorMapper.mapException(it, "رمز التحقق غير صحيح") }
+    }
+
+    private suspend fun callSignupEdgeFunction(jsonBody: String): SignupResponseDto = withContext(Dispatchers.IO) {
+        val url = URL(SupabaseClientProvider.edgeFunctionUrl("madar-family-auth-signup"))
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("apikey", SupabaseClientProvider.anonKey)
+        }
+        conn.outputStream.use { it.write(jsonBody.toByteArray(Charsets.UTF_8)) }
+        val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
+        val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "{}"
+        SupabaseClientProvider.json.decodeFromString<SignupResponseDto>(text)
+    }
+
+    private fun mapContextToSession(ctx: AccountContextDto, email: String): VerifiedAccountSession? {
+        val role = when (ctx.activeRole?.uppercase()) {
+            "PARENT" -> AccountRole.PARENT
+            "STUDENT" -> AccountRole.STUDENT
+            else -> when {
+                "PARENT" in ctx.availableRoles -> AccountRole.PARENT
+                "STUDENT" in ctx.availableRoles -> AccountRole.STUDENT
+                else -> return null
+            }
+        }
+        if (role == AccountRole.STUDENT && ctx.boundStudentId.isNullOrBlank()) return null
+        return VerifiedAccountSession(
+            userId = ctx.authenticatedUserId,
+            role = role,
+            fullName = if (role == AccountRole.STUDENT) "طالب مدار" else "ولي الأمر",
+            identifier = email,
+            boundStudentId = if (role == AccountRole.STUDENT) ctx.boundStudentId else null,
+            isPreviewMode = false,
+        )
+    }
+}

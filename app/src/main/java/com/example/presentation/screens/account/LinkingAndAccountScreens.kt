@@ -77,6 +77,7 @@ fun LinkChildScreen(
     uiState: ParentDashboardUiState,
     onCodeChange: (String) -> Unit,
     onEvaluateCode: (String?) -> Unit,
+    onSelectTargetChild: (String?) -> Unit = {},
     onRetry: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -125,12 +126,47 @@ fun LinkChildScreen(
             }
 
             item(key = "link_code_form") {
+                val existingChildren = (uiState.children as? ScreenUiState.Success)?.data.orEmpty()
                 MadarCard {
                     Text(
                         text = "إدخال كود دعوة من المعلم",
                         style = MaterialTheme.typography.titleSmall,
                         color = ext.navyHeading,
                     )
+                    if (existingChildren.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "اختر الابن المرتبط أو أنشئ ملف ابن جديد:",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            AssistChip(
+                                onClick = { onSelectTargetChild(null) },
+                                label = {
+                                    Text(
+                                        if (uiState.linkTargetChildId == null) "✓ ملف ابن جديد" else "ملف ابن جديد",
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                },
+                            )
+                            existingChildren.forEach { child ->
+                                AssistChip(
+                                    onClick = { onSelectTargetChild(child.id) },
+                                    label = {
+                                        Text(
+                                            if (uiState.linkTargetChildId == child.id) "✓ ${child.fullName}" else child.fullName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(10.dp))
                     MadarTextField(
                         value = uiState.linkCodeInput,

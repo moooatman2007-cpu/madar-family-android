@@ -2,6 +2,10 @@ package com.example.presentation.state
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.SupabaseClientProvider
+import com.example.data.repository.SupabaseAuthRepository
+import com.example.data.repository.SupabaseParentRepository
+import com.example.data.repository.SupabaseStudentRepository
 import com.example.domain.model.AccountRole
 import com.example.domain.model.ParentAccount
 import com.example.domain.model.ScreenUiState
@@ -48,6 +52,7 @@ data class ParentSessionUiState(
     val isPreviewMode: Boolean = false,
     val isAuthenticatedOrPreview: Boolean = false,
     val verifiedSession: VerifiedAccountSession? = null,
+    val availableRoles: List<AccountRole> = emptyList(),
     val isDarkTheme: Boolean = false,
     val isRtl: Boolean = true,
     val selectedChildId: String? = null,
@@ -62,11 +67,56 @@ data class ParentSessionUiState(
 }
 
 class ParentSessionViewModel(
-    private val authContract: AuthContract = UnconfiguredAuthContract(),
+    private val authContract: AuthContract = if (SupabaseClientProvider.isConfigured) {
+        SupabaseAuthRepository()
+    } else {
+        UnconfiguredAuthContract()
+    },
     initialPreviewMode: Boolean = false,
     initialPreviewRole: AccountRole = AccountRole.PARENT,
     initialPreviewStudentId: String = "child_ahmed",
 ) : ViewModel() {
+
+    init {
+        if (!initialPreviewMode && authContract is SupabaseAuthRepository) {
+            restoreSessionIfAvailable()
+        }
+    }
+
+    fun restoreSessionIfAvailable() {
+        val repo = authContract as? SupabaseAuthRepository ?: return
+        viewModelScope.launch {
+            val restored = repo.restoreVerifiedSession() ?: return@launch
+            val ctx = repo.fetchAccountContext()
+            val roles = ctx?.availableRoles?.mapNotNull { r ->
+                runCatching { AccountRole.valueOf(r.uppercase()) }.getOrNull()
+            }.orEmpty()
+            _sessionState.update {
+                it.copy(
+                    isPreviewMode = false,
+                    isAuthenticatedOrPreview = true,
+                    verifiedSession = restored,
+                    availableRoles = roles,
+                )
+            }
+        }
+    }
+
+    fun switchVerifiedRole(targetRole: AccountRole) {
+        val repo = authContract as? SupabaseAuthRepository ?: return
+        if (targetRole !in _sessionState.value.availableRoles) return
+        viewModelScope.launch {
+            val result = repo.switchActiveRole(targetRole)
+            if (result is ScreenUiState.Success) {
+                _sessionState.update {
+                    it.copy(
+                        verifiedSession = result.data,
+                        selectedChildId = if (targetRole == AccountRole.STUDENT) null else it.selectedChildId,
+                    )
+                }
+            }
+        }
+    }
 
     private fun buildInitialSession(
         previewMode: Boolean,
@@ -198,11 +248,16 @@ class ParentSessionViewModel(
     }
 
     fun signOutToWelcome() {
+        val repo = authContract as? SupabaseAuthRepository
+        if (repo != null) {
+            viewModelScope.launch { repo.signOut() }
+        }
         _sessionState.update {
             it.copy(
                 isPreviewMode = false,
                 isAuthenticatedOrPreview = false,
                 verifiedSession = null,
+                availableRoles = emptyList(),
                 selectedChildId = null,
                 stateSimulation = UiStateSimulation.NONE,
             )
@@ -440,9 +495,14 @@ class ParentSessionViewModel(
     }
 }
 
-fun resolveRepository(isPreviewMode: Boolean): ParentDataRepository =
-    if (isPreviewMode) PreviewMadarRepository() else UnconfiguredProductionRepository()
+fun resolveRepository(isPreviewMode: Boolean): ParentDataRepository = when {
+    isPreviewMode -> PreviewMadarRepository()
+    SupabaseClientProvider.isConfigured -> SupabaseParentRepository()
+    else -> UnconfiguredProductionRepository()
+}
 
-fun resolveStudentRepository(isPreviewMode: Boolean, boundStudentId: String): StudentDataRepository =
-    if (isPreviewMode && boundStudentId.isNotBlank()) PreviewStudentRepository(boundStudentId)
-    else UnconfiguredStudentProductionRepository(boundStudentId)
+fun resolveStudentRepository(isPreviewMode: Boolean, boundStudentId: String): StudentDataRepository = when {
+    isPreviewMode && boundStudentId.isNotBlank() -> PreviewStudentRepository(boundStudentId)
+    SupabaseClientProvider.isConfigured && boundStudentId.isNotBlank() -> SupabaseStudentRepository(boundStudentId)
+    else -> UnconfiguredStudentProductionRepository(boundStudentId)
+}

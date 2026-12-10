@@ -2,6 +2,7 @@ package com.example.presentation.state
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.repository.SupabaseStudentRepository
 import com.example.domain.model.*
 import com.example.domain.repository.StudentDataRepository
 import com.example.domain.repository.UnconfiguredStudentProductionRepository
@@ -231,6 +232,10 @@ class StudentDataViewModel(
     }
 
     fun markNotificationRead(notificationId: String) {
+        val repo = repository as? SupabaseStudentRepository
+        if (repo != null) {
+            viewModelScope.launch { repo.markNotificationRead(notificationId) }
+        }
         _uiState.update { state ->
             val current = state.notifications
             if (current is ScreenUiState.Success) {
@@ -311,6 +316,26 @@ class StudentDataViewModel(
 
     fun dismissSubmissionNotice() {
         _uiState.update { it.copy(submissionBlockedNotice = null) }
+    }
+
+    fun sendMessage(threadId: String, draft: String) {
+        if (draft.isBlank()) return
+        val repo = repository as? SupabaseStudentRepository
+        if (repo == null) {
+            attemptSendMessage(draft)
+            return
+        }
+        viewModelScope.launch {
+            val res = repo.sendMessage(threadId, draft)
+            if (res.isSuccess) {
+                val refreshed = repo.getMessageThreads()
+                _uiState.update { it.copy(messageThreads = refreshed) }
+            } else {
+                _uiState.update {
+                    it.copy(messagingBlockedNotice = "تعذر إرسال الرسالة في الوقت الحالي.")
+                }
+            }
+        }
     }
 
     fun attemptSendMessage(draft: String) {
