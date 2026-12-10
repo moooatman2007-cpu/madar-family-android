@@ -10,6 +10,7 @@ import com.example.domain.model.ParentAccount
 import com.example.domain.model.ScreenUiState
 import com.example.domain.model.VerifiedAccountSession
 import com.example.domain.repository.AuthContract
+import com.google.firebase.messaging.FirebaseMessaging
 import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
@@ -67,7 +68,10 @@ class SupabaseAuthRepository : AuthContract {
 
     suspend fun registerFcmToken(deviceToken: String): Result<Unit> = runCatching {
         if (!SupabaseClientProvider.isConfigured || deviceToken.isBlank()) return@runCatching
-        SupabaseClientProvider.client.postgrest.rpc(
+        val client = SupabaseClientProvider.client
+        client.auth.awaitInitialization()
+        if (client.auth.currentUserOrNull() == null) return@runCatching
+        client.postgrest.rpc(
             function = "register_fcm_token",
             parameters = buildJsonObject {
                 put("p_device_token", deviceToken)
@@ -79,6 +83,8 @@ class SupabaseAuthRepository : AuthContract {
     suspend fun signOut() {
         if (!SupabaseClientProvider.isConfigured) return
         runCatching { SupabaseClientProvider.client.auth.signOut() }
+        // Invalidate the device token so a subsequent account on this device cannot inherit it.
+        runCatching { FirebaseMessaging.getInstance().deleteToken() }
     }
 
     override suspend fun signIn(identifier: String, password: String): ScreenUiState<ParentAccount> {
@@ -186,7 +192,7 @@ class SupabaseAuthRepository : AuthContract {
             ScreenUiState.DataUnavailable(
                 title = if (resp.requiresEmailVerification) "تم إنشاء الحساب — فعّل بريدك" else "تم إنشاء الحساب",
                 description = if (resp.requiresEmailVerification) {
-                    "أرسلنا رابط تأكيد إلى ${email.trim()}. بعد التفعيل يمكنك تسجيل الدخول مباشرة."
+                    resp.message ?: "أرسلنا رمز تحقق إلى ${email.trim()}. أدخل الرمز هنا لإكمال التسجيل."
                 } else {
                     "تم إنشاء حساب ولي الأمر بنجاح. يمكنك تسجيل الدخول الآن."
                 },
@@ -235,6 +241,24 @@ class SupabaseAuthRepository : AuthContract {
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر إرسال رابط الاستعادة") }
     }
 
+    override suspend fun resendOtpCode(email: String): ScreenUiState<String> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            val cleanEmail = email.trim().lowercase()
+            if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+                return ScreenUiState.Error("بيانات غير صالحة", "يرجى إدخال بريد إلكتروني صحيح.")
+            }
+            val payload = buildJsonObject {
+                put("action", "RESEND_OTP")
+                put("email", cleanEmail)
+            }
+            val resp = callSignupEdgeFunction(payload.toString())
+            ScreenUiState.Success(
+                resp.message ?: "إذا كان الحساب موجودًا وقابلًا للتحقق، فسيصلك رمز جديد على بريدك.",
+            )
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر إعادة إرسال رمز التحقق") }
+    }
+
     override suspend fun verifyOtpCode(email: String, code: String): ScreenUiState<Boolean> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
@@ -244,7 +268,7 @@ class SupabaseAuthRepository : AuthContract {
                 return ScreenUiState.Error("بيانات غير صالحة", "يرجى إدخال البريد الإلكتروني ورمز التحقق بشكل صحيح.")
             }
             SupabaseClientProvider.client.auth.verifyEmailOtp(
-                type = OtpType.Email.SIGNUP,
+                type = OtpType.Email.EMAIL,
                 email = cleanEmail,
                 token = cleanCode,
             )

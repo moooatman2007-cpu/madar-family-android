@@ -1,6 +1,12 @@
 package com.example.presentation.screens.student
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,6 +29,7 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +48,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.components.MadarAvatar
 import com.example.core.components.MadarBadge
@@ -57,6 +67,7 @@ import com.example.core.components.MadarTopBar
 import com.example.core.designsystem.MadarEditorialText
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.domain.model.AnnouncementCategory
+import com.example.domain.model.MessageAttachment
 import com.example.domain.model.NotificationItem
 import com.example.domain.model.NotificationType
 import com.example.domain.model.ScreenUiState
@@ -550,7 +561,10 @@ fun StudentMessagingListScreen(
 fun StudentMessageThreadScreen(
     threadId: String,
     uiState: StudentDashboardUiState,
-    onAttemptSend: (String) -> Unit,
+    onAttemptSend: (String, MessageAttachment?) -> Unit,
+    onAttachmentSelected: (MessageAttachment?) -> Unit,
+    onOpenAttachment: (String) -> Unit,
+    onClearAttachmentUrl: () -> Unit,
     onDismissBlockedNotice: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -560,6 +574,24 @@ fun StudentMessageThreadScreen(
     val threads = (uiState.messageThreads as? ScreenUiState.Success)?.data.orEmpty()
     val thread = threads.firstOrNull { it.id == threadId }
     var draft by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val resolver = context.contentResolver
+        val mime = resolver.getType(uri).orEmpty().lowercase()
+        val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        } ?: "attachment"
+        val bytes = runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+        onAttachmentSelected(bytes?.let { MessageAttachment(name, mime, it.size, it) })
+    }
+
+    LaunchedEffect(uiState.attachmentUrlToOpen) {
+        uiState.attachmentUrlToOpen?.let { url ->
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            onClearAttachmentUrl()
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -577,13 +609,32 @@ fun StudentMessageThreadScreen(
                 border = BorderStroke(1.dp, ext.hairline),
                 tonalElevation = 0.dp,
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    uiState.selectedMessageAttachment?.let { attachment ->
+                        Text(
+                            text = "مرفق: ${attachment.fileName} (${attachment.byteSize / 1024} ك.ب)",
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(bottom = 6.dp),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                    IconButton(
+                        onClick = { picker.launch(arrayOf("image/jpeg", "image/png", "image/webp", "application/pdf")) },
+                        enabled = !uiState.isSendingMessage,
+                        modifier = Modifier.testTag("student_message_attachment_btn"),
+                    ) {
+                        Icon(Icons.Rounded.AttachFile, contentDescription = "إرفاق ملف")
+                    }
                     OutlinedTextField(
                         value = draft,
                         onValueChange = { draft = it },
@@ -610,17 +661,27 @@ fun StudentMessageThreadScreen(
                         IconButton(
                             onClick = {
                                 val text = draft
-                                if (thread?.isMessagingBackendEnabled == true && text.isNotBlank()) {
+                                if (thread?.isMessagingBackendEnabled == true && text.isNotBlank() && !uiState.isSendingMessage) {
                                     draft = ""
                                 }
-                                onAttemptSend(text)
+                                onAttemptSend(text, uiState.selectedMessageAttachment)
                             },
+                            enabled = !uiState.isSendingMessage,
                             modifier = Modifier.testTag("student_message_send_btn"),
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "إرسال", tint = MaterialTheme.colorScheme.onSecondary)
+                            if (uiState.isSendingMessage) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onSecondary,
+                                )
+                            } else {
+                                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "إرسال", tint = MaterialTheme.colorScheme.onSecondary)
+                            }
                         }
                     }
                 }
+            }
             }
         },
         modifier = Modifier.testTag("student_message_thread_screen"),
@@ -662,6 +723,13 @@ fun StudentMessageThreadScreen(
                                     color = if (msg.senderIsParent) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurface,
                                 )
                                 Spacer(Modifier.height(6.dp))
+                                if (msg.attachmentName != null) {
+                                    Text(
+                                        text = msg.attachmentName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = if (msg.attachmentPath != null) Modifier.clickable { onOpenAttachment(msg.attachmentPath) } else Modifier,
+                                    )
+                                }
                                 Text(
                                     text = msg.timestampLabel,
                                     style = MaterialTheme.typography.labelSmall,

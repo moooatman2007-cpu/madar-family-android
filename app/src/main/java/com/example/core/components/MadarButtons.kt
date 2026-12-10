@@ -192,6 +192,7 @@ fun MadarTextButton(
     modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null,
     tag: String? = null,
+    enabled: Boolean = true,
 ) {
     val appliedModifier = modifier
         .defaultMinSize(minHeight = 48.dp)
@@ -199,6 +200,7 @@ fun MadarTextButton(
 
     TextButton(
         onClick = onClick,
+        enabled = enabled,
         modifier = appliedModifier,
         shape = RoundedCornerShape(10.dp),
         colors = ButtonDefaults.textButtonColors(

@@ -494,6 +494,33 @@ class ParentSessionViewModel(
                     feedbackMessage = msg.second,
                 )
             }
+            if (result is ScreenUiState.Success) {
+                restoreSessionIfAvailable()
+            }
+        }
+    }
+
+    fun resendOtpCode() {
+        val current = _authState.value
+        val targetEmail = current.pendingVerificationEmail.ifBlank { current.email.trim().lowercase() }
+        if (targetEmail.isBlank() || current.isSubmitting) return
+        viewModelScope.launch {
+            _authState.update { it.copy(isSubmitting = true) }
+            val result = authContract.resendOtpCode(targetEmail)
+            val msg = when (result) {
+                is ScreenUiState.Success -> "تمت محاولة إعادة الإرسال" to result.data
+                is ScreenUiState.DataUnavailable -> result.title to result.description
+                is ScreenUiState.Error -> result.title to result.description
+                else -> "إعادة إرسال الرمز" to "تحقق من بريدك الإلكتروني بعد قليل."
+            }
+            _authState.update {
+                it.copy(
+                    isSubmitting = false,
+                    pendingVerificationEmail = targetEmail,
+                    feedbackTitle = msg.first,
+                    feedbackMessage = msg.second,
+                )
+            }
         }
     }
 

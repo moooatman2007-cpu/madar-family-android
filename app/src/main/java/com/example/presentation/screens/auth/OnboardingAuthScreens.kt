@@ -1,5 +1,6 @@
 package com.example.presentation.screens.auth
 
+import com.example.BuildConfig
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -461,8 +462,9 @@ fun WelcomeScreen(
                     )
                 }
 
-                // Interactive Preview Sandbox Band
-                MadarEditorialBand {
+                if (BuildConfig.DEBUG) {
+                    // Interactive Preview Sandbox Band
+                    MadarEditorialBand {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -498,6 +500,7 @@ fun WelcomeScreen(
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                         tag = "welcome_production_empty",
                     )
+                    }
                 }
             }
         }
@@ -600,11 +603,13 @@ fun SignInScreen(
                 isLoading = authState.isSubmitting,
                 tag = "signin_submit_button",
             )
-            MadarOutlinedButton(
-                text = "استعراض الواجهة في وضع المعاينة",
-                onClick = onEnterPreviewMode,
-                tag = "signin_preview_button",
-            )
+            if (BuildConfig.DEBUG) {
+                MadarOutlinedButton(
+                    text = "استعراض الواجهة في وضع المعاينة",
+                    onClick = onEnterPreviewMode,
+                    tag = "signin_preview_button",
+                )
+            }
         }
     }
 }
@@ -773,6 +778,7 @@ fun VerifyCodeScreen(
     authState: AuthUiState,
     onUpdateCode: (String) -> Unit,
     onSubmit: () -> Unit,
+    onResendClick: () -> Unit,
     onBack: () -> Unit,
 ) {
     val ext = MadarThemeTokens.colors
@@ -824,6 +830,13 @@ fun VerifyCodeScreen(
                 onClick = onSubmit,
                 isLoading = authState.isSubmitting,
                 tag = "verify_submit_button",
+            )
+            MadarTextButton(
+                text = "إعادة إرسال رمز التحقق",
+                onClick = onResendClick,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+                enabled = !authState.isSubmitting,
+                tag = "verify_resend_button",
             )
         }
     }
@@ -917,7 +930,8 @@ fun StudentSignInScreen(
                 tag = "student_signin_submit_button",
             )
 
-            MadarEditorialBand {
+            if (BuildConfig.DEBUG) {
+                MadarEditorialBand {
                 Text(
                     text = "معاينة تجربة الطالب (أحمد المنصور)",
                     style = MaterialTheme.typography.titleSmall,
@@ -943,6 +957,7 @@ fun StudentSignInScreen(
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                     tag = "student_enter_production_empty_button",
                 )
+                }
             }
         }
     }

@@ -286,6 +286,9 @@ class SupabaseIntegrationUnitTest {
             override suspend fun requestPasswordReset(identifier: String): ScreenUiState<String> =
                 ScreenUiState.DataUnavailable("", "")
 
+            override suspend fun resendOtpCode(email: String): ScreenUiState<String> =
+                ScreenUiState.Success("resent")
+
             override suspend fun verifyOtpCode(email: String, code: String): ScreenUiState<Boolean> {
                 verifiedEmailPassed = email
                 return ScreenUiState.Success(true)

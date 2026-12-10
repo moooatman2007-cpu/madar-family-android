@@ -54,6 +54,9 @@ data class StudentDashboardUiState(
     val joinCodeInput: String = "",
     val joinCodeResult: LinkCodePreviewResult? = null,
     val messagingBlockedNotice: String? = null,
+    val selectedMessageAttachment: MessageAttachment? = null,
+    val isSendingMessage: Boolean = false,
+    val attachmentUrlToOpen: String? = null,
     val submissionBlockedNotice: String? = null,
 ) {
     val unreadNotificationsCount: Int
@@ -318,24 +321,52 @@ class StudentDataViewModel(
         _uiState.update { it.copy(submissionBlockedNotice = null) }
     }
 
-    fun sendMessage(threadId: String, draft: String) {
-        if (draft.isBlank()) return
+    fun sendMessage(threadId: String, draft: String, attachment: MessageAttachment? = null) {
+        if (draft.isBlank() || _uiState.value.isSendingMessage) return
         val repo = repository as? SupabaseStudentRepository
         if (repo == null) {
             attemptSendMessage(draft)
             return
         }
+        _uiState.update { it.copy(isSendingMessage = true) }
         viewModelScope.launch {
-            val res = repo.sendMessage(threadId, draft)
-            if (res.isSuccess) {
-                val refreshed = repo.getMessageThreads()
-                _uiState.update { it.copy(messageThreads = refreshed) }
-            } else {
-                _uiState.update {
-                    it.copy(messagingBlockedNotice = "تعذر إرسال الرسالة في الوقت الحالي.")
+            try {
+                val res = repo.sendMessage(threadId, draft, attachment)
+                if (res.isSuccess) {
+                    val refreshed = repo.getMessageThreads()
+                    _uiState.update { it.copy(messageThreads = refreshed, selectedMessageAttachment = null) }
+                } else {
+                    _uiState.update {
+                        it.copy(messagingBlockedNotice = "تعذر إرسال الرسالة أو المرفق. تحقق من الاتصال وحاول مرة أخرى.")
+                    }
                 }
+            } finally {
+                _uiState.update { it.copy(isSendingMessage = false) }
             }
         }
+    }
+
+    fun selectMessageAttachment(attachment: MessageAttachment?) {
+        if (attachment == null || attachment.isAllowed()) {
+            _uiState.update { it.copy(selectedMessageAttachment = attachment, messagingBlockedNotice = null) }
+        } else {
+            _uiState.update { it.copy(messagingBlockedNotice = "نوع الملف أو حجمه غير مسموح. الحد الأقصى 5 ميجابايت.") }
+        }
+    }
+
+    fun openMessageAttachment(storagePath: String) {
+        val repo = repository as? SupabaseStudentRepository ?: return
+        viewModelScope.launch {
+            repo.createSignedAttachmentUrl(storagePath).onSuccess { url ->
+                _uiState.update { it.copy(attachmentUrlToOpen = url) }
+            }.onFailure {
+                _uiState.update { it.copy(messagingBlockedNotice = "تعذر فتح المرفق. قد يكون الرابط منتهيًا أو لا تملك صلاحية الوصول.") }
+            }
+        }
+    }
+
+    fun clearAttachmentUrl() {
+        _uiState.update { it.copy(attachmentUrlToOpen = null) }
     }
 
     fun attemptSendMessage(draft: String) {

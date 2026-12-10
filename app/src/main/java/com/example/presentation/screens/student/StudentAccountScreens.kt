@@ -1,5 +1,6 @@
 package com.example.presentation.screens.student
 
+import com.example.BuildConfig
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -298,7 +299,7 @@ fun StudentAccountSettingsScreen(
                 }
             }
 
-            item(key = "st_acc_preview_toggle") {
+            if (BuildConfig.DEBUG) item(key = "st_acc_preview_toggle") {
                 MadarCard {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -400,7 +401,7 @@ fun StudentAccountSettingsScreen(
                 }
             }
 
-            item(key = "st_acc_sim_hdr") {
+            if (BuildConfig.DEBUG) item(key = "st_acc_sim_hdr") {
                 MadarSectionHeader(
                     title = "مختبر حالات الواجهة (UI States)",
                     subtitle = "اختبر Loading / Empty / Error / NoInternet / PartialData",
@@ -408,7 +409,7 @@ fun StudentAccountSettingsScreen(
                 )
             }
 
-            item(key = "st_acc_sim_chips") {
+            if (BuildConfig.DEBUG) item(key = "st_acc_sim_chips") {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),

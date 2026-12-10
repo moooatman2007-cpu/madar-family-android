@@ -213,6 +213,7 @@ internal object MadarDtoMappers {
                 text = msg.body,
                 timestampLabel = msg.createdAt.take(16).replace("T", " "),
                 attachmentName = msg.attachmentPath?.substringAfterLast('/'),
+                attachmentPath = msg.attachmentPath,
                 deliveryStatusLabel = if (msg.readAt != null) "مقروءة" else "مرسلة",
             )
         },
