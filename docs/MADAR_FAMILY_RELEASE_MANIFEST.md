@@ -18,32 +18,34 @@
 
 ## 1. Local SQL Migrations SHA256 & Deployment Disposition
 
+> The migration table below contains the original pre-execution gate notes. The authoritative current production state is the **Actual Production Execution Addendum** in section 5: migrations 004–016 are applied and verified. No migration is pending deployment.
+
 | File | SHA256 | Staging Status | Production Disposition | Reason |
 |---|---|---|---|---|
 | `202612100001_madar_family_identity_tables.sql` | `3fb5457e6e822dd5ee9b03f0aa7aef9d917ec79679eed946af1659c9bd40181c` | PASS (2x) | **SKIP (Matched)** | Verified all 6 tables, columns, defaults & RLS match Production (`20261210092027`) |
 | `202612100002_madar_family_invitation_tables.sql` | `deaa00c566700a6c82479b7a5c8518d55c47def54ea0c11c6a93eb2dca867a07` | PASS (2x) | **SKIP (Matched)** | Verified all 3 tables, columns, checks & RLS match Production (`20261210092029`) |
 | `202612100003_madar_family_constraints_and_indexes.sql` | `100c1958b90248188c852ff62f38fc4d2cd77e45c5c9b88f1d970e5a6ee66304` | PASS (2x) | **SKIP (Matched)** | Verified FKs, 13 indexes, `pg_get_functiondef` for both `guard_*` functions, and all 10 triggers match Production (`20261210092030`) |
-| `202612100004_madar_family_security_helpers_and_rpcs.sql` | `3b14982c1a6079ed08ebe5f0579359ab53ebf704c8654545c8ee4337d8b6739f` | PASS (2x) | **PENDING (Blocked on Backup Gate)** | Ready for Phase A |
-| `202612100005_madar_family_rls_policies.sql` | `865f1df3b573f424f80110df5abd243c6c1d65d5580a00a246f539063813cda8` | PASS (2x) | **PENDING (Blocked on Backup Gate)** | Ready for Phase A |
-| `202612100006_madar_family_grants.sql` | `23dae07692525dbc15ba6218e57d1fdc49bfb4be000ca90a5d33a1e92636c84d` | PASS (2x) | **PENDING (Blocked on Backup Gate)** | Ready for Phase A |
-| `202612100007_madar_family_handle_new_user_fix.sql` | `52a969727a5d945d30d29cd3eaabce4b0e21e3b35650ea1183ec82560edc76f0` | PASS (2x) | **PENDING (Blocked on Backup Gate)** | Ready for Phase B |
+| `202612100004_madar_family_security_helpers_and_rpcs.sql` | `3b14982c1a6079ed08ebe5f0579359ab53ebf704c8654545c8ee4337d8b6739f` | PASS (2x) | **APPLIED / VERIFIED** | Historical pre-execution note superseded by section 5 |
+| `202612100005_madar_family_rls_policies.sql` | `865f1df3b573f424f80110df5abd243c6c1d65d5580a00a246f539063813cda8` | PASS (2x) | **APPLIED / VERIFIED** | Historical pre-execution note superseded by section 5 |
+| `202612100006_madar_family_grants.sql` | `23dae07692525dbc15ba6218e57d1fdc49bfb4be000ca90a5d33a1e92636c84d` | PASS (2x) | **APPLIED / VERIFIED** | Historical pre-execution note superseded by section 5 |
+| `202612100007_madar_family_handle_new_user_fix.sql` | `52a969727a5d945d30d29cd3eaabce4b0e21e3b35650ea1183ec82560edc76f0` | PASS (2x) | **APPLIED / VERIFIED** | Historical pre-execution note superseded by section 5 |
 | `202612100008_madar_family_announcements_and_messaging.sql` | `490e655948352fa73b8d0f32a67942aebc53aaf0ac320c980859353fd43aa897` | PASS (2x) | **APPLIED / VERIFIED + SECURITY HARDENED** | Trigger function no longer executable by `anon` |
 | `202612100009_madar_family_notifications_and_outbox.sql` | `3c45c843dc6d84fbfa20299a7dab1fd6831c93073f6767fd0ef26d1c2d359f96` | PASS (2x) | **APPLIED / VERIFIED + SECURITY HARDENED** | Trigger functions no longer executable by `anon` |
-| `202612100010_madar_family_parent_rpcs.sql` | `ac4209f7366b6d36ef6e81bae58d14259b9f7add2e8a991fc2b7de9c891b19a8` | PASS (2x) | **PENDING (Blocked on Backup Gate)** | Ready for Phase E |
-| `202612100011_madar_family_student_rpcs.sql` | `381018c34dcd41ba240b38c68bd9585a184204a5967d02be3d308770dea3dadc` | PASS (2x) | **PENDING (Blocked on Backup Gate)** | Ready for Phase E |
-| `202612100012_madar_family_announcements_messaging_rpcs.sql` | `4c8b234fb00228aa8845b56eab4b37438ab437470a8750f0909f06a49c3ffa` | PASS (2x) | **PENDING (Blocked on Backup Gate)** | Ready for Phase E |
+| `202612100010_madar_family_parent_rpcs.sql` | `ac4209f7366b6d36ef6e81bae58d14259b9f7add2e8a991fc2b7de9c891b19a8` | PASS (2x) | **APPLIED / VERIFIED** | Historical pre-execution note superseded by section 5 |
+| `202612100011_madar_family_student_rpcs.sql` | `381018c34dcd41ba240b38c68bd9585a184204a5967d02be3d308770dea3dadc` | PASS (2x) | **APPLIED / VERIFIED** | Historical pre-execution note superseded by section 5 |
+| `202612100012_madar_family_announcements_messaging_rpcs.sql` | `4c8b234fb00228aa8845b56eab4b37438ab437470a8750f0909f06a49c3ffa` | PASS (2x) | **APPLIED / VERIFIED** | Historical pre-execution note superseded by section 5 |
 | `202612100013_madar_family_phase2_rls_and_grants.sql` | `b3f760f721689664108a560ced796b3230f40851a03309f73b02109874c41ea2` | PASS (2x) | **APPLIED / VERIFIED + SECURITY CORRECTED** | Family RPCs explicitly revoked from `PUBLIC/anon` |
-| `202612100014_madar_family_performance_indexes.sql` | `c79d055ebd8d66e10f0015775239c0c4eebb209f4ee8768fc53f24501cf40d69` | PASS (2x) | **PENDING (Blocked on Backup Gate)** | Ready for Phase E |
-| `202612100015_madar_family_storage_bucket.sql` | `cdb23f5cdc9eccec2ae995eb53c7e98546102cd10e9af92cc270d1beb7980716` | PASS (2x) | **PENDING (Blocked on Backup Gate + `storage` schema permissions)** | Requires owner/Dashboard role for `storage.buckets` |
-| `202612100016_madar_family_trigger_fail_safe.sql` | `27313c64ccdac994c4007c2cdcc1e30fc9f7d2d4c51e04f3376303e24646d5ad` | PASS (2x) | **PENDING (Blocked on Backup Gate)** | Ready for Phase D |
+| `202612100014_madar_family_performance_indexes.sql` | `c79d055ebd8d66e10f0015775239c0c4eebb209f4ee8768fc53f24501cf40d69` | PASS (2x) | **APPLIED / VERIFIED** | Historical pre-execution note superseded by section 5 |
+| `202612100015_madar_family_storage_bucket.sql` | `cdb23f5cdc9eccec2ae995eb53c7e98546102cd10e9af92cc270d1beb7980716` | PASS (2x) | **APPLIED / VERIFIED** | Historical pre-execution note superseded by section 5 |
+| `202612100016_madar_family_trigger_fail_safe.sql` | `27313c64ccdac994c4007c2cdcc1e30fc9f7d2d4c51e04f3376303e24646d5ad` | PASS (2x) | **APPLIED / VERIFIED** | Historical pre-execution note superseded by section 5 |
 
 ---
 
 ## 2. Edge Functions & Secrets Verification
 - **Currently Deployed on `oknpfsvmopdsgsfbbdcs` (9 functions):** `send-subscription-receipt`, `waha-session`, `send-teacher-broadcast`, `invite-secretary`, `subscription-payment-notify`, `studentmanager-notification-worker`, `admin-delete-teacher`, `waha-webhook`, `subscription-review`.
 - **Family Edge Functions Status:**
-  - `madar-family-auth-signup`: **NOT DEPLOYED** (blocked by Backup Gate).
-  - `dispatch-family-notifications`: **NOT DEPLOYED** (blocked by Backup Gate). Local Forward Fix applied: reads `FCM_SERVICE_ACCOUNT_JSON ?? FIREBASE_SERVICE_ACCOUNT_JSON` (Production secret `FIREBASE_SERVICE_ACCOUNT_JSON` already exists in Supabase Secrets).
+  - `madar-family-auth-signup`: **DEPLOYED / ACTIVE, version 1**.
+  - `dispatch-family-notifications`: **DEPLOYED / ACTIVE, version 1**. Reads `FCM_SERVICE_ACCOUNT_JSON ?? FIREBASE_SERVICE_ACCOUNT_JSON` server-side only.
 - **Storage Bucket (`family-message-attachments`):** **NOT CREATED** (`supabase storage ls --linked --experimental` lists only `teacher-avatars/`, `subscription-receipts/`, `magar/`, `madar1/`).
 
 ---
