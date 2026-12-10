@@ -1,13 +1,22 @@
-import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
-
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.secrets)
-  alias(libs.plugins.google.services)
   alias(libs.plugins.kotlin.serialization)
 }
+
+fun configValue(name: String, fallback: String): String =
+  providers.gradleProperty(name)
+    .orElse(providers.environmentVariable(name))
+    .orElse(fallback)
+    .get()
+
+fun quoteBuildConfig(value: String): String =
+  "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+
+val supabaseUrl = configValue("SUPABASE_URL", "https://placeholder.supabase.co")
+val supabaseAnonKey = configValue("SUPABASE_ANON_KEY", "placeholder-key")
 
 android {
   namespace = "com.example"
@@ -20,11 +29,14 @@ android {
     versionCode = 1
     versionName = "1.0"
 
+    // Values come from local Gradle properties or environment variables. The fallback values
+    // keep CI and preview/unit-test builds safe without pretending to be production config.
+    buildConfigField("String", "SUPABASE_URL", quoteBuildConfig(supabaseUrl))
+    buildConfigField("String", "SUPABASE_ANON_KEY", quoteBuildConfig(supabaseAnonKey))
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  // Do not remove or modify these signingConfigs. They are necessary for building, installing,
-  // and updating Android apps in AI Studio.
   signingConfigs {
     create("release") {
       val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
@@ -32,12 +44,6 @@ android {
       storePassword = System.getenv("STORE_PASSWORD")
       keyAlias = "upload"
       keyPassword = System.getenv("KEY_PASSWORD")
-    }
-    create("debugConfig") {
-      storeFile = file("${rootDir}/debug.keystore")
-      storePassword = "android"
-      keyAlias = "androiddebugkey"
-      keyPassword = "android"
     }
   }
 
@@ -51,9 +57,8 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("debugConfig")
+      // Use the Android Gradle Plugin's generated debug keystore. No local keystore is required
+      // in the public repository or in CI.
     }
   }
   compileOptions {
@@ -89,8 +94,6 @@ secrets {
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
 }
-
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.

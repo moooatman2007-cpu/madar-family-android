@@ -13,6 +13,8 @@ Required client configuration names:
 - `SUPABASE_URL`
 - `SUPABASE_ANON_KEY`
 
+For local builds, pass them as Gradle properties (`-PSUPABASE_URL=... -PSUPABASE_ANON_KEY=...`) or environment variables with the same names. CI uses safe placeholders when they are absent.
+
 The anon/publishable key may be used by the Android client only with the deployed RLS and RPC grants. Never place `SUPABASE_SERVICE_ROLE_KEY`, database passwords, FCM credentials, or dispatch secrets in the app, repository, or `.env.example`.
 
 ## Backend source
