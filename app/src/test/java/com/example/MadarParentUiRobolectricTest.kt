@@ -24,7 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [35])
 class MadarParentUiRobolectricTest {
 
     @get:Rule
@@ -183,7 +183,7 @@ class MadarParentUiRobolectricTest {
     }
 
     @Test
-    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
+    @Config(sdk = [35], qualifiers = "w840dp-h600dp")
     fun `large tablet configuration renders home dashboard cleanly`() {
         composeRule.setContent {
             MadarAppRoot(
