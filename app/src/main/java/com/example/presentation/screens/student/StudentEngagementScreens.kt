@@ -590,7 +590,12 @@ fun StudentMessageThreadScreen(
                         modifier = Modifier
                             .weight(1f)
                             .testTag("student_message_draft_input"),
-                        placeholder = { Text("الإرسال يتطلب تفعيل الخلفية...") },
+                        placeholder = {
+                            Text(
+                                if (thread?.isMessagingBackendEnabled == true) "اكتب رسالتك للمعلم..."
+                                else "الإرسال يتطلب تفعيل الخلفية...",
+                            )
+                        },
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = MaterialTheme.colorScheme.secondary,
@@ -603,7 +608,13 @@ fun StudentMessageThreadScreen(
                         shape = RoundedCornerShape(12.dp),
                     ) {
                         IconButton(
-                            onClick = { onAttemptSend(draft) },
+                            onClick = {
+                                val text = draft
+                                if (thread?.isMessagingBackendEnabled == true && text.isNotBlank()) {
+                                    draft = ""
+                                }
+                                onAttemptSend(text)
+                            },
                             modifier = Modifier.testTag("student_message_send_btn"),
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "إرسال", tint = MaterialTheme.colorScheme.onSecondary)

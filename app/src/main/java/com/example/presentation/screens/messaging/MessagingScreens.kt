@@ -216,7 +216,10 @@ fun MessageThreadScreen(
                             .weight(1f)
                             .testTag("message_draft_input"),
                         placeholder = {
-                            Text("الخدمة غير مفعلة حاليًا (واجهة معاينة)...")
+                            Text(
+                                if (thread?.isMessagingBackendEnabled == true) "اكتب رسالتك هنا..."
+                                else "الخدمة غير مفعلة حاليًا (واجهة معاينة)...",
+                            )
                         },
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -230,7 +233,13 @@ fun MessageThreadScreen(
                         shape = RoundedCornerShape(12.dp),
                     ) {
                         IconButton(
-                            onClick = { onAttemptSend(draft) },
+                            onClick = {
+                                val text = draft
+                                if (thread?.isMessagingBackendEnabled == true && text.isNotBlank()) {
+                                    draft = ""
+                                }
+                                onAttemptSend(text)
+                            },
                             modifier = Modifier.testTag("message_send_btn"),
                         ) {
                             Icon(
@@ -259,18 +268,20 @@ fun MessageThreadScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item(key = "thread_notice") {
-                    MadarEditorialBand {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            MadarBadge(text = "خدمة غير مفعلة", tone = MadarBadgeTone.WARNING)
-                            Text(
-                                text = "محادثة مستقلة بين ولي الأمر و${thread.teacherName} (${thread.studentName})",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ext.navyHeading,
-                            )
+                if (thread.isMessagingBackendEnabled.not()) {
+                    item(key = "thread_notice") {
+                        MadarEditorialBand {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                MadarBadge(text = "خدمة غير مفعلة", tone = MadarBadgeTone.WARNING)
+                                Text(
+                                    text = "محادثة مستقلة بين ولي الأمر و${thread.teacherName} (${thread.studentName})",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ext.navyHeading,
+                                )
+                            }
                         }
                     }
                 }

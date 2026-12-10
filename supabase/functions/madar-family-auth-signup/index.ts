@@ -1,0 +1,191 @@
+// ============================================================================
+// MADAR FAMILY — Edge Function: madar-family-auth-signup
+// Server-controlled signup for PARENT and STUDENT accounts.
+// Sets raw_app_meta_data.account_origin = 'madar_family' using service_role
+// so handle_new_user() NEVER creates a teacher/grade record.
+// ============================================================================
+
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+
+interface SignupRequestBody {
+  accountType: "PARENT" | "STUDENT";
+  email: string;
+  password: string;
+  fullName?: string;
+  phone?: string;
+  studentInviteCode?: string;
+}
+
+function jsonResponse(status: number, body: Record<string, unknown>) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+async function sha256Hex(rawCode: string): Promise<string | null> {
+  const clean = rawCode.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  if (clean.length < 8) return null;
+  const bytes = new TextEncoder().encode(clean);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+const signupAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function checkSignupRateLimit(key: string): boolean {
+  const now = Date.now();
+  const entry = signupAttempts.get(key);
+  if (!entry || entry.resetAt <= now) {
+    signupAttempts.set(key, { count: 1, resetAt: now + 15 * 60 * 1000 });
+    return true;
+  }
+  if (entry.count >= 10) return false;
+  entry.count += 1;
+  return true;
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method !== "POST") {
+    return jsonResponse(405, { error_code: "METHOD_NOT_ALLOWED", message: "POST required" });
+  }
+
+  const clientIp = (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
+  if (!checkSignupRateLimit(clientIp)) {
+    return jsonResponse(429, { error_code: "RATE_LIMITED", message: "Too many signup attempts. Please wait." });
+  }
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+
+  if (!supabaseUrl || !serviceRoleKey || !anonKey) {
+    return jsonResponse(500, { error_code: "TEMPORARY_FAILURE", message: "Server configuration missing" });
+  }
+
+  let body: SignupRequestBody;
+  try {
+    body = await req.json();
+  } catch {
+    return jsonResponse(400, { error_code: "INVALID_REQUEST", message: "Invalid JSON payload" });
+  }
+
+  const accountType = body.accountType;
+  const email = (body.email ?? "").trim().toLowerCase();
+  const password = body.password ?? "";
+  const fullName = (body.fullName ?? "").trim();
+  const phone = (body.phone ?? "").trim();
+
+  if (accountType !== "PARENT" && accountType !== "STUDENT") {
+    return jsonResponse(400, { error_code: "INVALID_ROLE", message: "accountType must be PARENT or STUDENT" });
+  }
+  if (!email || !email.includes("@")) {
+    return jsonResponse(400, { error_code: "INVALID_REQUEST", message: "Valid email is required" });
+  }
+  if (password.length < 8) {
+    return jsonResponse(400, { error_code: "WEAK_PASSWORD", message: "Password must be at least 8 characters" });
+  }
+
+  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+
+  if (accountType === "PARENT" && !fullName) {
+    return jsonResponse(400, { error_code: "INVALID_REQUEST", message: "Full name is required for parent signup" });
+  }
+
+  // For STUDENT signup, pre-verify invitation code exists, is active, and is unexpired BEFORE creating auth user
+  if (accountType === "STUDENT") {
+    const inviteHash = await sha256Hex(body.studentInviteCode ?? "");
+    if (!inviteHash) {
+      return jsonResponse(400, { error_code: "INVALID_INVITATION", message: "Valid student invitation code is required" });
+    }
+
+    const { data: inv, error: invErr } = await adminClient
+      .from("student_account_invitations")
+      .select("id, family_student_id, status, expires_at")
+      .eq("code_hash", inviteHash)
+      .maybeSingle();
+
+    if (invErr || !inv) {
+      return jsonResponse(400, { error_code: "INVALID_INVITATION", message: "Student invitation code is invalid" });
+    }
+    if (inv.status !== "active") {
+      return jsonResponse(409, { error_code: "INVITATION_USED", message: "Student invitation is no longer active" });
+    }
+    if (new Date(inv.expires_at).getTime() <= Date.now()) {
+      return jsonResponse(410, { error_code: "INVITATION_EXPIRED", message: "Student invitation has expired" });
+    }
+  }
+
+  // Create Auth user with Server-Controlled app_metadata
+  const { data: created, error: createErr } = await adminClient.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: false,
+    user_metadata: {
+      full_name: fullName || undefined,
+      phone: phone || undefined,
+    },
+    app_metadata: {
+      account_origin: "madar_family",
+      family_signup_intent: accountType,
+    },
+  });
+
+  if (createErr || !created.user) {
+    const rawMsg = (createErr?.message ?? "").toLowerCase();
+    const isDuplicate = rawMsg.includes("already") || rawMsg.includes("exists") || rawMsg.includes("registered");
+    return jsonResponse(isDuplicate ? 409 : 400, {
+      error_code: isDuplicate ? "DUPLICATE_ACCOUNT" : "SIGNUP_FAILED",
+      message: isDuplicate ? "An account with this email already exists." : "Could not create account.",
+    });
+  }
+
+  // If STUDENT, redeem the invitation immediately using a short-lived user session or service call
+  if (accountType === "STUDENT") {
+    const userClient = createClient(supabaseUrl, anonKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+
+    // Confirm or sign in only if email confirmation is disabled; otherwise return pending verification
+    const { data: signInData } = await userClient.auth.signInWithPassword({ email, password });
+    if (signInData.session) {
+      const { data: redeemData, error: redeemErr } = await userClient.rpc(
+        "redeem_student_account_invitation",
+        { p_code: body.studentInviteCode },
+      );
+
+      if (redeemErr || !redeemData?.[0]?.success) {
+        // Rollback created orphan auth user on redemption failure
+        await adminClient.auth.admin.deleteUser(created.user.id);
+        return jsonResponse(400, {
+          error_code: redeemData?.[0]?.error_code ?? "INVITATION_FAILED",
+          message: redeemData?.[0]?.error_message ?? "Failed to bind student account",
+        });
+      }
+
+      return jsonResponse(201, {
+        user_id: created.user.id,
+        account_type: "STUDENT",
+        bound_student_id: redeemData[0].family_student_id,
+        requires_email_verification: false,
+      });
+    }
+
+    return jsonResponse(201, {
+      user_id: created.user.id,
+      account_type: "STUDENT",
+      requires_email_verification: true,
+      next_step: "verify_email_then_call_redeem_student_account_invitation",
+    });
+  }
+
+  return jsonResponse(201, {
+    user_id: created.user.id,
+    account_type: "PARENT",
+    requires_email_verification: true,
+  });
+});

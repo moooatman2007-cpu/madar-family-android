@@ -1,0 +1,276 @@
+package com.example.data.repository
+
+import com.example.data.SupabaseClientProvider
+import com.example.data.remote.*
+import com.example.domain.model.*
+import com.example.domain.repository.StudentDataRepository
+import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * Student-scoped Supabase repository.
+ * Identity is strictly derived server-side from auth.uid() -> family_students.student_user_id.
+ * Never requests arbitrary student IDs and never accesses payments or sibling records.
+ */
+class SupabaseStudentRepository(
+    override val boundStudentId: String,
+) : StudentDataRepository {
+    override val isPreviewSource: Boolean = false
+
+    private val client get() = SupabaseClientProvider.client
+
+    override suspend fun getStudentProfile(): ScreenUiState<StudentProfileSummary> = runCatching {
+        val dto = client.postgrest.rpc("get_student_profile").decodeList<StudentProfileDto>().firstOrNull()
+            ?: return ScreenUiState.Error("ملف الطالب غير متاح", "تعذر تحميل ملف الطالب.")
+        val attLabel = when (dto.todayAttendanceStatus?.uppercase()) {
+            "PRESENT" -> "حاضر اليوم"
+            "ABSENT" -> "غائب اليوم"
+            "LATE" -> "متأخر اليوم"
+            "EXCUSED" -> "بعذر اليوم"
+            else -> "لم تُرصد حصة اليوم"
+        }
+        ScreenUiState.Success(
+            StudentProfileSummary(
+                id = dto.familyStudentId,
+                fullName = dto.displayName,
+                email = "",
+                studentCode = dto.familyStudentId.take(8).uppercase(),
+                gradeLevel = dto.gradeNames.firstOrNull() ?: "ملف الطالب",
+                schoolName = dto.centerNames.firstOrNull() ?: "مدار للأسرة",
+                avatarColorIndex = MadarDtoMappers.accentIndexFor(dto.familyStudentId),
+                trackingStatus = if (dto.pendingHomeworkCount > 0) TrackingStatus.NEW_UPDATES else TrackingStatus.ON_TRACK,
+                teachersCount = dto.teachersCount,
+                pendingHomeworkCount = dto.pendingHomeworkCount,
+                upcomingExamsCount = 0,
+                todayAttendanceLabel = attLabel,
+                isPreviewMode = false,
+            ),
+        )
+    }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل ملف الطالب") }
+
+    override suspend fun getLinkedTeachers(): ScreenUiState<List<TeacherLink>> = runCatching {
+        val rows = client.postgrest.rpc("get_student_teachers").decodeList<ChildTeacherDto>()
+        if (rows.isEmpty()) return ScreenUiState.Empty("لا يوجد مدرسون مرتبطون بعد", "اطلب من ولي الأمر ربط مدرسك لتظهر بياناته هنا.")
+        ScreenUiState.Success(rows.map(MadarDtoMappers::mapTeacherLink))
+    }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل المدرسين") }
+
+    override suspend fun getRecentActivities(): ScreenUiState<List<ActivityEvent>> = runCatching {
+        val hw = client.postgrest.rpc(
+            function = "get_student_homework",
+            parameters = buildJsonObject { put("p_limit", 10); put("p_offset", 0) },
+        ).decodeList<HomeworkDto>()
+        val ex = client.postgrest.rpc(
+            function = "get_student_exams",
+            parameters = buildJsonObject { put("p_limit", 10); put("p_offset", 0) },
+        ).decodeList<ExamDto>()
+        val combined = buildList {
+            hw.forEach {
+                add(
+                    ActivityEvent(
+                        id = it.sourceId,
+                        studentId = it.familyStudentId,
+                        studentName = "",
+                        teacherId = it.teacherId,
+                        teacherName = it.teacherName,
+                        eventTypeLabel = "واجب",
+                        title = it.title,
+                        timestampLabel = it.homeworkDate,
+                        destination = NotificationDestination.HOMEWORK,
+                    ),
+                )
+            }
+            ex.forEach {
+                add(
+                    ActivityEvent(
+                        id = it.sourceId,
+                        studentId = it.familyStudentId,
+                        studentName = "",
+                        teacherId = it.teacherId,
+                        teacherName = it.teacherName,
+                        eventTypeLabel = "اختبار",
+                        title = it.examName,
+                        timestampLabel = it.examDate,
+                        destination = NotificationDestination.EXAMS,
+                    ),
+                )
+            }
+        }.sortedByDescending { it.timestampLabel }
+        if (combined.isEmpty()) return ScreenUiState.Empty("لا توجد أنشطة حديثة", "ستظهر تحديثات الحضور والواجبات والاختبارات هنا.")
+        ScreenUiState.Success(combined.take(15))
+    }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الأنشطة") }
+
+    override suspend fun getUpcomingScheduleItems(): ScreenUiState<List<UpcomingScheduleItem>> = runCatching {
+        val rows = client.postgrest.rpc("get_student_schedule").decodeList<ScheduleDto>()
+        if (rows.isEmpty()) return ScreenUiState.Empty("لا توجد حصص قادمة", "ستظهر حصصك المجدولة هنا.")
+        ScreenUiState.Success(
+            rows.take(10).map { dto ->
+                val (_, dayLabel) = MadarDtoMappers.dayOfWeekToIndex(dto.dayOfWeek)
+                UpcomingScheduleItem(
+                    id = "${dto.sourceId}_${dto.dayOfWeek}",
+                    studentId = dto.familyStudentId,
+                    teacherId = dto.teacherId,
+                    teacherName = dto.teacherName,
+                    subjectName = dto.subjectName ?: "مادة دراسية",
+                    title = dto.groupName,
+                    timeLabel = "$dayLabel • ${dto.startTime.take(5)} - ${dto.endTime.take(5)}",
+                    isExam = false,
+                    accentIndex = MadarDtoMappers.accentIndexFor(dto.teacherId),
+                )
+            },
+        )
+    }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الحصص القادمة") }
+
+    override suspend fun getAttendanceRecords(): ScreenUiState<List<AttendanceRecord>> = runCatching {
+        val rows = client.postgrest.rpc(
+            function = "get_student_attendance",
+            parameters = buildJsonObject { put("p_limit", 50); put("p_offset", 0) },
+        ).decodeList<AttendanceDto>()
+        if (rows.isEmpty()) return ScreenUiState.Empty("لا يوجد سجل حضور", "لم تُسجل حصص حضور لك بعد.")
+        ScreenUiState.Success(rows.map(MadarDtoMappers::mapAttendance))
+    }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل سجل الحضور") }
+
+    override suspend fun getHomeworkTasks(): ScreenUiState<List<HomeworkTask>> = runCatching {
+        val rows = client.postgrest.rpc(
+            function = "get_student_homework",
+            parameters = buildJsonObject { put("p_limit", 50); put("p_offset", 0) },
+        ).decodeList<HomeworkDto>()
+        if (rows.isEmpty()) return ScreenUiState.Empty("لا توجد واجبات", "ستظهر واجباتك المضافة هنا.")
+        ScreenUiState.Success(rows.map { MadarDtoMappers.mapHomework(it) })
+    }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الواجبات") }
+
+    override suspend fun getExamResults(): ScreenUiState<List<ExamResult>> = runCatching {
+        val rows = client.postgrest.rpc(
+            function = "get_student_exams",
+            parameters = buildJsonObject { put("p_limit", 50); put("p_offset", 0) },
+        ).decodeList<ExamDto>()
+        if (rows.isEmpty()) return ScreenUiState.Empty("لا توجد اختبارات", "لم تُرصد نتائج اختبارات بعد.")
+        ScreenUiState.Success(rows.map(MadarDtoMappers::mapExam))
+    }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الاختبارات") }
+
+    override suspend fun getSubjectProgressSeries(): ScreenUiState<List<SubjectProgressSeries>> = runCatching {
+        val rows = client.postgrest.rpc("get_student_academic_progress").decodeList<AcademicProgressDto>()
+        if (rows.isEmpty()) return ScreenUiState.Empty("لا توجد بيانات تقدم", "يظهر التقدم عند توفر نتائج اختبارات.")
+        ScreenUiState.Success(MadarDtoMappers.mapProgressSeries(rows))
+    }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل التقدم الدراسي") }
+
+    override suspend fun getTeacherEvaluations(): ScreenUiState<List<TeacherEvaluation>> = runCatching {
+        val rows = client.postgrest.rpc(
+            function = "get_student_recitations",
+            parameters = buildJsonObject { put("p_limit", 30); put("p_offset", 0) },
+        ).decodeList<RecitationDto>()
+        if (rows.isEmpty()) return ScreenUiState.Empty("لا توجد تقييمات تسميع", "ستظهر تقييمات التسميع والملاحظات هنا.")
+        ScreenUiState.Success(
+            rows.map { dto ->
+                TeacherEvaluation(
+                    id = dto.sourceId,
+                    studentId = dto.familyStudentId,
+                    teacherId = dto.teacherId,
+                    teacherName = dto.teacherName,
+                    subjectName = dto.subjectName ?: "مادة دراسية",
+                    periodLabel = dto.recitationDate,
+                    ratingLabel = if (dto.score != null && dto.maxScore != null) "${dto.score}/${dto.maxScore}" else "تقييم",
+                    strengths = dto.content.ifBlank { dto.title },
+                    recommendations = dto.note ?: "",
+                    updatedAtLabel = dto.recitationDate,
+                )
+            },
+        )
+    }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل التقييمات") }
+
+    override suspend fun getAcademicReports(): ScreenUiState<List<AcademicReport>> = runCatching {
+        val rows = client.postgrest.rpc(
+            function = "get_student_recitations",
+            parameters = buildJsonObject { put("p_limit", 30); put("p_offset", 0) },
+        ).decodeList<RecitationDto>()
+        if (rows.isEmpty()) return ScreenUiState.Empty("لا توجد تقارير", "ستظهر ملاحظات التسميع والتقارير هنا.")
+        ScreenUiState.Success(
+            rows.map { dto ->
+                AcademicReport(
+                    id = dto.sourceId,
+                    studentId = dto.familyStudentId,
+                    studentName = "",
+                    teacherId = dto.teacherId,
+                    teacherName = dto.teacherName,
+                    subjectName = dto.subjectName ?: "مادة دراسية",
+                    category = ReportCategory.PROGRESS,
+                    periodLabel = dto.title,
+                    reportDateLabel = dto.recitationDate,
+                    summaryText = dto.note?.ifBlank { dto.content } ?: dto.content,
+                    highlights = listOfNotNull(
+                        if (dto.score != null && dto.maxScore != null) "الدرجة" to "${dto.score} / ${dto.maxScore}" else null,
+                    ),
+                    supportsExport = false,
+                )
+            },
+        )
+    }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل التقارير") }
+
+    override suspend fun getWeeklySchedule(): ScreenUiState<List<ScheduleSession>> = runCatching {
+        val rows = client.postgrest.rpc("get_student_schedule").decodeList<ScheduleDto>()
+        if (rows.isEmpty()) return ScreenUiState.Empty("الجدول الأسبوعي فارغ", "ستظهر حصصك المجدولة هنا.")
+        ScreenUiState.Success(rows.map { MadarDtoMappers.mapSchedule(it) })
+    }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الجدول") }
+
+    override suspend fun getAnnouncements(): ScreenUiState<List<AnnouncementItem>> = runCatching {
+        val rows = client.postgrest.rpc(
+            function = "get_student_announcements",
+            parameters = buildJsonObject { put("p_limit", 40); put("p_offset", 0) },
+        ).decodeList<AnnouncementDto>()
+        if (rows.isEmpty()) return ScreenUiState.Empty("لا توجد إعلانات", "ستظهر إعلانات معلميك هنا.")
+        ScreenUiState.Success(rows.map(MadarDtoMappers::mapAnnouncement))
+    }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الإعلانات") }
+
+    override suspend fun getNotifications(): ScreenUiState<List<NotificationItem>> = runCatching {
+        val rows = client.postgrest.rpc(
+            function = "get_student_notifications",
+            parameters = buildJsonObject { put("p_limit", 50); put("p_offset", 0) },
+        ).decodeList<FamilyNotificationDto>()
+        if (rows.isEmpty()) return ScreenUiState.Empty("لا توجد إشعارات", "ستصلك تنبيهات الحضور والواجبات والاختبارات هنا.")
+        // Defense-in-depth: never render PAYMENT notifications in student experience
+        ScreenUiState.Success(
+            rows.map(MadarDtoMappers::mapNotification)
+                .filter { it.type != NotificationType.PAYMENT && it.destination != NotificationDestination.PAYMENTS },
+        )
+    }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الإشعارات") }
+
+    override suspend fun getMessageThreads(): ScreenUiState<List<MessageThread>> = runCatching {
+        val threads = client.postgrest.rpc("get_student_message_threads").decodeList<MessageThreadDto>()
+        if (threads.isEmpty()) return ScreenUiState.Empty("لا توجد محادثات", "تظهر القنوات المصرح بها من ولي الأمر هنا.")
+        val mapped = threads.map { t ->
+            val msgs = runCatching {
+                client.postgrest.rpc(
+                    function = "get_family_thread_messages",
+                    parameters = buildJsonObject { put("p_thread_id", t.threadId); put("p_limit", 50); put("p_offset", 0) },
+                ).decodeList<FamilyMessageDto>()
+            }.getOrDefault(emptyList())
+            MadarDtoMappers.mapMessages(t, msgs, selfIsStudent = true)
+        }
+        ScreenUiState.Success(mapped)
+    }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل المحادثات") }
+
+    override suspend fun evaluateTeacherJoinCode(code: String): LinkCodePreviewResult =
+        LinkCodePreviewResult(
+            validationState = LinkCodeValidationState.NEEDS_APPROVAL,
+            message = "ربط مدرس جديد يتم عبر كود الدعوة في حساب ولي الأمر، وبعدها يظهر المعلم تلقائياً في حساب الطالب.",
+        )
+
+    suspend fun sendMessage(threadId: String, body: String): Result<String> = runCatching {
+        client.postgrest.rpc(
+            function = "send_family_message",
+            parameters = buildJsonObject {
+                put("p_thread_id", threadId)
+                put("p_body", body.trim())
+            },
+        ).decodeAs<String>()
+    }
+
+    suspend fun markNotificationRead(notificationId: String) {
+        runCatching {
+            client.postgrest.rpc(
+                function = "mark_family_notification_read",
+                parameters = buildJsonObject { put("p_notification_id", notificationId) },
+            )
+        }
+    }
+}

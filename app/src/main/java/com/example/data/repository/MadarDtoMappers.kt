@@ -1,0 +1,220 @@
+package com.example.data.repository
+
+import com.example.data.remote.*
+import com.example.domain.model.*
+
+internal object MadarDtoMappers {
+
+    fun dayOfWeekToIndex(day: String): Pair<Int, String> = when (day.uppercase()) {
+        "SUNDAY" -> 0 to "الأحد"
+        "MONDAY" -> 1 to "الإثنين"
+        "TUESDAY" -> 2 to "الثلاثاء"
+        "WEDNESDAY" -> 3 to "الأربعاء"
+        "THURSDAY" -> 4 to "الخميس"
+        "FRIDAY" -> 5 to "الجمعة"
+        "SATURDAY" -> 6 to "السبت"
+        else -> 0 to day
+    }
+
+    fun mapAttendanceStatus(status: String): AttendanceStatus = when (status.uppercase()) {
+        "PRESENT" -> AttendanceStatus.PRESENT
+        "ABSENT" -> AttendanceStatus.ABSENT
+        "LATE" -> AttendanceStatus.LATE
+        "EXCUSED" -> AttendanceStatus.EXCUSED
+        else -> AttendanceStatus.PRESENT
+    }
+
+    fun mapHomeworkStatus(effectiveStatus: String): HomeworkStatus = when (effectiveStatus.uppercase()) {
+        "COMPLETED" -> HomeworkStatus.COMPLETED
+        "OVERDUE" -> HomeworkStatus.OVERDUE
+        "TODAY" -> HomeworkStatus.TODAY
+        "UPCOMING" -> HomeworkStatus.UPCOMING
+        else -> HomeworkStatus.ALL
+    }
+
+    fun mapAnnouncementCategory(type: String): AnnouncementCategory = when (type.uppercase()) {
+        "SCHEDULE" -> AnnouncementCategory.SCHEDULE
+        "EXAMS" -> AnnouncementCategory.EXAMS
+        "HOMEWORK" -> AnnouncementCategory.HOMEWORK
+        "IMPORTANT" -> AnnouncementCategory.IMPORTANT
+        else -> AnnouncementCategory.GENERAL
+    }
+
+    fun mapNotificationType(eventType: String): Pair<NotificationType, NotificationDestination> = when (eventType.uppercase()) {
+        "ATTENDANCE_RECORDED" -> NotificationType.ATTENDANCE to NotificationDestination.ATTENDANCE
+        "HOMEWORK_CREATED" -> NotificationType.NEW_HOMEWORK to NotificationDestination.HOMEWORK
+        "EXAM_CREATED" -> NotificationType.EXAM to NotificationDestination.EXAMS
+        "EXAM_RESULT_PUBLISHED", "RECITATION_RECORDED", "MONTHLY_REPORT_PUBLISHED" ->
+            NotificationType.RESULT to NotificationDestination.EXAMS
+        "ANNOUNCEMENT_PUBLISHED" -> NotificationType.ANNOUNCEMENT to NotificationDestination.ANNOUNCEMENTS
+        "LESSON_PAYMENT_RECORDED" -> NotificationType.PAYMENT to NotificationDestination.PAYMENTS
+        "FAMILY_MESSAGE_RECEIVED" -> NotificationType.TEACHER_UPDATE to NotificationDestination.TEACHER_DETAILS
+        else -> NotificationType.TEACHER_UPDATE to NotificationDestination.ANNOUNCEMENTS
+    }
+
+    fun accentIndexFor(id: String): Int = kotlin.math.abs(id.hashCode()) % 6
+
+    fun mapTeacherLink(dto: ChildTeacherDto): TeacherLink {
+        val scheduleSummary = listOfNotNull(dto.startTime?.take(5), dto.endTime?.take(5))
+            .takeIf { it.size == 2 }
+            ?.joinToString(" - ") ?: "حسب جدول المجموعة"
+        return TeacherLink(
+            id = dto.teacherId,
+            studentId = dto.familyStudentId,
+            teacherName = dto.teacherName,
+            subjectName = dto.subjectName ?: "مادة دراسية",
+            groupName = dto.groupName ?: "المجموعة الأساسية",
+            nextSessionLabel = scheduleSummary,
+            lastUpdateLabel = "مرتبط ومفعّل",
+            newHomeworkCount = 0,
+            accentIndex = accentIndexFor(dto.teacherId),
+            scheduleSummary = scheduleSummary,
+            roomOrPlatformLabel = dto.groupLocation ?: dto.centerName ?: "المركز التعليمي",
+            bioNote = dto.gradeName?.let { "الصف: $it" } ?: "",
+            isMessagingEnabled = true,
+        )
+    }
+
+    fun mapAttendance(dto: AttendanceDto): AttendanceRecord = AttendanceRecord(
+        id = dto.sourceId,
+        studentId = dto.familyStudentId,
+        teacherId = dto.teacherId,
+        teacherName = dto.teacherName,
+        subjectName = dto.subjectName ?: "مادة دراسية",
+        accentIndex = accentIndexFor(dto.teacherId),
+        dateLabel = dto.attendanceDate,
+        monthKey = dto.attendanceDate.take(7),
+        sessionTitle = dto.groupName ?: "حصة دراسية",
+        status = mapAttendanceStatus(dto.status),
+        absenceReason = null,
+        notes = dto.note,
+    )
+
+    fun mapHomework(dto: HomeworkDto, fallbackStudentName: String = ""): HomeworkTask = HomeworkTask(
+        id = dto.sourceId,
+        studentId = dto.familyStudentId,
+        studentName = dto.studentName ?: fallbackStudentName,
+        teacherId = dto.teacherId,
+        teacherName = dto.teacherName,
+        subjectName = dto.subjectName ?: "مادة دراسية",
+        accentIndex = accentIndexFor(dto.teacherId),
+        title = dto.title,
+        shortDescription = dto.description.ifBlank { dto.title },
+        instructions = dto.description,
+        dueDateLabel = dto.dueDate ?: dto.homeworkDate,
+        createdAtLabel = dto.homeworkDate,
+        status = mapHomeworkStatus(dto.effectiveStatus),
+        attachments = emptyList(),
+        supportsSubmission = false,
+    )
+
+    fun mapExam(dto: ExamDto): ExamResult = ExamResult(
+        id = dto.sourceId,
+        studentId = dto.familyStudentId,
+        teacherId = dto.teacherId,
+        teacherName = dto.teacherName,
+        subjectName = dto.subjectName ?: "مادة دراسية",
+        accentIndex = accentIndexFor(dto.teacherId),
+        title = dto.examName,
+        dateLabel = dto.examDate,
+        status = if (dto.score != null) ExamStatus.GRADED else ExamStatus.UPCOMING,
+        score = dto.score,
+        maxScore = dto.maxScore,
+        teacherEvaluationNote = dto.note,
+        detailsNote = dto.percentage?.let { "النسبة: $it%" },
+    )
+
+    fun mapProgressSeries(items: List<AcademicProgressDto>): List<SubjectProgressSeries> =
+        items.groupBy { it.teacherId }.map { (teacherId, rows) ->
+            val first = rows.first()
+            SubjectProgressSeries(
+                teacherId = teacherId,
+                teacherName = first.teacherName,
+                subjectName = first.subjectName ?: "مادة دراسية",
+                accentIndex = accentIndexFor(teacherId),
+                points = rows.map { it.examName.take(12) to (it.percentage?.toFloat() ?: 0f) },
+            )
+        }
+
+    fun mapSchedule(dto: ScheduleDto, fallbackStudentName: String = ""): ScheduleSession {
+        val (dayIdx, dayLabel) = dayOfWeekToIndex(dto.dayOfWeek)
+        return ScheduleSession(
+            id = "${dto.sourceId}_${dto.dayOfWeek}_${dto.familyStudentId}",
+            studentId = dto.familyStudentId,
+            studentName = dto.studentName ?: fallbackStudentName,
+            teacherId = dto.teacherId,
+            teacherName = dto.teacherName,
+            subjectName = dto.subjectName ?: "مادة دراسية",
+            accentIndex = accentIndexFor(dto.teacherId),
+            dayOfWeekIndex = dayIdx,
+            dayLabel = dayLabel,
+            startTime = dto.startTime.take(5),
+            endTime = dto.endTime.take(5),
+            locationOrLink = dto.location ?: dto.groupName,
+        )
+    }
+
+    fun mapAnnouncement(dto: AnnouncementDto): AnnouncementItem = AnnouncementItem(
+        id = dto.sourceId,
+        studentId = dto.familyStudentId,
+        teacherId = dto.teacherId,
+        teacherName = dto.teacherName,
+        subjectName = dto.subjectName ?: "مادة دراسية",
+        targetGroup = when (dto.targetScope) {
+            "selected_group" -> "مجموعة محددة"
+            "selected_students" -> "تنبيه خاص"
+            else -> "جميع طلاب المعلم"
+        },
+        category = mapAnnouncementCategory(dto.announcementType),
+        title = dto.title,
+        content = dto.body,
+        publishedAtLabel = (dto.publishedAt ?: dto.createdAt).take(10),
+        attachments = emptyList(),
+    )
+
+    fun mapNotification(dto: FamilyNotificationDto): NotificationItem {
+        val (type, dest) = mapNotificationType(dto.eventType)
+        return NotificationItem(
+            id = dto.id,
+            studentId = dto.familyStudentId ?: "",
+            studentName = "",
+            teacherId = dto.teacherId ?: "",
+            teacherName = "",
+            type = type,
+            title = dto.title,
+            body = dto.body,
+            timestampLabel = dto.createdAt.take(16).replace("T", " "),
+            isRead = dto.readAt != null,
+            isArchived = false,
+            destination = dest,
+        )
+    }
+
+    fun mapMessages(
+        threadDto: MessageThreadDto,
+        messages: List<FamilyMessageDto>,
+        selfIsStudent: Boolean = false,
+    ): MessageThread = MessageThread(
+        id = threadDto.threadId,
+        studentId = threadDto.familyStudentId,
+        studentName = threadDto.studentName ?: "",
+        teacherId = threadDto.teacherId,
+        teacherName = threadDto.teacherName,
+        subjectName = threadDto.subjectName ?: "مادة دراسية",
+        accentIndex = accentIndexFor(threadDto.teacherId),
+        lastMessagePreview = threadDto.lastMessagePreview ?: "ابدأ المحادثة مع المعلم",
+        lastTimestampLabel = threadDto.lastMessageAt?.take(16)?.replace("T", " ") ?: "",
+        isMessagingBackendEnabled = true,
+        messages = messages.reversed().map { msg ->
+            val fromFamily = if (selfIsStudent) msg.senderRole == "STUDENT" else msg.senderRole == "PARENT"
+            ChatMessage(
+                id = msg.messageId,
+                senderIsParent = fromFamily,
+                text = msg.body,
+                timestampLabel = msg.createdAt.take(16).replace("T", " "),
+                attachmentName = msg.attachmentPath?.substringAfterLast('/'),
+                deliveryStatusLabel = if (msg.readAt != null) "مقروءة" else "مرسلة",
+            )
+        },
+    )
+}

@@ -2,6 +2,7 @@ package com.example.presentation.state
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.repository.SupabaseParentRepository
 import com.example.domain.model.*
 import com.example.domain.repository.ParentDataRepository
 import com.example.domain.repository.UnconfiguredProductionRepository
@@ -53,6 +54,8 @@ data class ParentDashboardUiState(
     val notificationOnlyUnread: Boolean = false,
     val notificationSettings: NotificationSettingsState = NotificationSettingsState(),
     val linkCodeInput: String = "",
+    val linkTargetChildId: String? = null,
+    val linkStudentDisplayName: String = "",
     val linkCodeResult: LinkCodePreviewResult? = null,
     val messagingBlockedNotice: String? = null,
 ) {
@@ -253,6 +256,10 @@ class ParentDataViewModel(
     }
 
     fun markNotificationRead(notificationId: String) {
+        val repo = repository as? SupabaseParentRepository
+        if (repo != null) {
+            viewModelScope.launch { repo.markNotificationRead(notificationId) }
+        }
         _uiState.update { state ->
             val current = state.notifications
             if (current is ScreenUiState.Success) {
@@ -284,7 +291,9 @@ class ParentDataViewModel(
 
     fun toggleAllNotificationsSetting(enabled: Boolean) {
         _uiState.update {
-            it.copy(notificationSettings = it.notificationSettings.copy(allChildrenEnabled = enabled))
+            val next = it.notificationSettings.copy(allChildrenEnabled = enabled)
+            persistPrefs(next)
+            it.copy(notificationSettings = next)
         }
     }
 
@@ -308,23 +317,97 @@ class ParentDataViewModel(
         _uiState.update {
             val set = it.notificationSettings.enabledTypes.toMutableSet()
             if (type in set) set.remove(type) else set.add(type)
-            it.copy(notificationSettings = it.notificationSettings.copy(enabledTypes = set))
+            val next = it.notificationSettings.copy(enabledTypes = set)
+            persistPrefs(next)
+            it.copy(notificationSettings = next)
         }
+    }
+
+    private fun persistPrefs(settings: NotificationSettingsState) {
+        val repo = repository as? SupabaseParentRepository ?: return
+        viewModelScope.launch { repo.saveNotificationPreferences(settings) }
     }
 
     fun updateLinkCodeInput(code: String) {
         _uiState.update { it.copy(linkCodeInput = code, linkCodeResult = null) }
     }
 
+    fun setLinkTargetChild(childId: String?) {
+        _uiState.update { it.copy(linkTargetChildId = childId) }
+    }
+
+    fun updateLinkStudentDisplayName(name: String) {
+        _uiState.update { it.copy(linkStudentDisplayName = name) }
+    }
+
     fun evaluateLinkCode(codeOverride: String? = null) {
         val code = codeOverride ?: _uiState.value.linkCodeInput
+        val targetChildId = _uiState.value.linkTargetChildId
+        val childDisplayName = _uiState.value.linkStudentDisplayName.ifBlank { null }
         viewModelScope.launch {
-            val result = repository.evaluateLinkCode(code)
+            val repo = repository
+            val result = if (repo is SupabaseParentRepository) {
+                repo.redeemLinkCode(
+                    code = code,
+                    targetFamilyStudentId = targetChildId,
+                    studentDisplayName = childDisplayName,
+                )
+            } else {
+                repo.evaluateLinkCode(code)
+            }
             _uiState.update {
                 it.copy(
                     linkCodeInput = code,
                     linkCodeResult = result,
                 )
+            }
+            if (result.validationState == LinkCodeValidationState.LINK_SUCCESS) {
+                refresh(targetChildId ?: _uiState.value.selectedChild?.id)
+            }
+        }
+    }
+
+    fun sendMessage(threadId: String, draft: String) {
+        if (draft.isBlank()) return
+        val repo = repository as? SupabaseParentRepository
+        if (repo == null) {
+            attemptSendMessage(draft)
+            return
+        }
+        viewModelScope.launch {
+            val res = repo.sendMessage(threadId, draft)
+            if (res.isSuccess) {
+                val refreshed = repo.getMessageThreads(null)
+                _uiState.update { it.copy(messageThreads = refreshed) }
+            } else {
+                _uiState.update {
+                    it.copy(messagingBlockedNotice = "تعذر إرسال الرسالة. يرجى التحقق من الاتصال والمحاولة مرة أخرى.")
+                }
+            }
+        }
+    }
+
+    fun openOrCreateTeacherThread(
+        studentId: String,
+        teacherId: String,
+        onOpened: (String) -> Unit,
+    ) {
+        val repo = repository as? SupabaseParentRepository
+        if (repo == null) {
+            onOpened("new_$teacherId")
+            return
+        }
+        viewModelScope.launch {
+            val res = repo.createOrOpenThread(studentId, teacherId)
+            val tid = res.getOrNull()
+            if (!tid.isNullOrBlank()) {
+                val refreshed = repo.getMessageThreads(null)
+                _uiState.update { it.copy(messageThreads = refreshed) }
+                onOpened(tid)
+            } else {
+                _uiState.update {
+                    it.copy(messagingBlockedNotice = "تعذر فتح قناة المحادثة مع هذا المعلم.")
+                }
             }
         }
     }

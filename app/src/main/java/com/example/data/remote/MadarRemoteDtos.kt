@@ -1,0 +1,328 @@
+package com.example.data.remote
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class AccountContextDto(
+    @SerialName("authenticated_user_id") val authenticatedUserId: String,
+    @SerialName("available_roles") val availableRoles: List<String> = emptyList(),
+    @SerialName("active_role") val activeRole: String? = null,
+    @SerialName("bound_student_id") val boundStudentId: String? = null,
+    @SerialName("children_count") val childrenCount: Int = 0,
+    @SerialName("account_status") val accountStatus: String = "unlinked",
+)
+
+@Serializable
+data class ParentProfileDto(
+    val id: String,
+    @SerialName("full_name") val fullName: String,
+    val phone: String? = null,
+    @SerialName("phone_verified_at") val phoneVerifiedAt: String? = null,
+    val email: String? = null,
+    val status: String = "active",
+)
+
+@Serializable
+data class ParentChildDto(
+    @SerialName("family_student_id") val familyStudentId: String,
+    @SerialName("display_name") val displayName: String,
+    val relationship: String = "guardian",
+    @SerialName("is_primary") val isPrimary: Boolean = false,
+    @SerialName("can_manage_links") val canManageLinks: Boolean = false,
+    @SerialName("can_view_payments") val canViewPayments: Boolean = false,
+    @SerialName("teachers_count") val teachersCount: Int = 0,
+    @SerialName("pending_homework_count") val pendingHomeworkCount: Int = 0,
+    @SerialName("upcoming_exams_count") val upcomingExamsCount: Int = 0,
+    @SerialName("absence_count_this_month") val absenceCountThisMonth: Int = 0,
+    @SerialName("today_attendance_status") val todayAttendanceStatus: String? = null,
+    @SerialName("has_student_account") val hasStudentAccount: Boolean = false,
+)
+
+@Serializable
+data class ChildTeacherDto(
+    @SerialName("student_teacher_link_id") val studentTeacherLinkId: String,
+    @SerialName("family_student_id") val familyStudentId: String,
+    @SerialName("teacher_student_id") val teacherStudentId: String,
+    @SerialName("teacher_id") val teacherId: String,
+    @SerialName("organization_id") val organizationId: String? = null,
+    @SerialName("student_name") val studentName: String? = null,
+    @SerialName("teacher_name") val teacherName: String,
+    @SerialName("subject_name") val subjectName: String? = null,
+    @SerialName("center_name") val centerName: String? = null,
+    @SerialName("grade_name") val gradeName: String? = null,
+    @SerialName("group_id") val groupId: String? = null,
+    @SerialName("group_name") val groupName: String? = null,
+    @SerialName("group_location") val groupLocation: String? = null,
+    @SerialName("start_time") val startTime: String? = null,
+    @SerialName("end_time") val endTime: String? = null,
+    @SerialName("student_code") val studentCode: String? = null,
+)
+
+@Serializable
+data class ActivityDto(
+    @SerialName("source_id") val sourceId: String,
+    @SerialName("family_student_id") val familyStudentId: String,
+    @SerialName("teacher_student_id") val teacherStudentId: String,
+    @SerialName("teacher_id") val teacherId: String,
+    @SerialName("organization_id") val organizationId: String? = null,
+    @SerialName("teacher_name") val teacherName: String,
+    @SerialName("event_type") val eventType: String,
+    val title: String,
+    @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
+data class AttendanceDto(
+    @SerialName("source_id") val sourceId: String,
+    @SerialName("family_student_id") val familyStudentId: String,
+    @SerialName("teacher_student_id") val teacherStudentId: String,
+    @SerialName("teacher_id") val teacherId: String,
+    @SerialName("organization_id") val organizationId: String? = null,
+    @SerialName("teacher_name") val teacherName: String,
+    @SerialName("subject_name") val subjectName: String? = null,
+    @SerialName("group_name") val groupName: String? = null,
+    @SerialName("attendance_date") val attendanceDate: String,
+    val status: String,
+    val note: String? = null,
+    @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
+data class HomeworkDto(
+    @SerialName("source_id") val sourceId: String,
+    @SerialName("family_student_id") val familyStudentId: String,
+    @SerialName("teacher_student_id") val teacherStudentId: String,
+    @SerialName("teacher_id") val teacherId: String,
+    @SerialName("organization_id") val organizationId: String? = null,
+    @SerialName("student_name") val studentName: String? = null,
+    @SerialName("teacher_name") val teacherName: String,
+    @SerialName("subject_name") val subjectName: String? = null,
+    val title: String,
+    val description: String = "",
+    @SerialName("homework_date") val homeworkDate: String,
+    @SerialName("due_date") val dueDate: String? = null,
+    @SerialName("db_status") val dbStatus: String,
+    @SerialName("effective_status") val effectiveStatus: String,
+    @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
+data class ExamDto(
+    @SerialName("source_id") val sourceId: String,
+    @SerialName("family_student_id") val familyStudentId: String,
+    @SerialName("teacher_student_id") val teacherStudentId: String,
+    @SerialName("teacher_id") val teacherId: String,
+    @SerialName("organization_id") val organizationId: String? = null,
+    @SerialName("teacher_name") val teacherName: String,
+    @SerialName("subject_name") val subjectName: String? = null,
+    @SerialName("exam_name") val examName: String,
+    @SerialName("exam_date") val examDate: String,
+    val score: Double? = null,
+    @SerialName("max_score") val maxScore: Double? = null,
+    val percentage: Double? = null,
+    val note: String? = null,
+    @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
+data class AcademicProgressDto(
+    @SerialName("teacher_id") val teacherId: String,
+    @SerialName("teacher_name") val teacherName: String,
+    @SerialName("subject_name") val subjectName: String? = null,
+    @SerialName("exam_id") val examId: String,
+    @SerialName("exam_name") val examName: String,
+    @SerialName("exam_date") val examDate: String,
+    val percentage: Double? = null,
+)
+
+@Serializable
+data class MonthlyReportDto(
+    @SerialName("source_id") val sourceId: String,
+    @SerialName("family_student_id") val familyStudentId: String,
+    @SerialName("teacher_student_id") val teacherStudentId: String,
+    @SerialName("teacher_id") val teacherId: String,
+    @SerialName("organization_id") val organizationId: String? = null,
+    @SerialName("teacher_name") val teacherName: String,
+    @SerialName("subject_name") val subjectName: String? = null,
+    @SerialName("report_year") val reportYear: Int,
+    @SerialName("report_month") val reportMonth: Int,
+    @SerialName("teacher_note") val teacherNote: String = "",
+    @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
+data class RecitationDto(
+    @SerialName("source_id") val sourceId: String,
+    @SerialName("family_student_id") val familyStudentId: String,
+    @SerialName("teacher_student_id") val teacherStudentId: String,
+    @SerialName("teacher_id") val teacherId: String,
+    @SerialName("organization_id") val organizationId: String? = null,
+    @SerialName("teacher_name") val teacherName: String,
+    @SerialName("subject_name") val subjectName: String? = null,
+    val title: String,
+    val content: String = "",
+    @SerialName("recitation_date") val recitationDate: String,
+    val score: Double? = null,
+    @SerialName("max_score") val maxScore: Double? = null,
+    val note: String? = null,
+    @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
+data class PaymentDto(
+    @SerialName("source_id") val sourceId: String,
+    @SerialName("family_student_id") val familyStudentId: String,
+    @SerialName("teacher_student_id") val teacherStudentId: String,
+    @SerialName("teacher_id") val teacherId: String,
+    @SerialName("organization_id") val organizationId: String? = null,
+    @SerialName("student_name") val studentName: String,
+    @SerialName("teacher_name") val teacherName: String,
+    @SerialName("subject_name") val subjectName: String? = null,
+    @SerialName("payment_year") val paymentYear: Int,
+    @SerialName("payment_month") val paymentMonth: Int,
+    val amount: Double,
+    @SerialName("is_paid") val isPaid: Boolean,
+    @SerialName("paid_at") val paidAt: String? = null,
+    @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
+data class ScheduleDto(
+    @SerialName("source_id") val sourceId: String,
+    @SerialName("family_student_id") val familyStudentId: String,
+    @SerialName("teacher_student_id") val teacherStudentId: String,
+    @SerialName("teacher_id") val teacherId: String,
+    @SerialName("organization_id") val organizationId: String? = null,
+    @SerialName("group_id") val groupId: String,
+    @SerialName("student_name") val studentName: String? = null,
+    @SerialName("teacher_name") val teacherName: String,
+    @SerialName("subject_name") val subjectName: String? = null,
+    @SerialName("group_name") val groupName: String,
+    @SerialName("day_of_week") val dayOfWeek: String,
+    @SerialName("start_time") val startTime: String,
+    @SerialName("end_time") val endTime: String,
+    val location: String? = null,
+)
+
+@Serializable
+data class AnnouncementDto(
+    @SerialName("source_id") val sourceId: String,
+    @SerialName("family_student_id") val familyStudentId: String,
+    @SerialName("teacher_student_id") val teacherStudentId: String,
+    @SerialName("teacher_id") val teacherId: String,
+    @SerialName("organization_id") val organizationId: String? = null,
+    @SerialName("student_name") val studentName: String? = null,
+    @SerialName("teacher_name") val teacherName: String,
+    @SerialName("subject_name") val subjectName: String? = null,
+    @SerialName("target_scope") val targetScope: String = "all_teacher_students",
+    @SerialName("announcement_type") val announcementType: String = "GENERAL",
+    val title: String,
+    val body: String,
+    @SerialName("published_at") val publishedAt: String? = null,
+    @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
+data class FamilyNotificationDto(
+    val id: String,
+    @SerialName("family_student_id") val familyStudentId: String? = null,
+    @SerialName("teacher_id") val teacherId: String? = null,
+    @SerialName("teacher_student_id") val teacherStudentId: String? = null,
+    @SerialName("event_type") val eventType: String,
+    val title: String,
+    val body: String,
+    @SerialName("delivery_status") val deliveryStatus: String,
+    @SerialName("read_at") val readAt: String? = null,
+    @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
+data class MessageThreadDto(
+    @SerialName("thread_id") val threadId: String,
+    @SerialName("family_student_id") val familyStudentId: String,
+    @SerialName("student_name") val studentName: String? = null,
+    @SerialName("teacher_id") val teacherId: String,
+    @SerialName("teacher_student_id") val teacherStudentId: String,
+    @SerialName("teacher_name") val teacherName: String,
+    @SerialName("subject_name") val subjectName: String? = null,
+    val status: String = "open",
+    @SerialName("last_message_preview") val lastMessagePreview: String? = null,
+    @SerialName("last_message_at") val lastMessageAt: String? = null,
+)
+
+@Serializable
+data class FamilyMessageDto(
+    @SerialName("message_id") val messageId: String,
+    @SerialName("thread_id") val threadId: String,
+    @SerialName("sender_user_id") val senderUserId: String,
+    @SerialName("sender_role") val senderRole: String,
+    @SerialName("message_type") val messageType: String = "text",
+    val body: String,
+    @SerialName("attachment_path") val attachmentPath: String? = null,
+    val status: String = "sent",
+    @SerialName("read_at") val readAt: String? = null,
+    @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
+data class PendingLinkDto(
+    @SerialName("link_id") val linkId: String,
+    @SerialName("link_kind") val linkKind: String,
+    @SerialName("family_student_id") val familyStudentId: String,
+    @SerialName("student_name") val studentName: String,
+    @SerialName("teacher_id") val teacherId: String? = null,
+    @SerialName("teacher_name") val teacherName: String? = null,
+    val status: String,
+    @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
+data class RedeemLinkResultDto(
+    val success: Boolean,
+    @SerialName("error_code") val errorCode: String? = null,
+    @SerialName("error_message") val errorMessage: String? = null,
+    @SerialName("family_student_id") val familyStudentId: String? = null,
+    @SerialName("student_teacher_link_id") val studentTeacherLinkId: String? = null,
+    @SerialName("link_status") val linkStatus: String? = null,
+)
+
+@Serializable
+data class StudentProfileDto(
+    @SerialName("family_student_id") val familyStudentId: String,
+    @SerialName("display_name") val displayName: String,
+    @SerialName("teachers_count") val teachersCount: Int = 0,
+    @SerialName("grade_names") val gradeNames: List<String> = emptyList(),
+    @SerialName("center_names") val centerNames: List<String> = emptyList(),
+    @SerialName("pending_homework_count") val pendingHomeworkCount: Int = 0,
+    @SerialName("today_attendance_status") val todayAttendanceStatus: String? = null,
+)
+
+@Serializable
+data class StudentAccountInvitationDto(
+    @SerialName("invitation_id") val invitationId: String,
+    @SerialName("invite_code") val inviteCode: String,
+    @SerialName("expires_at") val expiresAt: String,
+)
+
+@Serializable
+data class NotificationPreferencesDto(
+    @SerialName("user_id") val userId: String,
+    @SerialName("attendance_enabled") val attendanceEnabled: Boolean = true,
+    @SerialName("homework_enabled") val homeworkEnabled: Boolean = true,
+    @SerialName("exams_enabled") val examsEnabled: Boolean = true,
+    @SerialName("recitations_enabled") val recitationsEnabled: Boolean = true,
+    @SerialName("announcements_enabled") val announcementsEnabled: Boolean = true,
+    @SerialName("payments_enabled") val paymentsEnabled: Boolean = true,
+    @SerialName("important_alerts_enabled") val importantAlertsEnabled: Boolean = true,
+)
+
+@Serializable
+data class SignupResponseDto(
+    @SerialName("user_id") val userId: String? = null,
+    @SerialName("account_type") val accountType: String? = null,
+    @SerialName("bound_student_id") val boundStudentId: String? = null,
+    @SerialName("requires_email_verification") val requiresEmailVerification: Boolean = true,
+    @SerialName("error_code") val errorCode: String? = null,
+    val message: String? = null,
+)
