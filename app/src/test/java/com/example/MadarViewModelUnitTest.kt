@@ -1,0 +1,151 @@
+package com.example
+
+import com.example.domain.model.LinkCodeValidationState
+import com.example.domain.model.PaymentStatus
+import com.example.domain.model.ScreenUiState
+import com.example.domain.repository.UnconfiguredProductionRepository
+import com.example.preview.MadarPreviewData
+import com.example.preview.PreviewMadarRepository
+import com.example.presentation.state.ParentDataViewModel
+import com.example.presentation.state.ParentSessionViewModel
+import com.example.presentation.state.UiStateSimulation
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class MadarViewModelUnitTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+
+    @Before
+    fun setup() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `production repository never exposes mock student records`() = runTest {
+        val repo = UnconfiguredProductionRepository()
+        assertFalse(repo.isPreviewSource)
+        val children = repo.getChildren()
+        assertTrue(children is ScreenUiState.Empty)
+        val account = repo.getParentAccount()
+        assertTrue(account is ScreenUiState.DataUnavailable)
+    }
+
+    @Test
+    fun `preview repository isolates teachers per student cleanly`() = runTest {
+        val repo = PreviewMadarRepository()
+        val ahmedTeachers = (repo.getTeachersForStudent("child_ahmed") as ScreenUiState.Success).data
+        val mohammedTeachers = (repo.getTeachersForStudent("child_mohammed") as ScreenUiState.Success).data
+        val saraTeachers = (repo.getTeachersForStudent("child_sara") as ScreenUiState.Success).data
+
+        assertEquals(3, ahmedTeachers.size)
+        assertEquals(2, mohammedTeachers.size)
+        assertEquals(1, saraTeachers.size)
+        assertTrue(ahmedTeachers.none { it.studentId != "child_ahmed" })
+        assertTrue(mohammedTeachers.none { it.studentId != "child_mohammed" })
+        assertTrue(saraTeachers.none { it.studentId != "child_sara" })
+    }
+
+    @Test
+    fun `switching selected child updates teachers and activities in ViewModel`() = runTest {
+        val vm = ParentDataViewModel()
+        vm.syncWithSession(isPreviewMode = true, preferredChildId = "child_ahmed", simulation = UiStateSimulation.NONE)
+        advanceUntilIdle()
+
+        assertEquals("child_ahmed", vm.uiState.value.selectedChild?.id)
+        val ahmedTeachers = (vm.uiState.value.selectedChildTeachers as ScreenUiState.Success).data
+        assertEquals(3, ahmedTeachers.size)
+
+        vm.syncWithSession(isPreviewMode = true, preferredChildId = "child_mohammed", simulation = UiStateSimulation.NONE)
+        advanceUntilIdle()
+
+        assertEquals("child_mohammed", vm.uiState.value.selectedChild?.id)
+        val mohammedTeachers = (vm.uiState.value.selectedChildTeachers as ScreenUiState.Success).data
+        assertEquals(2, mohammedTeachers.size)
+        assertTrue(mohammedTeachers.all { it.studentId == "child_mohammed" })
+    }
+
+    @Test
+    fun `link code evaluation covers all 6 validation states`() = runTest {
+        val vm = ParentDataViewModel()
+        vm.syncWithSession(isPreviewMode = true, preferredChildId = "child_ahmed", simulation = UiStateSimulation.NONE)
+        advanceUntilIdle()
+
+        val cases = mapOf(
+            "MADAR-VALID" to LinkCodeValidationState.VALID,
+            "MADAR-INVALID" to LinkCodeValidationState.INVALID,
+            "MADAR-EXPIRED" to LinkCodeValidationState.EXPIRED,
+            "MADAR-LINKED" to LinkCodeValidationState.ALREADY_LINKED,
+            "MADAR-APPROVAL" to LinkCodeValidationState.NEEDS_APPROVAL,
+            "MADAR-SUCCESS" to LinkCodeValidationState.LINK_SUCCESS,
+        )
+
+        cases.forEach { (code, expected) ->
+            vm.evaluateLinkCode(code)
+            advanceUntilIdle()
+            assertEquals(expected, vm.uiState.value.linkCodeResult?.validationState)
+        }
+    }
+
+    @Test
+    fun `unconfirmed payments are never marked as backend confirmed`() {
+        val unconfirmed = MadarPreviewData.payments.filter { !it.isBackendConfirmed }
+        assertTrue(unconfirmed.isNotEmpty())
+        assertTrue(unconfirmed.none { it.status == PaymentStatus.PAID })
+    }
+
+    @Test
+    fun `messaging attempt sets honest backend-not-enabled notice instead of faking send`() = runTest {
+        val vm = ParentDataViewModel()
+        vm.attemptSendMessage("مرحبًا أستاذ طارق")
+        assertNotNull(vm.uiState.value.messagingBlockedNotice)
+    }
+
+    @Test
+    fun `ui state simulation maps to empty, error, no internet, and partial data`() = runTest {
+        val vm = ParentDataViewModel()
+        vm.syncWithSession(isPreviewMode = true, preferredChildId = "child_ahmed", simulation = UiStateSimulation.EMPTY)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.children is ScreenUiState.Empty)
+
+        vm.syncWithSession(isPreviewMode = true, preferredChildId = "child_ahmed", simulation = UiStateSimulation.ERROR)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.children is ScreenUiState.Error)
+
+        vm.syncWithSession(isPreviewMode = true, preferredChildId = "child_ahmed", simulation = UiStateSimulation.NO_INTERNET)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.children is ScreenUiState.NoInternet)
+
+        vm.syncWithSession(isPreviewMode = true, preferredChildId = "child_ahmed", simulation = UiStateSimulation.PARTIAL_DATA)
+        advanceUntilIdle()
+        val partial = vm.uiState.value.children as ScreenUiState.Success
+        assertTrue(partial.isPartial)
+    }
+
+    @Test
+    fun `session viewmodel preserves child selection across mode toggles`() {
+        val sessionVm = ParentSessionViewModel(initialPreviewMode = true)
+        sessionVm.selectChild("child_sara")
+        assertEquals("child_sara", sessionVm.sessionState.value.selectedChildId)
+        sessionVm.toggleDarkTheme(true)
+        assertEquals("child_sara", sessionVm.sessionState.value.selectedChildId)
+    }
+}

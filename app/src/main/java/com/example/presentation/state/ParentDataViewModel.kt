@@ -1,0 +1,344 @@
+package com.example.presentation.state
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.domain.model.*
+import com.example.domain.repository.ParentDataRepository
+import com.example.domain.repository.UnconfiguredProductionRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class ParentDashboardUiState(
+    val parentAccount: ScreenUiState<ParentAccount> = ScreenUiState.Loading,
+    val children: ScreenUiState<List<ChildStudent>> = ScreenUiState.Loading,
+    val selectedChild: ChildStudent? = null,
+    val allTeachers: List<TeacherLink> = emptyList(),
+    val selectedChildTeachers: ScreenUiState<List<TeacherLink>> = ScreenUiState.Loading,
+    val recentActivities: ScreenUiState<List<ActivityEvent>> = ScreenUiState.Loading,
+    val upcomingItems: ScreenUiState<List<UpcomingScheduleItem>> = ScreenUiState.Loading,
+    val attendance: ScreenUiState<List<AttendanceRecord>> = ScreenUiState.Loading,
+    val homework: ScreenUiState<List<HomeworkTask>> = ScreenUiState.Loading,
+    val exams: ScreenUiState<List<ExamResult>> = ScreenUiState.Loading,
+    val progressSeries: ScreenUiState<List<SubjectProgressSeries>> = ScreenUiState.Loading,
+    val evaluations: ScreenUiState<List<TeacherEvaluation>> = ScreenUiState.Loading,
+    val reports: ScreenUiState<List<AcademicReport>> = ScreenUiState.Loading,
+    val payments: ScreenUiState<List<PaymentRecord>> = ScreenUiState.Loading,
+    val weeklySchedule: ScreenUiState<List<ScheduleSession>> = ScreenUiState.Loading,
+    val announcements: ScreenUiState<List<AnnouncementItem>> = ScreenUiState.Loading,
+    val notifications: ScreenUiState<List<NotificationItem>> = ScreenUiState.Loading,
+    val messageThreads: ScreenUiState<List<MessageThread>> = ScreenUiState.Loading,
+    val pendingLinks: ScreenUiState<List<PendingLinkRequest>> = ScreenUiState.Loading,
+    val familyRelations: ScreenUiState<List<FamilyRelation>> = ScreenUiState.Loading,
+    // Filters
+    val homeworkCategory: HomeworkStatus = HomeworkStatus.ALL,
+    val homeworkStudentFilterId: String? = null,
+    val homeworkTeacherFilterId: String? = null,
+    val homeworkSearch: String = "",
+    val attendanceTeacherFilterId: String? = null,
+    val attendanceMonthFilter: String? = null,
+    val reportCategoryFilter: ReportCategory? = null,
+    val paymentStudentFilterId: String? = null,
+    val scheduleWeeklyMode: Boolean = true,
+    val scheduleDayIndex: Int = 0,
+    val scheduleStudentFilterId: String? = null,
+    val scheduleTeacherFilterId: String? = null,
+    val announcementCategoryFilter: AnnouncementCategory? = null,
+    val announcementStudentFilterId: String? = null,
+    val notificationTypeFilter: NotificationType? = null,
+    val notificationStudentFilterId: String? = null,
+    val notificationTeacherFilterId: String? = null,
+    val notificationOnlyUnread: Boolean = false,
+    val notificationSettings: NotificationSettingsState = NotificationSettingsState(),
+    val linkCodeInput: String = "",
+    val linkCodeResult: LinkCodePreviewResult? = null,
+    val messagingBlockedNotice: String? = null,
+) {
+    val unreadNotificationsCount: Int
+        get() = (notifications as? ScreenUiState.Success)?.data?.count { !it.isRead && !it.isArchived } ?: 0
+}
+
+class ParentDataViewModel(
+    initialRepository: ParentDataRepository = UnconfiguredProductionRepository(),
+) : ViewModel() {
+
+    private var repository: ParentDataRepository = initialRepository
+    private var currentSimulation: UiStateSimulation = UiStateSimulation.NONE
+    private var lastLoadedPreviewMode: Boolean? = null
+    private var lastLoadedChildId: String? = null
+
+    private val _uiState = MutableStateFlow(ParentDashboardUiState())
+    val uiState: StateFlow<ParentDashboardUiState> = _uiState.asStateFlow()
+
+    fun syncWithSession(
+        isPreviewMode: Boolean,
+        preferredChildId: String?,
+        simulation: UiStateSimulation,
+    ) {
+        val repoChanged = lastLoadedPreviewMode != isPreviewMode
+        val simChanged = currentSimulation != simulation
+        val childChanged = lastLoadedChildId != preferredChildId
+
+        if (!repoChanged && !simChanged && !childChanged) return
+
+        repository = resolveRepository(isPreviewMode)
+        currentSimulation = simulation
+        lastLoadedPreviewMode = isPreviewMode
+
+        loadAll(preferredChildId)
+    }
+
+    fun refresh(preferredChildId: String? = _uiState.value.selectedChild?.id) {
+        loadAll(preferredChildId)
+    }
+
+    private fun loadAll(preferredChildId: String?) {
+        viewModelScope.launch {
+            val account = repository.getParentAccount()
+            val childrenResult = repository.getChildren()
+            val allTeachersResult = repository.getAllTeachers()
+            val allTeachersList = (allTeachersResult as? ScreenUiState.Success)?.data.orEmpty()
+
+            val childrenList = (childrenResult as? ScreenUiState.Success)?.data.orEmpty()
+            val chosenChild = childrenList.firstOrNull { it.id == preferredChildId } ?: childrenList.firstOrNull()
+            lastLoadedChildId = chosenChild?.id
+            val studentId = chosenChild?.id ?: ""
+
+            val childTeachers = if (studentId.isNotEmpty()) repository.getTeachersForStudent(studentId) else allTeachersResult
+            val activities = if (studentId.isNotEmpty()) repository.getRecentActivities(studentId) else repository.getRecentActivities("")
+            val upcoming = if (studentId.isNotEmpty()) repository.getUpcomingScheduleItems(studentId) else repository.getUpcomingScheduleItems("")
+            val attendance = if (studentId.isNotEmpty()) repository.getAttendanceRecords(studentId) else repository.getAttendanceRecords("")
+            val homework = repository.getHomeworkTasks(null)
+            val exams = if (studentId.isNotEmpty()) repository.getExamResults(studentId) else repository.getExamResults("")
+            val progress = if (studentId.isNotEmpty()) repository.getSubjectProgressSeries(studentId) else repository.getSubjectProgressSeries("")
+            val evaluations = if (studentId.isNotEmpty()) repository.getTeacherEvaluations(studentId) else repository.getTeacherEvaluations("")
+            val reports = if (studentId.isNotEmpty()) repository.getAcademicReports(studentId) else repository.getAcademicReports("")
+            val payments = repository.getPaymentRecords(null)
+            val schedule = repository.getWeeklySchedule()
+            val announcements = repository.getAnnouncements(null)
+            val notifications = repository.getNotifications()
+            val threads = repository.getMessageThreads(null)
+            val pendingLinks = repository.getPendingLinkRequests()
+            val relations = repository.getFamilyRelations()
+
+            val sim = currentSimulation
+            _uiState.update { prev ->
+                prev.copy(
+                    parentAccount = applySim(account, sim),
+                    children = applySim(childrenResult, sim),
+                    selectedChild = chosenChild,
+                    allTeachers = allTeachersList,
+                    selectedChildTeachers = applySim(childTeachers, sim),
+                    recentActivities = applySim(activities, sim),
+                    upcomingItems = applySim(upcoming, sim),
+                    attendance = applySim(attendance, sim),
+                    homework = applySim(homework, sim),
+                    exams = applySim(exams, sim),
+                    progressSeries = applySim(progress, sim),
+                    evaluations = applySim(evaluations, sim),
+                    reports = applySim(reports, sim),
+                    payments = applySim(payments, sim),
+                    weeklySchedule = applySim(schedule, sim),
+                    announcements = applySim(announcements, sim),
+                    notifications = applySim(notifications, sim),
+                    messageThreads = applySim(threads, sim),
+                    pendingLinks = applySim(pendingLinks, sim),
+                    familyRelations = applySim(relations, sim),
+                    notificationSettings = prev.notificationSettings.copy(
+                        perChildEnabled = childrenList.associate {
+                            it.id to (prev.notificationSettings.perChildEnabled[it.id] ?: true)
+                        },
+                        perTeacherEnabled = allTeachersList.associate {
+                            it.id to (prev.notificationSettings.perTeacherEnabled[it.id] ?: true)
+                        },
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun <T> applySim(original: ScreenUiState<T>, sim: UiStateSimulation): ScreenUiState<T> {
+        return when (sim) {
+            UiStateSimulation.NONE -> original
+            UiStateSimulation.LOADING -> ScreenUiState.Loading
+            UiStateSimulation.EMPTY -> ScreenUiState.Empty(
+                title = "لا توجد سجلات حاليًا",
+                description = "عند إضافة بيانات أو ربط معلمين جدد ستظهر التفاصيل هنا بشكل منظم.",
+                actionLabel = "تحديث البيانات",
+            )
+            UiStateSimulation.ERROR -> ScreenUiState.Error(
+                title = "حدث خطأ غير متوقع",
+                description = "تعذر إتمام الطلب في هذه اللحظة. يرجى المحاولة مرة أخرى.",
+            )
+            UiStateSimulation.NO_INTERNET -> ScreenUiState.NoInternet()
+            UiStateSimulation.NO_PERMISSION -> ScreenUiState.NoPermission(
+                permissionName = "الكاميرا / الإشعارات",
+                description = "يلزم منح الصلاحية المطلوبة لإتمام هذه العملية بأمان.",
+            )
+            UiStateSimulation.DATA_UNAVAILABLE -> ScreenUiState.DataUnavailable(
+                title = "البيانات غير متاحة حاليًا",
+                description = "الخدمة غير متوفرة مؤقتًا أو لم يتم مزامنة هذا القسم بعد.",
+            )
+            UiStateSimulation.PARTIAL_DATA -> when (original) {
+                is ScreenUiState.Success -> original.copy(
+                    isPartial = true,
+                    partialNotice = "يتم عرض البيانات المتاحة محليًا؛ بعض تفاصيل المدرسين بانتظار التحديث.",
+                )
+                else -> original
+            }
+        }
+    }
+
+    // Filters & Interactive UI Controls
+    fun setHomeworkCategory(category: HomeworkStatus) {
+        _uiState.update { it.copy(homeworkCategory = category) }
+    }
+
+    fun setHomeworkStudentFilter(studentId: String?) {
+        _uiState.update { it.copy(homeworkStudentFilterId = studentId, homeworkTeacherFilterId = null) }
+    }
+
+    fun setHomeworkTeacherFilter(teacherId: String?) {
+        _uiState.update { it.copy(homeworkTeacherFilterId = teacherId) }
+    }
+
+    fun setHomeworkSearch(query: String) {
+        _uiState.update { it.copy(homeworkSearch = query) }
+    }
+
+    fun setAttendanceFilters(teacherId: String? = _uiState.value.attendanceTeacherFilterId, month: String? = _uiState.value.attendanceMonthFilter) {
+        _uiState.update { it.copy(attendanceTeacherFilterId = teacherId, attendanceMonthFilter = month) }
+    }
+
+    fun setReportCategoryFilter(category: ReportCategory?) {
+        _uiState.update { it.copy(reportCategoryFilter = category) }
+    }
+
+    fun setPaymentStudentFilter(studentId: String?) {
+        _uiState.update { it.copy(paymentStudentFilterId = studentId) }
+    }
+
+    fun setScheduleMode(weekly: Boolean) {
+        _uiState.update { it.copy(scheduleWeeklyMode = weekly) }
+    }
+
+    fun setScheduleDay(dayIndex: Int) {
+        _uiState.update { it.copy(scheduleDayIndex = dayIndex) }
+    }
+
+    fun setScheduleFilters(studentId: String?, teacherId: String?) {
+        _uiState.update { it.copy(scheduleStudentFilterId = studentId, scheduleTeacherFilterId = teacherId) }
+    }
+
+    fun setAnnouncementFilters(category: AnnouncementCategory?, studentId: String?) {
+        _uiState.update { it.copy(announcementCategoryFilter = category, announcementStudentFilterId = studentId) }
+    }
+
+    fun setNotificationFilters(
+        type: NotificationType? = _uiState.value.notificationTypeFilter,
+        studentId: String? = _uiState.value.notificationStudentFilterId,
+        teacherId: String? = _uiState.value.notificationTeacherFilterId,
+        onlyUnread: Boolean = _uiState.value.notificationOnlyUnread,
+    ) {
+        _uiState.update {
+            it.copy(
+                notificationTypeFilter = type,
+                notificationStudentFilterId = studentId,
+                notificationTeacherFilterId = teacherId,
+                notificationOnlyUnread = onlyUnread,
+            )
+        }
+    }
+
+    fun markNotificationRead(notificationId: String) {
+        _uiState.update { state ->
+            val current = state.notifications
+            if (current is ScreenUiState.Success) {
+                state.copy(
+                    notifications = current.copy(
+                        data = current.data.map {
+                            if (it.id == notificationId) it.copy(isRead = true) else it
+                        },
+                    ),
+                )
+            } else state
+        }
+    }
+
+    fun archiveNotification(notificationId: String) {
+        _uiState.update { state ->
+            val current = state.notifications
+            if (current is ScreenUiState.Success) {
+                state.copy(
+                    notifications = current.copy(
+                        data = current.data.map {
+                            if (it.id == notificationId) it.copy(isArchived = true) else it
+                        },
+                    ),
+                )
+            } else state
+        }
+    }
+
+    fun toggleAllNotificationsSetting(enabled: Boolean) {
+        _uiState.update {
+            it.copy(notificationSettings = it.notificationSettings.copy(allChildrenEnabled = enabled))
+        }
+    }
+
+    fun toggleChildNotificationSetting(studentId: String, enabled: Boolean) {
+        _uiState.update {
+            val map = it.notificationSettings.perChildEnabled.toMutableMap()
+            map[studentId] = enabled
+            it.copy(notificationSettings = it.notificationSettings.copy(perChildEnabled = map))
+        }
+    }
+
+    fun toggleTeacherNotificationSetting(teacherId: String, enabled: Boolean) {
+        _uiState.update {
+            val map = it.notificationSettings.perTeacherEnabled.toMutableMap()
+            map[teacherId] = enabled
+            it.copy(notificationSettings = it.notificationSettings.copy(perTeacherEnabled = map))
+        }
+    }
+
+    fun toggleNotificationTypeSetting(type: NotificationType) {
+        _uiState.update {
+            val set = it.notificationSettings.enabledTypes.toMutableSet()
+            if (type in set) set.remove(type) else set.add(type)
+            it.copy(notificationSettings = it.notificationSettings.copy(enabledTypes = set))
+        }
+    }
+
+    fun updateLinkCodeInput(code: String) {
+        _uiState.update { it.copy(linkCodeInput = code, linkCodeResult = null) }
+    }
+
+    fun evaluateLinkCode(codeOverride: String? = null) {
+        val code = codeOverride ?: _uiState.value.linkCodeInput
+        viewModelScope.launch {
+            val result = repository.evaluateLinkCode(code)
+            _uiState.update {
+                it.copy(
+                    linkCodeInput = code,
+                    linkCodeResult = result,
+                )
+            }
+        }
+    }
+
+    fun attemptSendMessage(draft: String) {
+        if (draft.isBlank()) return
+        _uiState.update {
+            it.copy(
+                messagingBlockedNotice = "خدمة إرسال الرسائل المباشرة غير مفعلة بعد في هذه النسخة (واجهة أمامية فقط). لا يتم إرسال رسائل وهمية أو حفظ محادثة محلية كإرسال حقيقي.",
+            )
+        }
+    }
+
+    fun dismissMessagingNotice() {
+        _uiState.update { it.copy(messagingBlockedNotice = null) }
+    }
+}

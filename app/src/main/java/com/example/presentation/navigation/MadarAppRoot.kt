@@ -1,0 +1,1094 @@
+package com.example.presentation.navigation
+
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import androidx.navigation.navDeepLink
+import com.example.core.components.MadarBottomBar
+import com.example.core.components.MadarBottomTab
+import com.example.core.components.MadarEmptyState
+import com.example.core.components.StudentBottomBar
+import com.example.core.components.StudentBottomTab
+import com.example.core.designsystem.MadarEditorialText
+import com.example.core.designsystem.MadarMotionDefaults
+import com.example.core.designsystem.MadarTheme
+import com.example.core.designsystem.MadarThemeTokens
+import com.example.domain.model.AccountRole
+import com.example.domain.model.NotificationDestination
+import com.example.presentation.screens.academics.AttendanceScreen
+import com.example.presentation.screens.academics.ExamsAndResultsScreen
+import com.example.presentation.screens.academics.HomeworkScreen
+import com.example.presentation.screens.academics.ReportsScreen
+import com.example.presentation.screens.account.AccountSettingsScreen
+import com.example.presentation.screens.account.FamilyRelationsScreen
+import com.example.presentation.screens.account.LinkChildScreen
+import com.example.presentation.screens.announcements.AnnouncementsScreen
+import com.example.presentation.screens.auth.OnboardingScreen
+import com.example.presentation.screens.auth.RecoverAccountScreen
+import com.example.presentation.screens.auth.RegisterParentScreen
+import com.example.presentation.screens.auth.SignInScreen
+import com.example.presentation.screens.auth.SplashScreen
+import com.example.presentation.screens.auth.StudentSignInScreen
+import com.example.presentation.screens.auth.VerifyCodeScreen
+import com.example.presentation.screens.auth.WelcomeScreen
+import com.example.presentation.screens.children.ChildProfileScreen
+import com.example.presentation.screens.children.ChildrenListScreen
+import com.example.presentation.screens.home.HomeDashboardScreen
+import com.example.presentation.screens.messaging.MessageThreadScreen
+import com.example.presentation.screens.messaging.MessagingListScreen
+import com.example.presentation.screens.notifications.NotificationSettingsScreen
+import com.example.presentation.screens.notifications.NotificationsCenterScreen
+import com.example.presentation.screens.payments.PaymentsScreen
+import com.example.presentation.screens.schedule.ScheduleScreen
+import com.example.presentation.screens.student.StudentAccountSettingsScreen
+import com.example.presentation.screens.student.StudentAnnouncementsScreen
+import com.example.presentation.screens.student.StudentAttendanceScreen
+import com.example.presentation.screens.student.StudentExamsScreen
+import com.example.presentation.screens.student.StudentHomeScreen
+import com.example.presentation.screens.student.StudentHomeworkScreen
+import com.example.presentation.screens.student.StudentJoinTeacherScreen
+import com.example.presentation.screens.student.StudentMessageThreadScreen
+import com.example.presentation.screens.student.StudentMessagingListScreen
+import com.example.presentation.screens.student.StudentNotificationSettingsScreen
+import com.example.presentation.screens.student.StudentNotificationsScreen
+import com.example.presentation.screens.student.StudentScheduleScreen
+import com.example.presentation.screens.student.StudentTeacherDetailsScreen
+import com.example.presentation.screens.student.StudentTeachersScreen
+import com.example.presentation.screens.teachers.TeacherDetailsScreen
+import com.example.presentation.state.ParentDataViewModel
+import com.example.presentation.state.ParentSessionViewModel
+import com.example.presentation.state.StudentDataViewModel
+
+private val parentRoutesSet = setOf(
+    MadarRoutes.HOME,
+    MadarRoutes.CHILDREN,
+    MadarRoutes.SCHEDULE,
+    MadarRoutes.NOTIFICATIONS,
+    MadarRoutes.ACCOUNT,
+    MadarRoutes.CHILD_PROFILE,
+    MadarRoutes.TEACHER_DETAILS,
+    MadarRoutes.ATTENDANCE,
+    MadarRoutes.HOMEWORK,
+    MadarRoutes.EXAMS,
+    MadarRoutes.REPORTS,
+    MadarRoutes.PAYMENTS,
+    MadarRoutes.ANNOUNCEMENTS,
+    MadarRoutes.NOTIFICATION_SETTINGS,
+    MadarRoutes.MESSAGING,
+    MadarRoutes.MESSAGE_THREAD,
+    MadarRoutes.LINK_CHILD,
+    MadarRoutes.FAMILY_RELATIONS,
+)
+
+private val studentRoutesSet = setOf(
+    MadarRoutes.STUDENT_HOME,
+    MadarRoutes.STUDENT_TEACHERS,
+    MadarRoutes.STUDENT_SCHEDULE,
+    MadarRoutes.STUDENT_NOTIFICATIONS,
+    MadarRoutes.STUDENT_ACCOUNT,
+    MadarRoutes.STUDENT_TEACHER_DETAILS,
+    MadarRoutes.STUDENT_ATTENDANCE,
+    MadarRoutes.STUDENT_HOMEWORK,
+    MadarRoutes.STUDENT_EXAMS,
+    MadarRoutes.STUDENT_ANNOUNCEMENTS,
+    MadarRoutes.STUDENT_NOTIFICATION_SETTINGS,
+    MadarRoutes.STUDENT_JOIN_TEACHER,
+    MadarRoutes.STUDENT_MESSAGING,
+    MadarRoutes.STUDENT_MESSAGE_THREAD,
+)
+
+@Composable
+fun MadarAppRoot(
+    sessionViewModel: ParentSessionViewModel = viewModel(),
+    dataViewModel: ParentDataViewModel = viewModel(),
+    studentDataViewModel: StudentDataViewModel = viewModel(),
+    startDestination: String = MadarRoutes.SPLASH,
+) {
+    val sessionState by sessionViewModel.sessionState.collectAsStateWithLifecycle()
+    val authState by sessionViewModel.authState.collectAsStateWithLifecycle()
+    val uiState by dataViewModel.uiState.collectAsStateWithLifecycle()
+    val studentUiState by studentDataViewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(
+        sessionState.isPreviewMode,
+        sessionState.activeRole,
+        sessionState.verifiedStudentId,
+        sessionState.selectedChildId,
+        sessionState.stateSimulation,
+        sessionState.isAuthenticatedOrPreview,
+    ) {
+        if (!sessionState.isAuthenticatedOrPreview) {
+            studentDataViewModel.clearSessionData()
+            return@LaunchedEffect
+        }
+        when (sessionState.activeRole) {
+            AccountRole.PARENT -> {
+                studentDataViewModel.clearSessionData()
+                dataViewModel.syncWithSession(
+                    isPreviewMode = sessionState.isPreviewMode,
+                    preferredChildId = sessionState.selectedChildId,
+                    simulation = sessionState.stateSimulation,
+                )
+            }
+            AccountRole.STUDENT -> {
+                val sid = sessionState.verifiedStudentId
+                if (!sid.isNullOrBlank()) {
+                    studentDataViewModel.syncWithSession(
+                        isPreviewMode = sessionState.isPreviewMode,
+                        boundStudentId = sid,
+                        simulation = sessionState.stateSimulation,
+                    )
+                }
+            }
+            null -> Unit
+        }
+    }
+
+    MadarTheme(
+        darkTheme = sessionState.isDarkTheme,
+        isRtl = sessionState.isRtl,
+    ) {
+        val navController = rememberNavController()
+        val backStackEntry by navController.currentBackStackEntryAsState()
+        val currentRoute = backStackEntry?.destination?.route
+
+        // Verified role routing after credential sign-in + cross-role route guard
+        LaunchedEffect(sessionState.isAuthenticatedOrPreview, sessionState.activeRole, currentRoute) {
+            if (!sessionState.isAuthenticatedOrPreview) {
+                if (currentRoute in parentRoutesSet || currentRoute in studentRoutesSet) {
+                    navController.navigate(MadarRoutes.WELCOME) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                }
+                return@LaunchedEffect
+            }
+            val role = sessionState.activeRole
+            when (role) {
+                AccountRole.PARENT -> {
+                    if (currentRoute in studentRoutesSet || currentRoute == MadarRoutes.SIGN_IN) {
+                        navController.navigate(MadarRoutes.HOME) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                }
+                AccountRole.STUDENT -> {
+                    if (currentRoute in parentRoutesSet || currentRoute == MadarRoutes.STUDENT_LOGIN_INFO) {
+                        navController.navigate(MadarRoutes.STUDENT_HOME) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                }
+                null -> Unit
+            }
+        }
+
+        val activeParentTab = if (sessionState.activeRole == AccountRole.PARENT) {
+            MadarBottomTab.entries.firstOrNull { it.route == currentRoute }
+        } else null
+
+        val activeStudentTab = if (sessionState.activeRole == AccountRole.STUDENT) {
+            StudentBottomTab.entries.firstOrNull { it.route == currentRoute }
+        } else null
+
+        val showPrimaryNav = activeParentTab != null || activeStudentTab != null
+
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useNavRail = maxWidth >= 600.dp && showPrimaryNav
+
+            Scaffold(
+                contentWindowInsets = WindowInsets.safeDrawing,
+                bottomBar = {
+                    if (showPrimaryNav && !useNavRail) {
+                        if (activeParentTab != null) {
+                            MadarBottomBar(
+                                currentTab = activeParentTab,
+                                unreadNotificationsCount = uiState.unreadNotificationsCount,
+                                onTabSelected = { tab -> navigateToRouteTab(navController, tab.route) },
+                            )
+                        } else if (activeStudentTab != null) {
+                            StudentBottomBar(
+                                currentTab = activeStudentTab,
+                                unreadNotificationsCount = studentUiState.unreadNotificationsCount,
+                                onTabSelected = { tab -> navigateToRouteTab(navController, tab.route) },
+                            )
+                        }
+                    }
+                },
+            ) { innerPadding ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                ) {
+                    if (useNavRail) {
+                        val ext = MadarThemeTokens.colors
+                        if (activeParentTab != null) {
+                            NavigationRail(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                header = {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
+                                    ) {
+                                        Text(
+                                            text = "مدار",
+                                            style = MadarEditorialText.editorialIndex,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        )
+                                    }
+                                },
+                            ) {
+                                MadarBottomTab.entries.forEach { tab ->
+                                    val selected = tab == activeParentTab
+                                    NavigationRailItem(
+                                        selected = selected,
+                                        onClick = { navigateToRouteTab(navController, tab.route) },
+                                        colors = NavigationRailItemDefaults.colors(
+                                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        ),
+                                        icon = {
+                                            val iconVec = if (selected) tab.selectedIcon else tab.unselectedIcon
+                                            if (tab == MadarBottomTab.NOTIFICATIONS && uiState.unreadNotificationsCount > 0) {
+                                                BadgedBox(
+                                                    badge = { Badge(containerColor = MaterialTheme.colorScheme.error) { Text(uiState.unreadNotificationsCount.toString()) } },
+                                                ) {
+                                                    Icon(iconVec, contentDescription = tab.label)
+                                                }
+                                            } else {
+                                                Icon(iconVec, contentDescription = tab.label)
+                                            }
+                                        },
+                                        label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
+                                    )
+                                }
+                            }
+                            VerticalDivider(color = ext.hairline, modifier = Modifier.fillMaxHeight())
+                        } else if (activeStudentTab != null) {
+                            NavigationRail(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                header = {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
+                                    ) {
+                                        Text(
+                                            text = "طالب",
+                                            style = MadarEditorialText.editorialIndex,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.secondary,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        )
+                                    }
+                                },
+                            ) {
+                                StudentBottomTab.entries.forEach { tab ->
+                                    val selected = tab == activeStudentTab
+                                    NavigationRailItem(
+                                        selected = selected,
+                                        onClick = { navigateToRouteTab(navController, tab.route) },
+                                        colors = NavigationRailItemDefaults.colors(
+                                            selectedIconColor = MaterialTheme.colorScheme.secondary,
+                                            selectedTextColor = MaterialTheme.colorScheme.secondary,
+                                            indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        ),
+                                        icon = {
+                                            val iconVec = if (selected) tab.selectedIcon else tab.unselectedIcon
+                                            if (tab == StudentBottomTab.NOTIFICATIONS && studentUiState.unreadNotificationsCount > 0) {
+                                                BadgedBox(
+                                                    badge = { Badge(containerColor = MaterialTheme.colorScheme.error) { Text(studentUiState.unreadNotificationsCount.toString()) } },
+                                                ) {
+                                                    Icon(iconVec, contentDescription = tab.label)
+                                                }
+                                            } else {
+                                                Icon(iconVec, contentDescription = tab.label)
+                                            }
+                                        },
+                                        label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
+                                    )
+                                }
+                            }
+                            VerticalDivider(color = ext.hairline, modifier = Modifier.fillMaxHeight())
+                        }
+                    }
+
+                    val reduceMotion = MadarThemeTokens.reduceMotion
+                    NavHost(
+                        navController = navController,
+                        startDestination = startDestination,
+                        modifier = Modifier.weight(1f),
+                        enterTransition = {
+                            if (reduceMotion) EnterTransition.None
+                            else fadeIn(tween(MadarMotionDefaults.StandardDurationMs)) +
+                                slideInHorizontally(tween(MadarMotionDefaults.StandardDurationMs)) { it / 16 }
+                        },
+                        exitTransition = {
+                            if (reduceMotion) ExitTransition.None
+                            else fadeOut(tween(MadarMotionDefaults.FastDurationMs))
+                        },
+                        popEnterTransition = {
+                            if (reduceMotion) EnterTransition.None
+                            else fadeIn(tween(MadarMotionDefaults.StandardDurationMs))
+                        },
+                        popExitTransition = {
+                            if (reduceMotion) ExitTransition.None
+                            else fadeOut(tween(MadarMotionDefaults.FastDurationMs)) +
+                                slideOutHorizontally(tween(MadarMotionDefaults.FastDurationMs)) { it / 16 }
+                        },
+                    ) {
+                        // ==================== AUTH & ONBOARDING ====================
+                        composable(MadarRoutes.SPLASH) {
+                            SplashScreen(
+                                onFinished = {
+                                    navController.navigate(MadarRoutes.ONBOARDING) {
+                                        popUpTo(MadarRoutes.SPLASH) { inclusive = true }
+                                    }
+                                },
+                            )
+                        }
+
+                        composable(MadarRoutes.ONBOARDING) {
+                            OnboardingScreen(
+                                onComplete = {
+                                    navController.navigate(MadarRoutes.WELCOME) {
+                                        popUpTo(MadarRoutes.ONBOARDING) { inclusive = true }
+                                    }
+                                },
+                            )
+                        }
+
+                        composable(MadarRoutes.WELCOME) {
+                            WelcomeScreen(
+                                onSignInClick = { navController.navigate(MadarRoutes.SIGN_IN) },
+                                onCreateParentAccountClick = { navController.navigate(MadarRoutes.REGISTER_PARENT) },
+                                onStudentLoginClick = { navController.navigate(MadarRoutes.STUDENT_LOGIN_INFO) },
+                                onEnterPreviewMode = {
+                                    sessionViewModel.enterPreviewMode()
+                                    navController.navigate(MadarRoutes.HOME) {
+                                        popUpTo(MadarRoutes.WELCOME) { inclusive = true }
+                                    }
+                                },
+                                onEnterEmptyProductionMode = {
+                                    sessionViewModel.enterProductionUnconnectedMode()
+                                    navController.navigate(MadarRoutes.HOME) {
+                                        popUpTo(MadarRoutes.WELCOME) { inclusive = true }
+                                    }
+                                },
+                            )
+                        }
+
+                        composable(MadarRoutes.SIGN_IN) {
+                            SignInScreen(
+                                authState = authState,
+                                onUpdateField = { id, pw -> sessionViewModel.updateAuthField(identifier = id, password = pw) },
+                                onSubmit = { sessionViewModel.submitSignIn() },
+                                onRecoverClick = { navController.navigate(MadarRoutes.RECOVER_ACCOUNT) },
+                                onVerifyClick = { navController.navigate(MadarRoutes.VERIFY_CODE) },
+                                onEnterPreviewMode = {
+                                    sessionViewModel.enterPreviewMode()
+                                    navController.navigate(MadarRoutes.HOME) {
+                                        popUpTo(MadarRoutes.WELCOME) { inclusive = true }
+                                    }
+                                },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(MadarRoutes.REGISTER_PARENT) {
+                            RegisterParentScreen(
+                                authState = authState,
+                                onUpdateField = { name, email, phone, pw ->
+                                    sessionViewModel.updateAuthField(fullName = name, email = email, phone = phone, password = pw)
+                                },
+                                onSubmit = { sessionViewModel.submitRegister() },
+                                onVerifyClick = { navController.navigate(MadarRoutes.VERIFY_CODE) },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(MadarRoutes.RECOVER_ACCOUNT) {
+                            RecoverAccountScreen(
+                                authState = authState,
+                                onUpdateIdentifier = { sessionViewModel.updateAuthField(identifier = it) },
+                                onSubmit = { sessionViewModel.submitRecoverAccount() },
+                                onGoToVerify = { navController.navigate(MadarRoutes.VERIFY_CODE) },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(MadarRoutes.VERIFY_CODE) {
+                            VerifyCodeScreen(
+                                authState = authState,
+                                onUpdateCode = { sessionViewModel.updateAuthField(otpCode = it) },
+                                onSubmit = { sessionViewModel.submitVerifyCode() },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(MadarRoutes.STUDENT_LOGIN_INFO) {
+                            StudentSignInScreen(
+                                authState = authState,
+                                onUpdateField = { id, pw -> sessionViewModel.updateAuthField(identifier = id, password = pw) },
+                                onSubmit = { sessionViewModel.submitStudentSignIn() },
+                                onRecoverClick = { navController.navigate(MadarRoutes.RECOVER_ACCOUNT) },
+                                onEnterStudentPreviewMode = {
+                                    sessionViewModel.enterStudentPreviewMode()
+                                    navController.navigate(MadarRoutes.STUDENT_HOME) {
+                                        popUpTo(MadarRoutes.WELCOME) { inclusive = true }
+                                    }
+                                },
+                                onEnterStudentEmptyProductionMode = {
+                                    sessionViewModel.enterStudentProductionUnconnectedMode()
+                                    navController.navigate(MadarRoutes.STUDENT_HOME) {
+                                        popUpTo(MadarRoutes.WELCOME) { inclusive = true }
+                                    }
+                                },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        // ==================== PARENT EXPERIENCE (ROLE GUARDED) ====================
+                        composable(
+                            route = MadarRoutes.HOME,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://parent/home" }),
+                        ) {
+                            if (sessionState.activeRole != AccountRole.PARENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            HomeDashboardScreen(
+                                uiState = uiState,
+                                isPreviewMode = sessionState.isPreviewMode,
+                                onSelectChild = { sessionViewModel.selectChild(it) },
+                                onOpenNotifications = { navigateToRouteTab(navController, MadarBottomTab.NOTIFICATIONS.route) },
+                                onOpenChildren = { navigateToRouteTab(navController, MadarBottomTab.CHILDREN.route) },
+                                onOpenChildProfile = { navController.navigate(MadarRoutes.childProfile(it)) },
+                                onOpenTeacherDetails = { sid, tid -> navController.navigate(MadarRoutes.teacherDetails(sid, tid)) },
+                                onOpenSchedule = { navigateToRouteTab(navController, MadarBottomTab.SCHEDULE.route) },
+                                onOpenHomework = { navController.navigate(MadarRoutes.HOMEWORK) },
+                                onOpenExams = { navController.navigate(MadarRoutes.exams(it)) },
+                                onOpenAttendance = { navController.navigate(MadarRoutes.attendance(it)) },
+                                onOpenPayments = { navController.navigate(MadarRoutes.PAYMENTS) },
+                                onOpenAnnouncements = { navController.navigate(MadarRoutes.ANNOUNCEMENTS) },
+                                onOpenLinkChild = { navController.navigate(MadarRoutes.LINK_CHILD) },
+                                onRetry = { dataViewModel.refresh(sessionState.selectedChildId) },
+                            )
+                        }
+
+                        composable(MadarRoutes.CHILDREN) {
+                            if (sessionState.activeRole != AccountRole.PARENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            ChildrenListScreen(
+                                uiState = uiState,
+                                onChildClick = { childId ->
+                                    sessionViewModel.selectChild(childId)
+                                    navController.navigate(MadarRoutes.childProfile(childId))
+                                },
+                                onAddChildClick = { navController.navigate(MadarRoutes.LINK_CHILD) },
+                                onRetry = { dataViewModel.refresh(sessionState.selectedChildId) },
+                            )
+                        }
+
+                        composable(MadarRoutes.SCHEDULE) {
+                            if (sessionState.activeRole != AccountRole.PARENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            ScheduleScreen(
+                                uiState = uiState,
+                                onSetWeeklyMode = { dataViewModel.setScheduleMode(it) },
+                                onSelectDay = { dataViewModel.setScheduleDay(it) },
+                                onSelectFilters = { s, t -> dataViewModel.setScheduleFilters(s, t) },
+                                onOpenTeacherDetails = { sid, tid -> navController.navigate(MadarRoutes.teacherDetails(sid, tid)) },
+                                onRetry = { dataViewModel.refresh(sessionState.selectedChildId) },
+                            )
+                        }
+
+                        composable(MadarRoutes.NOTIFICATIONS) {
+                            if (sessionState.activeRole != AccountRole.PARENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            NotificationsCenterScreen(
+                                uiState = uiState,
+                                onSelectFilters = { t, s, tid, unread ->
+                                    dataViewModel.setNotificationFilters(t, s, tid, unread)
+                                },
+                                onNotificationClick = { notif ->
+                                    dataViewModel.markNotificationRead(notif.id)
+                                    sessionViewModel.selectChild(notif.studentId)
+                                    when (notif.destination) {
+                                        NotificationDestination.ATTENDANCE -> navController.navigate(MadarRoutes.attendance(notif.studentId))
+                                        NotificationDestination.HOMEWORK -> navController.navigate(MadarRoutes.HOMEWORK)
+                                        NotificationDestination.EXAMS -> navController.navigate(MadarRoutes.exams(notif.studentId))
+                                        NotificationDestination.ANNOUNCEMENTS -> navController.navigate(MadarRoutes.ANNOUNCEMENTS)
+                                        NotificationDestination.PAYMENTS -> navController.navigate(MadarRoutes.PAYMENTS)
+                                        NotificationDestination.TEACHER_DETAILS -> navController.navigate(MadarRoutes.teacherDetails(notif.studentId, notif.teacherId))
+                                    }
+                                },
+                                onArchiveNotification = { dataViewModel.archiveNotification(it) },
+                                onOpenSettings = { navController.navigate(MadarRoutes.NOTIFICATION_SETTINGS) },
+                                onRetry = { dataViewModel.refresh(sessionState.selectedChildId) },
+                            )
+                        }
+
+                        composable(MadarRoutes.ACCOUNT) {
+                            if (sessionState.activeRole != AccountRole.PARENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            AccountSettingsScreen(
+                                sessionState = sessionState,
+                                uiState = uiState,
+                                onTogglePreviewMode = { enable ->
+                                    sessionViewModel.togglePreviewModeWithinVerifiedRole(enable)
+                                },
+                                onToggleDarkTheme = { sessionViewModel.toggleDarkTheme(it) },
+                                onToggleRtl = { sessionViewModel.toggleRtl(it) },
+                                onSelectSimulation = { sessionViewModel.setStateSimulation(it) },
+                                onOpenLinkChild = { navController.navigate(MadarRoutes.LINK_CHILD) },
+                                onOpenNotificationsSettings = { navController.navigate(MadarRoutes.NOTIFICATION_SETTINGS) },
+                                onOpenMessaging = { navController.navigate(MadarRoutes.MESSAGING) },
+                                onOpenPayments = { navController.navigate(MadarRoutes.PAYMENTS) },
+                                onOpenFamilyRelations = { navController.navigate(MadarRoutes.FAMILY_RELATIONS) },
+                                onSignOut = {
+                                    sessionViewModel.signOutToWelcome()
+                                    navController.navigate(MadarRoutes.WELCOME) {
+                                        popUpTo(0) { inclusive = true }
+                                    }
+                                },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.CHILD_PROFILE,
+                            arguments = listOf(navArgument("childId") { type = NavType.StringType }),
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://parent/child/{childId}" }),
+                        ) { entry ->
+                            if (sessionState.activeRole != AccountRole.PARENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            val childId = entry.arguments?.getString("childId") ?: ""
+                            ChildProfileScreen(
+                                childId = childId,
+                                uiState = uiState,
+                                onBack = { navController.popBackStack() },
+                                onOpenTeacherDetails = { sid, tid -> navController.navigate(MadarRoutes.teacherDetails(sid, tid)) },
+                                onOpenFullAttendance = { navController.navigate(MadarRoutes.attendance(it)) },
+                                onOpenFullHomework = { navController.navigate(MadarRoutes.HOMEWORK) },
+                                onOpenFullExams = { navController.navigate(MadarRoutes.exams(it)) },
+                                onOpenFullReports = { navController.navigate(MadarRoutes.reports(it)) },
+                                onOpenFullPayments = { navController.navigate(MadarRoutes.PAYMENTS) },
+                                onOpenFullAnnouncements = { navController.navigate(MadarRoutes.ANNOUNCEMENTS) },
+                                onLinkTeacher = { navController.navigate(MadarRoutes.LINK_CHILD) },
+                                onRetry = { dataViewModel.refresh(childId) },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.TEACHER_DETAILS,
+                            arguments = listOf(
+                                navArgument("studentId") { type = NavType.StringType },
+                                navArgument("teacherId") { type = NavType.StringType },
+                            ),
+                        ) { entry ->
+                            if (sessionState.activeRole != AccountRole.PARENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            val studentId = entry.arguments?.getString("studentId") ?: ""
+                            val teacherId = entry.arguments?.getString("teacherId") ?: ""
+                            TeacherDetailsScreen(
+                                studentId = studentId,
+                                teacherId = teacherId,
+                                uiState = uiState,
+                                onBack = { navController.popBackStack() },
+                                onOpenMessagingThread = { threadId ->
+                                    navController.navigate(MadarRoutes.messageThread(threadId))
+                                },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.ATTENDANCE,
+                            arguments = listOf(navArgument("studentId") { type = NavType.StringType }),
+                        ) { entry ->
+                            if (sessionState.activeRole != AccountRole.PARENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            val studentId = entry.arguments?.getString("studentId") ?: ""
+                            AttendanceScreen(
+                                studentId = studentId,
+                                uiState = uiState,
+                                onSelectTeacherFilter = { dataViewModel.setAttendanceFilters(teacherId = it) },
+                                onSelectMonthFilter = { dataViewModel.setAttendanceFilters(month = it) },
+                                onRetry = { dataViewModel.refresh(studentId) },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(MadarRoutes.HOMEWORK) {
+                            if (sessionState.activeRole != AccountRole.PARENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            HomeworkScreen(
+                                uiState = uiState,
+                                onSelectCategory = { dataViewModel.setHomeworkCategory(it) },
+                                onSelectStudentFilter = { dataViewModel.setHomeworkStudentFilter(it) },
+                                onSelectTeacherFilter = { dataViewModel.setHomeworkTeacherFilter(it) },
+                                onSearchChange = { dataViewModel.setHomeworkSearch(it) },
+                                onRetry = { dataViewModel.refresh(sessionState.selectedChildId) },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.EXAMS,
+                            arguments = listOf(navArgument("studentId") { type = NavType.StringType }),
+                        ) { entry ->
+                            if (sessionState.activeRole != AccountRole.PARENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            val studentId = entry.arguments?.getString("studentId") ?: ""
+                            ExamsAndResultsScreen(
+                                studentId = studentId,
+                                uiState = uiState,
+                                onRetry = { dataViewModel.refresh(studentId) },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.REPORTS,
+                            arguments = listOf(navArgument("studentId") { type = NavType.StringType }),
+                        ) { entry ->
+                            if (sessionState.activeRole != AccountRole.PARENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            val studentId = entry.arguments?.getString("studentId") ?: ""
+                            ReportsScreen(
+                                studentId = studentId,
+                                uiState = uiState,
+                                onSelectCategory = { dataViewModel.setReportCategoryFilter(it) },
+                                onRetry = { dataViewModel.refresh(studentId) },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(MadarRoutes.PAYMENTS) {
+                            if (sessionState.activeRole != AccountRole.PARENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            PaymentsScreen(
+                                uiState = uiState,
+                                onSelectStudentFilter = { dataViewModel.setPaymentStudentFilter(it) },
+                                onRetry = { dataViewModel.refresh(sessionState.selectedChildId) },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(MadarRoutes.ANNOUNCEMENTS) {
+                            if (sessionState.activeRole != AccountRole.PARENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            AnnouncementsScreen(
+                                uiState = uiState,
+                                onSelectFilters = { c, s -> dataViewModel.setAnnouncementFilters(c, s) },
+                                onRetry = { dataViewModel.refresh(sessionState.selectedChildId) },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(MadarRoutes.NOTIFICATION_SETTINGS) {
+                            if (sessionState.activeRole != AccountRole.PARENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            NotificationSettingsScreen(
+                                uiState = uiState,
+                                onToggleAll = { dataViewModel.toggleAllNotificationsSetting(it) },
+                                onToggleChild = { id, e -> dataViewModel.toggleChildNotificationSetting(id, e) },
+                                onToggleTeacher = { id, e -> dataViewModel.toggleTeacherNotificationSetting(id, e) },
+                                onToggleType = { dataViewModel.toggleNotificationTypeSetting(it) },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(MadarRoutes.MESSAGING) {
+                            if (sessionState.activeRole != AccountRole.PARENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            MessagingListScreen(
+                                uiState = uiState,
+                                onOpenThread = { navController.navigate(MadarRoutes.messageThread(it)) },
+                                onRetry = { dataViewModel.refresh(sessionState.selectedChildId) },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.MESSAGE_THREAD,
+                            arguments = listOf(navArgument("threadId") { type = NavType.StringType }),
+                        ) { entry ->
+                            if (sessionState.activeRole != AccountRole.PARENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            val threadId = entry.arguments?.getString("threadId") ?: ""
+                            MessageThreadScreen(
+                                threadId = threadId,
+                                uiState = uiState,
+                                onAttemptSend = { dataViewModel.attemptSendMessage(it) },
+                                onDismissBlockedNotice = { dataViewModel.dismissMessagingNotice() },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(MadarRoutes.LINK_CHILD) {
+                            if (sessionState.activeRole != AccountRole.PARENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            LinkChildScreen(
+                                uiState = uiState,
+                                onCodeChange = { dataViewModel.updateLinkCodeInput(it) },
+                                onEvaluateCode = { dataViewModel.evaluateLinkCode(it) },
+                                onRetry = { dataViewModel.refresh(sessionState.selectedChildId) },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(MadarRoutes.FAMILY_RELATIONS) {
+                            if (sessionState.activeRole != AccountRole.PARENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            FamilyRelationsScreen(
+                                uiState = uiState,
+                                onRetry = { dataViewModel.refresh(sessionState.selectedChildId) },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        // ==================== STUDENT EXPERIENCE (ROLE GUARDED) ====================
+                        composable(
+                            route = MadarRoutes.STUDENT_HOME,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/home" }),
+                        ) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentHomeScreen(
+                                uiState = studentUiState,
+                                isPreviewMode = sessionState.isPreviewMode,
+                                onOpenNotifications = { navigateToRouteTab(navController, StudentBottomTab.NOTIFICATIONS.route) },
+                                onOpenTeachers = { navigateToRouteTab(navController, StudentBottomTab.TEACHERS.route) },
+                                onOpenTeacherDetails = { tid -> navController.navigate(MadarRoutes.studentTeacherDetails(tid)) },
+                                onOpenSchedule = { navigateToRouteTab(navController, StudentBottomTab.SCHEDULE.route) },
+                                onOpenHomework = { navController.navigate(MadarRoutes.STUDENT_HOMEWORK) },
+                                onOpenExams = { navController.navigate(MadarRoutes.STUDENT_EXAMS) },
+                                onOpenAttendance = { navController.navigate(MadarRoutes.STUDENT_ATTENDANCE) },
+                                onOpenAnnouncements = { navController.navigate(MadarRoutes.STUDENT_ANNOUNCEMENTS) },
+                                onOpenJoinTeacher = { navController.navigate(MadarRoutes.STUDENT_JOIN_TEACHER) },
+                                onRetry = { studentDataViewModel.refresh() },
+                            )
+                        }
+
+                        composable(MadarRoutes.STUDENT_TEACHERS) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentTeachersScreen(
+                                uiState = studentUiState,
+                                onTeacherClick = { tid -> navController.navigate(MadarRoutes.studentTeacherDetails(tid)) },
+                                onJoinTeacherClick = { navController.navigate(MadarRoutes.STUDENT_JOIN_TEACHER) },
+                                onRetry = { studentDataViewModel.refresh() },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.STUDENT_TEACHER_DETAILS,
+                            arguments = listOf(navArgument("teacherId") { type = NavType.StringType }),
+                        ) { entry ->
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            val teacherId = entry.arguments?.getString("teacherId") ?: ""
+                            StudentTeacherDetailsScreen(
+                                teacherId = teacherId,
+                                uiState = studentUiState,
+                                onBack = { navController.popBackStack() },
+                                onOpenMessagingThread = { tid -> navController.navigate(MadarRoutes.studentMessageThread(tid)) },
+                            )
+                        }
+
+                        composable(MadarRoutes.STUDENT_SCHEDULE) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentScheduleScreen(
+                                uiState = studentUiState,
+                                onSetWeeklyMode = { studentDataViewModel.setScheduleMode(it) },
+                                onSelectDay = { studentDataViewModel.setScheduleDay(it) },
+                                onSelectTeacherFilter = { studentDataViewModel.setScheduleTeacherFilter(it) },
+                                onOpenTeacherDetails = { tid -> navController.navigate(MadarRoutes.studentTeacherDetails(tid)) },
+                                onRetry = { studentDataViewModel.refresh() },
+                            )
+                        }
+
+                        composable(MadarRoutes.STUDENT_ATTENDANCE) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentAttendanceScreen(
+                                uiState = studentUiState,
+                                onSelectTeacherFilter = { studentDataViewModel.setAttendanceFilters(teacherId = it) },
+                                onSelectMonthFilter = { studentDataViewModel.setAttendanceFilters(month = it) },
+                                onRetry = { studentDataViewModel.refresh() },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(MadarRoutes.STUDENT_HOMEWORK) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentHomeworkScreen(
+                                uiState = studentUiState,
+                                onSelectCategory = { studentDataViewModel.setHomeworkCategory(it) },
+                                onSelectTeacherFilter = { studentDataViewModel.setHomeworkTeacherFilter(it) },
+                                onSearchChange = { studentDataViewModel.setHomeworkSearch(it) },
+                                onAttemptSubmitHomework = { studentDataViewModel.attemptSubmitHomework(it) },
+                                onDismissSubmissionNotice = { studentDataViewModel.dismissSubmissionNotice() },
+                                onRetry = { studentDataViewModel.refresh() },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(MadarRoutes.STUDENT_EXAMS) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentExamsScreen(
+                                uiState = studentUiState,
+                                onRetry = { studentDataViewModel.refresh() },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(MadarRoutes.STUDENT_ANNOUNCEMENTS) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentAnnouncementsScreen(
+                                uiState = studentUiState,
+                                onSelectFilters = { cat, tid -> studentDataViewModel.setAnnouncementFilters(cat, tid) },
+                                onRetry = { studentDataViewModel.refresh() },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(MadarRoutes.STUDENT_NOTIFICATIONS) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentNotificationsScreen(
+                                uiState = studentUiState,
+                                onSelectFilters = { type, tid, unread ->
+                                    studentDataViewModel.setNotificationFilters(type, tid, unread)
+                                },
+                                onNotificationClick = { notif ->
+                                    studentDataViewModel.markNotificationRead(notif.id)
+                                    when (notif.destination) {
+                                        NotificationDestination.ATTENDANCE -> navController.navigate(MadarRoutes.STUDENT_ATTENDANCE)
+                                        NotificationDestination.HOMEWORK -> navController.navigate(MadarRoutes.STUDENT_HOMEWORK)
+                                        NotificationDestination.EXAMS -> navController.navigate(MadarRoutes.STUDENT_EXAMS)
+                                        NotificationDestination.ANNOUNCEMENTS -> navController.navigate(MadarRoutes.STUDENT_ANNOUNCEMENTS)
+                                        NotificationDestination.TEACHER_DETAILS -> navController.navigate(MadarRoutes.studentTeacherDetails(notif.teacherId))
+                                        NotificationDestination.PAYMENTS -> Unit
+                                    }
+                                },
+                                onArchiveNotification = { studentDataViewModel.archiveNotification(it) },
+                                onOpenSettings = { navController.navigate(MadarRoutes.STUDENT_NOTIFICATION_SETTINGS) },
+                                onRetry = { studentDataViewModel.refresh() },
+                            )
+                        }
+
+                        composable(MadarRoutes.STUDENT_NOTIFICATION_SETTINGS) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentNotificationSettingsScreen(
+                                uiState = studentUiState,
+                                onToggleAll = { studentDataViewModel.toggleAllNotificationsSetting(it) },
+                                onToggleTeacher = { tid, e -> studentDataViewModel.toggleTeacherNotificationSetting(tid, e) },
+                                onToggleType = { studentDataViewModel.toggleNotificationTypeSetting(it) },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(MadarRoutes.STUDENT_JOIN_TEACHER) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentJoinTeacherScreen(
+                                uiState = studentUiState,
+                                onCodeChange = { studentDataViewModel.updateJoinCodeInput(it) },
+                                onEvaluateCode = { studentDataViewModel.evaluateJoinCode(it) },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(MadarRoutes.STUDENT_MESSAGING) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentMessagingListScreen(
+                                uiState = studentUiState,
+                                onOpenThread = { navController.navigate(MadarRoutes.studentMessageThread(it)) },
+                                onRetry = { studentDataViewModel.refresh() },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.STUDENT_MESSAGE_THREAD,
+                            arguments = listOf(navArgument("threadId") { type = NavType.StringType }),
+                        ) { entry ->
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            val threadId = entry.arguments?.getString("threadId") ?: ""
+                            StudentMessageThreadScreen(
+                                threadId = threadId,
+                                uiState = studentUiState,
+                                onAttemptSend = { studentDataViewModel.attemptSendMessage(it) },
+                                onDismissBlockedNotice = { studentDataViewModel.dismissMessagingNotice() },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(MadarRoutes.STUDENT_ACCOUNT) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentAccountSettingsScreen(
+                                sessionState = sessionState,
+                                uiState = studentUiState,
+                                onTogglePreviewMode = { enable ->
+                                    sessionViewModel.togglePreviewModeWithinVerifiedRole(enable)
+                                },
+                                onToggleDarkTheme = { sessionViewModel.toggleDarkTheme(it) },
+                                onToggleRtl = { sessionViewModel.toggleRtl(it) },
+                                onSelectSimulation = { sessionViewModel.setStateSimulation(it) },
+                                onOpenJoinTeacher = { navController.navigate(MadarRoutes.STUDENT_JOIN_TEACHER) },
+                                onOpenMessaging = { navController.navigate(MadarRoutes.STUDENT_MESSAGING) },
+                                onOpenNotificationsSettings = { navController.navigate(MadarRoutes.STUDENT_NOTIFICATION_SETTINGS) },
+                                onSignOut = {
+                                    sessionViewModel.signOutToWelcome()
+                                    studentDataViewModel.clearSessionData()
+                                    navController.navigate(MadarRoutes.WELCOME) {
+                                        popUpTo(0) { inclusive = true }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoleBlockedPlaceholder() {
+    MadarEmptyState(
+        title = "صلاحية الوصول غير متطابقة",
+        description = "يتم التحقق من هوية الحساب وتوجيهك إلى الشاشة المصرح بها فقط.",
+    )
+}
+
+private fun navigateToRouteTab(navController: NavHostController, route: String) {
+    navController.navigate(route) {
+        popUpTo(navController.graph.findStartDestination().id) {
+            saveState = true
+        }
+        launchSingleTop = true
+        restoreState = true
+    }
+}

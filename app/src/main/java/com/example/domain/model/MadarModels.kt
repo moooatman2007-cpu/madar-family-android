@@ -1,0 +1,412 @@
+package com.example.domain.model
+
+sealed interface ScreenUiState<out T> {
+    data object Loading : ScreenUiState<Nothing>
+    data class Success<T>(
+        val data: T,
+        val isPartial: Boolean = false,
+        val partialNotice: String? = null,
+    ) : ScreenUiState<T>
+    data class Empty(
+        val title: String,
+        val description: String,
+        val actionLabel: String? = null,
+    ) : ScreenUiState<Nothing>
+    data class Error(
+        val title: String,
+        val description: String,
+    ) : ScreenUiState<Nothing>
+    data class NoInternet(
+        val description: String = "تعذر الاتصال بالشبكة. يرجى التحقق من اتصالك بالإنترنت ثم المحاولة مرة أخرى.",
+    ) : ScreenUiState<Nothing>
+    data class NoPermission(
+        val permissionName: String,
+        val description: String,
+    ) : ScreenUiState<Nothing>
+    data class DataUnavailable(
+        val title: String,
+        val description: String,
+    ) : ScreenUiState<Nothing>
+}
+
+enum class TrackingStatus(val labelAr: String) {
+    ON_TRACK("متابعة منتظمة"),
+    NEEDS_ATTENTION("يتطلب انتباهًا"),
+    NEW_UPDATES("تحديثات جديدة"),
+}
+
+enum class AttendanceStatus(val labelAr: String) {
+    PRESENT("حاضر"),
+    ABSENT("غائب"),
+    LATE("متأخر"),
+    EXCUSED("بعذر"),
+}
+
+enum class HomeworkStatus(val labelAr: String) {
+    ALL("جميع الواجبات"),
+    TODAY("واجبات اليوم"),
+    UPCOMING("القادمة"),
+    COMPLETED("المكتملة"),
+    OVERDUE("المتأخرة"),
+}
+
+enum class ExamStatus(val labelAr: String) {
+    UPCOMING("قادم"),
+    GRADED("مرصود"),
+}
+
+enum class ReportCategory(val labelAr: String) {
+    ATTENDANCE("تقرير الحضور"),
+    HOMEWORK("تقرير الواجبات"),
+    EXAMS("تقرير الاختبارات"),
+    EVALUATION("تقييمات المدرسين"),
+    PROGRESS("تقرير التقدم"),
+    MONTHLY("التقارير الشهرية"),
+}
+
+enum class PaymentStatus(val labelAr: String) {
+    DUE("مستحق"),
+    OVERDUE("متأخر السداد"),
+    PENDING_CONFIRMATION("بانتظار التأكيد"),
+    PAID("مؤكد السداد"),
+}
+
+enum class AnnouncementCategory(val labelAr: String) {
+    GENERAL("إعلانات عامة للمجموعة"),
+    SCHEDULE("مواعيد الحصص"),
+    EXAMS("الاختبارات"),
+    HOMEWORK("الواجبات"),
+    IMPORTANT("التنبيهات المهمة"),
+}
+
+enum class NotificationType(val labelAr: String) {
+    ATTENDANCE("حضور"),
+    ABSENCE("غياب"),
+    NEW_HOMEWORK("واجب جديد"),
+    EXAM("اختبار"),
+    RESULT("نتيجة"),
+    ANNOUNCEMENT("إعلان"),
+    PAYMENT("مدفوعات"),
+    TEACHER_UPDATE("تحديث من المدرس"),
+}
+
+enum class NotificationDestination {
+    ATTENDANCE,
+    HOMEWORK,
+    EXAMS,
+    ANNOUNCEMENTS,
+    PAYMENTS,
+    TEACHER_DETAILS,
+}
+
+enum class LinkCodeValidationState {
+    IDLE,
+    VALID,
+    INVALID,
+    EXPIRED,
+    ALREADY_LINKED,
+    NEEDS_APPROVAL,
+    LINK_SUCCESS,
+}
+
+enum class AccountRole(val labelAr: String) {
+    PARENT("ولي أمر"),
+    STUDENT("طالب"),
+}
+
+data class VerifiedAccountSession(
+    val userId: String,
+    val role: AccountRole,
+    val fullName: String,
+    val identifier: String,
+    val boundStudentId: String? = null,
+    val isPreviewMode: Boolean = false,
+) {
+    init {
+        if (role == AccountRole.STUDENT) {
+            require(!boundStudentId.isNullOrBlank()) {
+                "Student session must be bound to a verified studentId."
+            }
+        }
+    }
+}
+
+data class StudentProfileSummary(
+    val id: String,
+    val fullName: String,
+    val email: String,
+    val studentCode: String,
+    val gradeLevel: String,
+    val schoolName: String,
+    val avatarColorIndex: Int,
+    val trackingStatus: TrackingStatus,
+    val teachersCount: Int,
+    val pendingHomeworkCount: Int,
+    val upcomingExamsCount: Int,
+    val todayAttendanceLabel: String,
+    val isPreviewMode: Boolean,
+)
+
+data class ParentAccount(
+    val id: String,
+    val fullName: String,
+    val email: String,
+    val phone: String,
+    val roleLabel: String,
+    val isPreviewMode: Boolean,
+)
+
+data class ChildStudent(
+    val id: String,
+    val fullName: String,
+    val gradeLevel: String,
+    val schoolName: String,
+    val avatarColorIndex: Int,
+    val trackingStatus: TrackingStatus,
+    val teachersCount: Int,
+    val pendingHomeworkCount: Int,
+    val upcomingExamsCount: Int,
+    val todayAttendanceLabel: String,
+    val absenceCountThisMonth: Int,
+    val lastActivityText: String,
+)
+
+data class TeacherLink(
+    val id: String,
+    val studentId: String,
+    val teacherName: String,
+    val subjectName: String,
+    val groupName: String,
+    val nextSessionLabel: String,
+    val lastUpdateLabel: String,
+    val newHomeworkCount: Int,
+    val accentIndex: Int,
+    val scheduleSummary: String,
+    val roomOrPlatformLabel: String,
+    val bioNote: String,
+    val isMessagingEnabled: Boolean = false,
+)
+
+data class ActivityEvent(
+    val id: String,
+    val studentId: String,
+    val studentName: String,
+    val teacherId: String,
+    val teacherName: String,
+    val eventTypeLabel: String,
+    val title: String,
+    val timestampLabel: String,
+    val destination: NotificationDestination,
+)
+
+data class UpcomingScheduleItem(
+    val id: String,
+    val studentId: String,
+    val teacherId: String,
+    val teacherName: String,
+    val subjectName: String,
+    val title: String,
+    val timeLabel: String,
+    val isExam: Boolean,
+    val accentIndex: Int,
+)
+
+data class AttendanceRecord(
+    val id: String,
+    val studentId: String,
+    val teacherId: String,
+    val teacherName: String,
+    val subjectName: String,
+    val accentIndex: Int,
+    val dateLabel: String,
+    val monthKey: String,
+    val sessionTitle: String,
+    val status: AttendanceStatus,
+    val absenceReason: String? = null,
+    val notes: String? = null,
+)
+
+data class HomeworkTask(
+    val id: String,
+    val studentId: String,
+    val studentName: String,
+    val teacherId: String,
+    val teacherName: String,
+    val subjectName: String,
+    val accentIndex: Int,
+    val title: String,
+    val shortDescription: String,
+    val instructions: String,
+    val dueDateLabel: String,
+    val createdAtLabel: String,
+    val status: HomeworkStatus,
+    val attachments: List<String> = emptyList(),
+    val supportsSubmission: Boolean = false,
+)
+
+data class ExamResult(
+    val id: String,
+    val studentId: String,
+    val teacherId: String,
+    val teacherName: String,
+    val subjectName: String,
+    val accentIndex: Int,
+    val title: String,
+    val dateLabel: String,
+    val status: ExamStatus,
+    val score: Double? = null,
+    val maxScore: Double? = null,
+    val teacherEvaluationNote: String? = null,
+    val detailsNote: String? = null,
+)
+
+data class SubjectProgressSeries(
+    val teacherId: String,
+    val teacherName: String,
+    val subjectName: String,
+    val accentIndex: Int,
+    val points: List<Pair<String, Float>>, // (Label, percentage 0..100)
+)
+
+data class TeacherEvaluation(
+    val id: String,
+    val studentId: String,
+    val teacherId: String,
+    val teacherName: String,
+    val subjectName: String,
+    val periodLabel: String,
+    val ratingLabel: String,
+    val strengths: String,
+    val recommendations: String,
+    val updatedAtLabel: String,
+)
+
+data class AcademicReport(
+    val id: String,
+    val studentId: String,
+    val studentName: String,
+    val teacherId: String,
+    val teacherName: String,
+    val subjectName: String,
+    val category: ReportCategory,
+    val periodLabel: String,
+    val reportDateLabel: String,
+    val summaryText: String,
+    val highlights: List<Pair<String, String>>,
+    val supportsExport: Boolean = false,
+)
+
+data class PaymentRecord(
+    val id: String,
+    val studentId: String,
+    val studentName: String,
+    val teacherId: String,
+    val teacherName: String,
+    val subjectName: String,
+    val accentIndex: Int,
+    val title: String,
+    val amountSar: Double,
+    val dueDateLabel: String,
+    val paidDateLabel: String? = null,
+    val status: PaymentStatus,
+    val receiptNumber: String? = null,
+    val isBackendConfirmed: Boolean = false,
+)
+
+data class ScheduleSession(
+    val id: String,
+    val studentId: String,
+    val studentName: String,
+    val teacherId: String,
+    val teacherName: String,
+    val subjectName: String,
+    val accentIndex: Int,
+    val dayOfWeekIndex: Int, // 0=الأحد .. 6=السبت
+    val dayLabel: String,
+    val startTime: String,
+    val endTime: String,
+    val locationOrLink: String,
+)
+
+data class AnnouncementItem(
+    val id: String,
+    val studentId: String,
+    val teacherId: String,
+    val teacherName: String,
+    val subjectName: String,
+    val targetGroup: String,
+    val category: AnnouncementCategory,
+    val title: String,
+    val content: String,
+    val publishedAtLabel: String,
+    val attachments: List<String> = emptyList(),
+)
+
+data class NotificationItem(
+    val id: String,
+    val studentId: String,
+    val studentName: String,
+    val teacherId: String,
+    val teacherName: String,
+    val type: NotificationType,
+    val title: String,
+    val body: String,
+    val timestampLabel: String,
+    val isRead: Boolean,
+    val isArchived: Boolean = false,
+    val destination: NotificationDestination,
+)
+
+data class ChatMessage(
+    val id: String,
+    val senderIsParent: Boolean,
+    val text: String,
+    val timestampLabel: String,
+    val attachmentName: String? = null,
+    val deliveryStatusLabel: String? = null,
+)
+
+data class MessageThread(
+    val id: String,
+    val studentId: String,
+    val studentName: String,
+    val teacherId: String,
+    val teacherName: String,
+    val subjectName: String,
+    val accentIndex: Int,
+    val lastMessagePreview: String,
+    val lastTimestampLabel: String,
+    val isMessagingBackendEnabled: Boolean = false,
+    val messages: List<ChatMessage> = emptyList(),
+)
+
+data class PendingLinkRequest(
+    val id: String,
+    val studentName: String,
+    val teacherName: String,
+    val subjectName: String,
+    val requestedAtLabel: String,
+    val statusLabel: String,
+)
+
+data class FamilyRelation(
+    val id: String,
+    val memberName: String,
+    val roleLabel: String,
+    val linkedChildrenNames: List<String>,
+)
+
+data class NotificationSettingsState(
+    val allChildrenEnabled: Boolean = true,
+    val perChildEnabled: Map<String, Boolean> = emptyMap(),
+    val perTeacherEnabled: Map<String, Boolean> = emptyMap(),
+    val enabledTypes: Set<NotificationType> = NotificationType.entries.toSet(),
+)
+
+data class LinkCodePreviewResult(
+    val validationState: LinkCodeValidationState,
+    val studentName: String? = null,
+    val teacherName: String? = null,
+    val subjectName: String? = null,
+    val message: String,
+)

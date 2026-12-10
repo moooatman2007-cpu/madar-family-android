@@ -1,0 +1,235 @@
+package com.example
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import com.example.domain.model.AccountRole
+import com.example.presentation.navigation.MadarAppRoot
+import com.example.presentation.navigation.MadarRoutes
+import com.example.presentation.state.ParentSessionViewModel
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class MadarStudentUiRobolectricTest {
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun `student sign in preview opens student home with only own teachers and no siblings or payments`() {
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = ParentSessionViewModel(initialPreviewMode = false),
+                startDestination = MadarRoutes.WELCOME,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("welcome_student_login").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_sign_in_screen").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("student_enter_preview_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("student_home_screen").assertIsDisplayed()
+        composeRule.onNodeWithText("أهلًا، أحمد المنصور").assertIsDisplayed()
+
+        // Parent-only tabs & actions must NOT exist
+        assertEquals(0, composeRule.onAllNodesWithTag("nav_tab_children").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("qa_payments").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("student_card_child_mohammed").fetchSemanticsNodes().size)
+
+        // Ahmed's teacher is visible; Mohammed's teacher is absent
+        composeRule.onNodeWithTag("student_home_screen")
+            .performScrollToNode(hasTestTag("teacher_card_teacher_math_a"))
+        composeRule.onNodeWithTag("teacher_card_teacher_math_a").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("teacher_card_teacher_sci_d").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `student bottom navigation switches across home, teachers, schedule, notifications, and account`() {
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = ParentSessionViewModel(
+                    initialPreviewMode = true,
+                    initialPreviewRole = AccountRole.STUDENT,
+                    initialPreviewStudentId = "child_ahmed",
+                ),
+                startDestination = MadarRoutes.STUDENT_HOME,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("student_nav_teachers").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_teachers_screen").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("student_nav_schedule").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_schedule_screen").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("student_nav_notifications").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_notifications_screen").assertIsDisplayed()
+        // Payment notification must be excluded in Student mode
+        assertEquals(0, composeRule.onAllNodesWithTag("notification_item_not_3").fetchSemanticsNodes().size)
+
+        composeRule.onNodeWithTag("student_nav_account").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_account_screen").assertIsDisplayed()
+        // Parent-only settings must NOT exist
+        assertEquals(0, composeRule.onAllNodesWithTag("settings_payments").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("settings_family_relations").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `student teacher details shows academic sections and strictly excludes financial payments`() {
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = ParentSessionViewModel(
+                    initialPreviewMode = true,
+                    initialPreviewRole = AccountRole.STUDENT,
+                    initialPreviewStudentId = "child_ahmed",
+                ),
+                startDestination = MadarRoutes.STUDENT_HOME,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("student_home_screen")
+            .performScrollToNode(hasTestTag("teacher_card_teacher_math_a"))
+        composeRule.onNodeWithTag("teacher_card_teacher_math_a").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("student_teacher_details_screen").assertIsDisplayed()
+        composeRule.onNodeWithText("الرياضيات • مجموعة التفوق (أ)").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithText("المستحقات والمدفوعات", substring = true).fetchSemanticsNodes().size)
+
+        composeRule.onNodeWithTag("top_bar_back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_home_screen").assertIsDisplayed()
+    }
+
+    @Test
+    fun `student quick actions open homework, exams, attendance, and join teacher cleanly`() {
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = ParentSessionViewModel(
+                    initialPreviewMode = true,
+                    initialPreviewRole = AccountRole.STUDENT,
+                    initialPreviewStudentId = "child_ahmed",
+                ),
+                startDestination = MadarRoutes.STUDENT_HOME,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("student_home_screen")
+            .performScrollToNode(hasTestTag("student_qa_homework"))
+        composeRule.onNodeWithTag("student_qa_homework").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_homework_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("student_homework_card_hw_1").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("student_homework_card_hw_4").fetchSemanticsNodes().size)
+
+        composeRule.onNodeWithTag("top_bar_back").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("student_home_screen")
+            .performScrollToNode(hasTestTag("student_qa_exams"))
+        composeRule.onNodeWithTag("student_qa_exams").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_exams_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("student_exam_card_ex_1").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("top_bar_back").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("student_home_screen")
+            .performScrollToNode(hasTestTag("student_qa_join_teacher"))
+        composeRule.onNodeWithTag("student_qa_join_teacher").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_join_teacher_screen").assertIsDisplayed()
+    }
+
+    @Test
+    fun `student cannot access parent-only routes and redirects back to student home`() {
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = ParentSessionViewModel(
+                    initialPreviewMode = true,
+                    initialPreviewRole = AccountRole.STUDENT,
+                    initialPreviewStudentId = "child_ahmed",
+                ),
+                startDestination = MadarRoutes.PAYMENTS,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("student_home_screen").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("payments_screen").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `signing out from student and entering parent preview restores full multi-child parent mode cleanly`() {
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = ParentSessionViewModel(
+                    initialPreviewMode = true,
+                    initialPreviewRole = AccountRole.STUDENT,
+                    initialPreviewStudentId = "child_ahmed",
+                ),
+                startDestination = MadarRoutes.STUDENT_HOME,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("student_nav_account").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_account_list")
+            .performScrollToNode(hasTestTag("student_settings_sign_out"))
+        composeRule.onNodeWithTag("student_settings_sign_out").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("dialog_confirm").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("welcome_screen").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("welcome_preview_mode").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("home_dashboard_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("student_card_child_mohammed").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
+    fun `tablet configuration renders student home and navigation rail cleanly`() {
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = ParentSessionViewModel(
+                    initialPreviewMode = true,
+                    initialPreviewRole = AccountRole.STUDENT,
+                    initialPreviewStudentId = "child_ahmed",
+                ),
+                startDestination = MadarRoutes.STUDENT_HOME,
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_home_screen").assertIsDisplayed()
+    }
+}

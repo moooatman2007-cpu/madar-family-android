@@ -1,0 +1,448 @@
+package com.example.presentation.state
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.domain.model.AccountRole
+import com.example.domain.model.ParentAccount
+import com.example.domain.model.ScreenUiState
+import com.example.domain.model.VerifiedAccountSession
+import com.example.domain.repository.AuthContract
+import com.example.domain.repository.ParentDataRepository
+import com.example.domain.repository.StudentDataRepository
+import com.example.domain.repository.UnconfiguredAuthContract
+import com.example.domain.repository.UnconfiguredProductionRepository
+import com.example.domain.repository.UnconfiguredStudentProductionRepository
+import com.example.preview.MadarPreviewData
+import com.example.preview.PreviewMadarRepository
+import com.example.preview.PreviewStudentRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class UiStateSimulation(val labelAr: String) {
+    NONE("الوضع الطبيعي"),
+    LOADING("حالة التحميل (Loading)"),
+    EMPTY("حالة الفراغ (Empty)"),
+    ERROR("حالة الخطأ (Error)"),
+    NO_INTERNET("انقطاع الإنترنت (No Internet)"),
+    NO_PERMISSION("نقص الصلاحيات (No Permission)"),
+    DATA_UNAVAILABLE("بيانات غير متاحة (Unavailable)"),
+    PARTIAL_DATA("بيانات جزئية (Partial Data)"),
+}
+
+data class AuthUiState(
+    val identifier: String = "",
+    val password: String = "",
+    val fullName: String = "",
+    val email: String = "",
+    val phone: String = "",
+    val otpCode: String = "",
+    val isSubmitting: Boolean = false,
+    val feedbackTitle: String? = null,
+    val feedbackMessage: String? = null,
+)
+
+data class ParentSessionUiState(
+    val isPreviewMode: Boolean = false,
+    val isAuthenticatedOrPreview: Boolean = false,
+    val verifiedSession: VerifiedAccountSession? = null,
+    val isDarkTheme: Boolean = false,
+    val isRtl: Boolean = true,
+    val selectedChildId: String? = null,
+    val stateSimulation: UiStateSimulation = UiStateSimulation.NONE,
+    val parentAccount: ScreenUiState<ParentAccount> = ScreenUiState.Loading,
+) {
+    val activeRole: AccountRole?
+        get() = verifiedSession?.role
+
+    val verifiedStudentId: String?
+        get() = if (verifiedSession?.role == AccountRole.STUDENT) verifiedSession.boundStudentId else null
+}
+
+class ParentSessionViewModel(
+    private val authContract: AuthContract = UnconfiguredAuthContract(),
+    initialPreviewMode: Boolean = false,
+    initialPreviewRole: AccountRole = AccountRole.PARENT,
+    initialPreviewStudentId: String = "child_ahmed",
+) : ViewModel() {
+
+    private fun buildInitialSession(
+        previewMode: Boolean,
+        role: AccountRole,
+        studentId: String,
+    ): VerifiedAccountSession? {
+        if (!previewMode) return null
+        return when (role) {
+            AccountRole.PARENT -> VerifiedAccountSession(
+                userId = MadarPreviewData.parentAccount.id,
+                role = AccountRole.PARENT,
+                fullName = MadarPreviewData.parentAccount.fullName,
+                identifier = MadarPreviewData.parentAccount.email,
+                boundStudentId = null,
+                isPreviewMode = true,
+            )
+            AccountRole.STUDENT -> {
+                val student = MadarPreviewData.studentProfiles[studentId]
+                VerifiedAccountSession(
+                    userId = "student_session_$studentId",
+                    role = AccountRole.STUDENT,
+                    fullName = student?.fullName ?: "طالب مدار",
+                    identifier = student?.email ?: studentId,
+                    boundStudentId = studentId,
+                    isPreviewMode = true,
+                )
+            }
+        }
+    }
+
+    private val _sessionState = MutableStateFlow(
+        ParentSessionUiState(
+            isPreviewMode = initialPreviewMode,
+            isAuthenticatedOrPreview = initialPreviewMode,
+            verifiedSession = buildInitialSession(initialPreviewMode, initialPreviewRole, initialPreviewStudentId),
+        ),
+    )
+    val sessionState: StateFlow<ParentSessionUiState> = _sessionState.asStateFlow()
+
+    private val _authState = MutableStateFlow(AuthUiState())
+    val authState: StateFlow<AuthUiState> = _authState.asStateFlow()
+
+    fun enterPreviewMode() {
+        _sessionState.update {
+            it.copy(
+                isPreviewMode = true,
+                isAuthenticatedOrPreview = true,
+                verifiedSession = VerifiedAccountSession(
+                    userId = MadarPreviewData.parentAccount.id,
+                    role = AccountRole.PARENT,
+                    fullName = MadarPreviewData.parentAccount.fullName,
+                    identifier = MadarPreviewData.parentAccount.email,
+                    boundStudentId = null,
+                    isPreviewMode = true,
+                ),
+            )
+        }
+    }
+
+    fun enterStudentPreviewMode(studentId: String = "child_ahmed") {
+        val profile = MadarPreviewData.studentProfiles[studentId]
+        _sessionState.update {
+            it.copy(
+                isPreviewMode = true,
+                isAuthenticatedOrPreview = true,
+                selectedChildId = null,
+                verifiedSession = VerifiedAccountSession(
+                    userId = "student_session_$studentId",
+                    role = AccountRole.STUDENT,
+                    fullName = profile?.fullName ?: "طالب مدار",
+                    identifier = profile?.email ?: studentId,
+                    boundStudentId = studentId,
+                    isPreviewMode = true,
+                ),
+            )
+        }
+    }
+
+    fun enterProductionUnconnectedMode() {
+        _sessionState.update {
+            it.copy(
+                isPreviewMode = false,
+                isAuthenticatedOrPreview = true,
+                verifiedSession = VerifiedAccountSession(
+                    userId = "unconfigured_parent",
+                    role = AccountRole.PARENT,
+                    fullName = "ولي الأمر",
+                    identifier = "",
+                    boundStudentId = null,
+                    isPreviewMode = false,
+                ),
+            )
+        }
+    }
+
+    fun enterStudentProductionUnconnectedMode(studentId: String = "child_ahmed") {
+        _sessionState.update {
+            it.copy(
+                isPreviewMode = false,
+                isAuthenticatedOrPreview = true,
+                selectedChildId = null,
+                verifiedSession = VerifiedAccountSession(
+                    userId = "unconfigured_student_$studentId",
+                    role = AccountRole.STUDENT,
+                    fullName = "حساب الطالب",
+                    identifier = "",
+                    boundStudentId = studentId,
+                    isPreviewMode = false,
+                ),
+            )
+        }
+    }
+
+    /**
+     * Toggles Preview vs Unconnected Production ONLY within the currently verified role & identity.
+     * Never changes role or studentId.
+     */
+    fun togglePreviewModeWithinVerifiedRole(enablePreview: Boolean) {
+        val current = _sessionState.value.verifiedSession ?: return
+        when (current.role) {
+            AccountRole.PARENT -> {
+                if (enablePreview) enterPreviewMode() else enterProductionUnconnectedMode()
+            }
+            AccountRole.STUDENT -> {
+                val sid = current.boundStudentId ?: return
+                if (enablePreview) enterStudentPreviewMode(sid) else enterStudentProductionUnconnectedMode(sid)
+            }
+        }
+    }
+
+    fun signOutToWelcome() {
+        _sessionState.update {
+            it.copy(
+                isPreviewMode = false,
+                isAuthenticatedOrPreview = false,
+                verifiedSession = null,
+                selectedChildId = null,
+                stateSimulation = UiStateSimulation.NONE,
+            )
+        }
+        _authState.value = AuthUiState()
+    }
+
+    fun selectChild(childId: String) {
+        // Only parent sessions may switch across children; student sessions remain locked to verifiedStudentId
+        if (_sessionState.value.activeRole == AccountRole.STUDENT) return
+        _sessionState.update { it.copy(selectedChildId = childId) }
+    }
+
+    fun toggleDarkTheme(enabled: Boolean) {
+        _sessionState.update { it.copy(isDarkTheme = enabled) }
+    }
+
+    fun toggleRtl(enabled: Boolean) {
+        _sessionState.update { it.copy(isRtl = enabled) }
+    }
+
+    fun setStateSimulation(simulation: UiStateSimulation) {
+        _sessionState.update { it.copy(stateSimulation = simulation) }
+    }
+
+    fun updateAuthField(
+        identifier: String? = null,
+        password: String? = null,
+        fullName: String? = null,
+        email: String? = null,
+        phone: String? = null,
+        otpCode: String? = null,
+    ) {
+        _authState.update {
+            it.copy(
+                identifier = identifier ?: it.identifier,
+                password = password ?: it.password,
+                fullName = fullName ?: it.fullName,
+                email = email ?: it.email,
+                phone = phone ?: it.phone,
+                otpCode = otpCode ?: it.otpCode,
+                feedbackTitle = null,
+                feedbackMessage = null,
+            )
+        }
+    }
+
+    fun submitSignIn() {
+        val current = _authState.value
+        if (current.identifier.isBlank() || current.password.isBlank()) {
+            _authState.update {
+                it.copy(
+                    feedbackTitle = "بيانات ناقصة",
+                    feedbackMessage = "يرجى إدخال البريد الإلكتروني أو رقم الجوال وكلمة المرور.",
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            _authState.update { it.copy(isSubmitting = true) }
+            val result = authContract.signIn(current.identifier, current.password)
+            when (result) {
+                is ScreenUiState.Success -> {
+                    _sessionState.update {
+                        it.copy(
+                            isPreviewMode = result.data.isPreviewMode,
+                            isAuthenticatedOrPreview = true,
+                            verifiedSession = VerifiedAccountSession(
+                                userId = result.data.id,
+                                role = AccountRole.PARENT,
+                                fullName = result.data.fullName,
+                                identifier = result.data.email,
+                                boundStudentId = null,
+                                isPreviewMode = result.data.isPreviewMode,
+                            ),
+                        )
+                    }
+                    _authState.update { it.copy(isSubmitting = false, feedbackTitle = null, feedbackMessage = null) }
+                }
+                is ScreenUiState.DataUnavailable -> {
+                    _authState.update { it.copy(isSubmitting = false, feedbackTitle = result.title, feedbackMessage = result.description) }
+                }
+                is ScreenUiState.Error -> {
+                    _authState.update { it.copy(isSubmitting = false, feedbackTitle = result.title, feedbackMessage = result.description) }
+                }
+                else -> {
+                    _authState.update { it.copy(isSubmitting = false, feedbackTitle = "تمت المحاولة", feedbackMessage = "واجهة تسجيل الدخول جاهزة للربط.") }
+                }
+            }
+        }
+    }
+
+    fun submitStudentSignIn() {
+        val current = _authState.value
+        if (current.identifier.isBlank() || current.password.isBlank()) {
+            _authState.update {
+                it.copy(
+                    feedbackTitle = "بيانات ناقصة",
+                    feedbackMessage = "يرجى إدخال رمز الطالب أو بريده الإلكتروني وكلمة المرور.",
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            _authState.update { it.copy(isSubmitting = true) }
+            val result = authContract.signInStudent(current.identifier, current.password)
+            when (result) {
+                is ScreenUiState.Success -> {
+                    val session = result.data
+                    if (session.role == AccountRole.STUDENT && !session.boundStudentId.isNullOrBlank()) {
+                        _sessionState.update {
+                            it.copy(
+                                isPreviewMode = session.isPreviewMode,
+                                isAuthenticatedOrPreview = true,
+                                selectedChildId = null,
+                                verifiedSession = session,
+                            )
+                        }
+                        _authState.update { it.copy(isSubmitting = false, feedbackTitle = null, feedbackMessage = null) }
+                    } else {
+                        _authState.update {
+                            it.copy(
+                                isSubmitting = false,
+                                feedbackTitle = "تعذر التحقق من هوية الطالب",
+                                feedbackMessage = "الحساب المُرجع لا يحمل صلاحية طالب صالحة ومرتبطة برقم طالب.",
+                            )
+                        }
+                    }
+                }
+                is ScreenUiState.DataUnavailable -> {
+                    _authState.update { it.copy(isSubmitting = false, feedbackTitle = result.title, feedbackMessage = result.description) }
+                }
+                is ScreenUiState.Error -> {
+                    _authState.update { it.copy(isSubmitting = false, feedbackTitle = result.title, feedbackMessage = result.description) }
+                }
+                else -> {
+                    _authState.update { it.copy(isSubmitting = false, feedbackTitle = "بوابة الطالب", feedbackMessage = "واجهة دخول الطالب جاهزة للربط بهوية حساب موثقة.") }
+                }
+            }
+        }
+    }
+
+    fun submitRegister() {
+        val current = _authState.value
+        if (current.fullName.isBlank() || current.email.isBlank() || current.password.length < 6) {
+            _authState.update {
+                it.copy(
+                    feedbackTitle = "تحقق من المدخلات",
+                    feedbackMessage = "يرجى إدخال الاسم الكامل، البريد الإلكتروني، وكلمة مرور لا تقل عن 6 أحرف.",
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            _authState.update { it.copy(isSubmitting = true) }
+            val result = authContract.registerParent(
+                current.fullName,
+                current.email,
+                current.phone,
+                current.password,
+            )
+            val msg = when (result) {
+                is ScreenUiState.DataUnavailable -> result.title to result.description
+                is ScreenUiState.Error -> result.title to result.description
+                else -> "تمت المحاولة" to "واجهة التسجيل جاهزة للربط."
+            }
+            _authState.update {
+                it.copy(
+                    isSubmitting = false,
+                    feedbackTitle = msg.first,
+                    feedbackMessage = msg.second,
+                )
+            }
+        }
+    }
+
+    fun submitRecoverAccount() {
+        val current = _authState.value
+        if (current.identifier.isBlank()) {
+            _authState.update {
+                it.copy(
+                    feedbackTitle = "أدخل البريد أو الجوال",
+                    feedbackMessage = "يرجى إدخال البريد الإلكتروني أو رقم الجوال لاستعادة الحساب.",
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            _authState.update { it.copy(isSubmitting = true) }
+            val result = authContract.requestPasswordReset(current.identifier)
+            val msg = when (result) {
+                is ScreenUiState.DataUnavailable -> result.title to result.description
+                else -> "تمت المحاولة" to "واجهة الاستعادة جاهزة للربط."
+            }
+            _authState.update {
+                it.copy(
+                    isSubmitting = false,
+                    feedbackTitle = msg.first,
+                    feedbackMessage = msg.second,
+                )
+            }
+        }
+    }
+
+    fun submitVerifyCode() {
+        val current = _authState.value
+        if (current.otpCode.length < 4) {
+            _authState.update {
+                it.copy(
+                    feedbackTitle = "رمز غير مكتمل",
+                    feedbackMessage = "يرجى إدخال رمز التحقق المكون من 4 أرقام على الأقل.",
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            _authState.update { it.copy(isSubmitting = true) }
+            val result = authContract.verifyOtpCode(current.otpCode)
+            val msg = when (result) {
+                is ScreenUiState.DataUnavailable -> result.title to result.description
+                else -> "تمت المحاولة" to "واجهة التحقق جاهزة للربط."
+            }
+            _authState.update {
+                it.copy(
+                    isSubmitting = false,
+                    feedbackTitle = msg.first,
+                    feedbackMessage = msg.second,
+                )
+            }
+        }
+    }
+
+    fun clearAuthFeedback() {
+        _authState.update { it.copy(feedbackTitle = null, feedbackMessage = null) }
+    }
+}
+
+fun resolveRepository(isPreviewMode: Boolean): ParentDataRepository =
+    if (isPreviewMode) PreviewMadarRepository() else UnconfiguredProductionRepository()
+
+fun resolveStudentRepository(isPreviewMode: Boolean, boundStudentId: String): StudentDataRepository =
+    if (isPreviewMode && boundStudentId.isNotBlank()) PreviewStudentRepository(boundStudentId)
+    else UnconfiguredStudentProductionRepository(boundStudentId)
