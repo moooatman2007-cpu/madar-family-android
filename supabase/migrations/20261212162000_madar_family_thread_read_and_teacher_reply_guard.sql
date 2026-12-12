@@ -67,7 +67,7 @@ RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
-AS $
+AS $function$
 DECLARE
     v_uid uuid := auth.uid();
     v_is_parent boolean;
@@ -153,7 +153,7 @@ BEGIN
 
     RETURN v_thread_id;
 END;
-$;
+$function$;
 
 
 -- Keep replies from being accepted after a participant or teacher has closed a thread.
