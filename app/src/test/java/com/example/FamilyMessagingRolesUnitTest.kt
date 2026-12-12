@@ -41,6 +41,24 @@ class FamilyMessagingRolesUnitTest {
 
         assertEquals("أحمد", parentView.studentName)
         assertEquals("أ. محمد", studentView.teacherName)
+        assertTrue(parentView.isThreadOpen)
+        assertTrue(studentView.isThreadOpen)
+    }
+
+    @Test
+    fun mapperMarksClosedThreadsAsReadOnly() {
+        val thread = MessageThreadDto(
+            threadId = "closed-thread",
+            familyStudentId = "family-student",
+            teacherId = "teacher",
+            teacherStudentId = "teacher-student",
+            teacherName = "أ. محمد",
+            status = "closed",
+        )
+
+        val mapped = MadarDtoMappers.mapMessages(thread, emptyList())
+
+        assertFalse(mapped.isThreadOpen)
     }
 
     @Test
