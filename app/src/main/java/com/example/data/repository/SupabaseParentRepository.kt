@@ -551,7 +551,11 @@ class SupabaseParentRepository : ParentDataRepository {
     }
     }
 
-    suspend fun createOrOpenThread(familyStudentId: String, teacherId: String): Result<String> {
+    suspend fun createOrOpenThread(
+        familyStudentId: String,
+        teacherId: String,
+        allowStudentParticipation: Boolean,
+    ): Result<String> {
         if (!SupabaseClientProvider.isConfigured) {
             return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
         }
@@ -561,7 +565,7 @@ class SupabaseParentRepository : ParentDataRepository {
                 parameters = buildJsonObject {
                     put("p_family_student_id", familyStudentId)
                     put("p_teacher_id", teacherId)
-                    put("p_allow_student_participation", true)
+                    put("p_allow_student_participation", allowStudentParticipation)
                 },
             ).decodeAs<String>()
         }
