@@ -621,7 +621,7 @@ fun StudentMessageThreadScreen(
                     ) {
                     IconButton(
                         onClick = { picker.launch(arrayOf("image/jpeg", "image/png", "image/webp", "application/pdf")) },
-                        enabled = !uiState.isSendingMessage && thread?.isMessagingBackendEnabled == true,
+                        enabled = !uiState.isSendingMessage && thread?.isMessagingBackendEnabled == true && thread.isThreadOpen,
                         modifier = Modifier.testTag("student_message_attachment_btn"),
                     ) {
                         Icon(Icons.Rounded.AttachFile, contentDescription = "إرفاق ملف")
@@ -634,7 +634,7 @@ fun StudentMessageThreadScreen(
                             .testTag("student_message_draft_input"),
                         placeholder = {
                             Text(
-                                if (thread?.isMessagingBackendEnabled == true) "اكتب رسالتك للمعلم..."
+                                if (thread?.isThreadOpen == false) "المحادثة مغلقة" else if (thread?.isMessagingBackendEnabled == true) "اكتب رسالتك للمعلم..."
                                 else "الإرسال يتطلب تفعيل الخلفية...",
                             )
                         },
@@ -653,7 +653,7 @@ fun StudentMessageThreadScreen(
                         IconButton(
                             onClick = {
                                 val text = draft
-                                if (thread?.isMessagingBackendEnabled == true && text.isNotBlank() && !uiState.isSendingMessage) {
+                                if (thread?.isMessagingBackendEnabled == true && thread.isThreadOpen && text.isNotBlank() && !uiState.isSendingMessage) {
                                     draft = ""
                                 }
                                 onAttemptSend(text, uiState.selectedMessageAttachment)
@@ -692,6 +692,23 @@ fun StudentMessageThreadScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (!thread.isThreadOpen) {
+                    item(key = "student_closed_thread_notice") {
+                        MadarEditorialBand(
+                            containerColor = ext.amberContainer,
+                            shape = MadarThemeTokens.shapes.hairlineBlock,
+                        ) {
+                            MadarBadge(text = "المحادثة مغلقة", tone = MadarBadgeTone.WARNING)
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "يمكنك قراءة الرسائل السابقة، لكن لا يمكن إرسال رسالة جديدة في هذه المحادثة.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ext.onAmberContainer,
+                            )
+                        }
+                    }
+                }
+
                 items(thread.messages, key = { it.id }) { msg ->
                     val bubbleShape = if (msg.senderIsParent) {
                         RoundedCornerShape(topStart = 18.dp, topEnd = 4.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
