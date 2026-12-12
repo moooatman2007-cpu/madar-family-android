@@ -100,6 +100,9 @@ class ParentSessionViewModel(
                     availableRoles = roles,
                 )
             }
+            if (!restored.isPreviewMode) {
+                launch { repo.registerCurrentFcmToken() }
+            }
         }
     }
 
@@ -337,6 +340,11 @@ class ParentSessionViewModel(
                         )
                     }
                     _authState.update { it.copy(isSubmitting = false, feedbackTitle = null, feedbackMessage = null) }
+                    if (!result.data.isPreviewMode) {
+                        (authContract as? SupabaseAuthRepository)?.let { repo ->
+                            launch { repo.registerCurrentFcmToken() }
+                        }
+                    }
                 }
                 is ScreenUiState.DataUnavailable -> {
                     _authState.update { it.copy(isSubmitting = false, feedbackTitle = result.title, feedbackMessage = result.description) }
@@ -378,6 +386,11 @@ class ParentSessionViewModel(
                             )
                         }
                         _authState.update { it.copy(isSubmitting = false, feedbackTitle = null, feedbackMessage = null) }
+                        if (!session.isPreviewMode) {
+                            (authContract as? SupabaseAuthRepository)?.let { repo ->
+                                launch { repo.registerCurrentFcmToken() }
+                            }
+                        }
                     } else {
                         _authState.update {
                             it.copy(
