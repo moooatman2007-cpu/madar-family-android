@@ -88,8 +88,9 @@ fun MadarBadge(
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(11.dp),
         color = bg,
+        shadowElevation = 1.dp,
         border = BorderStroke(1.dp, border),
     ) {
         Row(
