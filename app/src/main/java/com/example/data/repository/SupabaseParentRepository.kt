@@ -317,33 +317,7 @@ class SupabaseParentRepository : ParentDataRepository {
             },
         ).decodeList<ParentPaymentBalanceDto>()
         if (rows.isEmpty()) return ScreenUiState.Empty("لا توجد سجلات مالية", "لا توجد مستحقات أو مدفوعات مسجلة حالياً.")
-        ScreenUiState.Success(
-            rows.map { dto ->
-                PaymentRecord(
-                    id = dto.sourceId,
-                    studentId = dto.familyStudentId,
-                    studentName = dto.studentName,
-                    teacherId = dto.teacherId,
-                    teacherName = dto.teacherName,
-                    subjectName = dto.subjectName ?: "مادة دراسية",
-                    accentIndex = MadarDtoMappers.accentIndexFor(dto.teacherId),
-                    title = "مصروفات شهر ${dto.paymentMonth}/${dto.paymentYear}",
-                    amountSar = dto.dueAmount,
-                    dueDateLabel = "${dto.paymentYear}-${dto.paymentMonth.toString().padStart(2, '0')}",
-                    paidDateLabel = dto.lastPaidAt?.take(10),
-                    status = when (dto.paymentStatus.uppercase()) {
-                        "PAID" -> PaymentStatus.PAID
-                        "PARTIAL" -> PaymentStatus.PARTIAL
-                        "OVERDUE" -> PaymentStatus.OVERDUE
-                        else -> PaymentStatus.DUE
-                    },
-                    receiptNumber = null,
-                    isBackendConfirmed = true,
-                    paidAmountSar = dto.paidAmount.coerceAtLeast(0.0),
-                    remainingAmountSar = dto.remainingAmount.coerceAtLeast(0.0),
-                )
-            },
-        )
+        ScreenUiState.Success(rows.map(MadarDtoMappers::mapParentPaymentBalance))
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل المدفوعات") }
     }
 
