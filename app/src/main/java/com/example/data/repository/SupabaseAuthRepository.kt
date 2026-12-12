@@ -304,6 +304,25 @@ class SupabaseAuthRepository : AuthContract {
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر إعادة إرسال رمز التحقق") }
     }
 
+    override suspend fun requestLoginOtp(email: String): ScreenUiState<String> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            val cleanEmail = email.trim().lowercase()
+            if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+                return ScreenUiState.Error("بيانات غير صالحة", "يرجى إدخال بريد إلكتروني صحيح.")
+            }
+            val payload = buildJsonObject {
+                put("action", "REQUEST_LOGIN_OTP")
+                put("email", cleanEmail)
+            }
+            val response = callSignupEdgeFunction(payload.toString())
+            ScreenUiState.Success(
+                response.message
+                    ?: "إذا كان البريد مرتبطًا بحساب صالح، فسيصلك رمز دخول. تحقق من الوارد والرسائل غير المرغوب فيها.",
+            )
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر إرسال رمز الدخول") }
+    }
+
     override suspend fun verifyOtpCode(email: String, code: String): ScreenUiState<Boolean> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
@@ -319,6 +338,19 @@ class SupabaseAuthRepository : AuthContract {
             )
             ScreenUiState.Success(true)
         }.getOrElse { MadarErrorMapper.mapException(it, "رمز التحقق غير صحيح أو منتهي الصلاحية") }
+    }
+
+    override suspend fun setPasswordForCurrentUser(password: String): ScreenUiState<Unit> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        if (password.length < 8) {
+            return ScreenUiState.Error("كلمة المرور قصيرة", "يجب أن تتكون كلمة المرور الجديدة من 8 أحرف على الأقل.")
+        }
+        return runCatching {
+            SupabaseClientProvider.client.auth.modifyUser {
+                this.password = password
+            }
+            ScreenUiState.Success(Unit)
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر حفظ كلمة المرور الجديدة") }
     }
 
     private suspend fun callSignupEdgeFunction(jsonBody: String): SignupResponseDto = withContext(Dispatchers.IO) {
