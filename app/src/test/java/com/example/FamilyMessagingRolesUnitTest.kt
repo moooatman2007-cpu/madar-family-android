@@ -22,10 +22,11 @@ class FamilyMessagingRolesUnitTest {
             subjectName = "الرياضيات",
             lastMessageAt = "2026-12-12T10:03:00Z",
         )
+        // The RPC returns newest-first; the mapper reverses this to chronological order.
         val messages = listOf(
-            message("parent-message", "PARENT", "رسالة ولي الأمر", "2026-12-12T10:00:00Z"),
-            message("student-message", "STUDENT", "رسالة الطالب", "2026-12-12T10:01:00Z"),
             message("teacher-message", "TEACHER", "رد المدرس", "2026-12-12T10:02:00Z"),
+            message("student-message", "STUDENT", "رسالة الطالب", "2026-12-12T10:01:00Z"),
+            message("parent-message", "PARENT", "رسالة ولي الأمر", "2026-12-12T10:00:00Z"),
         )
 
         val parentView = MadarDtoMappers.mapMessages(thread, messages, selfIsStudent = false)
