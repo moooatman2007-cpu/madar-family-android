@@ -685,13 +685,13 @@ fun MadarAppRoot(
                                 teacherId = teacherId,
                                 uiState = uiState,
                                 onBack = { navController.popBackStack() },
-                                onOpenMessagingThread = { threadId ->
-                                    if (threadId.startsWith("new_")) {
-                                        dataViewModel.openOrCreateTeacherThread(studentId, teacherId) { realId ->
-                                            navController.navigate(MadarRoutes.messageThread(realId))
-                                        }
-                                    } else {
-                                        navController.navigate(MadarRoutes.messageThread(threadId))
+                                onOpenMessagingThread = { allowStudentParticipation ->
+                                    dataViewModel.openOrCreateTeacherThread(
+                                        studentId = studentId,
+                                        teacherId = teacherId,
+                                        allowStudentParticipation = allowStudentParticipation,
+                                    ) { realId ->
+                                        navController.navigate(MadarRoutes.messageThread(realId))
                                     }
                                 },
                             )
