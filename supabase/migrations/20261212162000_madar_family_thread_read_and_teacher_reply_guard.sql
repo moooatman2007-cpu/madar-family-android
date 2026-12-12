@@ -55,6 +55,107 @@ $$;
 REVOKE ALL ON FUNCTION public.mark_family_thread_read(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.mark_family_thread_read(uuid) TO authenticated;
 
+-- A parent explicitly opts the linked student into the same teacher conversation.
+-- Existing conversations created by an older app version are upgraded only by a
+-- parent request; students can never enable their own participation.
+CREATE OR REPLACE FUNCTION public.create_family_message_thread(
+    p_family_student_id uuid,
+    p_teacher_id uuid,
+    p_allow_student_participation boolean DEFAULT false
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $
+DECLARE
+    v_uid uuid := auth.uid();
+    v_is_parent boolean;
+    v_is_student boolean;
+    v_link record;
+    v_thread_id uuid;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'UNAUTHENTICATED' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+
+    v_is_parent := public.is_parent_of_family_student(p_family_student_id);
+    v_is_student := public.is_student_user_of_family_student(p_family_student_id);
+
+    IF NOT v_is_parent AND NOT v_is_student THEN
+        RAISE EXCEPTION 'NOT_LINKED' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+
+    SELECT stl.teacher_student_id, stl.organization_id, fs.student_user_id
+    INTO v_link
+    FROM public.student_teacher_links stl
+    JOIN public.family_students fs ON fs.id = stl.family_student_id
+    WHERE stl.family_student_id = p_family_student_id
+      AND stl.teacher_id = p_teacher_id
+      AND stl.status = 'active'
+    LIMIT 1;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'NOT_LINKED' USING ERRCODE = 'no_data_found';
+    END IF;
+
+    SELECT fmt.id
+    INTO v_thread_id
+    FROM public.family_message_threads fmt
+    WHERE fmt.family_student_id = p_family_student_id
+      AND fmt.teacher_student_id = v_link.teacher_student_id
+    FOR UPDATE;
+
+    IF v_thread_id IS NOT NULL THEN
+        IF v_is_parent AND COALESCE(p_allow_student_participation, false) THEN
+            UPDATE public.family_message_threads
+            SET allow_student_participation = true,
+                student_participant_id = COALESCE(student_participant_id, v_link.student_user_id),
+                updated_at = now()
+            WHERE id = v_thread_id;
+        ELSIF v_is_student AND NOT v_is_parent
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM public.family_message_threads existing
+                  WHERE existing.id = v_thread_id
+                    AND existing.allow_student_participation
+              ) THEN
+            RAISE EXCEPTION 'NO_PERMISSION: Parent approval required to open thread'
+                USING ERRCODE = 'insufficient_privilege';
+        END IF;
+        RETURN v_thread_id;
+    END IF;
+
+    IF v_is_student AND NOT v_is_parent THEN
+        RAISE EXCEPTION 'NO_PERMISSION: Parent approval required to open thread'
+            USING ERRCODE = 'insufficient_privilege';
+    END IF;
+
+    INSERT INTO public.family_message_threads (
+        family_student_id,
+        teacher_id,
+        teacher_student_id,
+        organization_id,
+        parent_participant_id,
+        student_participant_id,
+        allow_student_participation
+    )
+    VALUES (
+        p_family_student_id,
+        p_teacher_id,
+        v_link.teacher_student_id,
+        v_link.organization_id,
+        v_uid,
+        v_link.student_user_id,
+        COALESCE(p_allow_student_participation, false)
+    )
+    RETURNING id INTO v_thread_id;
+
+    RETURN v_thread_id;
+END;
+$;
+
+
 -- Keep replies from being accepted after a participant or teacher has closed a thread.
 CREATE OR REPLACE FUNCTION public.send_teacher_reply(
     p_thread_id uuid,
