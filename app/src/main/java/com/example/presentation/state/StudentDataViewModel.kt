@@ -335,12 +335,46 @@ class StudentDataViewModel(
     }
 
     /** Refreshes a thread already authorized for this verified student account. */
+    private fun removeStudentThreadAfterConsentRevocation(threadId: String) {
+        val notice = "لم يعد مسموحًا لهذا الحساب بمشاركة هذه المحادثة. اطلب من ولي الأمر إعادة تفعيل المشاركة إذا كان ذلك مقصودًا."
+        _uiState.update { current ->
+            val existing = (current.messageThreads as? ScreenUiState.Success)?.data.orEmpty()
+            if (existing.none { it.id == threadId }) return@update current
+            val remaining = existing.filterNot { it.id == threadId }
+            current.copy(
+                messageThreads = if (remaining.isEmpty()) {
+                    ScreenUiState.Empty("المحادثة غير متاحة", notice)
+                } else {
+                    ScreenUiState.Success(remaining)
+                },
+                messagingBlockedNotice = notice,
+                selectedMessageAttachment = null,
+            )
+        }
+    }
+
     fun refreshMessageThread(threadId: String) {
         val repo = repository as? SupabaseStudentRepository ?: return
         viewModelScope.launch {
-            repo.getMessageThread(threadId)?.let { refreshed ->
-                _uiState.update { it.copy(messageThreads = mergeMessageThread(it.messageThreads, refreshed)) }
-            }
+            repo.getMessageThread(threadId)
+                .onSuccess { refreshed ->
+                    if (refreshed == null) {
+                        removeStudentThreadAfterConsentRevocation(threadId)
+                    } else {
+                        _uiState.update {
+                            it.copy(messageThreads = mergeMessageThread(it.messageThreads, refreshed))
+                        }
+                    }
+                }
+                .onFailure {
+                    // A transient network failure does not revoke already-authorized cached access.
+                    _uiState.update { current ->
+                        if (current.messageThreads is ScreenUiState.Success &&
+                            current.messageThreads.data.any { it.id == threadId }
+                        ) current.copy(messagingBlockedNotice = "تعذر تحديث المحادثة. تحقق من الاتصال وحاول مرة أخرى.")
+                        else current
+                    }
+                }
         }
     }
 
@@ -356,15 +390,36 @@ class StudentDataViewModel(
             try {
                 val res = repo.sendMessage(threadId, draft, attachment)
                 if (res.isSuccess) {
-                    val refreshed = repo.getMessageThread(threadId)
-                    _uiState.update { current ->
-                        val nextThreads = refreshed?.let { mergeMessageThread(current.messageThreads, it) }
-                            ?: current.messageThreads
-                        current.copy(messageThreads = nextThreads, selectedMessageAttachment = null)
-                    }
+                    repo.getMessageThread(threadId)
+                        .onSuccess { refreshed ->
+                            if (refreshed == null) {
+                                removeStudentThreadAfterConsentRevocation(threadId)
+                            } else {
+                                _uiState.update { current ->
+                                    current.copy(
+                                        messageThreads = mergeMessageThread(current.messageThreads, refreshed),
+                                        selectedMessageAttachment = null,
+                                    )
+                                }
+                            }
+                        }
+                        .onFailure {
+                            _uiState.update { current ->
+                                current.copy(
+                                    selectedMessageAttachment = null,
+                                    messagingBlockedNotice = "تم إرسال الرسالة، لكن تعذر تحديث المحادثة الآن.",
+                                )
+                            }
+                        }
                 } else {
-                    _uiState.update {
-                        it.copy(messagingBlockedNotice = "تعذر إرسال الرسالة أو المرفق. تحقق من الاتصال وحاول مرة أخرى.")
+                    // Check whether the server rejected the send because the parent revoked access.
+                    val accessCheck = repo.getMessageThread(threadId)
+                    if (accessCheck.isSuccess && accessCheck.getOrNull() == null) {
+                        removeStudentThreadAfterConsentRevocation(threadId)
+                    } else {
+                        _uiState.update {
+                            it.copy(messagingBlockedNotice = "تعذر إرسال الرسالة أو المرفق. تحقق من الاتصال وحاول مرة أخرى.")
+                        }
                     }
                 }
             } finally {
