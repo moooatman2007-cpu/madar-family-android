@@ -601,8 +601,21 @@ fun StudentMessageThreadScreen(
     val threads = (uiState.messageThreads as? ScreenUiState.Success)?.data.orEmpty()
     val thread = threads.firstOrNull { it.id == threadId }
     var draft by remember { mutableStateOf("") }
+    var pendingDraft by remember { mutableStateOf<String?>(null) }
+    var messageCountAtSubmit by remember { mutableStateOf(0) }
     val listState = rememberLazyListState()
     val messageCount = thread?.messages?.size ?: 0
+
+    LaunchedEffect(messageCount, pendingDraft) {
+        val pending = pendingDraft ?: return@LaunchedEffect
+        val delivered = thread?.messages
+            ?.drop(messageCountAtSubmit)
+            ?.any { it.senderIsParent && it.text == pending } == true
+        if (delivered) {
+            if (draft.trim() == pending) draft = ""
+            pendingDraft = null
+        }
+    }
 
     LaunchedEffect(threadId, messageCount, thread?.isThreadOpen) {
         if (messageCount > 0) {
@@ -657,8 +670,9 @@ fun StudentMessageThreadScreen(
                 onSend = {
                     val messageText = draft.trim()
                     if (messageText.isNotEmpty()) {
+                        pendingDraft = messageText
+                        messageCountAtSubmit = messageCount
                         onAttemptSend(messageText, uiState.selectedMessageAttachment)
-                        draft = ""
                     }
                 },
                 isThreadWritable = thread?.let { it.isMessagingBackendEnabled && it.isThreadOpen } == true,
