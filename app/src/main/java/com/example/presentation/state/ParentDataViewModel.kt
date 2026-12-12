@@ -365,7 +365,6 @@ class ParentDataViewModel(
                 linkStudentDisplayName = "",
                 linkRelationship = "guardian",
                 linkCodeResult = null,
-                isRedeemingLinkCode = false,
             )
         }
     }
@@ -383,7 +382,6 @@ class ParentDataViewModel(
                 linkStudentDisplayName = "",
                 linkRelationship = "guardian",
                 linkCodeResult = null,
-                isRedeemingLinkCode = false,
             )
         }
     }
