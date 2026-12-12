@@ -26,16 +26,16 @@ data class MadarSpacingTokens(
 
 @Immutable
 data class MadarEditorialShapes(
-    val hairlineBlock: Shape = RoundedCornerShape(12.dp),
-    val editorialCard: Shape = RoundedCornerShape(16.dp),
+    val hairlineBlock: Shape = RoundedCornerShape(18.dp),
+    val editorialCard: Shape = RoundedCornerShape(22.dp),
     val asymmetricHero: Shape = RoundedCornerShape(
-        topStart = 22.dp,
-        topEnd = 6.dp,
-        bottomStart = 6.dp,
-        bottomEnd = 22.dp,
+        topStart = 30.dp,
+        topEnd = 14.dp,
+        bottomStart = 14.dp,
+        bottomEnd = 30.dp,
     ),
-    val ledgerContainer: Shape = RoundedCornerShape(10.dp),
-    val modalSheet: Shape = RoundedCornerShape(24.dp),
+    val ledgerContainer: Shape = RoundedCornerShape(16.dp),
+    val modalSheet: Shape = RoundedCornerShape(30.dp),
     val pill: Shape = RoundedCornerShape(50),
 )
 
@@ -58,9 +58,9 @@ object MadarSpacing {
 }
 
 val MadarShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(22.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )

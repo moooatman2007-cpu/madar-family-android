@@ -98,7 +98,7 @@ fun MadarCard(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = resolvedContainer),
         border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp, pressedElevation = 1.dp, focusedElevation = 2.dp, hoveredElevation = 3.dp),
     ) {
         if (accentStripColor != null) {
             Row(
@@ -165,14 +165,6 @@ fun MadarStatCard(
     tag: String? = null,
 ) {
     val ext = MadarThemeTokens.colors
-    val (bgColor, iconColor) = when (tone) {
-        MadarBadgeTone.POSITIVE -> ext.mintContainer to ext.onMintContainer
-        MadarBadgeTone.WARNING -> ext.citrusContainer to ext.onCitrusContainer
-        MadarBadgeTone.DANGER -> ext.coralContainer to ext.onCoralContainer
-        MadarBadgeTone.INFO -> ext.infoContainer to ext.onInfoContainer
-        MadarBadgeTone.NAVY -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
-        MadarBadgeTone.NEUTRAL -> ext.linenSurface to MaterialTheme.colorScheme.onSurfaceVariant
-    }
 
     MadarCard(
         modifier = modifier.let { if (tag != null) it.testTag(tag) else it },
@@ -193,20 +185,12 @@ fun MadarStatCard(
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(6.dp))
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(bgColor),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconColor,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
+            Madar3DIcon(
+                imageVector = icon,
+                size = 42.dp,
+                tone = tone,
+                contentDescription = title,
+            )
         }
         Spacer(Modifier.height(8.dp))
         Text(

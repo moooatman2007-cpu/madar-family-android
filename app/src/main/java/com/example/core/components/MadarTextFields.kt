@@ -97,7 +97,7 @@ fun MadarTextField(
                 imeAction = imeAction,
             ),
             keyboardActions = KeyboardActions(onAny = { onImeAction() }),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(18.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
                 unfocusedBorderColor = MadarThemeTokens.colors.hairlineStrong,
@@ -156,7 +156,7 @@ fun MadarSearchBar(
             }
         } else null,
         singleLine = true,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = MaterialTheme.colorScheme.primary,
             unfocusedBorderColor = MadarThemeTokens.colors.hairline,

@@ -50,11 +50,11 @@ fun MadarPrimaryButton(
         enabled = enabled,
         interactionSource = interactionSource,
         modifier = appliedModifier,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(20.dp),
         elevation = ButtonDefaults.buttonElevation(
-            defaultElevation = 0.dp,
-            pressedElevation = 0.dp,
-            focusedElevation = 0.dp,
+            defaultElevation = 3.dp,
+            pressedElevation = 1.dp,
+            focusedElevation = 3.dp,
         ),
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.primary,
@@ -110,9 +110,9 @@ fun MadarSecondaryButton(
         enabled = enabled,
         interactionSource = interactionSource,
         modifier = appliedModifier,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(20.dp),
         elevation = ButtonDefaults.buttonElevation(
-            defaultElevation = 0.dp,
+            defaultElevation = 1.dp,
             pressedElevation = 0.dp,
         ),
         colors = ButtonDefaults.buttonColors(
@@ -160,7 +160,7 @@ fun MadarOutlinedButton(
         enabled = enabled,
         interactionSource = interactionSource,
         modifier = appliedModifier,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(20.dp),
         border = BorderStroke(1.dp, MadarThemeTokens.colors.hairlineStrong),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = MaterialTheme.colorScheme.surface,

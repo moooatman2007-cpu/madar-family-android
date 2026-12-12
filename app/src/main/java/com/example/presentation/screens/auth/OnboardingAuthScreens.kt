@@ -62,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -81,6 +82,7 @@ import com.example.core.components.MadarPrimaryButton
 import com.example.core.components.MadarSecondaryButton
 import com.example.core.components.MadarTextButton
 import com.example.core.components.MadarTextField
+import com.example.core.components.Madar3DIcon
 import com.example.core.components.MadarTopBar
 import com.example.core.designsystem.MadarEditorialText
 import com.example.core.designsystem.MadarPalette
@@ -392,45 +394,60 @@ fun WelcomeScreen(
                     visible = visible,
                     enter = fadeIn() + slideInVertically { it / 8 },
                 ) {
-                    Surface(
-                        shape = MadarThemeTokens.shapes.asymmetricHero,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, ext.hairline),
-                        modifier = Modifier.fillMaxWidth(),
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MadarThemeTokens.shapes.asymmetricHero)
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF111B3A),
+                                        Color(0xFF4F46E5),
+                                        Color(0xFF087F79),
+                                    ),
+                                ),
+                            )
+                            .border(1.dp, Color.White.copy(alpha = 0.20f), MadarThemeTokens.shapes.asymmetricHero),
                     ) {
-                        Column(modifier = Modifier.padding(20.dp)) {
+                        Column(modifier = Modifier.padding(22.dp)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 Image(
                                     painter = painterResource(id = R.drawable.img_madar_logo),
                                     contentDescription = "شعار مدار",
                                     modifier = Modifier
-                                        .size(64.dp)
-                                        .clip(RoundedCornerShape(16.dp)),
+                                        .size(58.dp)
+                                        .clip(RoundedCornerShape(18.dp)),
                                     contentScale = ContentScale.Crop,
                                 )
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "منصة التعليم الأسري",
                                         style = MadarEditorialText.editorialIndex,
-                                        color = MaterialTheme.colorScheme.primary,
+                                        color = Color.White.copy(alpha = 0.78f),
                                     )
                                     Text(
                                         text = "مدار للأسرة",
                                         style = MaterialTheme.typography.headlineLarge,
-                                        color = ext.navyHeading,
+                                        color = Color.White,
                                     )
                                 }
+                                Madar3DIcon(
+                                    imageVector = Icons.Rounded.FamilyRestroom,
+                                    size = 64.dp,
+                                    tone = MadarBadgeTone.POSITIVE,
+                                    contentDescription = "الأسرة",
+                                )
                             }
+                            Spacer(Modifier.height(18.dp))
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.22f))
                             Spacer(Modifier.height(14.dp))
-                            HorizontalDivider(color = ext.hairline)
-                            Spacer(Modifier.height(12.dp))
                             Text(
-                                text = "حساب موحد يربط ولي الأمر بجميع أبنائه وبكافة المدرسين، وبوابة مستقلة للطالب لمتابعة دروسه وواجباته.",
+                                text = "مساحة واحدة تجمع أبناءك ومدرسيهم، وتمنح كل طالب بوابته الخاصة لمتابعة رحلته التعليمية.",
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = Color.White.copy(alpha = 0.92f),
                             )
                         }
                     }
@@ -534,21 +551,33 @@ fun SignInScreen(
                 .widthIn(max = 520.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "بوابة ولي الأمر",
-                    style = MadarEditorialText.editorialIndex,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = "دخول ولي الأمر الموحد",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = ext.navyHeading,
-                )
-                Text(
-                    text = "استخدم حسابك الواحد للوصول إلى جميع أبنائك ومدرسيهم.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "بوابة ولي الأمر",
+                        style = MadarEditorialText.editorialIndex,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = "دخول ولي الأمر الموحد",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = ext.navyHeading,
+                    )
+                    Text(
+                        text = "استخدم حسابك الواحد للوصول إلى جميع أبنائك ومدرسيهم.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Madar3DIcon(
+                    imageVector = Icons.Rounded.Lock,
+                    size = 62.dp,
+                    tone = MadarBadgeTone.INFO,
+                    contentDescription = "تسجيل دخول آمن",
                 )
             }
 
@@ -639,21 +668,33 @@ fun RegisterParentScreen(
                 .widthIn(max = 520.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "تسجيل حساب أسري",
-                    style = MadarEditorialText.editorialIndex,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
-                Text(
-                    text = "حساب واحد للأسرة بالكامل",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = ext.navyHeading,
-                )
-                Text(
-                    text = "بعد إنشاء الحساب يمكنك ربط أكثر من طالب ومتابعة كل مدرس على حدة.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "تسجيل حساب أسري",
+                        style = MadarEditorialText.editorialIndex,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                    Text(
+                        text = "حساب واحد للأسرة بالكامل",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = ext.navyHeading,
+                    )
+                    Text(
+                        text = "بعد إنشاء الحساب يمكنك ربط أكثر من طالب ومتابعة كل مدرس على حدة.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Madar3DIcon(
+                    imageVector = Icons.Rounded.FamilyRestroom,
+                    size = 62.dp,
+                    tone = MadarBadgeTone.POSITIVE,
+                    contentDescription = "حساب أسري",
                 )
             }
 

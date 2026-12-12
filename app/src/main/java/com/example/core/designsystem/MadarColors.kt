@@ -7,65 +7,65 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * MADAR FAMILY — "Contemporary Editorial Education" Palette
+ * MADAR FAMILY — "Luminous Orbit" Signature Palette
  *
- * Light Mode: Warm Chalk (#FAF8F4), Deep Ink (#111827), Signature Cobalt (#1E40AF),
- * Mineral Green (#15803D), Soft Citrus (#EAB308 / #FEF9C3), Muted Terracotta (#C2410C).
+ * Light Mode: Pearl Mist (#F5F7FC), Midnight Ink (#10172A), Electric Indigo (#4F46E5),
+ * Lagoon Teal (#0F9F9A), Champagne (#C99535), Soft Coral (#D96C66).
  *
- * Dark Mode: Layered Graphite (#121419 / #1A1D24 / #232732) with warm chalk ink (#F4F1EA)
+ * Dark Mode: Layered Midnight (#0A1020 / #121D32 / #1B2942) with pearl ink (#F4F7FF)
  * and calibrated semantic accents (never pure #000000).
  */
 object MadarPalette {
     // Editorial Light Surfaces & Ink
-    val WarmChalk = Color(0xFFFAF8F4)
+    val WarmChalk = Color(0xFFF5F7FC)
     val EditorialPaper = Color(0xFFFFFFFF)
-    val WarmLinen = Color(0xFFF2EDE3)
-    val HairlineLight = Color(0xFFE3DDD1)
-    val HairlineStrongLight = Color(0xFFCFC7B8)
-    val DeepInk = Color(0xFF111827)
-    val MutedInk = Color(0xFF4B5563)
+    val WarmLinen = Color(0xFFEEF2FA)
+    val HairlineLight = Color(0xFFE2E8F4)
+    val HairlineStrongLight = Color(0xFFC9D5E8)
+    val DeepInk = Color(0xFF10172A)
+    val MutedInk = Color(0xFF5D6982)
 
     // Editorial Graphite Dark Surfaces & Ink
-    val GraphiteBase = Color(0xFF121419)
-    val GraphiteSurface = Color(0xFF1A1D24)
-    val GraphiteRaised = Color(0xFF232732)
-    val GraphiteHairline = Color(0xFF2E3342)
-    val GraphiteHairlineStrong = Color(0xFF3E4558)
-    val ChalkInk = Color(0xFFF4F1EA)
-    val SlateMist = Color(0xFFA7AFBF)
+    val GraphiteBase = Color(0xFF0A1020)
+    val GraphiteSurface = Color(0xFF121D32)
+    val GraphiteRaised = Color(0xFF1B2942)
+    val GraphiteHairline = Color(0xFF2A3A58)
+    val GraphiteHairlineStrong = Color(0xFF3A4D70)
+    val ChalkInk = Color(0xFFF4F7FF)
+    val SlateMist = Color(0xFFACB8CE)
 
     // Brand Core — Signature Cobalt & Mineral Green
-    val Cobalt = Color(0xFF1E40AF)
-    val CobaltInteractive = Color(0xFF2563EB)
-    val CobaltSoftBg = Color(0xFFE9EFFF)
-    val CobaltSoftText = Color(0xFF172554)
-    val CobaltDarkGlow = Color(0xFF60A5FA)
-    val CobaltDarkBg = Color(0xFF172554)
+    val Cobalt = Color(0xFF4F46E5)
+    val CobaltInteractive = Color(0xFF625BFF)
+    val CobaltSoftBg = Color(0xFFEEF0FF)
+    val CobaltSoftText = Color(0xFF312E81)
+    val CobaltDarkGlow = Color(0xFFA5B4FC)
+    val CobaltDarkBg = Color(0xFF25245E)
 
-    val Mineral = Color(0xFF15803D)
-    val MineralDark = Color(0xFF166534)
-    val MineralSoftBg = Color(0xFFECFDF3)
-    val MineralBorder = Color(0xFFA7F3D0)
-    val MineralSoftText = Color(0xFF14532D)
-    val MineralGlow = Color(0xFF4ADE80)
+    val Mineral = Color(0xFF0F9F9A)
+    val MineralDark = Color(0xFF087F79)
+    val MineralSoftBg = Color(0xFFE6F8F6)
+    val MineralBorder = Color(0xFF99E5DE)
+    val MineralSoftText = Color(0xFF115E59)
+    val MineralGlow = Color(0xFF5EEAD4)
 
     // Soft Citrus Highlight (Focus / Urgent Priority / Accent Wash)
-    val Citrus = Color(0xFFCA8A04)
-    val CitrusWash = Color(0xFFFEF9C3)
-    val CitrusBorder = Color(0xFFFDE047)
-    val CitrusText = Color(0xFF713F12)
-    val CitrusGlow = Color(0xFFFACC15)
+    val Citrus = Color(0xFFC99535)
+    val CitrusWash = Color(0xFFFFF7E7)
+    val CitrusBorder = Color(0xFFF3D18A)
+    val CitrusText = Color(0xFF725018)
+    val CitrusGlow = Color(0xFFF5CA71)
 
     // Muted Terracotta (Alerts / Overdue / Absences)
-    val Terracotta = Color(0xFFC2410C)
-    val TerracottaSoftBg = Color(0xFFFFF1EC)
-    val TerracottaBorder = Color(0xFFFDBA74)
-    val TerracottaText = Color(0xFF7C2D12)
-    val TerracottaGlow = Color(0xFFFB923C)
+    val Terracotta = Color(0xFFD96C66)
+    val TerracottaSoftBg = Color(0xFFFFF0EF)
+    val TerracottaBorder = Color(0xFFF7B2AD)
+    val TerracottaText = Color(0xFF8E3532)
+    val TerracottaGlow = Color(0xFFFB9A92)
 
     // Legacy Aliases preserved for seamless internal & test compatibility
     val DeepNavy = Cobalt
-    val DeepNavyLight = Color(0xFF1D4ED8)
+    val DeepNavyLight = Color(0xFF625BFF)
     val DeepNavyContainer = CobaltSoftBg
     val Teal = Mineral
     val TealDark = MineralDark
@@ -108,21 +108,21 @@ object MadarPalette {
 
     // Teacher & Subject Accents (Calibrated Editorial Ink Palette)
     val TeacherAccents = listOf(
-        Color(0xFF1D4ED8), // Math / Analytical Cobalt
-        Color(0xFF15803D), // Science / Mineral Green
-        Color(0xFFC2410C), // Arabic / Terracotta
-        Color(0xFF4338CA), // English / Deep Indigo
-        Color(0xFF0F766E), // Quran / Deep Pine
-        Color(0xFF9D174D), // Arts / Editorial Plum
+        Color(0xFF625BFF), // Indigo / Mathematics
+        Color(0xFF0F9F9A), // Lagoon / Science
+        Color(0xFFD96C66), // Coral / Arabic
+        Color(0xFF756CF6), // Iris / Languages
+        Color(0xFF087F79), // Deep Teal / Quran
+        Color(0xFFB45D91), // Rose / Arts
     )
 
     val TeacherAccentsDark = listOf(
-        Color(0xFF60A5FA), // Cobalt Glow
-        Color(0xFF4ADE80), // Mineral Glow
-        Color(0xFFFB923C), // Terracotta Glow
-        Color(0xFF818CF8), // Indigo Glow
-        Color(0xFF2DD4BF), // Pine Glow
-        Color(0xFFF472B6), // Plum Glow
+        Color(0xFFA5B4FC), // Indigo Glow
+        Color(0xFF5EEAD4), // Lagoon Glow
+        Color(0xFFFB9A92), // Coral Glow
+        Color(0xFFC4BFFF), // Iris Glow
+        Color(0xFF73E4DA), // Deep Teal Glow
+        Color(0xFFF0A2C7), // Rose Glow
     )
 }
 
@@ -198,12 +198,12 @@ val DarkExtendedColors = MadarExtendedColors(
     citrusBorder = Color(0xFF854D0E),
     mintContainer = Color(0xFF0C2B1A),
     onMintContainer = Color(0xFF86EFAC),
-    mintBorder = Color(0xFF166534),
+    mintBorder = Color(0xFF087F79),
     amberContainer = Color(0xFF332707),
     onAmberContainer = Color(0xFFFEF08A),
     amberBorder = Color(0xFF854D0E),
     coralContainer = Color(0xFF36160B),
-    onCoralContainer = Color(0xFFFDBA74),
+    onCoralContainer = Color(0xFFF7B2AD),
     coralBorder = Color(0xFF9A3412),
     infoContainer = Color(0xFF162544),
     onInfoContainer = Color(0xFFBFDBFE),
@@ -249,7 +249,7 @@ val MadarDarkColorScheme = darkColorScheme(
     onPrimaryContainer = MadarPalette.ChalkInk,
     secondary = MadarPalette.MineralGlow,
     onSecondary = Color(0xFF072211),
-    secondaryContainer = Color(0xFF14532D),
+    secondaryContainer = Color(0xFF115E59),
     onSecondaryContainer = Color(0xFFBBF7D0),
     tertiary = MadarPalette.CitrusGlow,
     onTertiary = Color(0xFF281A03),
