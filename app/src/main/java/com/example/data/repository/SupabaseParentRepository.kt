@@ -309,13 +309,13 @@ class SupabaseParentRepository : ParentDataRepository {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
         val rows = client.postgrest.rpc(
-            function = "get_parent_payments",
+            function = "get_parent_payment_balances",
             parameters = buildJsonObject {
                 if (!studentId.isNullOrBlank()) put("p_family_student_id", studentId)
                 put("p_limit", 50)
                 put("p_offset", 0)
             },
-        ).decodeList<PaymentDto>()
+        ).decodeList<ParentPaymentBalanceDto>()
         if (rows.isEmpty()) return ScreenUiState.Empty("لا توجد سجلات مالية", "لا توجد مستحقات أو مدفوعات مسجلة حالياً.")
         ScreenUiState.Success(
             rows.map { dto ->
@@ -328,12 +328,19 @@ class SupabaseParentRepository : ParentDataRepository {
                     subjectName = dto.subjectName ?: "مادة دراسية",
                     accentIndex = MadarDtoMappers.accentIndexFor(dto.teacherId),
                     title = "مصروفات شهر ${dto.paymentMonth}/${dto.paymentYear}",
-                    amountSar = dto.amount,
+                    amountSar = dto.dueAmount,
                     dueDateLabel = "${dto.paymentYear}-${dto.paymentMonth.toString().padStart(2, '0')}",
-                    paidDateLabel = dto.paidAt?.take(10),
-                    status = if (dto.isPaid) PaymentStatus.PAID else PaymentStatus.DUE,
+                    paidDateLabel = dto.lastPaidAt?.take(10),
+                    status = when (dto.paymentStatus.uppercase()) {
+                        "PAID" -> PaymentStatus.PAID
+                        "PARTIAL" -> PaymentStatus.PARTIAL
+                        "OVERDUE" -> PaymentStatus.OVERDUE
+                        else -> PaymentStatus.DUE
+                    },
                     receiptNumber = null,
                     isBackendConfirmed = true,
+                    paidAmountSar = dto.paidAmount.coerceAtLeast(0.0),
+                    remainingAmountSar = dto.remainingAmount.coerceAtLeast(0.0),
                 )
             },
         )
