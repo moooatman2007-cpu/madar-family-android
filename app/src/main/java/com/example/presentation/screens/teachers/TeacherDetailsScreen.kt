@@ -354,7 +354,7 @@ fun TeacherDetailsScreen(
     if (showMessagingConsent) {
         AlertDialog(
             onDismissRequest = { showMessagingConsent = false },
-            title = { Text("فتح محادثة مع ${teacher.teacherName}") },
+            title = { Text("فتح محادثة مع ${teacher?.teacherName ?: "المدرس"}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
