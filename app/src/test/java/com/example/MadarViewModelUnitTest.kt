@@ -106,6 +106,61 @@ class MadarViewModelUnitTest {
     }
 
     @Test
+    fun `preparing an additional teacher link keeps the selected family child`() = runTest {
+        val vm = ParentDataViewModel()
+        vm.syncWithSession(
+            isPreviewMode = true,
+            preferredChildId = "child_ahmed",
+            simulation = UiStateSimulation.NONE,
+        )
+        advanceUntilIdle()
+
+        vm.updateLinkCodeInput("OLD-CODE-123")
+        vm.prepareTeacherLink("child_mohammed")
+
+        assertEquals("child_mohammed", vm.uiState.value.linkTargetChildId)
+        assertEquals("", vm.uiState.value.linkCodeInput)
+        assertEquals("guardian", vm.uiState.value.linkRelationship)
+        assertEquals(null, vm.uiState.value.linkCodeResult)
+
+        vm.prepareNewChildLink()
+        assertEquals(null, vm.uiState.value.linkTargetChildId)
+        assertEquals("", vm.uiState.value.linkCodeInput)
+    }
+
+    @Test
+    fun `successful family link keeps returned family identity selected for the next teacher`() = runTest {
+        val vm = ParentDataViewModel()
+        vm.syncWithSession(
+            isPreviewMode = true,
+            preferredChildId = "child_mohammed",
+            simulation = UiStateSimulation.NONE,
+        )
+        advanceUntilIdle()
+
+        vm.prepareNewChildLink()
+        vm.setLinkRelationship("mother")
+        vm.updateLinkCodeInput("MADAR-SUCCESS")
+        vm.evaluateLinkCode()
+        advanceUntilIdle()
+
+        val result = vm.uiState.value.linkCodeResult
+        assertEquals(LinkCodeValidationState.LINK_SUCCESS, result?.validationState)
+        assertEquals("child_ahmed", result?.familyStudentId)
+        assertEquals("preview_link_new_teacher", result?.studentTeacherLinkId)
+        assertEquals("child_ahmed", vm.uiState.value.linkTargetChildId)
+        assertEquals("child_ahmed", vm.uiState.value.selectedChild?.id)
+        assertEquals("", vm.uiState.value.linkCodeInput)
+    }
+
+    @Test
+    fun `invitation code input keeps only uppercase ascii letters digits and separators`() {
+        val vm = ParentDataViewModel()
+        vm.updateLinkCodeInput(" ab12- cd34-ef56 العربية! ")
+        assertEquals("AB12-CD34-EF56", vm.uiState.value.linkCodeInput)
+    }
+
+    @Test
     fun `unconfirmed payments are never marked as backend confirmed`() {
         val unconfirmed = MadarPreviewData.payments.filter { !it.isBackendConfirmed }
         assertTrue(unconfirmed.isNotEmpty())
