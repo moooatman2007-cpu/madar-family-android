@@ -445,7 +445,10 @@ fun MadarAppRoot(
                                 onUpdateField = { id, pw -> sessionViewModel.updateAuthField(identifier = id, password = pw) },
                                 onSubmit = { sessionViewModel.submitSignIn() },
                                 onRecoverClick = { navController.navigate(MadarRoutes.RECOVER_ACCOUNT) },
-                                onVerifyClick = { navController.navigate(MadarRoutes.VERIFY_CODE) },
+                                onVerifyClick = {
+                                    sessionViewModel.requestLoginOtp()
+                                    navController.navigate(MadarRoutes.VERIFY_CODE)
+                                },
                                 onEnterPreviewMode = {
                                     sessionViewModel.enterPreviewMode()
                                     navController.navigate(MadarRoutes.HOME) {
@@ -482,6 +485,7 @@ fun MadarAppRoot(
                             VerifyCodeScreen(
                                 authState = authState,
                                 onUpdateCode = { sessionViewModel.updateAuthField(otpCode = it) },
+                                onUpdatePassword = { sessionViewModel.updateAuthField(password = it) },
                                 onSubmit = { sessionViewModel.submitVerifyCode() },
                                 onResendClick = { sessionViewModel.resendOtpCode() },
                                 onBack = { navController.popBackStack() },
