@@ -850,7 +850,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.MESSAGING) {
+                        composable(
+                            route = MadarRoutes.MESSAGING,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://parent/messages" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.PARENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -866,6 +869,7 @@ fun MadarAppRoot(
                         composable(
                             route = MadarRoutes.MESSAGE_THREAD,
                             arguments = listOf(navArgument("threadId") { type = NavType.StringType }),
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://parent/messages/{threadId}" }),
                         ) { entry ->
                             if (sessionState.activeRole != AccountRole.PARENT) {
                                 RoleBlockedPlaceholder()
@@ -1093,7 +1097,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.STUDENT_MESSAGING) {
+                        composable(
+                            route = MadarRoutes.STUDENT_MESSAGING,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/messages" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.STUDENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -1109,6 +1116,7 @@ fun MadarAppRoot(
                         composable(
                             route = MadarRoutes.STUDENT_MESSAGE_THREAD,
                             arguments = listOf(navArgument("threadId") { type = NavType.StringType }),
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/messages/{threadId}" }),
                         ) { entry ->
                             if (sessionState.activeRole != AccountRole.STUDENT) {
                                 RoleBlockedPlaceholder()
