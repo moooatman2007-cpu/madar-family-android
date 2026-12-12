@@ -61,6 +61,11 @@ fun Madar3DIcon(
         ),
         label = "madar_icon_float",
     )
+    val iconTint = when (tone) {
+        MadarBadgeTone.WARNING -> Color(0xFF3B2B10)
+        MadarBadgeTone.NEUTRAL -> Color(0xFF25334C)
+        else -> Color.White
+    }
     val shape = RoundedCornerShape(size * 0.30f)
     val sheen = Brush.linearGradient(colors = listOf(topColor, midColor, baseColor))
 
@@ -123,7 +128,7 @@ fun Madar3DIcon(
         Icon(
             imageVector = imageVector,
             contentDescription = contentDescription,
-            tint = Color.White,
+            tint = iconTint,
             modifier = Modifier.size(size * 0.43f),
         )
     }
