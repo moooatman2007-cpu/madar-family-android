@@ -364,12 +364,15 @@ data class NotificationItem(
 
 data class ChatMessage(
     val id: String,
+    /** True when this message was sent by the currently signed-in family participant. */
     val senderIsParent: Boolean,
     val text: String,
     val timestampLabel: String,
     val attachmentName: String? = null,
     val attachmentPath: String? = null,
     val deliveryStatusLabel: String? = null,
+    /** PARENT, STUDENT, or TEACHER; retained so family members see who sent each message. */
+    val senderRole: String = if (senderIsParent) "PARENT" else "TEACHER",
 )
 
 data class MessageAttachment(
