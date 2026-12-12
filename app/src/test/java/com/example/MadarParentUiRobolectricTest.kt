@@ -3,12 +3,14 @@ package com.example
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.LayoutDirection
 import com.example.presentation.navigation.MadarAppRoot
@@ -76,6 +78,48 @@ class MadarParentUiRobolectricTest {
             .performScrollToNode(hasTestTag("teacher_card_teacher_sci_d"))
         composeRule.onNodeWithTag("teacher_card_teacher_sci_d").assertIsDisplayed()
         assertEquals(0, composeRule.onAllNodesWithTag("teacher_card_teacher_math_a").fetchSemanticsNodes().size)
+    }
+
+
+    @Test
+    fun familyTeacherDirectoryCombinesAllChildrenAndOpensCorrectRelationship() {
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                startDestination = MadarRoutes.HOME,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("home_dashboard_screen")
+            .performScrollToNode(hasText("كل المدرسين"))
+        composeRule.onNodeWithText("كل المدرسين").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("family_teachers_screen").assertIsDisplayed()
+        composeRule.onNodeWithText("مدرسو الأسرة").assertIsDisplayed()
+
+        val ahmedTeacher = "family_teacher_relationship_child_ahmed_teacher_math_a"
+        val mohammedTeacher = "family_teacher_relationship_child_mohammed_teacher_sci_d"
+
+        composeRule.onNodeWithTag("family_teachers_list")
+            .performScrollToNode(hasTestTag(ahmedTeacher))
+        composeRule.onNodeWithTag(ahmedTeacher).assertIsDisplayed()
+        composeRule.onNodeWithTag("family_teachers_list")
+            .performScrollToNode(hasTestTag(mohammedTeacher))
+        composeRule.onNodeWithTag(mohammedTeacher).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("family_teacher_filter_child_mohammed").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("family_teachers_list")
+            .performScrollToNode(hasTestTag(mohammedTeacher))
+        composeRule.onNodeWithTag(mohammedTeacher).assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag(ahmedTeacher).fetchSemanticsNodes().size)
+
+        composeRule.onNodeWithTag(mohammedTeacher).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("teacher_details_screen").assertIsDisplayed()
+        composeRule.onNodeWithText("العلوم • مجموعة الاستكشاف (د)").assertIsDisplayed()
     }
 
     @Test

@@ -87,6 +87,7 @@ fun HomeDashboardScreen(
     onOpenChildren: () -> Unit,
     onOpenChildProfile: (String) -> Unit,
     onOpenTeacherDetails: (String, String) -> Unit,
+    onOpenAllTeachers: () -> Unit,
     onOpenSchedule: () -> Unit,
     onOpenHomework: () -> Unit,
     onOpenExams: (String) -> Unit,
@@ -549,6 +550,8 @@ fun HomeDashboardScreen(
                         overline = "03 • المدرسون",
                         title = "مدرسو ${selectedChild.fullName}",
                         subtitle = "${selectedChild.teachersCount} مدرسين مرتبطين بشكل مستقل",
+                        actionLabel = "كل المدرسين",
+                        onActionClick = onOpenAllTeachers,
                         showRule = true,
                     )
                     MadarScreenStateView(

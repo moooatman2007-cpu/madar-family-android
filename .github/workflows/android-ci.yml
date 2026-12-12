@@ -21,5 +21,7 @@ jobs:
         run: chmod +x gradlew
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --no-daemon
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --no-daemon
+      - name: Android lint
+        run: ./gradlew lintDebug --no-daemon
+      - name: Compile release sources
+        run: ./gradlew compileReleaseKotlin --no-daemon

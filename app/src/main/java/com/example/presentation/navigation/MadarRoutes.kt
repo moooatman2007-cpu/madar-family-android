@@ -13,6 +13,7 @@ object MadarRoutes {
     // Parent Main Bottom Tabs
     const val HOME = "home"
     const val CHILDREN = "children"
+    const val FAMILY_TEACHERS = "family_teachers"
     const val SCHEDULE = "schedule"
     const val NOTIFICATIONS = "notifications"
     const val ACCOUNT = "account"
