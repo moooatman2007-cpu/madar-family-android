@@ -479,7 +479,7 @@ fun HomeDashboardScreen(
                     QuickActionItem("الواجبات", Icons.Rounded.Assignment, "qa_homework", onOpenHomework),
                     QuickActionItem("النتائج", Icons.Rounded.Grading, "qa_exams") { onOpenExams(selectedChild.id) },
                     QuickActionItem("المدفوعات", Icons.Rounded.Payments, "qa_payments", onOpenPayments),
-                    QuickActionItem("المدرسون", Icons.Rounded.School, "qa_teachers") { onOpenChildProfile(selectedChild.id) },
+                    QuickActionItem("المدرسون", Icons.Rounded.School, "qa_teachers", onOpenAllTeachers),
                 )
                 Column(
                     modifier = Modifier.padding(horizontal = 16.dp),
