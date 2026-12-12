@@ -308,14 +308,53 @@ class SupabaseParentRepository : ParentDataRepository {
     override suspend fun getPaymentRecords(studentId: String?): ScreenUiState<List<PaymentRecord>> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
-        val rows = client.postgrest.rpc(
-            function = "get_parent_payment_balances",
-            parameters = buildJsonObject {
-                if (!studentId.isNullOrBlank()) put("p_family_student_id", studentId)
-                put("p_limit", 50)
-                put("p_offset", 0)
-            },
-        ).decodeList<ParentPaymentBalanceDto>()
+        val paymentParameters = buildJsonObject {
+            if (!studentId.isNullOrBlank()) put("p_family_student_id", studentId)
+            put("p_limit", 50)
+            put("p_offset", 0)
+        }
+        val rows = try {
+            client.postgrest.rpc(
+                function = "get_parent_payment_balances",
+                parameters = paymentParameters,
+            ).decodeList<ParentPaymentBalanceDto>()
+        } catch (rpcError: Exception) {
+            // Keep the currently deployed app/database compatible while the new migration is reviewed.
+            // Permission and network errors must never fall back to a less-specific query.
+            val detail = rpcError.message.orEmpty()
+            val missingBalanceRpc =
+                detail.contains("PGRST202", ignoreCase = true) ||
+                    detail.contains("42883", ignoreCase = true) ||
+                    (detail.contains("get_parent_payment_balances", ignoreCase = true) &&
+                        detail.contains("schema cache", ignoreCase = true))
+            if (!missingBalanceRpc) throw rpcError
+
+            client.postgrest.rpc(
+                function = "get_parent_payments",
+                parameters = paymentParameters,
+            ).decodeList<PaymentDto>().map { legacy ->
+                val paid = if (legacy.isPaid) legacy.amount.coerceAtLeast(0.0) else 0.0
+                val due = legacy.amount.coerceAtLeast(0.0)
+                ParentPaymentBalanceDto(
+                    sourceId = legacy.sourceId,
+                    familyStudentId = legacy.familyStudentId,
+                    teacherStudentId = legacy.teacherStudentId,
+                    teacherId = legacy.teacherId,
+                    organizationId = legacy.organizationId,
+                    studentName = legacy.studentName,
+                    teacherName = legacy.teacherName,
+                    subjectName = legacy.subjectName,
+                    paymentYear = legacy.paymentYear,
+                    paymentMonth = legacy.paymentMonth,
+                    dueAmount = due,
+                    paidAmount = paid,
+                    remainingAmount = (due - paid).coerceAtLeast(0.0),
+                    paymentStatus = if (legacy.isPaid) "PAID" else "DUE",
+                    lastPaidAt = legacy.paidAt,
+                    createdAt = legacy.createdAt,
+                )
+            }
+        }
         if (rows.isEmpty()) return ScreenUiState.Empty("لا توجد سجلات مالية", "لا توجد مستحقات أو مدفوعات مسجلة حالياً.")
         ScreenUiState.Success(rows.map(MadarDtoMappers::mapParentPaymentBalance))
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل المدفوعات") }
