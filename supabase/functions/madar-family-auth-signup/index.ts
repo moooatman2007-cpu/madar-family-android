@@ -127,11 +127,38 @@ Deno.serve(async (req: Request) => {
     return jsonResponse(400, { error_code: "INVALID_REQUEST", message: "Invalid JSON payload" });
   }
 
+  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+
   // This response intentionally does not disclose whether an email is registered.
-  // The caller can safely retry verification for an existing, unconfirmed account.
+  // Repair any partially provisioned parent identity using server-owned Auth metadata.
   if (body.action === "RESEND_OTP") {
     const resendEmail = (body.email ?? "").trim().toLowerCase();
     if (resendEmail.includes("@")) {
+      const { data: parentProfile, error: parentLookupError } = await adminClient
+        .from("parent_profiles")
+        .select("id")
+        .eq("email", resendEmail)
+        .maybeSingle();
+
+      if (parentLookupError) {
+        console.error("Family parent identity lookup failed:", parentLookupError.message);
+      } else if (parentProfile?.id) {
+        const { data: existingUser, error: userLookupError } = await adminClient.auth.admin.getUserById(parentProfile.id);
+        if (!userLookupError && existingUser.user) {
+          try {
+            await ensureParentIdentity(adminClient, existingUser.user);
+          } catch (error) {
+            console.error("Family parent identity repair failed:", String(error));
+            return jsonResponse(503, {
+              error_code: "PARENT_PROFILE_SETUP_FAILED",
+              message: "تعذر استكمال ملف ولي الأمر حالياً. يرجى المحاولة مرة أخرى.",
+            });
+          }
+        }
+      }
+
       const userClient = createClient(supabaseUrl, anonKey, {
         auth: { autoRefreshToken: false, persistSession: false },
       });
