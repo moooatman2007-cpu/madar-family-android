@@ -105,3 +105,34 @@ The earlier preflight disposition above is historical. The following actions wer
 `BLOCKED — SECRET / PERMISSION / EXECUTION ISSUE`
 
 The backend database and Family Edge Functions are deployed and verified, but completion is blocked by the absence of a verifiable dedicated `MADAR_DISPATCH_SECRET` provisioning path, no real Android device/FCM token, and unavailable live Teacher/Admin app sessions. Existing WAHA jobs and functions were not modified.
+
+
+---
+
+## 6. Production and Android Follow-up — 2026-12-12
+
+This addendum supersedes only the earlier Cron / Android-FCM pending notes above; it does not erase the historical deployment record.
+
+### Production notification dispatcher
+- The production Vault secret `madar_dispatch_secret` is present and decryptable; its value is not recorded here.
+- Cron job `madar-family-fcm-dispatch` is active as job ID `5`, scheduled every minute.
+- After synchronizing the Vault secret with the Edge Function secret, a later dispatcher invocation returned HTTP 200 with `{"claimed":0,"sent":0,"failed":0}`. Earlier calls returned 401 and stopped after the secret was corrected.
+- This proves scheduler authentication and the no-work dispatcher path. It does **not** prove a Firebase OAuth token exchange, an FCM send, or device notification receipt.
+
+### Family account and device test readiness
+- The production audit found zero parent profiles, zero Family student identities, zero parent-student links, zero student-teacher links, and zero Family notification/outbox rows at that check.
+- Two active Android tokens were found under one existing Auth user, but that user did not have a parent profile or Family student identity. Those tokens were not used for a test send.
+- No synthetic parent, student, notification, or device-token records were inserted into production.
+
+### Android client integration
+- The Android source contains `MadarFirebaseMessagingService`, Firebase token registration after a verified Supabase session, and token deactivation during sign-out.
+- The Family Firebase Android configuration is present in `app/google-services.json` for application ID `com.aistudio.madarfamily.xqrmkp`.
+- This source update configures the app to use the TeacherHub project URL and a public `sb_publishable_` key by default. Debug preview entry points are hidden whenever the real Supabase client is configured.
+- Parent registration uses the deployed `madar-family-auth-signup` function; the database trigger creates the real parent profile, notification preferences, and PARENT role. Family records remain empty until the parent redeems a teacher-issued invitation.
+
+### Remaining release proof
+- Run the new Android build and CI checks after this source change.
+- Register and verify one real parent account, sign in, and redeem a teacher-issued invitation.
+- Confirm the device's FCM token is attached to that authenticated parent.
+- Trigger one legitimate, controlled Family notification; verify Firebase accepts it and confirm it appears on the device.
+- Do not claim production push delivery complete until the last two checks pass.
