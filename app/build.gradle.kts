@@ -8,6 +8,16 @@ plugins {
   alias(libs.plugins.kotlin.serialization)
 }
 
+val hasGoogleServicesConfig = listOf(
+  "google-services.json",
+  "src/debug/google-services.json",
+  "src/release/google-services.json"
+).any { file(it).exists() }
+
+if (hasGoogleServicesConfig) {
+  apply(plugin = libs.plugins.google.services.get().pluginId)
+}
+
 fun loadPropertiesMap(content: String?): Map<String, String> {
   if (content.isNullOrBlank()) return emptyMap()
   val props = Properties()

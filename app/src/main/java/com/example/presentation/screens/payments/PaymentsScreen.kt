@@ -92,16 +92,12 @@ fun PaymentsScreen(
                 uiState.paymentStudentFilterId == null || it.studentId == uiState.paymentStudentFilterId
             }
 
-            val totalDue = filtered
-                .filter { it.status == PaymentStatus.DUE || it.status == PaymentStatus.OVERDUE || it.status == PaymentStatus.PENDING_CONFIRMATION }
-                .sumOf { it.amountSar }
-            val totalConfirmedPaid = filtered
-                .filter { it.status == PaymentStatus.PAID }
-                .sumOf { it.amountSar }
+            val totalRemaining = filtered.sumOf { it.remainingAmountSar }
+            val totalConfirmedPaid = filtered.sumOf { it.paidAmountSar }
 
             val studentOptions = buildList {
                 add(MadarChipOption<String?>(null, "كل الأبناء"))
-                children.forEach { add(MadarChipOption(it.id, it.fullName)) }
+                children.filter { it.canViewPayments }.forEach { add(MadarChipOption(it.id, it.fullName)) }
             }
 
             // Strictly group by student and teacher so teacher A never mixes with teacher B
@@ -143,15 +139,15 @@ fun PaymentsScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "المستحقات الحالية",
+                                        text = "المتبقي للسداد",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        text = "${totalDue.toInt()} ر.س",
+                                        text = "${totalRemaining.toInt()} ج.م",
                                         style = MadarEditorialText.kpiHeroNumber,
-                                        color = if (totalDue > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                                        color = if (totalRemaining > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
                                     )
                                     Text(
                                         text = "بانتظار السداد والتأكيد",
@@ -173,7 +169,7 @@ fun PaymentsScreen(
                                     )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        text = "${totalConfirmedPaid.toInt()} ر.س",
+                                        text = "${totalConfirmedPaid.toInt()} ج.م",
                                         style = MadarEditorialText.kpiHeroNumber,
                                         color = MaterialTheme.colorScheme.secondary,
                                     )
@@ -240,6 +236,7 @@ fun PaymentsScreen(
 
                             val tone = when (displayStatus) {
                                 PaymentStatus.PAID -> MadarBadgeTone.POSITIVE
+                                PaymentStatus.PARTIAL -> MadarBadgeTone.INFO
                                 PaymentStatus.DUE -> MadarBadgeTone.WARNING
                                 PaymentStatus.OVERDUE -> MadarBadgeTone.DANGER
                                 PaymentStatus.PENDING_CONFIRMATION -> MadarBadgeTone.INFO
@@ -271,14 +268,30 @@ fun PaymentsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        text = "${pay.amountSar.toInt()} ر.س",
+                                        text = "قيمة الاشتراك: ${pay.amountSar.toInt()} ج.م",
                                         style = MadarEditorialText.kpiMediumNumber,
                                         color = ext.navyHeading,
                                     )
                                     Text(
-                                        text = if (pay.paidDateLabel != null) "تاريخ الدفع: ${pay.paidDateLabel}" else "الاستحقاق: ${pay.dueDateLabel}",
+                                        text = if (pay.paidDateLabel != null) "آخر دفعة: ${pay.paidDateLabel}" else "الاستحقاق: ${pay.dueDateLabel}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "المدفوع: ${pay.paidAmountSar.toInt()} ج.م",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                    )
+                                    Text(
+                                        text = "المتبقي: ${pay.remainingAmountSar.toInt()} ج.م",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (pay.remainingAmountSar > 0.0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
                                     )
                                 }
                                 if (pay.isBackendConfirmed && !pay.receiptNumber.isNullOrBlank()) {
@@ -300,7 +313,7 @@ fun PaymentsScreen(
     selectedReceipt?.let { rec ->
         MadarInfoDialog(
             title = "إيصال سداد مؤكد",
-            message = "رقم الإيصال: ${rec.receiptNumber}\nالطالب: ${rec.studentName}\nالمدرس: ${rec.teacherName} (${rec.subjectName})\nالبند: ${rec.title}\nالمبلغ: ${rec.amountSar.toInt()} ر.س\nتاريخ التأكيد: ${rec.paidDateLabel}",
+            message = "رقم الإيصال: ${rec.receiptNumber}\nالطالب: ${rec.studentName}\nالمدرس: ${rec.teacherName} (${rec.subjectName})\nالبند: ${rec.title}\nالمبلغ: ${rec.amountSar.toInt()} ج.م\nتاريخ التأكيد: ${rec.paidDateLabel}",
             onDismiss = { selectedReceipt = null },
         )
     }

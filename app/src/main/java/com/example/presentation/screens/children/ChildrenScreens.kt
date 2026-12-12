@@ -505,6 +505,7 @@ fun ChildProfileScreen(
                         items(payments, key = { it.id }) { pay ->
                             val tone = when (pay.status) {
                                 PaymentStatus.PAID -> MadarBadgeTone.POSITIVE
+                                PaymentStatus.PARTIAL -> MadarBadgeTone.INFO
                                 PaymentStatus.DUE -> MadarBadgeTone.WARNING
                                 PaymentStatus.OVERDUE -> MadarBadgeTone.DANGER
                                 PaymentStatus.PENDING_CONFIRMATION -> MadarBadgeTone.INFO
@@ -518,7 +519,12 @@ fun ChildProfileScreen(
                                     MadarBadge(text = pay.status.labelAr, tone = tone)
                                 }
                                 Spacer(Modifier.height(4.dp))
-                                Text("${pay.title} — ${pay.amountSar.toInt()} ر.س", style = MaterialTheme.typography.bodyMedium)
+                                Text("${pay.title} — ${pay.amountSar.toInt()} ج.م", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "المدفوع: ${pay.paidAmountSar.toInt()} ج.م • المتبقي: ${pay.remainingAmountSar.toInt()} ج.م",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }

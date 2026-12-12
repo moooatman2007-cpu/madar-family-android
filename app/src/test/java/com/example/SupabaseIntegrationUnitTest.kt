@@ -108,6 +108,55 @@ class SupabaseIntegrationUnitTest {
     }
 
     @Test
+    fun `parent payment balance mapper preserves partial amounts and clamps overpayment`() {
+        val partial = MadarDtoMappers.mapParentPaymentBalance(
+            ParentPaymentBalanceDto(
+                sourceId = "payment-1",
+                familyStudentId = "family-student-1",
+                teacherStudentId = "teacher-student-1",
+                teacherId = "teacher-1",
+                studentName = "طالب اختبار",
+                teacherName = "مدرس اختبار",
+                subjectName = "رياضيات",
+                paymentYear = 2026,
+                paymentMonth = 12,
+                dueAmount = 100.0,
+                paidAmount = 35.0,
+                remainingAmount = 65.0,
+                paymentStatus = "PARTIAL",
+                lastPaidAt = "2026-12-12T10:00:00Z",
+                createdAt = "2026-12-01T08:00:00Z",
+            ),
+        )
+        assertEquals(PaymentStatus.PARTIAL, partial.status)
+        assertEquals(100.0, partial.amountSar, 0.001)
+        assertEquals(35.0, partial.paidAmountSar, 0.001)
+        assertEquals(65.0, partial.remainingAmountSar, 0.001)
+
+        val clamped = MadarDtoMappers.mapParentPaymentBalance(
+            ParentPaymentBalanceDto(
+                sourceId = "payment-2",
+                familyStudentId = "family-student-1",
+                teacherStudentId = "teacher-student-1",
+                teacherId = "teacher-1",
+                studentName = "طالب اختبار",
+                teacherName = "مدرس اختبار",
+                subjectName = "رياضيات",
+                paymentYear = 2026,
+                paymentMonth = 11,
+                dueAmount = 80.0,
+                paidAmount = 95.0,
+                remainingAmount = -15.0,
+                paymentStatus = "PARTIAL",
+                createdAt = "2026-11-01T08:00:00Z",
+            ),
+        )
+        assertEquals(PaymentStatus.PAID, clamped.status)
+        assertEquals(80.0, clamped.paidAmountSar, 0.001)
+        assertEquals(0.0, clamped.remainingAmountSar, 0.001)
+    }
+
+    @Test
     fun `config validator rejects template placeholders and dummy values`() {
         val validAnonJwt = buildTestJwt("""{"iss":"supabase","ref":"oknpfsvmopdsgsfbbdcs","role":"anon"}""")
         val validUrl = "https://oknpfsvmopdsgsfbbdcs.supabase.co"

@@ -16,7 +16,9 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.net.HttpURLConnection
@@ -80,10 +82,53 @@ class SupabaseAuthRepository : AuthContract {
         )
     }
 
+    /**
+     * Registers the current device token after a verified parent/student session is available.
+     * Token acquisition is best-effort: lack of Firebase configuration must never block sign-in.
+     */
+    suspend fun registerCurrentFcmToken(): Result<Unit> = runCatching {
+        val token = currentFcmToken() ?: return@runCatching
+        registerFcmToken(token).getOrThrow()
+    }
+
+    /**
+     * Deactivate the token while the current Supabase identity is still authenticated.
+     * This must run before auth.signOut(), otherwise auth.uid() is no longer available.
+     */
+    suspend fun deactivateCurrentFcmToken(): Result<Unit> = runCatching {
+        if (!SupabaseClientProvider.isConfigured) return@runCatching
+        val client = SupabaseClientProvider.client
+        client.auth.awaitInitialization()
+        if (client.auth.currentUserOrNull() == null) return@runCatching
+        val token = currentFcmToken() ?: return@runCatching
+        client.postgrest.rpc(
+            function = "deactivate_push_notification_token",
+            parameters = buildJsonObject { put("p_device_token", token) },
+        )
+    }
+
+    private suspend fun currentFcmToken(): String? = suspendCancellableCoroutine { continuation ->
+        try {
+            FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+                if (!continuation.isActive) return@addOnCompleteListener
+                val token = if (task.isSuccessful) {
+                    task.result?.trim()?.takeIf { it.isNotEmpty() }
+                } else {
+                    null
+                }
+                continuation.resume(token)
+            }
+        } catch (_: Exception) {
+            if (continuation.isActive) continuation.resume(null)
+        }
+    }
+
     suspend fun signOut() {
         if (!SupabaseClientProvider.isConfigured) return
+        // Deactivate server-side before the authenticated user is cleared.
+        deactivateCurrentFcmToken()
         runCatching { SupabaseClientProvider.client.auth.signOut() }
-        // Invalidate the device token so a subsequent account on this device cannot inherit it.
+        // Also invalidate the local Firebase token so an offline logout cannot keep reusing it.
         runCatching { FirebaseMessaging.getInstance().deleteToken() }
     }
 

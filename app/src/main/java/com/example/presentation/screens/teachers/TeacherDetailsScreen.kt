@@ -331,6 +331,7 @@ fun TeacherDetailsScreen(
                 items(payments, key = { it.id }) { pay ->
                     val tone = when (pay.status) {
                         PaymentStatus.PAID -> MadarBadgeTone.POSITIVE
+                        PaymentStatus.PARTIAL -> MadarBadgeTone.INFO
                         PaymentStatus.DUE -> MadarBadgeTone.WARNING
                         PaymentStatus.OVERDUE -> MadarBadgeTone.DANGER
                         PaymentStatus.PENDING_CONFIRMATION -> MadarBadgeTone.INFO
@@ -344,7 +345,12 @@ fun TeacherDetailsScreen(
                             MadarBadge(text = pay.status.labelAr, tone = tone)
                         }
                         Spacer(Modifier.height(4.dp))
-                        Text("المبلغ: ${pay.amountSar.toInt()} ر.س • الاستحقاق: ${pay.dueDateLabel}", style = MaterialTheme.typography.bodySmall)
+                        Text("قيمة الاشتراك: ${pay.amountSar.toInt()} ج.م • الاستحقاق: ${pay.dueDateLabel}", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "المدفوع: ${pay.paidAmountSar.toInt()} ج.م • المتبقي: ${pay.remainingAmountSar.toInt()} ج.م",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         if (pay.isBackendConfirmed && !pay.receiptNumber.isNullOrBlank()) {
                             Text("رقم الإيصال المؤكد: ${pay.receiptNumber}", style = MaterialTheme.typography.labelSmall, color = ext.onMintContainer)
                         }

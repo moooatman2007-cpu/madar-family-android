@@ -136,6 +136,37 @@ internal object MadarDtoMappers {
             )
         }
 
+    fun mapParentPaymentBalance(dto: ParentPaymentBalanceDto): PaymentRecord {
+        val due = dto.dueAmount.coerceAtLeast(0.0)
+        val paid = dto.paidAmount.coerceIn(0.0, due)
+        val remaining = (due - paid).coerceAtLeast(0.0)
+        val status = when {
+            due > 0.0 && remaining <= 0.0001 -> PaymentStatus.PAID
+            paid > 0.0 -> PaymentStatus.PARTIAL
+            dto.paymentStatus.equals("OVERDUE", ignoreCase = true) -> PaymentStatus.OVERDUE
+            dto.paymentStatus.equals("PENDING_CONFIRMATION", ignoreCase = true) -> PaymentStatus.PENDING_CONFIRMATION
+            else -> PaymentStatus.DUE
+        }
+        return PaymentRecord(
+            id = dto.sourceId,
+            studentId = dto.familyStudentId,
+            studentName = dto.studentName,
+            teacherId = dto.teacherId,
+            teacherName = dto.teacherName,
+            subjectName = dto.subjectName ?: "مادة دراسية",
+            accentIndex = accentIndexFor(dto.teacherId),
+            title = "مصروفات شهر ${dto.paymentMonth}/${dto.paymentYear}",
+            amountSar = due,
+            dueDateLabel = "${dto.paymentYear}-${dto.paymentMonth.toString().padStart(2, '0')}",
+            paidDateLabel = dto.lastPaidAt?.take(10),
+            status = status,
+            receiptNumber = null,
+            isBackendConfirmed = true,
+            paidAmountSar = paid,
+            remainingAmountSar = remaining,
+        )
+    }
+
     fun mapSchedule(dto: ScheduleDto, fallbackStudentName: String = ""): ScheduleSession {
         val (dayIdx, dayLabel) = dayOfWeekToIndex(dto.dayOfWeek)
         return ScheduleSession(
