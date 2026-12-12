@@ -283,11 +283,24 @@ fun ChildProfileScreen(
                             }
                         }
                         item(key = "overview_teachers") {
-                            MadarSectionHeader(
-                                title = "المدرسون المرتبطون",
-                                actionLabel = "ربط مدرس",
-                                onActionClick = onLinkTeacher,
-                            )
+                            if (child.canManageLinks) {
+                                MadarSectionHeader(
+                                    title = "المدرسون المرتبطون",
+                                    actionLabel = "ربط مدرس",
+                                    onActionClick = onLinkTeacher,
+                                )
+                            } else {
+                                MadarSectionHeader(title = "المدرسون المرتبطون")
+                            }
+                        }
+                        if (!child.canManageLinks) {
+                            item(key = "overview_link_permission") {
+                                Text(
+                                    text = "لديك صلاحية متابعة هذا الابن. إدارة ربط المدرسين متاحة لولي الأمر الأساسي.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                         items(teachers, key = { it.id }) { teacher ->
                             MadarTeacherCard(
@@ -299,20 +312,31 @@ fun ChildProfileScreen(
 
                     1 -> { // المدرسون
                         item(key = "teachers_hdr") {
-                            MadarSectionHeader(
-                                title = "جميع مدرسي ${child.fullName}",
-                                subtitle = "بيانات كل مدرس مستقلة تمامًا عن الآخرين",
-                                actionLabel = "إضافة مدرس",
-                                onActionClick = onLinkTeacher,
-                            )
+                            if (child.canManageLinks) {
+                                MadarSectionHeader(
+                                    title = "جميع مدرسي ${child.fullName}",
+                                    subtitle = "بيانات كل مدرس مستقلة تمامًا عن الآخرين",
+                                    actionLabel = "إضافة مدرس",
+                                    onActionClick = onLinkTeacher,
+                                )
+                            } else {
+                                MadarSectionHeader(
+                                    title = "جميع مدرسي ${child.fullName}",
+                                    subtitle = "صلاحية متابعة فقط. لا يمكنك تعديل علاقات المدرسين لهذا الابن.",
+                                )
+                            }
                         }
                         if (teachers.isEmpty()) {
                             item(key = "teachers_empty") {
                                 MadarEmptyState(
                                     title = "لا يوجد مدرسون مرتبطون",
-                                    description = "استخدم كود دعوة المعلم لربطه بملف ${child.fullName}.",
-                                    actionLabel = "ربط مدرس",
-                                    onActionClick = onLinkTeacher,
+                                    description = if (child.canManageLinks) {
+                                        "استخدم كود دعوة المعلم لربطه بملف ${child.fullName}."
+                                    } else {
+                                        "يمكنك متابعة بيانات الابن، لكن طلب إضافة مدرس يجب أن يتم من ولي الأمر الأساسي."
+                                    },
+                                    actionLabel = if (child.canManageLinks) "ربط مدرس" else null,
+                                    onActionClick = onLinkTeacher.takeIf { child.canManageLinks },
                                 )
                             }
                         } else {

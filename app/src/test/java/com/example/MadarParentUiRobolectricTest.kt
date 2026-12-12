@@ -147,6 +147,57 @@ class MadarParentUiRobolectricTest {
     }
 
     @Test
+    fun parentCanAddAnotherTeacherToAnExistingChildWithoutCreatingADuplicate() {
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                startDestination = MadarRoutes.HOME,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("nav_tab_account").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parent_account_list")
+            .performScrollToNode(hasTestTag("settings_link_child"))
+        composeRule.onNodeWithTag("settings_link_child").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("link_child_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("link_child_list")
+            .performScrollToNode(hasTestTag("link_target_new_child"))
+        composeRule.onNodeWithTag("link_target_new_child").assertIsDisplayed()
+        composeRule.onNodeWithTag("link_child_list")
+            .performScrollToNode(hasTestTag("link_relationship_guardian"))
+        composeRule.onNodeWithTag("link_relationship_guardian").assertIsDisplayed()
+        composeRule.onNodeWithTag("link_relationship_father").assertIsDisplayed()
+        composeRule.onNodeWithTag("link_relationship_mother").assertIsDisplayed()
+
+        // The QR action was removed because the previous control did not scan anything.
+        assertEquals(0, composeRule.onAllNodesWithTag("link_qr_btn").fetchSemanticsNodes().size)
+
+        // Select an existing child to attach another teacher to the same family identity.
+        composeRule.onNodeWithTag("link_child_list")
+            .performScrollToNode(hasTestTag("link_target_child_child_ahmed"))
+        composeRule.onNodeWithTag("link_target_child_child_ahmed").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("link_child_list")
+            .performScrollToNode(hasTestTag("link_verify_btn"))
+        composeRule.onNodeWithTag("link_verify_btn").assertExists()
+        // Existing-child mode hides the relationship selector: no duplicate child is created.
+        assertEquals(0, composeRule.onAllNodesWithTag("link_relationship_father").fetchSemanticsNodes().size)
+
+        // Switching back to new-child mode restores relationship selection.
+        composeRule.onNodeWithTag("link_child_list")
+            .performScrollToNode(hasTestTag("link_target_new_child"))
+        composeRule.onNodeWithTag("link_target_new_child").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("link_child_list")
+            .performScrollToNode(hasTestTag("link_relationship_father"))
+        composeRule.onNodeWithTag("link_relationship_father").assertIsDisplayed()
+    }
+
+    @Test
     fun `bottom navigation switches between home, children, schedule, notifications, and account`() {
         composeRule.setContent {
             MadarAppRoot(

@@ -169,6 +169,11 @@ data class ChildStudent(
     val todayAttendanceLabel: String,
     val absenceCountThisMonth: Int,
     val lastActivityText: String,
+    /** Parent-child relationship and server-authorized management capabilities. */
+    val relationship: String = "guardian",
+    val isPrimaryGuardian: Boolean = false,
+    val canManageLinks: Boolean = false,
+    val canViewPayments: Boolean = false,
 )
 
 data class TeacherLink(
@@ -427,4 +432,8 @@ data class LinkCodePreviewResult(
     val teacherName: String? = null,
     val subjectName: String? = null,
     val message: String,
+    /** Family identity returned by the backend after a successful redemption. */
+    val familyStudentId: String? = null,
+    /** Exact teacher-to-family relationship created by the backend. */
+    val studentTeacherLinkId: String? = null,
 )

@@ -79,6 +79,10 @@ object MadarPreviewData {
             todayAttendanceLabel = "حاضر في حصتي اليوم",
             absenceCountThisMonth = 1,
             lastActivityText = "أضاف أ. طارق السالم واجب المعادلات الخطية",
+            relationship = "father",
+            isPrimaryGuardian = true,
+            canManageLinks = true,
+            canViewPayments = true,
         ),
         ChildStudent(
             id = "child_mohammed",
@@ -93,6 +97,10 @@ object MadarPreviewData {
             todayAttendanceLabel = "حاضر اليوم",
             absenceCountThisMonth = 0,
             lastActivityText = "رصد أ. خالد الدوسري نتيجة نشاط العلوم",
+            relationship = "father",
+            isPrimaryGuardian = true,
+            canManageLinks = true,
+            canViewPayments = true,
         ),
         ChildStudent(
             id = "child_sara",
@@ -107,6 +115,10 @@ object MadarPreviewData {
             todayAttendanceLabel = "حصة قادمة الساعة 4:00 م",
             absenceCountThisMonth = 1,
             lastActivityText = "تنبيه من أ. نورة الشهري حول واجب القراءة",
+            relationship = "father",
+            isPrimaryGuardian = true,
+            canManageLinks = true,
+            canViewPayments = true,
         ),
     )
 

@@ -114,10 +114,12 @@ class PreviewMadarRepository : ParentDataRepository {
                 teacherName = "أ. ريم القحطاني",
                 subjectName = "الرياضيات التأسيسية",
                 message = "تم ربط المعلم بنجاح ضمن حساب ولي الأمر الموحد.",
+                familyStudentId = "child_ahmed",
+                studentTeacherLinkId = "preview_link_new_teacher",
             )
             else -> LinkCodePreviewResult(
                 validationState = LinkCodeValidationState.INVALID,
-                message = "كود الدعوة غير صالح. تأكد من كتابة الرمز الصحيح أو جرب: MADAR-VALID",
+                message = "كود الدعوة غير صالح. تأكد من كتابة الرمز الذي أرسله المدرس.",
             )
         }
     }
