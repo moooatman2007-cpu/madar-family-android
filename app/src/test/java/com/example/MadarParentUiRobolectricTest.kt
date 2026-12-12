@@ -183,7 +183,8 @@ class MadarParentUiRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("link_child_list")
             .performScrollToNode(hasTestTag("link_verify_btn"))
-        composeRule.onNodeWithText("إضافة المدرس لهذا الابن").assertIsDisplayed()
+        composeRule.onNodeWithTag("link_verify_btn").assertIsDisplayed()
+        // Existing-child mode hides the relationship selector: no duplicate child is created.
         assertEquals(0, composeRule.onAllNodesWithTag("link_relationship_father").fetchSemanticsNodes().size)
 
         // Switching back to new-child mode restores relationship selection.
