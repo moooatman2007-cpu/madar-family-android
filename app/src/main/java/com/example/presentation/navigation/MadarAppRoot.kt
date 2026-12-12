@@ -1201,7 +1201,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.STUDENT_ACCOUNT) {
+                        composable(
+                            route = MadarRoutes.STUDENT_ACCOUNT,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/account" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.STUDENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
