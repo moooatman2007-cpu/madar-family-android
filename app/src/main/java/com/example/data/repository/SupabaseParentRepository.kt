@@ -407,6 +407,35 @@ class SupabaseParentRepository : ParentDataRepository {
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل المحادثات") }
     }
 
+    /**
+     * Loads one conversation for the open chat screen and marks incoming messages as read.
+     * Server-side RPCs enforce the current parent's relationship to this child/thread.
+     */
+    suspend fun getMessageThread(threadId: String): MessageThread? {
+        if (!SupabaseClientProvider.isConfigured || threadId.isBlank()) return null
+        return runCatching {
+            val thread = client.postgrest.rpc("get_parent_message_threads")
+                .decodeList<MessageThreadDto>()
+                .firstOrNull { it.threadId == threadId }
+                ?: return@runCatching null
+            val messages = client.postgrest.rpc(
+                function = "get_family_thread_messages",
+                parameters = buildJsonObject {
+                    put("p_thread_id", threadId)
+                    put("p_limit", 50)
+                    put("p_offset", 0)
+                },
+            ).decodeList<FamilyMessageDto>()
+            runCatching {
+                client.postgrest.rpc(
+                    function = "mark_family_thread_read",
+                    parameters = buildJsonObject { put("p_thread_id", threadId) },
+                )
+            }
+            MadarDtoMappers.mapMessages(thread, messages, selfIsStudent = false)
+        }.getOrNull()
+    }
+
     override suspend fun getPendingLinkRequests(): ScreenUiState<List<PendingLinkRequest>> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
