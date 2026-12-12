@@ -215,6 +215,7 @@ internal object MadarDtoMappers {
                 attachmentName = msg.attachmentPath?.substringAfterLast('/'),
                 attachmentPath = msg.attachmentPath,
                 deliveryStatusLabel = if (msg.readAt != null) "مقروءة" else "مرسلة",
+                senderRole = msg.senderRole.uppercase(),
             )
         },
     )
