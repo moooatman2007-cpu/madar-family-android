@@ -54,6 +54,7 @@ import com.example.core.components.MadarAvatar
 import com.example.core.components.MadarBadge
 import com.example.core.components.MadarBadgeTone
 import com.example.core.components.MadarCard
+import com.example.core.components.Madar3DIcon
 import com.example.core.components.MadarEditorialBand
 import com.example.core.components.MadarProgressIndicator
 import com.example.core.components.MadarScreenStateView
@@ -478,7 +479,7 @@ fun HomeDashboardScreen(
                     QuickActionItem("الواجبات", Icons.Rounded.Assignment, "qa_homework", onOpenHomework),
                     QuickActionItem("النتائج", Icons.Rounded.Grading, "qa_exams") { onOpenExams(selectedChild.id) },
                     QuickActionItem("المدفوعات", Icons.Rounded.Payments, "qa_payments", onOpenPayments),
-                    QuickActionItem("المدرسون", Icons.Rounded.School, "qa_teachers") { onOpenChildProfile(selectedChild.id) },
+                    QuickActionItem("المدرسون", Icons.Rounded.School, "qa_teachers", onOpenAllTeachers),
                 )
                 Column(
                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -510,20 +511,12 @@ fun HomeDashboardScreen(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.spacedBy(7.dp),
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(36.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(ext.linenSurface),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Icon(
-                                                    imageVector = action.icon,
-                                                    contentDescription = action.title,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(19.dp),
-                                                )
-                                            }
+                                            Madar3DIcon(
+                                                imageVector = action.icon,
+                                                size = 38.dp,
+                                                tone = MadarBadgeTone.INFO,
+                                                contentDescription = action.title,
+                                            )
                                             Text(
                                                 text = action.title,
                                                 style = MaterialTheme.typography.labelLarge,

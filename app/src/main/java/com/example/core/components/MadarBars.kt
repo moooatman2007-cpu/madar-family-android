@@ -1,19 +1,23 @@
 package com.example.core.components
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.FamilyRestroom
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Notifications
@@ -33,8 +37,10 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +57,7 @@ enum class MadarBottomTab(
     HOME("home", "الرئيسية", Icons.Rounded.Home, Icons.Outlined.Home, "nav_tab_home"),
     CHILDREN("children", "الأبناء", Icons.Rounded.FamilyRestroom, Icons.Outlined.FamilyRestroom, "nav_tab_children"),
     SCHEDULE("schedule", "الجدول", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth, "nav_tab_schedule"),
+    MESSAGES("messaging", "الرسائل", Icons.Rounded.ChatBubbleOutline, Icons.Outlined.ChatBubbleOutline, "nav_tab_messages"),
     NOTIFICATIONS("notifications", "الإشعارات", Icons.Rounded.Notifications, Icons.Outlined.Notifications, "nav_tab_notifications"),
     ACCOUNT("account", "حسابي", Icons.Rounded.Person, Icons.Outlined.Person, "nav_tab_account"),
 }
@@ -65,6 +72,7 @@ enum class StudentBottomTab(
     HOME("student_home", "الرئيسية", Icons.Rounded.Home, Icons.Outlined.Home, "student_nav_home"),
     TEACHERS("student_teachers", "مدرسوني", Icons.Rounded.School, Icons.Outlined.School, "student_nav_teachers"),
     SCHEDULE("student_schedule", "الجدول", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth, "student_nav_schedule"),
+    MESSAGES("student_messaging", "الرسائل", Icons.Rounded.ChatBubbleOutline, Icons.Outlined.ChatBubbleOutline, "student_nav_messages"),
     NOTIFICATIONS("student_notifications", "الإشعارات", Icons.Rounded.Notifications, Icons.Outlined.Notifications, "student_nav_notifications"),
     ACCOUNT("student_account", "حسابي", Icons.Rounded.Person, Icons.Outlined.Person, "student_nav_account"),
 }
@@ -157,8 +165,12 @@ fun MadarBottomBar(
     Column(modifier = modifier) {
         HorizontalDivider(thickness = 1.dp, color = ext.hairline)
         NavigationBar(
+            modifier = Modifier
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomStart = 18.dp, bottomEnd = 18.dp))
+                .border(1.dp, ext.hairline, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomStart = 18.dp, bottomEnd = 18.dp)),
             containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
+            tonalElevation = 5.dp,
             windowInsets = WindowInsets.navigationBars,
         ) {
             MadarBottomTab.entries.forEach { tab ->
@@ -183,18 +195,36 @@ fun MadarBottomBar(
                                     }
                                 },
                             ) {
-                                Icon(
-                                    imageVector = iconVec,
-                                    contentDescription = tab.label,
-                                    modifier = Modifier.size(23.dp),
-                                )
+                                if (selected) {
+                                    Madar3DIcon(
+                                        imageVector = iconVec,
+                                        size = 30.dp,
+                                        tone = MadarBadgeTone.NAVY,
+                                        contentDescription = tab.label,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = iconVec,
+                                        contentDescription = tab.label,
+                                        modifier = Modifier.size(23.dp),
+                                    )
+                                }
                             }
                         } else {
-                            Icon(
-                                imageVector = iconVec,
-                                contentDescription = tab.label,
-                                modifier = Modifier.size(23.dp),
-                            )
+                            if (selected) {
+                                    Madar3DIcon(
+                                        imageVector = iconVec,
+                                        size = 30.dp,
+                                        tone = MadarBadgeTone.NAVY,
+                                        contentDescription = tab.label,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = iconVec,
+                                        contentDescription = tab.label,
+                                        modifier = Modifier.size(23.dp),
+                                    )
+                                }
                         }
                     },
                     label = {
@@ -229,8 +259,12 @@ fun StudentBottomBar(
     Column(modifier = modifier.testTag("student_bottom_bar")) {
         HorizontalDivider(thickness = 1.dp, color = ext.hairline)
         NavigationBar(
+            modifier = Modifier
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomStart = 18.dp, bottomEnd = 18.dp))
+                .border(1.dp, ext.hairline, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomStart = 18.dp, bottomEnd = 18.dp)),
             containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
+            tonalElevation = 5.dp,
             windowInsets = WindowInsets.navigationBars,
         ) {
             StudentBottomTab.entries.forEach { tab ->
@@ -255,18 +289,36 @@ fun StudentBottomBar(
                                     }
                                 },
                             ) {
-                                Icon(
-                                    imageVector = iconVec,
-                                    contentDescription = tab.label,
-                                    modifier = Modifier.size(23.dp),
-                                )
+                                if (selected) {
+                                    Madar3DIcon(
+                                        imageVector = iconVec,
+                                        size = 30.dp,
+                                        tone = MadarBadgeTone.POSITIVE,
+                                        contentDescription = tab.label,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = iconVec,
+                                        contentDescription = tab.label,
+                                        modifier = Modifier.size(23.dp),
+                                    )
+                                }
                             }
                         } else {
-                            Icon(
-                                imageVector = iconVec,
-                                contentDescription = tab.label,
-                                modifier = Modifier.size(23.dp),
-                            )
+                            if (selected) {
+                                    Madar3DIcon(
+                                        imageVector = iconVec,
+                                        size = 30.dp,
+                                        tone = MadarBadgeTone.POSITIVE,
+                                        contentDescription = tab.label,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = iconVec,
+                                        contentDescription = tab.label,
+                                        modifier = Modifier.size(23.dp),
+                                    )
+                                }
                         }
                     },
                     label = {

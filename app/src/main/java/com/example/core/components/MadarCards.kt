@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -98,7 +99,7 @@ fun MadarCard(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = resolvedContainer),
         border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp, pressedElevation = 1.dp, focusedElevation = 2.dp, hoveredElevation = 3.dp),
     ) {
         if (accentStripColor != null) {
             Row(
@@ -141,10 +142,13 @@ fun MadarEditorialBand(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(1.dp, shape),
         color = containerColor,
         shape = shape,
         border = BorderStroke(1.dp, MadarThemeTokens.colors.hairline),
+        tonalElevation = 1.dp,
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -165,14 +169,6 @@ fun MadarStatCard(
     tag: String? = null,
 ) {
     val ext = MadarThemeTokens.colors
-    val (bgColor, iconColor) = when (tone) {
-        MadarBadgeTone.POSITIVE -> ext.mintContainer to ext.onMintContainer
-        MadarBadgeTone.WARNING -> ext.citrusContainer to ext.onCitrusContainer
-        MadarBadgeTone.DANGER -> ext.coralContainer to ext.onCoralContainer
-        MadarBadgeTone.INFO -> ext.infoContainer to ext.onInfoContainer
-        MadarBadgeTone.NAVY -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
-        MadarBadgeTone.NEUTRAL -> ext.linenSurface to MaterialTheme.colorScheme.onSurfaceVariant
-    }
 
     MadarCard(
         modifier = modifier.let { if (tag != null) it.testTag(tag) else it },
@@ -193,20 +189,12 @@ fun MadarStatCard(
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(6.dp))
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(bgColor),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconColor,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
+            Madar3DIcon(
+                imageVector = icon,
+                size = 42.dp,
+                tone = tone,
+                contentDescription = title,
+            )
         }
         Spacer(Modifier.height(8.dp))
         Text(
@@ -526,23 +514,12 @@ fun MadarNotificationItem(
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(
-                        if (!notification.isRead) MaterialTheme.colorScheme.primaryContainer
-                        else ext.linenSurface,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = notification.type.labelAr,
-                    tint = if (!notification.isRead) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+            Madar3DIcon(
+                imageVector = icon,
+                size = 40.dp,
+                tone = tone,
+                contentDescription = notification.type.labelAr,
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

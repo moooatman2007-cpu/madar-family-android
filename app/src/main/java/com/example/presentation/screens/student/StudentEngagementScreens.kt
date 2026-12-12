@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -55,6 +56,12 @@ import com.example.core.components.MadarAvatar
 import com.example.core.components.MadarBadge
 import com.example.core.components.MadarBadgeTone
 import com.example.core.components.MadarCard
+import com.example.core.components.MadarChatComposer
+import com.example.core.components.MadarChatMessageBubble
+import com.example.core.components.MadarChatTopBar
+import com.example.core.components.Madar3DIcon
+import com.example.core.components.MadarSearchBar
+import com.example.core.components.loadMessageAttachment
 import com.example.core.components.MadarChipOption
 import com.example.core.components.MadarEditorialBand
 import com.example.core.components.MadarEmptyState
@@ -474,6 +481,7 @@ fun StudentMessagingListScreen(
 ) {
     BackHandler(onBack = onBack)
     val ext = MadarThemeTokens.colors
+    var search by remember { mutableStateOf("") }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -494,10 +502,24 @@ fun StudentMessagingListScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) { threads ->
+            val visibleThreads = threads.filter { thread ->
+                search.isBlank() ||
+                    thread.teacherName.contains(search, ignoreCase = true) ||
+                    thread.subjectName.contains(search, ignoreCase = true) ||
+                    thread.lastMessagePreview.contains(search, ignoreCase = true)
+            }
             LazyColumn(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                item(key = "student_chat_search") {
+                    MadarSearchBar(
+                        query = search,
+                        onQueryChange = { search = it },
+                        placeholder = "ابحث باسم المعلم أو المادة أو الرسالة...",
+                        tag = "student_chat_search",
+                    )
+                }
                 if (threads.isEmpty()) {
                     item {
                         MadarEmptyState(
@@ -505,8 +527,16 @@ fun StudentMessagingListScreen(
                             description = "ستظهر هنا قنوات التواصل الخاصة بمعلميك.",
                         )
                     }
+                } else if (visibleThreads.isEmpty()) {
+                    item {
+                        MadarEmptyState(
+                            title = "لا توجد نتائج مطابقة",
+                            description = "جرّب تغيير كلمات البحث.",
+                            showIllustration = false,
+                        )
+                    }
                 } else {
-                    items(threads, key = { it.id }) { thread ->
+                    items(visibleThreads, key = { it.id }) { thread ->
                         MadarCard(
                             onClick = { onOpenThread(thread.id) },
                             accentStripColor = ext.teacherAccentAt(thread.accentIndex),
@@ -526,9 +556,23 @@ fun StudentMessagingListScreen(
                                         Text(thread.lastTimestampLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Spacer(Modifier.height(4.dp))
-                                    MadarBadge(text = thread.subjectName, tone = MadarBadgeTone.NAVY)
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(thread.lastMessagePreview, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        MadarBadge(text = thread.subjectName, tone = MadarBadgeTone.NAVY)
+                                        MadarBadge(
+                                            text = if (!thread.isMessagingBackendEnabled) "قيد التفعيل" else if (thread.isThreadOpen) "مفتوحة" else "مغلقة",
+                                            tone = if (thread.isMessagingBackendEnabled && thread.isThreadOpen) MadarBadgeTone.POSITIVE else MadarBadgeTone.WARNING,
+                                        )
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        thread.lastMessagePreview.ifBlank { "ابدأ المحادثة مع المعلم" },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                    )
                                 }
                             }
                         }
@@ -557,6 +601,28 @@ fun StudentMessageThreadScreen(
     val threads = (uiState.messageThreads as? ScreenUiState.Success)?.data.orEmpty()
     val thread = threads.firstOrNull { it.id == threadId }
     var draft by remember { mutableStateOf("") }
+    var pendingDraft by remember { mutableStateOf<String?>(null) }
+    var messageCountAtSubmit by remember { mutableStateOf(0) }
+    val listState = rememberLazyListState()
+    val messageCount = thread?.messages?.size ?: 0
+
+    LaunchedEffect(messageCount, pendingDraft) {
+        val pending = pendingDraft ?: return@LaunchedEffect
+        val delivered = thread?.messages
+            ?.drop(messageCountAtSubmit)
+            ?.any { it.senderIsParent && it.text == pending } == true
+        if (delivered) {
+            if (draft.trim() == pending) draft = ""
+            pendingDraft = null
+        }
+    }
+
+    LaunchedEffect(threadId, messageCount, thread?.isThreadOpen) {
+        if (messageCount > 0) {
+            val noticeCount = if (thread?.isThreadOpen == false) 1 else 0
+            listState.animateScrollToItem(messageCount - 1 + noticeCount)
+        }
+    }
 
     LaunchedEffect(threadId) {
         onRefreshThread(threadId)
@@ -568,13 +634,8 @@ fun StudentMessageThreadScreen(
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val resolver = context.contentResolver
-        val mime = resolver.getType(uri).orEmpty().lowercase()
-        val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.getString(0) else null
-        } ?: "attachment"
-        val bytes = runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-        onAttachmentSelected(bytes?.let { MessageAttachment(name, mime, it.size, it) })
+        val attachment = runCatching { loadMessageAttachment(context, uri) }.getOrNull()
+        if (attachment != null) onAttachmentSelected(attachment)
     }
 
     LaunchedEffect(uiState.attachmentUrlToOpen) {
@@ -587,94 +648,44 @@ fun StudentMessageThreadScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            MadarTopBar(
+            MadarChatTopBar(
                 title = thread?.teacherName ?: "قناة المعلم",
-                subtitle = thread?.subjectName,
-                showBack = true,
-                onBackClick = onBack,
+                subtitle = thread?.subjectName ?: "تواصل دراسي مباشر",
+                accentIndex = thread?.accentIndex ?: 0,
+                isBackendEnabled = thread?.isMessagingBackendEnabled == true,
+                isThreadOpen = thread?.isThreadOpen == true,
+                onBack = onBack,
             )
         },
         bottomBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, ext.hairline),
-                tonalElevation = 0.dp,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                ) {
-                    uiState.selectedMessageAttachment?.let { attachment ->
-                        Text(
-                            text = "مرفق: ${attachment.fileName} (${attachment.byteSize / 1024} ك.ب)",
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(bottom = 6.dp),
-                        )
+            MadarChatComposer(
+                draft = draft,
+                onDraftChange = { draft = it },
+                attachmentName = uiState.selectedMessageAttachment?.fileName,
+                attachmentSizeLabel = uiState.selectedMessageAttachment?.let { "${(it.byteSize + 1023) / 1024} ك.ب" },
+                onPickAttachment = {
+                    picker.launch(arrayOf("image/jpeg", "image/png", "image/webp", "application/pdf"))
+                },
+                onClearAttachment = { onAttachmentSelected(null) },
+                onSend = {
+                    val messageText = draft.trim()
+                    if (messageText.isNotEmpty()) {
+                        pendingDraft = messageText
+                        messageCountAtSubmit = messageCount
+                        onAttemptSend(messageText, uiState.selectedMessageAttachment)
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                    IconButton(
-                        onClick = { picker.launch(arrayOf("image/jpeg", "image/png", "image/webp", "application/pdf")) },
-                        enabled = !uiState.isSendingMessage && thread?.isMessagingBackendEnabled == true && thread.isThreadOpen,
-                        modifier = Modifier.testTag("student_message_attachment_btn"),
-                    ) {
-                        Icon(Icons.Rounded.AttachFile, contentDescription = "إرفاق ملف")
-                    }
-                    OutlinedTextField(
-                        value = draft,
-                        onValueChange = { draft = it },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("student_message_draft_input"),
-                        placeholder = {
-                            Text(
-                                if (thread?.isThreadOpen == false) "المحادثة مغلقة" else if (thread?.isMessagingBackendEnabled == true) "اكتب رسالتك للمعلم..."
-                                else "الإرسال يتطلب تفعيل الخلفية...",
-                            )
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.secondary,
-                            unfocusedBorderColor = ext.hairlineStrong,
-                        ),
-                        singleLine = true,
-                        enabled = !uiState.isSendingMessage && thread?.isMessagingBackendEnabled == true,
-                    )
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondary,
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        IconButton(
-                            onClick = {
-                                val text = draft
-                                if (thread?.isMessagingBackendEnabled == true && thread.isThreadOpen && text.isNotBlank() && !uiState.isSendingMessage) {
-                                    draft = ""
-                                }
-                                onAttemptSend(text, uiState.selectedMessageAttachment)
-                            },
-                            enabled = !uiState.isSendingMessage && thread?.isMessagingBackendEnabled == true,
-                            modifier = Modifier.testTag("student_message_send_btn"),
-                        ) {
-                            if (uiState.isSendingMessage) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onSecondary,
-                                )
-                            } else {
-                                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "إرسال", tint = MaterialTheme.colorScheme.onSecondary)
-                            }
-                        }
-                    }
-                }
-            }
-            }
+                },
+                isThreadWritable = thread?.let { it.isMessagingBackendEnabled && it.isThreadOpen } == true,
+                isSending = uiState.isSendingMessage,
+                placeholder = when {
+                    thread?.isThreadOpen == false -> "المحادثة مغلقة"
+                    thread?.isMessagingBackendEnabled == true -> "اكتب رسالتك للمعلم..."
+                    else -> "الإرسال يتطلب تفعيل الخدمة..."
+                },
+                inputTag = "student_message_draft_input",
+                attachmentTag = "student_message_attachment_btn",
+                sendTag = "student_message_send_btn",
+            )
         },
         modifier = Modifier.testTag("student_message_thread_screen"),
     ) { padding ->
@@ -686,12 +697,30 @@ fun StudentMessageThreadScreen(
             )
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (!thread.isMessagingBackendEnabled) {
+                    item(key = "student_chat_service_notice") {
+                        MadarEditorialBand(
+                            containerColor = ext.infoContainer,
+                            shape = MadarThemeTokens.shapes.asymmetricHero,
+                        ) {
+                            MadarBadge(text = "الخدمة قيد التفعيل", tone = MadarBadgeTone.WARNING)
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "سيظهر الإرسال هنا بعد تفعيل خدمة المراسلة من الخادم. لا يتم حفظ رسائل تجريبية.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
                 if (!thread.isThreadOpen) {
                     item(key = "student_closed_thread_notice") {
                         MadarEditorialBand(
@@ -709,54 +738,37 @@ fun StudentMessageThreadScreen(
                     }
                 }
 
-                items(thread.messages, key = { it.id }) { msg ->
-                    val bubbleShape = if (msg.senderIsParent) {
-                        RoundedCornerShape(topStart = 18.dp, topEnd = 4.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
-                    } else {
-                        RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
-                    }
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = if (msg.senderIsParent) Alignment.Start else Alignment.End,
-                    ) {
-                        Surface(
-                            color = if (msg.senderIsParent) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surface,
-                            shape = bubbleShape,
-                            border = if (msg.senderIsParent) null else BorderStroke(1.dp, ext.hairline),
-                            modifier = Modifier.widthIn(max = 300.dp),
+                if (thread.messages.isEmpty()) {
+                    item(key = "student_empty_message_thread") {
+                        MadarEditorialBand(
+                            containerColor = ext.infoContainer,
+                            shape = MadarThemeTokens.shapes.asymmetricHero,
                         ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Text(
-                                    text = if (msg.senderIsParent) "أنت" else when (msg.senderRole) {
-                                        "PARENT" -> "ولي الأمر"
-                                        "STUDENT" -> "الطالب"
-                                        else -> "المدرس"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (msg.senderIsParent) MaterialTheme.colorScheme.onSecondary.copy(alpha = 0.78f) else MaterialTheme.colorScheme.secondary,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Madar3DIcon(
+                                    imageVector = Icons.Rounded.AttachFile,
+                                    size = 42.dp,
+                                    tone = MadarBadgeTone.INFO,
+                                    contentDescription = "بداية المحادثة",
                                 )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = msg.text,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (msg.senderIsParent) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurface,
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                if (msg.attachmentName != null) {
-                                    Text(
-                                        text = msg.attachmentName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = if (msg.attachmentPath != null) Modifier.clickable { onOpenAttachment(msg.attachmentPath) } else Modifier,
-                                    )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("ابدأ تواصلك مع المعلم", style = MaterialTheme.typography.titleSmall, color = ext.navyHeading)
+                                    Text("أرسل سؤالك أو استفسارك من حقل الكتابة بالأسفل.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Text(
-                                    text = msg.timestampLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (msg.senderIsParent) MaterialTheme.colorScheme.onSecondary.copy(alpha = 0.78f)
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
                             }
                         }
+                    }
+                } else {
+                    items(thread.messages, key = { it.id }) { msg ->
+                        MadarChatMessageBubble(
+                            message = msg,
+                            ownBubbleColor = MaterialTheme.colorScheme.secondary,
+                            ownContentColor = MaterialTheme.colorScheme.onSecondary,
+                            onOpenAttachment = onOpenAttachment,
+                        )
                     }
                 }
             }

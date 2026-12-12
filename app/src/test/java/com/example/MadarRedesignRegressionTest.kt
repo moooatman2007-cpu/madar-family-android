@@ -169,6 +169,38 @@ class MadarRedesignRegressionTest {
     }
 
     @Test
+    fun `parent messages navigation tab opens the conversation directory`() {
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                startDestination = MadarRoutes.HOME,
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("nav_tab_messages").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("messaging_list_screen").assertIsDisplayed()
+    }
+
+    @Test
+    fun `student messages navigation tab opens only the student conversation directory`() {
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = ParentSessionViewModel(
+                    initialPreviewMode = true,
+                    initialPreviewRole = AccountRole.STUDENT,
+                    initialPreviewStudentId = "child_ahmed",
+                ),
+                startDestination = MadarRoutes.STUDENT_HOME,
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_nav_messages").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_messaging_list_screen").assertIsDisplayed()
+    }
+
+    @Test
     @Config(sdk = [35], qualifiers = "w360dp-h640dp")
     fun `compact phone viewport renders parent dashboard and student home without clipping`() {
         val sessionVm = ParentSessionViewModel(initialPreviewMode = true)

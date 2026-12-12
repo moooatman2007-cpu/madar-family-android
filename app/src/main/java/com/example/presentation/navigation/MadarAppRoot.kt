@@ -48,6 +48,8 @@ import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.example.core.components.MadarBottomBar
 import com.example.core.components.MadarBottomTab
+import com.example.core.components.Madar3DIcon
+import com.example.core.components.MadarBadgeTone
 import com.example.core.components.MadarEmptyState
 import com.example.core.components.StudentBottomBar
 import com.example.core.components.StudentBottomTab
@@ -312,10 +314,28 @@ fun MadarAppRoot(
                                                 BadgedBox(
                                                     badge = { Badge(containerColor = MaterialTheme.colorScheme.error) { Text(uiState.unreadNotificationsCount.toString()) } },
                                                 ) {
-                                                    Icon(iconVec, contentDescription = tab.label)
+                                                    if (selected) {
+                                                        Madar3DIcon(
+                                                            imageVector = iconVec,
+                                                            size = 30.dp,
+                                                            tone = MadarBadgeTone.POSITIVE,
+                                                            contentDescription = tab.label,
+                                                        )
+                                                    } else {
+                                                        Icon(iconVec, contentDescription = tab.label)
+                                                    }
                                                 }
                                             } else {
-                                                Icon(iconVec, contentDescription = tab.label)
+                                                if (selected) {
+                                                        Madar3DIcon(
+                                                            imageVector = iconVec,
+                                                            size = 30.dp,
+                                                            tone = MadarBadgeTone.NAVY,
+                                                            contentDescription = tab.label,
+                                                        )
+                                                    } else {
+                                                        Icon(iconVec, contentDescription = tab.label)
+                                                    }
                                             }
                                         },
                                         label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
@@ -360,10 +380,28 @@ fun MadarAppRoot(
                                                 BadgedBox(
                                                     badge = { Badge(containerColor = MaterialTheme.colorScheme.error) { Text(studentUiState.unreadNotificationsCount.toString()) } },
                                                 ) {
-                                                    Icon(iconVec, contentDescription = tab.label)
+                                                    if (selected) {
+                                                        Madar3DIcon(
+                                                            imageVector = iconVec,
+                                                            size = 30.dp,
+                                                            tone = MadarBadgeTone.POSITIVE,
+                                                            contentDescription = tab.label,
+                                                        )
+                                                    } else {
+                                                        Icon(iconVec, contentDescription = tab.label)
+                                                    }
                                                 }
                                             } else {
-                                                Icon(iconVec, contentDescription = tab.label)
+                                                if (selected) {
+                                                        Madar3DIcon(
+                                                            imageVector = iconVec,
+                                                            size = 30.dp,
+                                                            tone = MadarBadgeTone.POSITIVE,
+                                                            contentDescription = tab.label,
+                                                        )
+                                                    } else {
+                                                        Icon(iconVec, contentDescription = tab.label)
+                                                    }
                                             }
                                         },
                                         label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
@@ -543,7 +581,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.CHILDREN) {
+                        composable(
+                            route = MadarRoutes.CHILDREN,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://parent/children" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.PARENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -559,7 +600,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.FAMILY_TEACHERS) {
+                        composable(
+                            route = MadarRoutes.FAMILY_TEACHERS,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://parent/teachers" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.PARENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -574,7 +618,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.SCHEDULE) {
+                        composable(
+                            route = MadarRoutes.SCHEDULE,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://parent/schedule" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.PARENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -589,7 +636,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.NOTIFICATIONS) {
+                        composable(
+                            route = MadarRoutes.NOTIFICATIONS,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://parent/notifications" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.PARENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -617,7 +667,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.ACCOUNT) {
+                        composable(
+                            route = MadarRoutes.ACCOUNT,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://parent/account" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.PARENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -677,6 +730,7 @@ fun MadarAppRoot(
                                 navArgument("studentId") { type = NavType.StringType },
                                 navArgument("teacherId") { type = NavType.StringType },
                             ),
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://parent/teacher/{studentId}/{teacherId}" }),
                         ) { entry ->
                             if (sessionState.activeRole != AccountRole.PARENT) {
                                 RoleBlockedPlaceholder()
@@ -704,6 +758,7 @@ fun MadarAppRoot(
                         composable(
                             route = MadarRoutes.ATTENDANCE,
                             arguments = listOf(navArgument("studentId") { type = NavType.StringType }),
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://parent/attendance/{studentId}" }),
                         ) { entry ->
                             if (sessionState.activeRole != AccountRole.PARENT) {
                                 RoleBlockedPlaceholder()
@@ -720,7 +775,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.HOMEWORK) {
+                        composable(
+                            route = MadarRoutes.HOMEWORK,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://parent/homework" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.PARENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -739,6 +797,7 @@ fun MadarAppRoot(
                         composable(
                             route = MadarRoutes.EXAMS,
                             arguments = listOf(navArgument("studentId") { type = NavType.StringType }),
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://parent/exams/{studentId}" }),
                         ) { entry ->
                             if (sessionState.activeRole != AccountRole.PARENT) {
                                 RoleBlockedPlaceholder()
@@ -756,6 +815,7 @@ fun MadarAppRoot(
                         composable(
                             route = MadarRoutes.REPORTS,
                             arguments = listOf(navArgument("studentId") { type = NavType.StringType }),
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://parent/reports/{studentId}" }),
                         ) { entry ->
                             if (sessionState.activeRole != AccountRole.PARENT) {
                                 RoleBlockedPlaceholder()
@@ -771,7 +831,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.PAYMENTS) {
+                        composable(
+                            route = MadarRoutes.PAYMENTS,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://parent/payments" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.PARENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -784,7 +847,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.ANNOUNCEMENTS) {
+                        composable(
+                            route = MadarRoutes.ANNOUNCEMENTS,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://parent/announcements" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.PARENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -797,7 +863,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.NOTIFICATION_SETTINGS) {
+                        composable(
+                            route = MadarRoutes.NOTIFICATION_SETTINGS,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://parent/notification-settings" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.PARENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -812,7 +881,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.MESSAGING) {
+                        composable(
+                            route = MadarRoutes.MESSAGING,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://parent/messages" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.PARENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -828,6 +900,7 @@ fun MadarAppRoot(
                         composable(
                             route = MadarRoutes.MESSAGE_THREAD,
                             arguments = listOf(navArgument("threadId") { type = NavType.StringType }),
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://parent/messages/{threadId}" }),
                         ) { entry ->
                             if (sessionState.activeRole != AccountRole.PARENT) {
                                 RoleBlockedPlaceholder()
@@ -847,7 +920,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.LINK_CHILD) {
+                        composable(
+                            route = MadarRoutes.LINK_CHILD,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://parent/link-child" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.PARENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -863,7 +939,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.FAMILY_RELATIONS) {
+                        composable(
+                            route = MadarRoutes.FAMILY_RELATIONS,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://parent/family" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.PARENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -900,7 +979,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.STUDENT_TEACHERS) {
+                        composable(
+                            route = MadarRoutes.STUDENT_TEACHERS,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/teachers" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.STUDENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -916,6 +998,7 @@ fun MadarAppRoot(
                         composable(
                             route = MadarRoutes.STUDENT_TEACHER_DETAILS,
                             arguments = listOf(navArgument("teacherId") { type = NavType.StringType }),
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/teacher/{teacherId}" }),
                         ) { entry ->
                             if (sessionState.activeRole != AccountRole.STUDENT) {
                                 RoleBlockedPlaceholder()
@@ -930,7 +1013,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.STUDENT_SCHEDULE) {
+                        composable(
+                            route = MadarRoutes.STUDENT_SCHEDULE,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/schedule" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.STUDENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -945,7 +1031,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.STUDENT_ATTENDANCE) {
+                        composable(
+                            route = MadarRoutes.STUDENT_ATTENDANCE,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/attendance" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.STUDENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -959,7 +1048,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.STUDENT_HOMEWORK) {
+                        composable(
+                            route = MadarRoutes.STUDENT_HOMEWORK,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/homework" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.STUDENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -976,7 +1068,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.STUDENT_EXAMS) {
+                        composable(
+                            route = MadarRoutes.STUDENT_EXAMS,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/exams" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.STUDENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -988,7 +1083,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.STUDENT_ANNOUNCEMENTS) {
+                        composable(
+                            route = MadarRoutes.STUDENT_ANNOUNCEMENTS,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/announcements" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.STUDENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -1001,7 +1099,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.STUDENT_NOTIFICATIONS) {
+                        composable(
+                            route = MadarRoutes.STUDENT_NOTIFICATIONS,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/notifications" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.STUDENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -1028,7 +1129,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.STUDENT_NOTIFICATION_SETTINGS) {
+                        composable(
+                            route = MadarRoutes.STUDENT_NOTIFICATION_SETTINGS,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/notification-settings" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.STUDENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -1042,7 +1146,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.STUDENT_JOIN_TEACHER) {
+                        composable(
+                            route = MadarRoutes.STUDENT_JOIN_TEACHER,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/join-teacher" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.STUDENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -1055,7 +1162,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.STUDENT_MESSAGING) {
+                        composable(
+                            route = MadarRoutes.STUDENT_MESSAGING,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/messages" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.STUDENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable
@@ -1071,6 +1181,7 @@ fun MadarAppRoot(
                         composable(
                             route = MadarRoutes.STUDENT_MESSAGE_THREAD,
                             arguments = listOf(navArgument("threadId") { type = NavType.StringType }),
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/messages/{threadId}" }),
                         ) { entry ->
                             if (sessionState.activeRole != AccountRole.STUDENT) {
                                 RoleBlockedPlaceholder()
@@ -1090,7 +1201,10 @@ fun MadarAppRoot(
                             )
                         }
 
-                        composable(MadarRoutes.STUDENT_ACCOUNT) {
+                        composable(
+                            route = MadarRoutes.STUDENT_ACCOUNT,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/account" }),
+                        ) {
                             if (sessionState.activeRole != AccountRole.STUDENT) {
                                 RoleBlockedPlaceholder()
                                 return@composable

@@ -346,7 +346,7 @@ class SupabaseAuthRepository : AuthContract {
             return ScreenUiState.Error("كلمة المرور قصيرة", "يجب أن تتكون كلمة المرور الجديدة من 8 أحرف على الأقل.")
         }
         return runCatching {
-            SupabaseClientProvider.client.auth.modifyUser {
+            SupabaseClientProvider.client.auth.updateUser {
                 this.password = password
             }
             ScreenUiState.Success(Unit)
