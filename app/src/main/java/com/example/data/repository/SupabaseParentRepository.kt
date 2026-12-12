@@ -77,6 +77,10 @@ class SupabaseParentRepository : ParentDataRepository {
                     todayAttendanceLabel = attLabel,
                     absenceCountThisMonth = dto.absenceCountThisMonth,
                     lastActivityText = if (dto.hasStudentAccount) "حساب الطالب مفعّل" else "يتابع من حساب ولي الأمر",
+                    relationship = dto.relationship,
+                    isPrimaryGuardian = dto.isPrimary,
+                    canManageLinks = dto.canManageLinks,
+                    canViewPayments = dto.canViewPayments,
                 )
             },
         )
