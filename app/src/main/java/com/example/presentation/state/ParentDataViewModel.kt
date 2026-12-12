@@ -337,7 +337,7 @@ class ParentDataViewModel(
 
     fun updateLinkCodeInput(code: String) {
         val normalized = code
-            .filter { it.isLetterOrDigit() || it == '-' }
+            .filter { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '-' }
             .uppercase()
             .take(20)
         _uiState.update { it.copy(linkCodeInput = normalized, linkCodeResult = null) }
@@ -393,7 +393,7 @@ class ParentDataViewModel(
         if (current.isRedeemingLinkCode) return
 
         val code = (codeOverride ?: current.linkCodeInput)
-            .filter { it.isLetterOrDigit() }
+            .filter { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' }
             .uppercase()
         if (code.length < 8) {
             _uiState.update {
