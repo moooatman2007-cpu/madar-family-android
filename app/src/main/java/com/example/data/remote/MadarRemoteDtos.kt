@@ -188,6 +188,26 @@ data class PaymentDto(
 )
 
 @Serializable
+data class ParentPaymentBalanceDto(
+    @SerialName("source_id") val sourceId: String,
+    @SerialName("family_student_id") val familyStudentId: String,
+    @SerialName("teacher_student_id") val teacherStudentId: String,
+    @SerialName("teacher_id") val teacherId: String,
+    @SerialName("organization_id") val organizationId: String? = null,
+    @SerialName("student_name") val studentName: String,
+    @SerialName("teacher_name") val teacherName: String,
+    @SerialName("subject_name") val subjectName: String? = null,
+    @SerialName("payment_year") val paymentYear: Int,
+    @SerialName("payment_month") val paymentMonth: Int,
+    @SerialName("due_amount") val dueAmount: Double,
+    @SerialName("paid_amount") val paidAmount: Double,
+    @SerialName("remaining_amount") val remainingAmount: Double,
+    @SerialName("payment_status") val paymentStatus: String,
+    @SerialName("last_paid_at") val lastPaidAt: String? = null,
+    @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
 data class ScheduleDto(
     @SerialName("source_id") val sourceId: String,
     @SerialName("family_student_id") val familyStudentId: String,
