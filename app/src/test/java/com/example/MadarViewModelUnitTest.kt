@@ -2,7 +2,10 @@ package com.example
 
 import com.example.domain.model.LinkCodeValidationState
 import com.example.domain.model.PaymentStatus
+import com.example.domain.model.ParentAccount
+import com.example.domain.model.VerifiedAccountSession
 import com.example.domain.model.ScreenUiState
+import com.example.domain.repository.AuthContract
 import com.example.domain.repository.UnconfiguredProductionRepository
 import com.example.preview.MadarPreviewData
 import com.example.preview.PreviewMadarRepository
@@ -193,6 +196,39 @@ class MadarViewModelUnitTest {
         advanceUntilIdle()
         val partial = vm.uiState.value.children as ScreenUiState.Success
         assertTrue(partial.isPartial)
+    }
+
+    @Test
+    fun `login OTP requests a code for the existing email and requires a new password`() = runTest {
+        var requestedEmail: String? = null
+        val fakeAuth = object : AuthContract {
+            override suspend fun signIn(identifier: String, password: String): ScreenUiState<ParentAccount> =
+                ScreenUiState.DataUnavailable("unused", "unused")
+            override suspend fun signInStudent(identifier: String, password: String): ScreenUiState<VerifiedAccountSession> =
+                ScreenUiState.DataUnavailable("unused", "unused")
+            override suspend fun registerParent(fullName: String, email: String, phone: String, password: String): ScreenUiState<ParentAccount> =
+                ScreenUiState.DataUnavailable("unused", "unused")
+            override suspend fun requestPasswordReset(identifier: String): ScreenUiState<String> =
+                ScreenUiState.DataUnavailable("unused", "unused")
+            override suspend fun resendOtpCode(email: String): ScreenUiState<String> =
+                ScreenUiState.Success("OTP requested")
+            override suspend fun verifyOtpCode(email: String, code: String): ScreenUiState<Boolean> =
+                ScreenUiState.Success(true)
+            override suspend fun requestLoginOtp(email: String): ScreenUiState<String> {
+                requestedEmail = email
+                return ScreenUiState.Success("OTP requested")
+            }
+        }
+
+        val vm = ParentSessionViewModel(authContract = fakeAuth)
+        vm.updateAuthField(identifier = "  PARENT@EXAMPLE.COM  ")
+        vm.requestLoginOtp()
+        advanceUntilIdle()
+
+        assertEquals("parent@example.com", requestedEmail)
+        assertEquals("parent@example.com", vm.authState.value.pendingVerificationEmail)
+        assertTrue(vm.authState.value.requiresPasswordSetup)
+        assertEquals("", vm.authState.value.password)
     }
 
     @Test
