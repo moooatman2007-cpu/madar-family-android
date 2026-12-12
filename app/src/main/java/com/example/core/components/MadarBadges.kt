@@ -36,7 +36,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.offset
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -128,7 +131,9 @@ fun MadarAvatar(
     modifier: Modifier = Modifier,
     showOnlineIndicator: Boolean = false,
 ) {
-    val accent = MadarThemeTokens.colors.teacherAccentAt(accentIndex)
+    val ext = MadarThemeTokens.colors
+    val accent = ext.teacherAccentAt(accentIndex)
+    val isDark = ext.isDark
     val initials = name
         .trim()
         .split(" ")
@@ -136,21 +141,51 @@ fun MadarAvatar(
         .take(2)
         .joinToString(" ") { it.first().toString() }
         .ifBlank { "م" }
-    val avatarShape = RoundedCornerShape(if (size >= 52.dp) 16.dp else 12.dp)
+    val avatarShape = RoundedCornerShape(if (size >= 52.dp) 18.dp else 14.dp)
 
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
                 .size(size)
+                .offset(y = 3.dp)
                 .clip(avatarShape)
-                .background(accent.copy(alpha = if (MadarThemeTokens.colors.isDark) 0.18f else 0.10f))
-                .border(1.2.dp, accent.copy(alpha = 0.48f), avatarShape),
+                .background(accent.copy(alpha = if (isDark) 0.28f else 0.72f)),
+        )
+        Box(
+            modifier = Modifier
+                .size(size)
+                .shadow(7.dp, avatarShape)
+                .clip(avatarShape)
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            accent.copy(alpha = if (isDark) 0.34f else 1f),
+                            accent.copy(alpha = if (isDark) 0.18f else 0.78f),
+                        ),
+                    ),
+                )
+                .border(1.dp, accent.copy(alpha = if (isDark) 0.62f else 0.45f), avatarShape),
             contentAlignment = Alignment.Center,
         ) {
+            Box(
+                modifier = Modifier
+                    .size(size)
+                    .padding(1.dp)
+                    .clip(avatarShape)
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (isDark) 0.14f else 0.24f),
+                                Color.Transparent,
+                                Color.Black.copy(alpha = if (isDark) 0.03f else 0.08f),
+                            ),
+                        ),
+                    ),
+            )
             Text(
                 text = initials,
                 style = if (size >= 52.dp) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
-                color = accent,
+                color = if (isDark) accent else Color.White,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
             )
