@@ -205,6 +205,7 @@ internal object MadarDtoMappers {
         lastMessagePreview = threadDto.lastMessagePreview ?: "ابدأ المحادثة مع المعلم",
         lastTimestampLabel = threadDto.lastMessageAt?.take(16)?.replace("T", " ") ?: "",
         isMessagingBackendEnabled = true,
+        isThreadOpen = threadDto.status.equals("open", ignoreCase = true),
         messages = messages.reversed().map { msg ->
             val fromFamily = if (selfIsStudent) msg.senderRole == "STUDENT" else msg.senderRole == "PARENT"
             ChatMessage(
