@@ -102,12 +102,18 @@ class MadarParentUiRobolectricTest {
         val ahmedTeacher = "family_teacher_relationship_child_ahmed_teacher_math_a"
         val mohammedTeacher = "family_teacher_relationship_child_mohammed_teacher_sci_d"
 
-        composeRule.onNodeWithTag(ahmedTeacher).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(mohammedTeacher).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("family_teachers_list")
+            .performScrollToNode(hasTestTag(ahmedTeacher))
+        composeRule.onNodeWithTag(ahmedTeacher).assertIsDisplayed()
+        composeRule.onNodeWithTag("family_teachers_list")
+            .performScrollToNode(hasTestTag(mohammedTeacher))
+        composeRule.onNodeWithTag(mohammedTeacher).assertIsDisplayed()
 
         composeRule.onNodeWithTag("family_teacher_filter_child_mohammed").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(mohammedTeacher).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("family_teachers_list")
+            .performScrollToNode(hasTestTag(mohammedTeacher))
+        composeRule.onNodeWithTag(mohammedTeacher).assertIsDisplayed()
         assertEquals(0, composeRule.onAllNodesWithTag(ahmedTeacher).fetchSemanticsNodes().size)
 
         composeRule.onNodeWithTag(mohammedTeacher).performClick()
