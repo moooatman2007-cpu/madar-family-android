@@ -321,6 +321,29 @@ class StudentDataViewModel(
         _uiState.update { it.copy(submissionBlockedNotice = null) }
     }
 
+    private fun mergeMessageThread(
+        current: ScreenUiState<List<MessageThread>>,
+        refreshed: MessageThread,
+    ): ScreenUiState<List<MessageThread>> {
+        val items = (current as? ScreenUiState.Success)?.data.orEmpty()
+        val updated = if (items.any { it.id == refreshed.id }) {
+            items.map { if (it.id == refreshed.id) refreshed else it }
+        } else {
+            listOf(refreshed) + items
+        }
+        return ScreenUiState.Success(updated)
+    }
+
+    /** Refreshes a thread already authorized for this verified student account. */
+    fun refreshMessageThread(threadId: String) {
+        val repo = repository as? SupabaseStudentRepository ?: return
+        viewModelScope.launch {
+            repo.getMessageThread(threadId)?.let { refreshed ->
+                _uiState.update { it.copy(messageThreads = mergeMessageThread(it.messageThreads, refreshed)) }
+            }
+        }
+    }
+
     fun sendMessage(threadId: String, draft: String, attachment: MessageAttachment? = null) {
         if (draft.isBlank() || _uiState.value.isSendingMessage) return
         val repo = repository as? SupabaseStudentRepository
@@ -333,8 +356,12 @@ class StudentDataViewModel(
             try {
                 val res = repo.sendMessage(threadId, draft, attachment)
                 if (res.isSuccess) {
-                    val refreshed = repo.getMessageThreads()
-                    _uiState.update { it.copy(messageThreads = refreshed, selectedMessageAttachment = null) }
+                    val refreshed = repo.getMessageThread(threadId)
+                    _uiState.update { current ->
+                        val nextThreads = refreshed?.let { mergeMessageThread(current.messageThreads, it) }
+                            ?: current.messageThreads
+                        current.copy(messageThreads = nextThreads, selectedMessageAttachment = null)
+                    }
                 } else {
                     _uiState.update {
                         it.copy(messagingBlockedNotice = "تعذر إرسال الرسالة أو المرفق. تحقق من الاتصال وحاول مرة أخرى.")
