@@ -510,23 +510,12 @@ fun MadarNotificationItem(
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(
-                        if (!notification.isRead) MaterialTheme.colorScheme.primaryContainer
-                        else ext.linenSurface,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = notification.type.labelAr,
-                    tint = if (!notification.isRead) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+            Madar3DIcon(
+                imageVector = icon,
+                size = 40.dp,
+                tone = tone,
+                contentDescription = notification.type.labelAr,
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
