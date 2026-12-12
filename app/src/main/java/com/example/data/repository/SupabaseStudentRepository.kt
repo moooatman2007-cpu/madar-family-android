@@ -303,19 +303,24 @@ class SupabaseStudentRepository(
      * Loads only the requested thread from the student's server-authorized inbox.
      * The backend rejects threads where the parent has not enabled student participation.
      */
-    suspend fun getMessageThread(threadId: String): MessageThread? {
-        if (!SupabaseClientProvider.isConfigured || threadId.isBlank()) return null
+    suspend fun getMessageThread(threadId: String): Result<MessageThread?> {
+        if (!SupabaseClientProvider.isConfigured || threadId.isBlank()) {
+            return Result.success(null)
+        }
         return runCatching {
             val thread = client.postgrest.rpc("get_student_message_threads")
                 .decodeList<MessageThreadDto>()
                 .firstOrNull { it.threadId == threadId }
                 ?: return@runCatching null
+
+            // The server-side inbox is the source of truth for explicit parent consent.
             runCatching {
                 client.postgrest.rpc(
                     function = "mark_family_thread_read",
                     parameters = buildJsonObject { put("p_thread_id", threadId) },
                 )
             }
+
             val messages = client.postgrest.rpc(
                 function = "get_family_thread_messages",
                 parameters = buildJsonObject {
@@ -325,7 +330,7 @@ class SupabaseStudentRepository(
                 },
             ).decodeList<FamilyMessageDto>()
             MadarDtoMappers.mapMessages(thread, messages, selfIsStudent = true)
-        }.getOrNull()
+        }
     }
 
     override suspend fun evaluateTeacherJoinCode(code: String): LinkCodePreviewResult =
