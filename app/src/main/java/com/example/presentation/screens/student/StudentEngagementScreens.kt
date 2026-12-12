@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AttachFile
-import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -45,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -498,24 +498,6 @@ fun StudentMessagingListScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item(key = "st_msg_notice") {
-                    MadarEditorialBand(
-                        containerColor = ext.amberContainer,
-                        shape = MadarThemeTokens.shapes.hairlineBlock,
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Rounded.CloudOff, contentDescription = null, tint = ext.onAmberContainer)
-                            Text(
-                                text = "خدمة إرسال الرسائل الفورية غير مفعلة بعد بالخلفية. يمكنك عرض القنوات المرتبطة بك فقط.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ext.onAmberContainer,
-                            )
-                        }
-                    }
-                }
                 if (threads.isEmpty()) {
                     item {
                         MadarEmptyState(
@@ -562,6 +544,7 @@ fun StudentMessageThreadScreen(
     threadId: String,
     uiState: StudentDashboardUiState,
     onAttemptSend: (String, MessageAttachment?) -> Unit,
+    onRefreshThread: (String) -> Unit,
     onAttachmentSelected: (MessageAttachment?) -> Unit,
     onOpenAttachment: (String) -> Unit,
     onClearAttachmentUrl: () -> Unit,
@@ -574,6 +557,14 @@ fun StudentMessageThreadScreen(
     val threads = (uiState.messageThreads as? ScreenUiState.Success)?.data.orEmpty()
     val thread = threads.firstOrNull { it.id == threadId }
     var draft by remember { mutableStateOf("") }
+
+    LaunchedEffect(threadId) {
+        onRefreshThread(threadId)
+        while (true) {
+            delay(5_000)
+            onRefreshThread(threadId)
+        }
+    }
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -630,7 +621,7 @@ fun StudentMessageThreadScreen(
                     ) {
                     IconButton(
                         onClick = { picker.launch(arrayOf("image/jpeg", "image/png", "image/webp", "application/pdf")) },
-                        enabled = !uiState.isSendingMessage,
+                        enabled = !uiState.isSendingMessage && thread?.isMessagingBackendEnabled == true,
                         modifier = Modifier.testTag("student_message_attachment_btn"),
                     ) {
                         Icon(Icons.Rounded.AttachFile, contentDescription = "إرفاق ملف")
@@ -653,6 +644,7 @@ fun StudentMessageThreadScreen(
                             unfocusedBorderColor = ext.hairlineStrong,
                         ),
                         singleLine = true,
+                        enabled = !uiState.isSendingMessage && thread?.isMessagingBackendEnabled == true,
                     )
                     Surface(
                         color = MaterialTheme.colorScheme.secondary,
@@ -666,7 +658,7 @@ fun StudentMessageThreadScreen(
                                 }
                                 onAttemptSend(text, uiState.selectedMessageAttachment)
                             },
-                            enabled = !uiState.isSendingMessage,
+                            enabled = !uiState.isSendingMessage && thread?.isMessagingBackendEnabled == true,
                             modifier = Modifier.testTag("student_message_send_btn"),
                         ) {
                             if (uiState.isSendingMessage) {
@@ -717,6 +709,16 @@ fun StudentMessageThreadScreen(
                             modifier = Modifier.widthIn(max = 300.dp),
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
+                                Text(
+                                    text = if (msg.senderIsParent) "أنت" else when (msg.senderRole) {
+                                        "PARENT" -> "ولي الأمر"
+                                        "STUDENT" -> "الطالب"
+                                        else -> "المدرس"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (msg.senderIsParent) MaterialTheme.colorScheme.onSecondary.copy(alpha = 0.78f) else MaterialTheme.colorScheme.secondary,
+                                )
+                                Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = msg.text,
                                     style = MaterialTheme.typography.bodyMedium,
