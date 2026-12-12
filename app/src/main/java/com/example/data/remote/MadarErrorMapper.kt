@@ -15,6 +15,12 @@ object MadarErrorMapper {
 
         val raw = throwable.message.orEmpty().uppercase()
         return when {
+            raw.contains("INVALID_CREDENTIALS") ||
+                raw.contains("INVALID LOGIN CREDENTIALS") ||
+                raw.contains("INVALID_GRANT") -> ScreenUiState.Error(
+                title = "بيانات الدخول غير صحيحة",
+                description = "البريد الإلكتروني أو كلمة المرور غير صحيحة. تأكد من إدخال نفس البيانات التي استخدمتها عند إنشاء الحساب.",
+            )
             raw.contains("UNAUTHENTICATED") || raw.contains("JWT") -> ScreenUiState.Error(
                 title = "انتهت الجلسة",
                 description = "يرجى تسجيل الدخول مجدداً للمتابعة.",

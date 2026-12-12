@@ -48,6 +48,60 @@ function checkSignupRateLimit(key: string): boolean {
   return true;
 }
 
+
+/**
+ * Materialize the Family parent identity explicitly from a server-created Auth user.
+ * The database trigger remains a secondary safeguard; signup must not depend on
+ * trigger timing or on Auth metadata being visible during the initial INSERT.
+ */
+async function ensureParentIdentity(
+  adminClient: ReturnType<typeof createClient>,
+  user: {
+    id: string;
+    email?: string | null;
+    phone?: string | null;
+    user_metadata?: Record<string, unknown> | null;
+    app_metadata?: Record<string, unknown> | null;
+  },
+): Promise<void> {
+  const appMetadata = user.app_metadata ?? {};
+  if (
+    appMetadata.account_origin !== "madar_family" ||
+    appMetadata.family_signup_intent !== "PARENT"
+  ) {
+    throw new Error("PARENT_IDENTITY_METADATA_MISMATCH");
+  }
+
+  const userMetadata = user.user_metadata ?? {};
+  const metadataName = typeof userMetadata.full_name === "string"
+    ? userMetadata.full_name.trim()
+    : "";
+  const fullName = metadataName || user.email?.trim() || "";
+  if (!fullName) throw new Error("PARENT_IDENTITY_NAME_MISSING");
+
+  const { error: profileError } = await adminClient
+    .from("parent_profiles")
+    .upsert({
+      id: user.id,
+      full_name: fullName,
+      phone: (user.phone ?? (typeof userMetadata.phone === "string" ? userMetadata.phone : "")).trim() || null,
+      email: user.email?.trim().toLowerCase() || null,
+      status: "active",
+    }, { onConflict: "id", ignoreDuplicates: true });
+  if (profileError) throw new Error(`PARENT_PROFILE_UPSERT_FAILED: ${profileError.message}`);
+
+  const { error: preferencesError } = await adminClient
+    .from("notification_preferences")
+    .upsert({ user_id: user.id }, { onConflict: "user_id", ignoreDuplicates: true });
+  if (preferencesError) throw new Error(`PARENT_PREFERENCES_UPSERT_FAILED: ${preferencesError.message}`);
+
+  const { error: roleError } = await adminClient
+    .from("madar_user_role_state")
+    .upsert({ user_id: user.id, active_role: "PARENT" }, { onConflict: "user_id", ignoreDuplicates: true });
+  if (roleError) throw new Error(`PARENT_ROLE_UPSERT_FAILED: ${roleError.message}`);
+}
+
+
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") {
     return jsonResponse(405, { error_code: "METHOD_NOT_ALLOWED", message: "POST required" });
@@ -73,11 +127,38 @@ Deno.serve(async (req: Request) => {
     return jsonResponse(400, { error_code: "INVALID_REQUEST", message: "Invalid JSON payload" });
   }
 
+  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+
   // This response intentionally does not disclose whether an email is registered.
-  // The caller can safely retry verification for an existing, unconfirmed account.
+  // Repair any partially provisioned parent identity using server-owned Auth metadata.
   if (body.action === "RESEND_OTP") {
     const resendEmail = (body.email ?? "").trim().toLowerCase();
     if (resendEmail.includes("@")) {
+      const { data: parentProfile, error: parentLookupError } = await adminClient
+        .from("parent_profiles")
+        .select("id")
+        .eq("email", resendEmail)
+        .maybeSingle();
+
+      if (parentLookupError) {
+        console.error("Family parent identity lookup failed:", parentLookupError.message);
+      } else if (parentProfile?.id) {
+        const { data: existingUser, error: userLookupError } = await adminClient.auth.admin.getUserById(parentProfile.id);
+        if (!userLookupError && existingUser.user) {
+          try {
+            await ensureParentIdentity(adminClient, existingUser.user);
+          } catch (error) {
+            console.error("Family parent identity repair failed:", String(error));
+            return jsonResponse(503, {
+              error_code: "PARENT_PROFILE_SETUP_FAILED",
+              message: "تعذر استكمال ملف ولي الأمر حالياً. يرجى المحاولة مرة أخرى.",
+            });
+          }
+        }
+      }
+
       const userClient = createClient(supabaseUrl, anonKey, {
         auth: { autoRefreshToken: false, persistSession: false },
       });
@@ -106,10 +187,6 @@ Deno.serve(async (req: Request) => {
   if (password.length < 8) {
     return jsonResponse(400, { error_code: "WEAK_PASSWORD", message: "Password must be at least 8 characters" });
   }
-
-  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
 
   if (accountType === "PARENT" && !fullName) {
     return jsonResponse(400, { error_code: "INVALID_REQUEST", message: "Full name is required for parent signup" });
@@ -163,6 +240,20 @@ Deno.serve(async (req: Request) => {
       error_code: isDuplicate ? "DUPLICATE_ACCOUNT" : "SIGNUP_FAILED",
       message: isDuplicate ? "An account with this email already exists." : "Could not create account.",
     });
+  }
+
+  if (accountType === "PARENT") {
+    try {
+      await ensureParentIdentity(adminClient, created.user);
+    } catch (error) {
+      // Do not delete the Auth identity here: a retry must be able to finish
+      // provisioning without creating a second account.
+      console.error("Family parent identity provisioning failed:", String(error));
+      return jsonResponse(503, {
+        error_code: "PARENT_PROFILE_SETUP_FAILED",
+        message: "تم إنشاء الحساب، لكن تعذر تجهيز ملف ولي الأمر. أعد المحاولة من شاشة التحقق.",
+      });
+    }
   }
 
   // If STUDENT, redeem the invitation immediately using a short-lived user session or service call
