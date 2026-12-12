@@ -3,6 +3,7 @@ package com.example
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -85,9 +86,14 @@ class MadarParentUiRobolectricTest {
         composeRule.setContent {
             MadarAppRoot(
                 sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
-                startDestination = MadarRoutes.FAMILY_TEACHERS,
+                startDestination = MadarRoutes.HOME,
             )
         }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("home_dashboard_screen")
+            .performScrollToNode(hasText("كل المدرسين"))
+        composeRule.onNodeWithText("كل المدرسين").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("family_teachers_screen").assertIsDisplayed()
@@ -107,7 +113,7 @@ class MadarParentUiRobolectricTest {
         composeRule.onNodeWithTag(mohammedTeacher).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("teacher_details_screen").assertIsDisplayed()
-        composeRule.onNodeWithText("العلوم • مجموعة التجارب (د)").assertIsDisplayed()
+        composeRule.onNodeWithText("العلوم • مجموعة الاستكشاف (د)").assertIsDisplayed()
     }
 
     @Test
