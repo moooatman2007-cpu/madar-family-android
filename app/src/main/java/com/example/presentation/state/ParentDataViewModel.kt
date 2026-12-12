@@ -392,10 +392,13 @@ class ParentDataViewModel(
         val current = _uiState.value
         if (current.isRedeemingLinkCode) return
 
+        // Preserve separators for the preview-only repository; the production
+        // repository strips separators before invoking the server-side RPC.
         val code = (codeOverride ?: current.linkCodeInput)
-            .filter { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' }
+            .filter { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '-' }
             .uppercase()
-        if (code.length < 8) {
+        val codeLength = code.count { it in 'A'..'Z' || it in '0'..'9' }
+        if (codeLength < 8) {
             _uiState.update {
                 it.copy(
                     linkCodeResult = LinkCodePreviewResult(
