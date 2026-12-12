@@ -147,7 +147,7 @@ fun PaymentsScreen(
                                     Text(
                                         text = "${totalRemaining.toInt()} ج.م",
                                         style = MadarEditorialText.kpiHeroNumber,
-                                        color = if (totalDue > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                                        color = if (totalRemaining > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
                                     )
                                     Text(
                                         text = "بانتظار السداد والتأكيد",
