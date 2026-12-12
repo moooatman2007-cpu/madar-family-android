@@ -418,6 +418,12 @@ class SupabaseParentRepository : ParentDataRepository {
                 .decodeList<MessageThreadDto>()
                 .firstOrNull { it.threadId == threadId }
                 ?: return@runCatching null
+            runCatching {
+                client.postgrest.rpc(
+                    function = "mark_family_thread_read",
+                    parameters = buildJsonObject { put("p_thread_id", threadId) },
+                )
+            }
             val messages = client.postgrest.rpc(
                 function = "get_family_thread_messages",
                 parameters = buildJsonObject {
@@ -426,12 +432,6 @@ class SupabaseParentRepository : ParentDataRepository {
                     put("p_offset", 0)
                 },
             ).decodeList<FamilyMessageDto>()
-            runCatching {
-                client.postgrest.rpc(
-                    function = "mark_family_thread_read",
-                    parameters = buildJsonObject { put("p_thread_id", threadId) },
-                )
-            }
             MadarDtoMappers.mapMessages(thread, messages, selfIsStudent = false)
         }.getOrNull()
     }
