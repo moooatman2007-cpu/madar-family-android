@@ -709,7 +709,11 @@ fun RegisterParentScreen(
                 tag = "register_submit_button",
             )
             MadarTextButton(
-                text = "لدي رمز تحقق مسبقًا",
+                text = if (authState.pendingVerificationEmail.isNotBlank()) {
+                    "إدخال رمز التحقق المرسل إلى ${authState.pendingVerificationEmail}"
+                } else {
+                    "لدي رمز تحقق مسبقًا"
+                },
                 onClick = onVerifyClick,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
