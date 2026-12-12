@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,7 +78,7 @@ fun Madar3DIcon(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 4.dp)
+                .offset(y = 4.dp)
                 .clip(shape)
                 .background(baseColor),
         )
