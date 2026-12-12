@@ -330,7 +330,7 @@ fun MadarAppRoot(
                                                         Madar3DIcon(
                                                             imageVector = iconVec,
                                                             size = 30.dp,
-                                                            tone = MadarBadgeTone.POSITIVE,
+                                                            tone = MadarBadgeTone.NAVY,
                                                             contentDescription = tab.label,
                                                         )
                                                     } else {
