@@ -18,7 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ChevronLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.FilterChip
@@ -259,7 +259,7 @@ fun FamilyTeachersScreen(
                                             )
                                         }
                                         Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.ChevronLeft,
+                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                                             contentDescription = "فتح ملف المدرس",
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
