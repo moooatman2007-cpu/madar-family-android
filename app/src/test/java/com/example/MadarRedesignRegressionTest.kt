@@ -2,12 +2,12 @@ package com.example
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
@@ -162,7 +162,7 @@ class MadarRedesignRegressionTest {
         composeRule.onNodeWithTag("welcome_student_login").performScrollTo().assertHeightIsAtLeast(48.dp)
         if (SupabaseClientProvider.isConfigured) {
             // Live backend builds must not expose the fake-data preview entry point.
-            composeRule.onNodeWithTag("welcome_preview_mode").assertDoesNotExist()
+            assertEquals(0, composeRule.onAllNodesWithTag("welcome_preview_mode").fetchSemanticsNodes().size)
         } else {
             composeRule.onNodeWithTag("welcome_preview_mode").performScrollTo().assertHeightIsAtLeast(48.dp)
         }
