@@ -31,9 +31,10 @@ class MadarStudentUiRobolectricTest {
 
     @Test
     fun `student sign in preview opens student home with only own teachers and no siblings or payments`() {
+        val sessionViewModel = ParentSessionViewModel(initialPreviewMode = false)
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(initialPreviewMode = false),
+                sessionViewModel = sessionViewModel,
                 startDestination = MadarRoutes.WELCOME,
             )
         }
@@ -43,7 +44,15 @@ class MadarStudentUiRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_sign_in_screen").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("student_enter_preview_button").performScrollTo().performClick()
+        if (com.example.data.SupabaseClientProvider.isConfigured) {
+            // Real-backend builds hide fake-data entry points; inject preview mode directly for this isolated UI test.
+            composeRule.onAllNodesWithTag("student_enter_preview_button").fetchSemanticsNodes().let {
+                assertEquals(0, it.size)
+            }
+        } else {
+            composeRule.onNodeWithTag("student_enter_preview_button").performScrollTo().performClick()
+        }
+        if (com.example.data.SupabaseClientProvider.isConfigured) sessionViewModel.enterStudentPreviewMode()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("student_home_screen").assertIsDisplayed()
@@ -63,13 +72,14 @@ class MadarStudentUiRobolectricTest {
 
     @Test
     fun `student bottom navigation switches across home, teachers, schedule, notifications, and account`() {
+        val sessionViewModel = ParentSessionViewModel(
+            initialPreviewMode = true,
+            initialPreviewRole = AccountRole.STUDENT,
+            initialPreviewStudentId = "child_ahmed",
+        )
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(
-                    initialPreviewMode = true,
-                    initialPreviewRole = AccountRole.STUDENT,
-                    initialPreviewStudentId = "child_ahmed",
-                ),
+                sessionViewModel = sessionViewModel,
                 startDestination = MadarRoutes.STUDENT_HOME,
             )
         }
@@ -210,7 +220,15 @@ class MadarStudentUiRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("welcome_screen").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("welcome_preview_mode").performScrollTo().performClick()
+        if (com.example.data.SupabaseClientProvider.isConfigured) {
+            composeRule.onAllNodesWithTag("welcome_preview_mode").fetchSemanticsNodes().let {
+                assertEquals(0, it.size)
+            }
+            // Preview-only test state is entered programmatically; production UI keeps this entry hidden.
+            sessionViewModel.enterPreviewMode()
+        } else {
+            composeRule.onNodeWithTag("welcome_preview_mode").performScrollTo().performClick()
+        }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("home_dashboard_screen").assertIsDisplayed()
         composeRule.onNodeWithTag("student_card_child_mohammed").assertIsDisplayed()
