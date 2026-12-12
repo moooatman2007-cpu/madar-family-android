@@ -57,6 +57,8 @@ data class ParentDashboardUiState(
     val linkCodeInput: String = "",
     val linkTargetChildId: String? = null,
     val linkStudentDisplayName: String = "",
+    val linkRelationship: String = "guardian",
+    val isRedeemingLinkCode: Boolean = false,
     val linkCodeResult: LinkCodePreviewResult? = null,
     val messagingBlockedNotice: String? = null,
     val selectedMessageAttachment: MessageAttachment? = null,
@@ -334,40 +336,142 @@ class ParentDataViewModel(
     }
 
     fun updateLinkCodeInput(code: String) {
-        _uiState.update { it.copy(linkCodeInput = code, linkCodeResult = null) }
+        val normalized = code
+            .filter { it.isLetterOrDigit() || it == '-' }
+            .uppercase()
+            .take(20)
+        _uiState.update { it.copy(linkCodeInput = normalized, linkCodeResult = null) }
     }
 
     fun setLinkTargetChild(childId: String?) {
-        _uiState.update { it.copy(linkTargetChildId = childId) }
+        _uiState.update {
+            it.copy(
+                linkTargetChildId = childId,
+                linkCodeResult = null,
+            )
+        }
     }
 
-    fun updateLinkStudentDisplayName(name: String) {
-        _uiState.update { it.copy(linkStudentDisplayName = name) }
+    fun setLinkRelationship(relationship: String) {
+        if (relationship !in setOf("father", "mother", "guardian", "other")) return
+        _uiState.update { it.copy(linkRelationship = relationship, linkCodeResult = null) }
+    }
+
+    fun prepareNewChildLink() {
+        _uiState.update {
+            it.copy(
+                linkCodeInput = "",
+                linkTargetChildId = null,
+                linkStudentDisplayName = "",
+                linkRelationship = "guardian",
+                linkCodeResult = null,
+                isRedeemingLinkCode = false,
+            )
+        }
+    }
+
+    fun prepareTeacherLink(familyStudentId: String) {
+        val availableChildIds = (_uiState.value.children as? ScreenUiState.Success)
+            ?.data
+            ?.map { it.id }
+            .orEmpty()
+        val safeTarget = familyStudentId.takeIf { it in availableChildIds }
+        _uiState.update {
+            it.copy(
+                linkCodeInput = "",
+                linkTargetChildId = safeTarget,
+                linkStudentDisplayName = "",
+                linkRelationship = "guardian",
+                linkCodeResult = null,
+                isRedeemingLinkCode = false,
+            )
+        }
     }
 
     fun evaluateLinkCode(codeOverride: String? = null) {
-        val code = codeOverride ?: _uiState.value.linkCodeInput
-        val targetChildId = _uiState.value.linkTargetChildId
-        val childDisplayName = _uiState.value.linkStudentDisplayName.ifBlank { null }
-        viewModelScope.launch {
-            val repo = repository
-            val result = if (repo is SupabaseParentRepository) {
-                repo.redeemLinkCode(
-                    code = code,
-                    targetFamilyStudentId = targetChildId,
-                    studentDisplayName = childDisplayName,
-                )
-            } else {
-                repo.evaluateLinkCode(code)
-            }
+        val current = _uiState.value
+        if (current.isRedeemingLinkCode) return
+
+        val code = (codeOverride ?: current.linkCodeInput)
+            .filter { it.isLetterOrDigit() }
+            .uppercase()
+        if (code.length < 8) {
             _uiState.update {
                 it.copy(
-                    linkCodeInput = code,
+                    linkCodeResult = LinkCodePreviewResult(
+                        validationState = LinkCodeValidationState.INVALID,
+                        message = "أدخل كود الدعوة المكوّن من 8 أحرف على الأقل.",
+                    ),
+                )
+            }
+            return
+        }
+
+        val targetChildId = current.linkTargetChildId
+        val existingChildren = (_uiState.value.children as? ScreenUiState.Success)?.data.orEmpty()
+        if (targetChildId != null && existingChildren.none { it.id == targetChildId }) {
+            _uiState.update {
+                it.copy(
+                    linkCodeResult = LinkCodePreviewResult(
+                        validationState = LinkCodeValidationState.INVALID,
+                        message = "تعذر تحديد الابن المختار. حدّث قائمة الأبناء ثم حاول مرة أخرى.",
+                    ),
+                )
+            }
+            return
+        }
+
+        val childrenLoaded = current.children is ScreenUiState.Success ||
+            current.children is ScreenUiState.Empty
+        if (!childrenLoaded) {
+            _uiState.update {
+                it.copy(
+                    linkCodeResult = LinkCodePreviewResult(
+                        validationState = LinkCodeValidationState.INVALID,
+                        message = "يجب تحميل قائمة الأبناء أولًا حتى لا يتم إنشاء ملف مكرر بالخطأ.",
+                    ),
+                )
+            }
+            return
+        }
+
+        val childDisplayName = current.linkStudentDisplayName.ifBlank { null }
+        val relationship = current.linkRelationship
+        _uiState.update { it.copy(linkCodeInput = code, isRedeemingLinkCode = true, linkCodeResult = null) }
+
+        viewModelScope.launch {
+            val result = try {
+                val repo = repository
+                if (repo is SupabaseParentRepository) {
+                    repo.redeemLinkCode(
+                        code = code,
+                        targetFamilyStudentId = targetChildId,
+                        studentDisplayName = childDisplayName,
+                        relationship = relationship,
+                    )
+                } else {
+                    repo.evaluateLinkCode(code)
+                }
+            } catch (_: Exception) {
+                LinkCodePreviewResult(
+                    validationState = LinkCodeValidationState.INVALID,
+                    message = "تعذر الاتصال بالخادم للتحقق من كود الدعوة. تحقق من الإنترنت وحاول مرة أخرى.",
+                )
+            }
+
+            val linkedFamilyStudentId = result.familyStudentId ?: targetChildId
+            _uiState.update {
+                it.copy(
+                    linkCodeInput = if (result.validationState == LinkCodeValidationState.LINK_SUCCESS) "" else code,
+                    linkTargetChildId = if (result.validationState == LinkCodeValidationState.LINK_SUCCESS) linkedFamilyStudentId else targetChildId,
+                    isRedeemingLinkCode = false,
                     linkCodeResult = result,
                 )
             }
             if (result.validationState == LinkCodeValidationState.LINK_SUCCESS) {
-                refresh(targetChildId ?: _uiState.value.selectedChild?.id)
+                // Select the exact family identity returned by the transaction. This makes
+                // the next invitation naturally attach another teacher to the same child.
+                refresh(linkedFamilyStudentId ?: _uiState.value.selectedChild?.id)
             }
         }
     }
