@@ -260,12 +260,27 @@ fun StudentTeacherDetailsScreen(
                         }
                     }
                     Spacer(Modifier.height(14.dp))
-                    MadarSecondaryButton(
-                        text = if (teacher.isMessagingEnabled) "مراسلة المعلم" else "قناة التواصل مع المعلم",
-                        onClick = { onOpenMessagingThread(thread?.id ?: "new_${teacher.id}") },
-                        leadingIcon = Icons.Rounded.ChatBubbleOutline,
-                        tag = "student_teacher_open_messaging",
-                    )
+                    if (thread != null) {
+                        MadarSecondaryButton(
+                            text = "مراسلة المعلم",
+                            onClick = { onOpenMessagingThread(thread.id) },
+                            leadingIcon = Icons.Rounded.ChatBubbleOutline,
+                            tag = "student_teacher_open_messaging",
+                        )
+                    } else {
+                        MadarEditorialBand(
+                            containerColor = ext.amberContainer,
+                            shape = MadarThemeTokens.shapes.hairlineBlock,
+                        ) {
+                            MadarBadge(text = "موافقة ولي الأمر مطلوبة", tone = MadarBadgeTone.WARNING)
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "يفتح ولي الأمر قناة التواصل مع هذا المعلم أولاً. بعد فتحها ستظهر لك المحادثة هنا ويمكنك مراسلته.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ext.onAmberContainer,
+                            )
+                        }
+                    }
                 }
             }
 
