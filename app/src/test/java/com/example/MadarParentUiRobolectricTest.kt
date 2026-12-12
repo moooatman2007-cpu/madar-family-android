@@ -3,7 +3,6 @@ package com.example
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -171,17 +170,17 @@ class MadarParentUiRobolectricTest {
         composeRule.onNodeWithTag("link_relationship_mother").assertIsDisplayed()
 
         // Test/demo invitation chips must never be shown on the real linking screen.
-        composeRule.onNodeWithText("MADAR-VALID").assertDoesNotExist()
-        composeRule.onNodeWithText("أكواد اختبار حالات الواجهة:").assertDoesNotExist()
-        composeRule.onNodeWithTag("link_qr_btn").assertDoesNotExist()
+        assertEquals(0, composeRule.onAllNodesWithText("MADAR-VALID").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithText("أكواد اختبار حالات الواجهة:").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("link_qr_btn").fetchSemanticsNodes().size)
 
         // First select a real family child: relationship choices are only for creating
         // the initial family identity, not for adding another teacher to an existing one.
         composeRule.onNodeWithTag("link_target_child_child_ahmed").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("إضافة المدرس لهذا الابن").assertIsDisplayed()
-        composeRule.onNodeWithText("صلة قرابتك بالابن").assertDoesNotExist()
-        composeRule.onNodeWithTag("link_relationship_father").assertDoesNotExist()
+        assertEquals(0, composeRule.onAllNodesWithText("صلة قرابتك بالابن").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("link_relationship_father").fetchSemanticsNodes().size)
 
         // Switching back to new-child mode restores the relationship selector.
         composeRule.onNodeWithTag("link_target_new_child").performClick()
