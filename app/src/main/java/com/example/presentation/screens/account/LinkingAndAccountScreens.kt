@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PrivacyTip
-import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -79,12 +78,18 @@ fun LinkChildScreen(
     onCodeChange: (String) -> Unit,
     onEvaluateCode: (String?) -> Unit,
     onSelectTargetChild: (String?) -> Unit = {},
+    onRelationshipChange: (String) -> Unit = {},
     onRetry: () -> Unit,
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
     val ext = MadarThemeTokens.colors
-    var showQrNotice by remember { mutableStateOf(false) }
+    val existingChildren = (uiState.children as? ScreenUiState.Success)?.data.orEmpty()
+    val childrenReady = uiState.children is ScreenUiState.Success || uiState.children is ScreenUiState.Empty
+    val selectedChild = existingChildren.firstOrNull { it.id == uiState.linkTargetChildId }
+    val canRedeem = childrenReady &&
+        uiState.linkCodeInput.count { it.isLetterOrDigit() } >= 8 &&
+        !uiState.isRedeemingLinkCode
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -127,102 +132,137 @@ fun LinkChildScreen(
             }
 
             item(key = "link_code_form") {
-                val existingChildren = (uiState.children as? ScreenUiState.Success)?.data.orEmpty()
                 MadarCard {
                     Text(
-                        text = "إدخال كود دعوة من المعلم",
+                        text = "ربط ابن أو إضافة مدرس",
                         style = MaterialTheme.typography.titleSmall,
                         color = ext.navyHeading,
                     )
-                    if (existingChildren.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "اختر الابن المرتبط أو أنشئ ملف ابن جديد:",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "احصل على كود دعوة من المدرس. إذا كان الابن مرتبطًا بحسابك بالفعل، اختره لإضافة مدرس آخر إلى نفس الملف دون إنشاء ابن مكرر.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "اختر طريقة الربط",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ext.navyHeading,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        AssistChip(
+                            onClick = { onSelectTargetChild(null) },
+                            modifier = Modifier.testTag("link_target_new_child"),
+                            label = {
+                                Text(
+                                    if (uiState.linkTargetChildId == null) "✓ إضافة ابن جديد" else "إضافة ابن جديد",
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            },
                         )
-                        Spacer(Modifier.height(4.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
+                        existingChildren.forEach { child ->
                             AssistChip(
-                                onClick = { onSelectTargetChild(null) },
+                                onClick = { onSelectTargetChild(child.id) },
+                                modifier = Modifier.testTag("link_target_child_${child.id}"),
                                 label = {
                                     Text(
-                                        if (uiState.linkTargetChildId == null) "✓ ملف ابن جديد" else "ملف ابن جديد",
+                                        if (uiState.linkTargetChildId == child.id) "✓ ${child.fullName} • ${child.teachersCount} مدرس" else "${child.fullName} • ${child.teachersCount} مدرس",
                                         style = MaterialTheme.typography.labelSmall,
                                     )
                                 },
                             )
-                            existingChildren.forEach { child ->
+                        }
+                    }
+
+                    if (!childrenReady) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "يتم تحميل الأبناء المرتبطين. لن نسمح بإنشاء ملف جديد قبل اكتمال التحميل حتى لا يتكرر ملف الابن.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("link_children_not_ready"),
+                        )
+                    }
+
+                    if (uiState.linkTargetChildId == null) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = "صلة قرابتك بالابن",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ext.navyHeading,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            listOf(
+                                "father" to "الأب",
+                                "mother" to "الأم",
+                                "guardian" to "ولي أمر",
+                                "other" to "أخرى",
+                            ).forEach { (value, label) ->
                                 AssistChip(
-                                    onClick = { onSelectTargetChild(child.id) },
+                                    onClick = { onRelationshipChange(value) },
+                                    modifier = Modifier.testTag("link_relationship_$value"),
                                     label = {
                                         Text(
-                                            if (uiState.linkTargetChildId == child.id) "✓ ${child.fullName}" else child.fullName,
+                                            if (uiState.linkRelationship == value) "✓ $label" else label,
                                             style = MaterialTheme.typography.labelSmall,
                                         )
                                     },
                                 )
                             }
                         }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    MadarTextField(
-                        value = uiState.linkCodeInput,
-                        onValueChange = onCodeChange,
-                        label = "كود الدعوة",
-                        placeholder = "مثال: MADAR-VALID",
-                        tag = "link_code_input",
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        MadarPrimaryButton(
-                            text = "تحقق من الكود",
-                            onClick = { onEvaluateCode(null) },
-                            modifier = Modifier.weight(1f),
-                            tag = "link_verify_btn",
+                        Text(
+                            text = "سيتم إنشاء ملف عائلي موحد للابن من بيانات الدعوة الصادرة عن المدرس.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        MadarOutlinedButton(
-                            text = "مسح QR",
-                            onClick = { showQrNotice = true },
-                            leadingIcon = Icons.Rounded.QrCodeScanner,
-                            modifier = Modifier.weight(0.75f),
-                            tag = "link_qr_btn",
+                    } else if (selectedChild != null) {
+                        Spacer(Modifier.height(10.dp))
+                        MadarBadge(
+                            text = "إضافة مدرس إلى ${selectedChild.fullName}",
+                            tone = MadarBadgeTone.INFO,
+                            showDot = true,
+                        )
+                        Text(
+                            text = "سيظل الابن نفسه داخل حسابك، وستظهر له علاقة مدرس جديدة بجانب المدرسين الحاليين.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
 
                     Spacer(Modifier.height(12.dp))
                     HorizontalDivider(color = ext.hairline)
                     Spacer(Modifier.height(10.dp))
+                    MadarTextField(
+                        value = uiState.linkCodeInput,
+                        onValueChange = onCodeChange,
+                        label = "كود الدعوة الصادر من المدرس",
+                        placeholder = "مثال: AB12-CD34-EF56",
+                        tag = "link_code_input",
+                    )
+                    Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "أكواد اختبار حالات الواجهة:",
+                        text = "كل كود صالح يربط سجل مدرس واحدًا. لإضافة مدرس آخر، استخدم كوده واختر نفس الابن مرة أخرى.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(6.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        listOf(
-                            "MADAR-VALID" to "كود صالح",
-                            "MADAR-INVALID" to "غير صالح",
-                            "MADAR-EXPIRED" to "منتهي",
-                            "MADAR-LINKED" to "مرتبط بالفعل",
-                            "MADAR-APPROVAL" to "يحتاج موافقة",
-                            "MADAR-SUCCESS" to "نجاح الربط",
-                        ).forEach { (code, label) ->
-                            AssistChip(
-                                onClick = { onEvaluateCode(code) },
-                                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                            )
-                        }
-                    }
+                    Spacer(Modifier.height(12.dp))
+                    MadarPrimaryButton(
+                        text = if (uiState.linkTargetChildId == null) "إضافة الابن وربطه بالمدرس" else "إضافة المدرس لهذا الابن",
+                        onClick = { onEvaluateCode(null) },
+                        enabled = canRedeem,
+                        isLoading = uiState.isRedeemingLinkCode,
+                        modifier = Modifier.fillMaxWidth(),
+                        tag = "link_verify_btn",
+                    )
 
                     uiState.linkCodeResult?.let { result ->
                         Spacer(Modifier.height(12.dp))
@@ -232,21 +272,30 @@ fun LinkChildScreen(
                             LinkCodeValidationState.EXPIRED -> MadarBadgeTone.WARNING
                             LinkCodeValidationState.INVALID, LinkCodeValidationState.IDLE -> MadarBadgeTone.DANGER
                         }
-                        MadarBadge(text = result.validationState.name, tone = tone, showDot = true)
-                        Spacer(Modifier.height(6.dp))
-                        if (result.studentName != null && result.teacherName != null) {
-                            Text(
-                                text = "الطالب: ${result.studentName} • المعلم: ${result.teacherName} (${result.subjectName ?: ""})",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = ext.navyHeading,
-                            )
-                            Spacer(Modifier.height(4.dp))
+                        val label = when (result.validationState) {
+                            LinkCodeValidationState.IDLE -> "لم يبدأ التحقق"
+                            LinkCodeValidationState.VALID -> "الكود صالح"
+                            LinkCodeValidationState.INVALID -> "الكود غير صالح"
+                            LinkCodeValidationState.EXPIRED -> "انتهت صلاحية الدعوة"
+                            LinkCodeValidationState.ALREADY_LINKED -> "الربط موجود بالفعل"
+                            LinkCodeValidationState.NEEDS_APPROVAL -> "بانتظار الموافقة"
+                            LinkCodeValidationState.LINK_SUCCESS -> "تم الربط بنجاح"
                         }
+                        MadarBadge(text = label, tone = tone, showDot = true)
+                        Spacer(Modifier.height(6.dp))
                         Text(
                             text = result.message,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (result.validationState == LinkCodeValidationState.LINK_SUCCESS) ext.navyHeading else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (result.validationState == LinkCodeValidationState.LINK_SUCCESS) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "يمكنك الآن إدخال كود مدرس آخر مع اختيار نفس الابن لإكمال قائمة مدرسيه.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
             }
@@ -290,13 +339,7 @@ fun LinkChildScreen(
         }
     }
 
-    if (showQrNotice) {
-        MadarInfoDialog(
-            title = "مسح رمز QR",
-            message = "واجهة مسح رمز QR جاهزة للربط بوحدة الكاميرا عند تفعيل المسح الإنتاجي. يمكنك الآن استخدام حقل كود الدعوة لتجربة كافة حالات التحقق.",
-            onDismiss = { showQrNotice = false },
-        )
-    }
+
 }
 
 @OptIn(ExperimentalLayoutApi::class)
