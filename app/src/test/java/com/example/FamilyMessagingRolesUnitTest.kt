@@ -21,6 +21,7 @@ class FamilyMessagingRolesUnitTest {
             teacherName = "أ. محمد",
             subjectName = "الرياضيات",
             lastMessageAt = "2026-12-12T10:03:00Z",
+            allowStudentParticipation = true,
         )
         // The RPC returns newest-first; the mapper reverses this to chronological order.
         val messages = listOf(
@@ -44,6 +45,8 @@ class FamilyMessagingRolesUnitTest {
         assertEquals("أ. محمد", studentView.teacherName)
         assertTrue(parentView.isThreadOpen)
         assertTrue(studentView.isThreadOpen)
+        assertTrue(parentView.allowStudentParticipation)
+        assertTrue(studentView.allowStudentParticipation)
     }
 
     @Test
@@ -60,6 +63,7 @@ class FamilyMessagingRolesUnitTest {
         val mapped = MadarDtoMappers.mapMessages(thread, emptyList())
 
         assertFalse(mapped.isThreadOpen)
+        assertFalse(mapped.allowStudentParticipation)
     }
 
     @Test
