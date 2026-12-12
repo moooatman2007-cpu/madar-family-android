@@ -690,6 +690,23 @@ fun StudentMessageThreadScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (!thread.isMessagingBackendEnabled) {
+                    item(key = "student_chat_service_notice") {
+                        MadarEditorialBand(
+                            containerColor = ext.infoContainer,
+                            shape = MadarThemeTokens.shapes.asymmetricHero,
+                        ) {
+                            MadarBadge(text = "الخدمة قيد التفعيل", tone = MadarBadgeTone.WARNING)
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "سيظهر الإرسال هنا بعد تفعيل خدمة المراسلة من الخادم. لا يتم حفظ رسائل تجريبية.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
                 if (!thread.isThreadOpen) {
                     item(key = "student_closed_thread_notice") {
                         MadarEditorialBand(
