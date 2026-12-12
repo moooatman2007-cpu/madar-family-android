@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.core.components.MadarSubjectProgressChart
 import com.example.core.designsystem.MadarTheme
+import com.example.data.SupabaseClientProvider
 import com.example.domain.model.AccountRole
 import com.example.domain.model.SubjectProgressSeries
 import com.example.presentation.navigation.MadarAppRoot
@@ -158,7 +159,12 @@ class MadarRedesignRegressionTest {
         composeRule.onNodeWithTag("welcome_sign_in").performScrollTo().assertHeightIsAtLeast(48.dp)
         composeRule.onNodeWithTag("welcome_create_account").performScrollTo().assertHeightIsAtLeast(48.dp)
         composeRule.onNodeWithTag("welcome_student_login").performScrollTo().assertHeightIsAtLeast(48.dp)
-        composeRule.onNodeWithTag("welcome_preview_mode").performScrollTo().assertHeightIsAtLeast(48.dp)
+        if (SupabaseClientProvider.isConfigured) {
+            // Live backend builds must not expose the fake-data preview entry point.
+            composeRule.onNodeWithTag("welcome_preview_mode").assertDoesNotExist()
+        } else {
+            composeRule.onNodeWithTag("welcome_preview_mode").performScrollTo().assertHeightIsAtLeast(48.dp)
+        }
     }
 
     @Test
