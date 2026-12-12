@@ -1,5 +1,6 @@
 package com.example.presentation.screens.account
 
+import com.example.data.SupabaseClientProvider
 import com.example.BuildConfig
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -451,7 +452,7 @@ fun AccountSettingsScreen(
                 }
             }
 
-            if (BuildConfig.DEBUG) item(key = "acc_mode_switch") {
+            if (BuildConfig.DEBUG && !SupabaseClientProvider.isConfigured) item(key = "acc_mode_switch") {
                 MadarCard {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -532,14 +533,14 @@ fun AccountSettingsScreen(
                 }
             }
 
-            if (BuildConfig.DEBUG) item(key = "acc_state_inspector") {
+            if (BuildConfig.DEBUG && !SupabaseClientProvider.isConfigured) item(key = "acc_state_inspector") {
                 MadarSectionHeader(
                     title = "مختبر حالات الواجهة (UI States)",
                     subtitle = "اختبر Loading / Empty / Error / NoInternet / NoPermission / PartialData",
                     showRule = true,
                 )
             }
-            if (BuildConfig.DEBUG) item(key = "acc_sim_chips") {
+            if (BuildConfig.DEBUG && !SupabaseClientProvider.isConfigured) item(key = "acc_sim_chips") {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
