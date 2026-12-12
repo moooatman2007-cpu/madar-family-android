@@ -107,10 +107,14 @@ BEGIN
     FOR UPDATE;
 
     IF v_thread_id IS NOT NULL THEN
-        IF v_is_parent AND COALESCE(p_allow_student_participation, false) THEN
+        IF v_is_parent THEN
+            -- The parent explicitly chooses whether the student may join this shared thread.
             UPDATE public.family_message_threads
-            SET allow_student_participation = true,
-                student_participant_id = COALESCE(student_participant_id, v_link.student_user_id),
+            SET allow_student_participation = COALESCE(p_allow_student_participation, false),
+                student_participant_id = CASE
+                    WHEN COALESCE(p_allow_student_participation, false) THEN v_link.student_user_id
+                    ELSE NULL
+                END,
                 updated_at = now()
             WHERE id = v_thread_id;
         ELSIF v_is_student AND NOT v_is_parent
@@ -146,7 +150,7 @@ BEGIN
         v_link.teacher_student_id,
         v_link.organization_id,
         v_uid,
-        v_link.student_user_id,
+        CASE WHEN COALESCE(p_allow_student_participation, false) THEN v_link.student_user_id ELSE NULL END,
         COALESCE(p_allow_student_participation, false)
     )
     RETURNING id INTO v_thread_id;
@@ -155,6 +159,62 @@ BEGIN
 END;
 $function$;
 
+-- Include the explicit parent-approved student participation flag in the parent inbox.
+-- DROP is required because PostgreSQL cannot change a table-returning function's
+-- OUT columns through CREATE OR REPLACE.
+DROP FUNCTION IF EXISTS public.get_parent_message_threads(uuid);
+
+CREATE FUNCTION public.get_parent_message_threads(p_family_student_id uuid DEFAULT NULL)
+RETURNS TABLE (
+    thread_id uuid,
+    family_student_id uuid,
+    student_name text,
+    teacher_id uuid,
+    teacher_student_id uuid,
+    teacher_name text,
+    subject_name text,
+    status text,
+    last_message_preview text,
+    last_message_at timestamptz,
+    allow_student_participation boolean
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $parent_threads$
+DECLARE
+    v_uid uuid := public.require_active_parent_id();
+BEGIN
+    IF p_family_student_id IS NOT NULL AND NOT public.is_parent_of_family_student(p_family_student_id) THEN
+        RAISE EXCEPTION 'NOT_LINKED' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+
+    RETURN QUERY
+    SELECT
+        fmt.id,
+        fmt.family_student_id,
+        fs.display_name,
+        fmt.teacher_id,
+        fmt.teacher_student_id,
+        t.full_name,
+        t.subject,
+        fmt.status,
+        (SELECT fm.body FROM public.family_messages fm WHERE fm.thread_id = fmt.id ORDER BY fm.created_at DESC LIMIT 1),
+        fmt.last_message_at,
+        fmt.allow_student_participation
+    FROM public.parent_student_links psl
+    JOIN public.family_students fs ON fs.id = psl.family_student_id AND fs.status = 'active'
+    JOIN public.family_message_threads fmt ON fmt.family_student_id = fs.id
+    JOIN public.teachers t ON t.id = fmt.teacher_id
+    WHERE psl.parent_id = v_uid
+      AND psl.status = 'active'
+      AND (p_family_student_id IS NULL OR fmt.family_student_id = p_family_student_id)
+    ORDER BY fmt.last_message_at DESC NULLS LAST, fmt.created_at DESC;
+END;
+$parent_threads$;
+
+REVOKE ALL ON FUNCTION public.get_parent_message_threads(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_parent_message_threads(uuid) TO authenticated;
 
 -- Keep replies from being accepted after a participant or teacher has closed a thread.
 CREATE OR REPLACE FUNCTION public.send_teacher_reply(
