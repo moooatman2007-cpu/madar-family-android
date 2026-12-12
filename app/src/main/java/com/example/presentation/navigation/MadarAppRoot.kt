@@ -48,6 +48,8 @@ import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.example.core.components.MadarBottomBar
 import com.example.core.components.MadarBottomTab
+import com.example.core.components.Madar3DIcon
+import com.example.core.components.MadarBadgeTone
 import com.example.core.components.MadarEmptyState
 import com.example.core.components.StudentBottomBar
 import com.example.core.components.StudentBottomTab
@@ -312,10 +314,28 @@ fun MadarAppRoot(
                                                 BadgedBox(
                                                     badge = { Badge(containerColor = MaterialTheme.colorScheme.error) { Text(uiState.unreadNotificationsCount.toString()) } },
                                                 ) {
-                                                    Icon(iconVec, contentDescription = tab.label)
+                                                    if (selected) {
+                                                        Madar3DIcon(
+                                                            imageVector = iconVec,
+                                                            size = 30.dp,
+                                                            tone = MadarBadgeTone.POSITIVE,
+                                                            contentDescription = tab.label,
+                                                        )
+                                                    } else {
+                                                        Icon(iconVec, contentDescription = tab.label)
+                                                    }
                                                 }
                                             } else {
-                                                Icon(iconVec, contentDescription = tab.label)
+                                                if (selected) {
+                                                        Madar3DIcon(
+                                                            imageVector = iconVec,
+                                                            size = 30.dp,
+                                                            tone = MadarBadgeTone.POSITIVE,
+                                                            contentDescription = tab.label,
+                                                        )
+                                                    } else {
+                                                        Icon(iconVec, contentDescription = tab.label)
+                                                    }
                                             }
                                         },
                                         label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
@@ -360,10 +380,28 @@ fun MadarAppRoot(
                                                 BadgedBox(
                                                     badge = { Badge(containerColor = MaterialTheme.colorScheme.error) { Text(studentUiState.unreadNotificationsCount.toString()) } },
                                                 ) {
-                                                    Icon(iconVec, contentDescription = tab.label)
+                                                    if (selected) {
+                                                        Madar3DIcon(
+                                                            imageVector = iconVec,
+                                                            size = 30.dp,
+                                                            tone = MadarBadgeTone.POSITIVE,
+                                                            contentDescription = tab.label,
+                                                        )
+                                                    } else {
+                                                        Icon(iconVec, contentDescription = tab.label)
+                                                    }
                                                 }
                                             } else {
-                                                Icon(iconVec, contentDescription = tab.label)
+                                                if (selected) {
+                                                        Madar3DIcon(
+                                                            imageVector = iconVec,
+                                                            size = 30.dp,
+                                                            tone = MadarBadgeTone.POSITIVE,
+                                                            contentDescription = tab.label,
+                                                        )
+                                                    } else {
+                                                        Icon(iconVec, contentDescription = tab.label)
+                                                    }
                                             }
                                         },
                                         label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
