@@ -427,4 +427,8 @@ data class LinkCodePreviewResult(
     val teacherName: String? = null,
     val subjectName: String? = null,
     val message: String,
+    /** Family identity returned by the backend after a successful redemption. */
+    val familyStudentId: String? = null,
+    /** Exact teacher-to-family relationship created by the backend. */
+    val studentTeacherLinkId: String? = null,
 )
