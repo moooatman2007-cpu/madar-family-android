@@ -197,13 +197,14 @@ class MadarStudentUiRobolectricTest {
 
     @Test
     fun `signing out from student and entering parent preview restores full multi-child parent mode cleanly`() {
+        val sessionViewModel = ParentSessionViewModel(
+            initialPreviewMode = true,
+            initialPreviewRole = AccountRole.STUDENT,
+            initialPreviewStudentId = "child_ahmed",
+        )
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(
-                    initialPreviewMode = true,
-                    initialPreviewRole = AccountRole.STUDENT,
-                    initialPreviewStudentId = "child_ahmed",
-                ),
+                sessionViewModel = sessionViewModel,
                 startDestination = MadarRoutes.STUDENT_HOME,
             )
         }
