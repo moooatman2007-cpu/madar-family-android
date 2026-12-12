@@ -75,6 +75,7 @@ import com.example.presentation.screens.auth.VerifyCodeScreen
 import com.example.presentation.screens.auth.WelcomeScreen
 import com.example.presentation.screens.children.ChildProfileScreen
 import com.example.presentation.screens.children.ChildrenListScreen
+import com.example.presentation.screens.teachers.FamilyTeachersScreen
 import com.example.presentation.screens.home.HomeDashboardScreen
 import com.example.presentation.screens.messaging.MessageThreadScreen
 import com.example.presentation.screens.messaging.MessagingListScreen
@@ -104,6 +105,7 @@ import com.example.presentation.state.StudentDataViewModel
 private val parentRoutesSet = setOf(
     MadarRoutes.HOME,
     MadarRoutes.CHILDREN,
+    MadarRoutes.FAMILY_TEACHERS,
     MadarRoutes.SCHEDULE,
     MadarRoutes.NOTIFICATIONS,
     MadarRoutes.ACCOUNT,
@@ -525,6 +527,7 @@ fun MadarAppRoot(
                                 onOpenChildren = { navigateToRouteTab(navController, MadarBottomTab.CHILDREN.route) },
                                 onOpenChildProfile = { navController.navigate(MadarRoutes.childProfile(it)) },
                                 onOpenTeacherDetails = { sid, tid -> navController.navigate(MadarRoutes.teacherDetails(sid, tid)) },
+                                onOpenAllTeachers = { navController.navigate(MadarRoutes.FAMILY_TEACHERS) },
                                 onOpenSchedule = { navigateToRouteTab(navController, MadarBottomTab.SCHEDULE.route) },
                                 onOpenHomework = { navController.navigate(MadarRoutes.HOMEWORK) },
                                 onOpenExams = { navController.navigate(MadarRoutes.exams(it)) },
@@ -548,6 +551,21 @@ fun MadarAppRoot(
                                     navController.navigate(MadarRoutes.childProfile(childId))
                                 },
                                 onAddChildClick = { navController.navigate(MadarRoutes.LINK_CHILD) },
+                                onRetry = { dataViewModel.refresh(sessionState.selectedChildId) },
+                            )
+                        }
+
+                        composable(MadarRoutes.FAMILY_TEACHERS) {
+                            if (sessionState.activeRole != AccountRole.PARENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            FamilyTeachersScreen(
+                                uiState = uiState,
+                                onBack = { navController.popBackStack() },
+                                onOpenTeacherDetails = { studentId, teacherId ->
+                                    navController.navigate(MadarRoutes.teacherDetails(studentId, teacherId))
+                                },
                                 onRetry = { dataViewModel.refresh(sessionState.selectedChildId) },
                             )
                         }
