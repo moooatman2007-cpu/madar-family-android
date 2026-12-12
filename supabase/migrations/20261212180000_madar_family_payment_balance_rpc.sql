@@ -141,3 +141,5 @@ GRANT EXECUTE ON FUNCTION public.get_parent_payment_balances(uuid, uuid, integer
 
 COMMENT ON FUNCTION public.get_parent_payment_balances(uuid, uuid, integer, integer)
 IS 'Read-only parent financial summary. Enforces active parent identity and can_view_payments for every returned child; supports partial payments.';
+
+NOTIFY pgrst, 'reload schema';
