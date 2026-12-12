@@ -205,7 +205,7 @@ class SupabaseIntegrationUnitTest {
             assertTrue(parentRepo.getAllTeachers() is ScreenUiState.DataUnavailable)
             assertTrue(parentRepo.getNotifications() is ScreenUiState.DataUnavailable)
             assertEquals(LinkCodeValidationState.INVALID, parentRepo.evaluateLinkCode("ABC12345").validationState)
-            assertTrue(parentRepo.createOrOpenThread("fs1", "t1").isFailure)
+            assertTrue(parentRepo.createOrOpenThread("fs1", "t1", allowStudentParticipation = false).isFailure)
 
             val studentRepo = SupabaseStudentRepository("fs1")
             assertTrue(studentRepo.getStudentProfile() is ScreenUiState.DataUnavailable)
