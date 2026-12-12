@@ -88,7 +88,7 @@ fun LinkChildScreen(
     val childrenReady = uiState.children is ScreenUiState.Success || uiState.children is ScreenUiState.Empty
     val selectedChild = existingChildren.firstOrNull { it.id == uiState.linkTargetChildId }
     val canRedeem = childrenReady &&
-        uiState.linkCodeInput.count { it.isLetterOrDigit() } >= 8 &&
+        uiState.linkCodeInput.count { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' } >= 8 &&
         !uiState.isRedeemingLinkCode
 
     Scaffold(
