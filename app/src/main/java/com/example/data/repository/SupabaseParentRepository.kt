@@ -483,17 +483,31 @@ class SupabaseParentRepository : ParentDataRepository {
         if (res.success) {
             LinkCodePreviewResult(
                 validationState = LinkCodeValidationState.LINK_SUCCESS,
-                message = "تم ربط الطالب بالمعلم بنجاح.",
+                message = "تم ربط المدرس بالابن بنجاح. يمكنك إضافة كود مدرس آخر لنفس الابن دون إنشاء حساب جديد.",
+                familyStudentId = res.familyStudentId,
+                studentTeacherLinkId = res.studentTeacherLinkId,
             )
         } else {
-            val state = when (res.errorCode?.uppercase()) {
-                "EXPIRED", "INVITATION_EXPIRED" -> LinkCodeValidationState.EXPIRED
-                "ALREADY_LINKED" -> LinkCodeValidationState.ALREADY_LINKED
+            val code = res.errorCode?.uppercase().orEmpty()
+            val state = when (code) {
+                "EXPIRED", "INVITATION_EXPIRED", "INVITATION_REVOKED", "INVITATION_LOCKED" ->
+                    LinkCodeValidationState.EXPIRED
+                "ALREADY_LINKED", "INVITATION_REDEEMED" ->
+                    LinkCodeValidationState.ALREADY_LINKED
                 else -> LinkCodeValidationState.INVALID
+            }
+            val message = when (code) {
+                "RATE_LIMITED" -> "تم إيقاف محاولات التحقق مؤقتًا لحماية حسابك. حاول مرة أخرى بعد 15 دقيقة."
+                "ALREADY_LINKED" -> "سجل هذا المدرس مرتبط بالفعل بهوية أسرية. راجع قائمة المدرسين لكل ابن."
+                "INVITATION_REDEEMED" -> "تم استخدام كود الدعوة من قبل. اطلب من المدرس كودًا جديدًا إذا كنت تحتاج ربطًا آخر."
+                "EXPIRED", "INVITATION_EXPIRED" -> "انتهت صلاحية الدعوة. اطلب من المدرس إصدار كود جديد."
+                "INVITATION_REVOKED" -> "ألغى المدرس هذه الدعوة. اطلب كودًا جديدًا."
+                "INVITATION_LOCKED" -> "تم إيقاف هذه الدعوة. تواصل مع المدرس لإصدار دعوة جديدة."
+                else -> MadarErrorMapper.mapCodeErrorMessage(res.errorCode)
             }
             LinkCodePreviewResult(
                 validationState = state,
-                message = MadarErrorMapper.mapCodeErrorMessage(res.errorCode),
+                message = message,
             )
         }
     }.getOrElse {
