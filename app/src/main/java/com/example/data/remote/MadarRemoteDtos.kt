@@ -249,6 +249,7 @@ data class MessageThreadDto(
     val status: String = "open",
     @SerialName("last_message_preview") val lastMessagePreview: String? = null,
     @SerialName("last_message_at") val lastMessageAt: String? = null,
+    @SerialName("allow_student_participation") val allowStudentParticipation: Boolean = false,
 )
 
 @Serializable
