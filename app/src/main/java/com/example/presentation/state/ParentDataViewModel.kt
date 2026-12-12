@@ -545,15 +545,18 @@ class ParentDataViewModel(
     fun openOrCreateTeacherThread(
         studentId: String,
         teacherId: String,
+        allowStudentParticipation: Boolean,
         onOpened: (String) -> Unit,
     ) {
         val repo = repository as? SupabaseParentRepository
         if (repo == null) {
-            onOpened("new_$teacherId")
+            _uiState.update {
+                it.copy(messagingBlockedNotice = "فتح المحادثة يحتاج اتصالًا بحساب ولي الأمر الحقيقي. لم يتم إنشاء محادثة تجريبية أو إرسال رسالة وهمية.")
+            }
             return
         }
         viewModelScope.launch {
-            val res = repo.createOrOpenThread(studentId, teacherId)
+            val res = repo.createOrOpenThread(studentId, teacherId, allowStudentParticipation)
             val tid = res.getOrNull()
             if (!tid.isNullOrBlank()) {
                 val refreshed = repo.getMessageThreads(null)
