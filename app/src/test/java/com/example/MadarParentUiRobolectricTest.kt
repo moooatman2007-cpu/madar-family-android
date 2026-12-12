@@ -3,6 +3,7 @@ package com.example
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -144,6 +145,48 @@ class MadarParentUiRobolectricTest {
         composeRule.onNodeWithTag("top_bar_back").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("home_dashboard_screen").assertIsDisplayed()
+    }
+
+    @Test
+    fun parentCanAddAnotherTeacherToAnExistingChildWithoutCreatingADuplicate() {
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                startDestination = MadarRoutes.HOME,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("nav_tab_account").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parent_account_list")
+            .performScrollToNode(hasTestTag("settings_link_child"))
+        composeRule.onNodeWithTag("settings_link_child").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("link_child_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("link_target_new_child").assertIsDisplayed()
+        composeRule.onNodeWithTag("link_relationship_guardian").assertIsDisplayed()
+        composeRule.onNodeWithTag("link_relationship_father").assertIsDisplayed()
+        composeRule.onNodeWithTag("link_relationship_mother").assertIsDisplayed()
+
+        // Test/demo invitation chips must never be shown on the real linking screen.
+        composeRule.onNodeWithText("MADAR-VALID").assertDoesNotExist()
+        composeRule.onNodeWithText("أكواد اختبار حالات الواجهة:").assertDoesNotExist()
+        composeRule.onNodeWithTag("link_qr_btn").assertDoesNotExist()
+
+        // First select a real family child: relationship choices are only for creating
+        // the initial family identity, not for adding another teacher to an existing one.
+        composeRule.onNodeWithTag("link_target_child_child_ahmed").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("إضافة المدرس لهذا الابن").assertIsDisplayed()
+        composeRule.onNodeWithText("صلة قرابتك بالابن").assertDoesNotExist()
+        composeRule.onNodeWithTag("link_relationship_father").assertDoesNotExist()
+
+        // Switching back to new-child mode restores the relationship selector.
+        composeRule.onNodeWithTag("link_target_new_child").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("link_relationship_father").assertIsDisplayed()
     }
 
     @Test
