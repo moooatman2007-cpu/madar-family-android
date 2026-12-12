@@ -556,7 +556,7 @@ fun SignInScreen(
                 MadarTextField(
                     value = authState.identifier,
                     onValueChange = { onUpdateField(it, null) },
-                    label = "البريد الإلكتروني أو رقم الجوال",
+                    label = "البريد الإلكتروني",
                     placeholder = "example@domain.com",
                     leadingIcon = Icons.Rounded.Email,
                     keyboardType = KeyboardType.Email,
@@ -782,6 +782,7 @@ fun RecoverAccountScreen(
 fun VerifyCodeScreen(
     authState: AuthUiState,
     onUpdateCode: (String) -> Unit,
+    onUpdatePassword: (String) -> Unit,
     onSubmit: () -> Unit,
     onResendClick: () -> Unit,
     onBack: () -> Unit,
@@ -820,9 +821,27 @@ fun VerifyCodeScreen(
                     placeholder = "مثال: 123456",
                     leadingIcon = Icons.Rounded.Pin,
                     keyboardType = KeyboardType.Number,
-                    imeAction = ImeAction.Done,
+                    imeAction = if (authState.requiresPasswordSetup) ImeAction.Next else ImeAction.Done,
                     tag = "verify_otp_input",
                 )
+                if (authState.requiresPasswordSetup) {
+                    Spacer(Modifier.height(12.dp))
+                    MadarTextField(
+                        value = authState.password,
+                        onValueChange = onUpdatePassword,
+                        label = if (authState.otpVerified) "كلمة المرور الجديدة" else "أنشئ كلمة مرور جديدة",
+                        placeholder = "8 أحرف على الأقل",
+                        leadingIcon = Icons.Rounded.Lock,
+                        isPassword = true,
+                        imeAction = ImeAction.Done,
+                        tag = "verify_new_password_input",
+                    )
+                    Text(
+                        text = "سنربط كلمة المرور الجديدة بهذا الحساب بعد نجاح التحقق من البريد.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             if (authState.feedbackMessage != null) {
                 AuthFeedbackBanner(
@@ -831,7 +850,7 @@ fun VerifyCodeScreen(
                 )
             }
             MadarPrimaryButton(
-                text = "تأكيد الرمز",
+                text = if (authState.otpVerified) "حفظ كلمة المرور" else "تأكيد الرمز",
                 onClick = onSubmit,
                 isLoading = authState.isSubmitting,
                 tag = "verify_submit_button",
