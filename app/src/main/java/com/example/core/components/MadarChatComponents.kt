@@ -143,7 +143,7 @@ fun MadarChatMessageBubble(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("chat_message_\${message.id}"),
+            .testTag("chat_message_${message.id}"),
         horizontalAlignment = if (isOwn) Alignment.Start else Alignment.End,
     ) {
         Column(
