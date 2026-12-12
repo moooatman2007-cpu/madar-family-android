@@ -68,6 +68,7 @@ enum class PaymentStatus(val labelAr: String) {
     DUE("مستحق"),
     OVERDUE("متأخر السداد"),
     PENDING_CONFIRMATION("بانتظار التأكيد"),
+    PARTIAL("مدفوع جزئياً"),
     PAID("مؤكد السداد"),
 }
 
@@ -316,6 +317,8 @@ data class PaymentRecord(
     val status: PaymentStatus,
     val receiptNumber: String? = null,
     val isBackendConfirmed: Boolean = false,
+    val paidAmountSar: Double = if (status == PaymentStatus.PAID) amountSar else 0.0,
+    val remainingAmountSar: Double = (amountSar - paidAmountSar).coerceAtLeast(0.0),
 )
 
 data class ScheduleSession(
