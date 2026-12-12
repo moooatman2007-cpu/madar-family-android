@@ -42,22 +42,22 @@ object MadarPalette {
     val CobaltDarkGlow = Color(0xFFA5B4FC)
     val CobaltDarkBg = Color(0xFF25245E)
 
-    val Mineral = Color(0xFF0F9F9A)
-    val MineralDark = Color(0xFF087F79)
+    val Mineral = Color(0xFF097A75)
+    val MineralDark = Color(0xFF06615D)
     val MineralSoftBg = Color(0xFFE6F8F6)
     val MineralBorder = Color(0xFF99E5DE)
     val MineralSoftText = Color(0xFF115E59)
     val MineralGlow = Color(0xFF5EEAD4)
 
     // Soft Citrus Highlight (Focus / Urgent Priority / Accent Wash)
-    val Citrus = Color(0xFFC99535)
+    val Citrus = Color(0xFF976310)
     val CitrusWash = Color(0xFFFFF7E7)
     val CitrusBorder = Color(0xFFF3D18A)
     val CitrusText = Color(0xFF725018)
     val CitrusGlow = Color(0xFFF5CA71)
 
     // Muted Terracotta (Alerts / Overdue / Absences)
-    val Terracotta = Color(0xFFD96C66)
+    val Terracotta = Color(0xFFB54A45)
     val TerracottaSoftBg = Color(0xFFFFF0EF)
     val TerracottaBorder = Color(0xFFF7B2AD)
     val TerracottaText = Color(0xFF8E3532)
@@ -108,12 +108,12 @@ object MadarPalette {
 
     // Teacher & Subject Accents (Calibrated Editorial Ink Palette)
     val TeacherAccents = listOf(
-        Color(0xFF625BFF), // Indigo / Mathematics
-        Color(0xFF0F9F9A), // Lagoon / Science
-        Color(0xFFD96C66), // Coral / Arabic
-        Color(0xFF756CF6), // Iris / Languages
-        Color(0xFF087F79), // Deep Teal / Quran
-        Color(0xFFB45D91), // Rose / Arts
+        Color(0xFF4F46E5), // Indigo / Mathematics
+        Color(0xFF097A75), // Lagoon / Science
+        Color(0xFFB54A45), // Coral / Arabic
+        Color(0xFF5E54D6), // Iris / Languages
+        Color(0xFF076D67), // Deep Teal / Quran
+        Color(0xFF9E4176), // Rose / Arts
     )
 
     val TeacherAccentsDark = listOf(
