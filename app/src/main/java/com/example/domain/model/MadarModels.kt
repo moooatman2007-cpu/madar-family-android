@@ -403,6 +403,8 @@ data class MessageThread(
     val lastMessagePreview: String,
     val lastTimestampLabel: String,
     val isMessagingBackendEnabled: Boolean = false,
+    /** A closed thread remains readable but does not accept new replies. */
+    val isThreadOpen: Boolean = true,
     val messages: List<ChatMessage> = emptyList(),
 )
 
