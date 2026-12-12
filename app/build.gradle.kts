@@ -81,8 +81,15 @@ fun configValue(name: String): String {
 fun quoteBuildConfig(value: String): String =
   "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
-val supabaseUrl = configValue("SUPABASE_URL")
-val supabaseAnonKey = configValue("SUPABASE_ANON_KEY")
+// MADAR FAMILY production connection. This is a Supabase publishable key (safe for Android clients);
+ // it is NOT a service-role or secret key. Database access remains protected by Auth + RLS.
+ // Local Gradle properties/environment/local.properties/.env can override these defaults.
+val supabaseUrl = configValue("SUPABASE_URL").ifBlank {
+  "https://oknpfsvmopdsgsfbbdcs.supabase.co"
+}
+val supabaseAnonKey = configValue("SUPABASE_ANON_KEY").ifBlank {
+  "sb_publishable_A2v_-bSRxq1K0KDKXUjnCw_BiivScUp"
+}
 
 android {
   namespace = "com.example"
@@ -95,8 +102,9 @@ android {
     versionCode = 1
     versionName = "1.0"
 
-    // Values come strictly from Gradle properties, environment variables, local.properties, or .env.
-    // Defaults remain empty so unconfigured builds never masquerade as production config.
+    // BuildConfig carries only the public Supabase URL and publishable client key.
+    // Local overrides are resolved first; safe TeacherHub production defaults are used otherwise.
+    // Never put a service-role key or any server-side secret in these fields.
     buildConfigField("String", "SUPABASE_URL", quoteBuildConfig(supabaseUrl))
     buildConfigField("String", "SUPABASE_ANON_KEY", quoteBuildConfig(supabaseAnonKey))
 

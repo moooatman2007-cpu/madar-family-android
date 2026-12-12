@@ -4,22 +4,36 @@
 
 - Supabase project ref: `oknpfsvmopdsgsfbbdcs`
 - Supabase URL: `https://oknpfsvmopdsgsfbbdcs.supabase.co`
+- Region: `eu-west-2`
 - Production source of truth: database migrations, Edge Functions, SQL QA, and release documentation in this repository.
 
-## Client configuration
+## Android client configuration
 
-Required client configuration names:
+The Android Gradle build includes the production project URL and its **public Supabase publishable key** as safe client defaults. A normal Android Studio / Google AI Studio build connects to production without manually adding credentials.
 
-- `SUPABASE_URL`
-- `SUPABASE_ANON_KEY`
+Optional environment overrides are still supported:
 
-For local builds, pass them as Gradle properties (`-PSUPABASE_URL=... -PSUPABASE_ANON_KEY=...`) or environment variables with the same names. CI uses safe placeholders when they are absent.
+- Gradle properties: `-PSUPABASE_URL=...` and `-PSUPABASE_ANON_KEY=...`
+- Environment variables with the same names
+- `local.properties`
+- Untracked local `.env`
 
-The anon/publishable key may be used by the Android client only with the deployed RLS and RPC grants. Never place `SUPABASE_SERVICE_ROLE_KEY`, database passwords, FCM credentials, or dispatch secrets in the app, repository, or `.env.example`.
+`SUPABASE_ANON_KEY` accepts a legacy anon JWT or a modern `sb_publishable_...` key. The key in Android is public by design; RLS, Auth, and RPC authorization protect the data. Never place `SUPABASE_SERVICE_ROLE_KEY`, `sb_secret_...`, database passwords, FCM service-account JSON, or dispatch secrets in Android, Git, or `.env.example`.
+
+## Real parent registration
+
+1. Open **إنشاء حساب ولي أمر** in MADAR FAMILY.
+2. Enter full name, an email inbox you can access, optional phone, and a password of at least 8 characters.
+3. Submit registration and retrieve the email OTP.
+4. Choose **لدي رمز تحقق مسبقًا**, enter the OTP, and confirm.
+5. Sign in with the same email and password.
+6. Open **إضافة ابن وربط المدرسين** and redeem a teacher-issued invitation code. The backend creates/links the actual family-student identity and reads the teacher-side data through authorized RPCs.
+
+The deployed `madar-family-auth-signup` Edge Function creates Family accounts with server-controlled `app_metadata`. The `handle_new_user()` trigger creates the parent profile, notification preferences, and active PARENT role. Do not manually insert fake parent or student records in production. A newly registered parent with no redeemed invitation should see genuine empty states.
 
 ## Backend source
 
-- `supabase/migrations/`: migrations 001–016.
+- `supabase/migrations/`: database schema and RPC source.
 - `supabase/functions/madar-family-auth-signup/`: controlled parent/student signup.
 - `supabase/functions/dispatch-family-notifications/`: protected outbox dispatcher.
 - `supabase/tests/`: Phase 1 and Phase 2 SQL QA scripts.
@@ -30,11 +44,15 @@ Both Family Edge Functions are deployed and ACTIVE in production. Do not run `su
 
 The private bucket `family-message-attachments` is configured with a 5 MiB limit and JPEG/PNG/WEBP/PDF allowlist. Access is controlled by authenticated Storage policies.
 
-## Cron and secrets
+## Cron, FCM, and secrets
 
-Family Cron is not configured in the current production gate. Before enabling it, provision a dedicated `MADAR_DISPATCH_SECRET` through the platform secret manager and configure the Cron request without printing the value. Do not assume an existing `worker_secret` is equivalent.
+- `FCM_SERVICE_ACCOUNT_JSON` and `MADAR_DISPATCH_SECRET` are server-side Edge Function secrets.
+- Vault contains `madar_dispatch_secret`, synchronized with `MADAR_DISPATCH_SECRET`.
+- Cron job `madar-family-fcm-dispatch` is active with schedule `* * * * *` (every minute).
+- The dispatcher has returned HTTP 200 with `claimed: 0, sent: 0, failed: 0` when the outbox was empty. This verifies scheduler authentication and handler execution, **not** successful FCM delivery.
+- Android includes Firebase Messaging token registration and `MadarFirebaseMessagingService`. Real-device push delivery, Google OAuth token exchange under a non-empty queue, and notification display still require a controlled live-device test.
 
-`FIREBASE_SERVICE_ACCOUNT_JSON` / `FCM_SERVICE_ACCOUNT_JSON` are server-only values. Real-device FCM delivery remains pending, and FCM client integration is intentionally deferred in the current Android phase.
+Never expose secret values in SQL output, app builds, logs, or Git.
 
 ## Verification
 
@@ -42,7 +60,8 @@ Run locally:
 
 ```text
 ./gradlew testDebugUnitTest
+./gradlew lintDebug
 ./gradlew assembleDebug
 ```
 
-Use isolated QA data only for authenticated end-to-end tests. Do not create QA rows or tokens in production from this repository. The release manifest records the current production evidence and pending checks.
+Use an actual parent account and a teacher-issued invitation for authenticated end-to-end tests. Do not create synthetic QA users, notifications, or device tokens in production. No release APK is generated as part of normal feature work.

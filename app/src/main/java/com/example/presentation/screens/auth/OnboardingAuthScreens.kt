@@ -1,6 +1,7 @@
 package com.example.presentation.screens.auth
 
 import com.example.BuildConfig
+import com.example.data.SupabaseClientProvider
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -462,7 +463,7 @@ fun WelcomeScreen(
                     )
                 }
 
-                if (BuildConfig.DEBUG) {
+                if (BuildConfig.DEBUG && !SupabaseClientProvider.isConfigured) {
                     // Interactive Preview Sandbox Band
                     MadarEditorialBand {
                     Row(
@@ -603,7 +604,7 @@ fun SignInScreen(
                 isLoading = authState.isSubmitting,
                 tag = "signin_submit_button",
             )
-            if (BuildConfig.DEBUG) {
+            if (BuildConfig.DEBUG && !SupabaseClientProvider.isConfigured) {
                 MadarOutlinedButton(
                     text = "استعراض الواجهة في وضع المعاينة",
                     onClick = onEnterPreviewMode,
@@ -708,7 +709,11 @@ fun RegisterParentScreen(
                 tag = "register_submit_button",
             )
             MadarTextButton(
-                text = "لدي رمز تحقق مسبقًا",
+                text = if (authState.pendingVerificationEmail.isNotBlank()) {
+                    "إدخال رمز التحقق المرسل إلى ${authState.pendingVerificationEmail}"
+                } else {
+                    "لدي رمز تحقق مسبقًا"
+                },
                 onClick = onVerifyClick,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
@@ -930,7 +935,7 @@ fun StudentSignInScreen(
                 tag = "student_signin_submit_button",
             )
 
-            if (BuildConfig.DEBUG) {
+            if (BuildConfig.DEBUG && !SupabaseClientProvider.isConfigured) {
                 MadarEditorialBand {
                 Text(
                     text = "معاينة تجربة الطالب (أحمد المنصور)",

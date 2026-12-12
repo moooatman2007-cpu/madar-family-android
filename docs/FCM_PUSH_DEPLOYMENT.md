@@ -1,59 +1,50 @@
-# Madar Family FCM deployment checklist
-
-FCM token registration is handled by the authenticated Android session. The app registers the device token after a parent/student sign-in or session restore, and deactivates it before sign-out. Google Services Gradle configuration is enabled only when a local `google-services.json` is present.
+# Madar Family FCM deployment and live-device verification
 
 ## Android Firebase configuration
 
-1. Obtain the Android Firebase configuration for the Family app's exact application ID: `com.aistudio.madarfamily.xqrmkp`.
-2. Place `google-services.json` in `app/google-services.json` (or the debug/release variant directory).
-3. Keep the file out of Git. The repository already ignores Google Services JSON files.
-4. Confirm Firebase Cloud Messaging is enabled for the same Firebase project used by the dispatcher service account.
+- Firebase project: `modar-f206f`.
+- Family Android application ID: `com.aistudio.madarfamily.xqrmkp`.
+- The repository contains `app/google-services.json` for the Family Android client. This is the Firebase Android client configuration; it is not the Firebase service-account private key.
+- The Android app includes `FirebaseMessaging`, `MadarFirebaseMessagingService`, token registration after a verified Supabase parent/student session, and server-side token deactivation during sign-out.
+- On Android 13 and later, the app requests `POST_NOTIFICATIONS`. The user must allow notifications for banners to appear.
 
-Without a matching Firebase configuration, FCM token registration is intentionally best-effort and does not block account login.
+Do not put a Firebase service-account JSON, service-role key, or dispatch secret in the Android app.
 
-## Supabase dispatcher configuration
+## Supabase dispatcher configuration — production
 
-The deployed Edge Function is `dispatch-family-notifications`. It requires these server-only function secrets:
+The deployed Edge Function is `dispatch-family-notifications`. It reads these server-only Edge Function secrets:
 
-- `FCM_SERVICE_ACCOUNT_JSON`: Firebase service-account JSON with Firebase Messaging send permission.
-- `MADAR_DISPATCH_SECRET`: a long random secret used to authenticate the scheduler request.
+- `FCM_SERVICE_ACCOUNT_JSON`: Firebase service-account JSON with Firebase Cloud Messaging send permission.
+- `MADAR_DISPATCH_SECRET`: dedicated secret used to authenticate the scheduled invocation.
 
-Never place either secret in Android resources, app config, Git, migrations, or client logs.
+The production scheduler is configured:
 
-The function drains the transactional `family_notification_outbox` in batches. A deployed function alone does not run automatically; it must be invoked by a scheduler. The production audit on 2026-12-12 found no active `pg_cron` job for this dispatcher and no Vault secret named `madar_dispatch_secret`. Therefore automatic delivery is not considered enabled until the scheduler secret is configured and a recurring job is installed.
+- Vault secret name: `madar_dispatch_secret` (same value as `MADAR_DISPATCH_SECRET`).
+- Cron job: `madar-family-fcm-dispatch`.
+- Schedule: `* * * * *` (every minute).
+- Cron job ID at the time of verification: `5`.
 
-## Scheduler SQL (run only after configuring the same secret in Edge Function Secrets and Supabase Vault)
+The Cron request invokes:
 
-Store the same random value in Vault under the name `madar_dispatch_secret`, then run the following once in the Supabase SQL editor:
+`https://oknpfsvmopdsgsfbbdcs.supabase.co/functions/v1/dispatch-family-notifications`
 
-```sql
-select cron.schedule(
-  'madar-family-fcm-dispatch',
-  '* * * * *',
-  $job$
-    select net.http_post(
-      url := 'https://oknpfsvmopdsgsfbbdcs.supabase.co/functions/v1/dispatch-family-notifications',
-      headers := jsonb_build_object(
-        'Content-Type', 'application/json',
-        'x-madar-cron-secret', (
-          select decrypted_secret
-          from vault.decrypted_secrets
-          where name = 'madar_dispatch_secret'
-          limit 1
-        )
-      ),
-      body := '{}'::jsonb
-    );
-  $job$
-);
-```
+using the `x-madar-cron-secret` header loaded from `vault.decrypted_secrets`. Never print or share this secret value.
 
-Verify the installed job with:
+A production invocation returned HTTP 200 with `{"claimed":0,"sent":0,"failed":0}` when the outbox was empty. This verifies scheduler authentication and the no-work dispatcher path. It does not prove that Firebase accepted a message or that a phone displayed it. The dispatcher only exchanges a Firebase OAuth token after it has claimed at least one outbox item.
 
-```sql
-select jobid, jobname, schedule, active
-from cron.job
-where jobname = 'madar-family-fcm-dispatch';
-```
+## Controlled real-device verification still required
 
-This repository change does not install the production scheduler or modify any production secret.
+The production Family tables were empty at the time of the latest check: there were no parent profiles, Family student identities, parent-student links, student-teacher links, or Family notifications. Existing Android tokens belonged to an account without a Family parent/student profile, so they were not used for testing.
+
+Use this safe sequence:
+
+1. Install the current Family app build on a real Android device.
+2. Register a real parent account using **إنشاء حساب ولي أمر**, a mailbox the parent can access, and a password of at least 8 characters.
+3. Retrieve the email OTP, choose **لدي رمز تحقق مسبقًا**, enter the code, then sign in.
+4. Allow the Android notification permission prompt.
+5. Open **إضافة ابن وربط المدرسين** and redeem a real invitation code issued by the teacher app. Do not create synthetic Family rows in production.
+6. Verify the authenticated parent's FCM token is registered in `push_notification_tokens`.
+7. Trigger one legitimate, controlled Family event for that linked child, such as a real homework or attendance event.
+8. Verify the outbox reaches `ACCEPTED_BY_FCM`, inspect the Edge Function result for FCM acceptance, and confirm the notification appears on the device.
+
+Do not send mass notifications as a test. Do not claim real push delivery until both provider acceptance and device receipt have been observed.
