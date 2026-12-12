@@ -102,8 +102,9 @@ android {
     versionCode = 1
     versionName = "1.0"
 
-    // Values come strictly from Gradle properties, environment variables, local.properties, or .env.
-    // Defaults remain empty so unconfigured builds never masquerade as production config.
+    // BuildConfig carries only the public Supabase URL and publishable client key.
+    // Local overrides are resolved first; safe TeacherHub production defaults are used otherwise.
+    // Never put a service-role key or any server-side secret in these fields.
     buildConfigField("String", "SUPABASE_URL", quoteBuildConfig(supabaseUrl))
     buildConfigField("String", "SUPABASE_ANON_KEY", quoteBuildConfig(supabaseAnonKey))
 
