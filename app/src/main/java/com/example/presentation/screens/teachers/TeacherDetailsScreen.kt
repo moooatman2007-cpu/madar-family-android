@@ -165,7 +165,10 @@ fun TeacherDetailsScreen(
                     Spacer(Modifier.height(14.dp))
                     MadarSecondaryButton(
                         text = if (teacher.isMessagingEnabled) "مراسلة المعلم" else "فتح محادثة مع المعلم",
-                        onClick = { showMessagingConsent = true },
+                        onClick = {
+                            allowStudentParticipation = thread?.allowStudentParticipation ?: false
+                            showMessagingConsent = true
+                        },
                         leadingIcon = Icons.Rounded.ChatBubbleOutline,
                         tag = "teacher_open_messaging",
                     )
@@ -353,7 +356,10 @@ fun TeacherDetailsScreen(
 
     if (showMessagingConsent) {
         AlertDialog(
-            onDismissRequest = { showMessagingConsent = false },
+            onDismissRequest = {
+                allowStudentParticipation = thread?.allowStudentParticipation ?: false
+                showMessagingConsent = false
+            },
             title = { Text("فتح محادثة مع ${teacher?.teacherName ?: "المدرس"}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -393,7 +399,10 @@ fun TeacherDetailsScreen(
             },
             dismissButton = {
                 TextButton(
-                    onClick = { showMessagingConsent = false },
+                    onClick = {
+                        allowStudentParticipation = thread?.allowStudentParticipation ?: false
+                        showMessagingConsent = false
+                    },
                     modifier = Modifier.testTag("parent_open_chat_cancel"),
                 ) {
                     Text("إلغاء")
