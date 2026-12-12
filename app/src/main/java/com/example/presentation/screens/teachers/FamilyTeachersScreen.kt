@@ -218,12 +218,11 @@ fun FamilyTeachersScreen(
                         ) { teacher ->
                             val childName = childrenById[teacher.studentId]?.fullName ?: "ابن مرتبط بالحساب"
                             Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("family_teacher_relationship_${teacher.studentId}_${teacher.id}"),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 MadarCard(
+                                    modifier = Modifier.testTag("family_teacher_relationship_${teacher.studentId}_${teacher.id}"),
                                     onClick = {
                                         onOpenTeacherDetails(teacher.studentId, teacher.id)
                                     },
