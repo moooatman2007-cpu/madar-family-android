@@ -169,6 +169,11 @@ data class ChildStudent(
     val todayAttendanceLabel: String,
     val absenceCountThisMonth: Int,
     val lastActivityText: String,
+    /** Parent-child relationship and server-authorized management capabilities. */
+    val relationship: String = "guardian",
+    val isPrimaryGuardian: Boolean = false,
+    val canManageLinks: Boolean = false,
+    val canViewPayments: Boolean = false,
 )
 
 data class TeacherLink(
