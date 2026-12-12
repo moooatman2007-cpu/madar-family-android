@@ -81,8 +81,15 @@ fun configValue(name: String): String {
 fun quoteBuildConfig(value: String): String =
   "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
-val supabaseUrl = configValue("SUPABASE_URL")
-val supabaseAnonKey = configValue("SUPABASE_ANON_KEY")
+// MADAR FAMILY production connection. This is a Supabase publishable key (safe for Android clients);
+ // it is NOT a service-role or secret key. Database access remains protected by Auth + RLS.
+ // Local Gradle properties/environment/local.properties/.env can override these defaults.
+val supabaseUrl = configValue("SUPABASE_URL").ifBlank {
+  "https://oknpfsvmopdsgsfbbdcs.supabase.co"
+}
+val supabaseAnonKey = configValue("SUPABASE_ANON_KEY").ifBlank {
+  "sb_publishable_A2v_-bSRxq1K0KDKXUjnCw_BiivScUp"
+}
 
 android {
   namespace = "com.example"
