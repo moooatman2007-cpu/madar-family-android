@@ -87,7 +87,7 @@ async function ensureParentIdentity(
       phone: (user.phone ?? (typeof userMetadata.phone === "string" ? userMetadata.phone : "")).trim() || null,
       email: user.email?.trim().toLowerCase() || null,
       status: "active",
-    }, { onConflict: "id" });
+    }, { onConflict: "id", ignoreDuplicates: true });
   if (profileError) throw new Error(`PARENT_PROFILE_UPSERT_FAILED: ${profileError.message}`);
 
   const { error: preferencesError } = await adminClient
@@ -97,7 +97,7 @@ async function ensureParentIdentity(
 
   const { error: roleError } = await adminClient
     .from("madar_user_role_state")
-    .upsert({ user_id: user.id, active_role: "PARENT" }, { onConflict: "user_id" });
+    .upsert({ user_id: user.id, active_role: "PARENT" }, { onConflict: "user_id", ignoreDuplicates: true });
   if (roleError) throw new Error(`PARENT_ROLE_UPSERT_FAILED: ${roleError.message}`);
 }
 
