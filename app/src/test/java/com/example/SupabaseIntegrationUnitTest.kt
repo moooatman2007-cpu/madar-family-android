@@ -212,6 +212,14 @@ class SupabaseIntegrationUnitTest {
     }
 
     @Test
+    fun `default client configuration points to live TeacherHub with a public publishable key`() {
+        assertEquals("https://oknpfsvmopdsgsfbbdcs.supabase.co", BuildConfig.SUPABASE_URL)
+        assertTrue(BuildConfig.SUPABASE_ANON_KEY.startsWith("sb_publishable_"))
+        assertFalse(BuildConfig.SUPABASE_ANON_KEY.startsWith("sb_secret_"))
+        assertTrue(SupabaseClientProvider.isConfigured)
+    }
+
+    @Test
     fun `BuildConfig never receives env example dummy values and matches isConfigured`() {
         assertFalse(BuildConfig.SUPABASE_URL.contains("YOUR_PROJECT", ignoreCase = true))
         assertFalse(BuildConfig.SUPABASE_URL.contains("placeholder", ignoreCase = true))
