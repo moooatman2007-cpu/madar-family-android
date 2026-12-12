@@ -408,19 +408,9 @@ class ParentDataViewModel(
         }
 
         val targetChildId = current.linkTargetChildId
-        val existingChildren = (_uiState.value.children as? ScreenUiState.Success)?.data.orEmpty()
-        if (targetChildId != null && existingChildren.none { it.id == targetChildId }) {
-            _uiState.update {
-                it.copy(
-                    linkCodeResult = LinkCodePreviewResult(
-                        validationState = LinkCodeValidationState.INVALID,
-                        message = "تعذر تحديد الابن المختار. حدّث قائمة الأبناء ثم حاول مرة أخرى.",
-                    ),
-                )
-            }
-            return
-        }
-
+        // The client only offers ids from the loaded child list (or the id returned by
+        // a just-completed redemption). The RPC remains the security boundary and checks
+        // can_parent_manage_family_student before it attaches any teacher record.
         val childrenLoaded = current.children is ScreenUiState.Success ||
             current.children is ScreenUiState.Empty
         if (!childrenLoaded) {
