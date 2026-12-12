@@ -9,6 +9,12 @@ interface AuthContract {
     suspend fun requestPasswordReset(identifier: String): ScreenUiState<String>
     suspend fun resendOtpCode(email: String): ScreenUiState<String>
     suspend fun verifyOtpCode(email: String, code: String): ScreenUiState<Boolean>
+    suspend fun requestLoginOtp(email: String): ScreenUiState<String> = resendOtpCode(email)
+    suspend fun setPasswordForCurrentUser(password: String): ScreenUiState<Unit> =
+        ScreenUiState.DataUnavailable(
+            title = "تعيين كلمة المرور غير متاح",
+            description = "تعذر تعيين كلمة مرور لهذا الحساب في وضع الاتصال الحالي.",
+        )
 }
 
 interface ParentDataRepository {
