@@ -407,6 +407,35 @@ class SupabaseParentRepository : ParentDataRepository {
     }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل المحادثات") }
     }
 
+    /**
+     * Loads one conversation for the open chat screen and marks incoming messages as read.
+     * Server-side RPCs enforce the current parent's relationship to this child/thread.
+     */
+    suspend fun getMessageThread(threadId: String): MessageThread? {
+        if (!SupabaseClientProvider.isConfigured || threadId.isBlank()) return null
+        return runCatching {
+            val thread = client.postgrest.rpc("get_parent_message_threads")
+                .decodeList<MessageThreadDto>()
+                .firstOrNull { it.threadId == threadId }
+                ?: return@runCatching null
+            runCatching {
+                client.postgrest.rpc(
+                    function = "mark_family_thread_read",
+                    parameters = buildJsonObject { put("p_thread_id", threadId) },
+                )
+            }
+            val messages = client.postgrest.rpc(
+                function = "get_family_thread_messages",
+                parameters = buildJsonObject {
+                    put("p_thread_id", threadId)
+                    put("p_limit", 50)
+                    put("p_offset", 0)
+                },
+            ).decodeList<FamilyMessageDto>()
+            MadarDtoMappers.mapMessages(thread, messages, selfIsStudent = false)
+        }.getOrNull()
+    }
+
     override suspend fun getPendingLinkRequests(): ScreenUiState<List<PendingLinkRequest>> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
@@ -522,7 +551,11 @@ class SupabaseParentRepository : ParentDataRepository {
     }
     }
 
-    suspend fun createOrOpenThread(familyStudentId: String, teacherId: String): Result<String> {
+    suspend fun createOrOpenThread(
+        familyStudentId: String,
+        teacherId: String,
+        allowStudentParticipation: Boolean,
+    ): Result<String> {
         if (!SupabaseClientProvider.isConfigured) {
             return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
         }
@@ -532,7 +565,7 @@ class SupabaseParentRepository : ParentDataRepository {
                 parameters = buildJsonObject {
                     put("p_family_student_id", familyStudentId)
                     put("p_teacher_id", teacherId)
-                    put("p_allow_student_participation", true)
+                    put("p_allow_student_participation", allowStudentParticipation)
                 },
             ).decodeAs<String>()
         }

@@ -205,6 +205,8 @@ internal object MadarDtoMappers {
         lastMessagePreview = threadDto.lastMessagePreview ?: "ابدأ المحادثة مع المعلم",
         lastTimestampLabel = threadDto.lastMessageAt?.take(16)?.replace("T", " ") ?: "",
         isMessagingBackendEnabled = true,
+        isThreadOpen = threadDto.status.equals("open", ignoreCase = true),
+        allowStudentParticipation = threadDto.allowStudentParticipation,
         messages = messages.reversed().map { msg ->
             val fromFamily = if (selfIsStudent) msg.senderRole == "STUDENT" else msg.senderRole == "PARENT"
             ChatMessage(
@@ -215,6 +217,7 @@ internal object MadarDtoMappers {
                 attachmentName = msg.attachmentPath?.substringAfterLast('/'),
                 attachmentPath = msg.attachmentPath,
                 deliveryStatusLabel = if (msg.readAt != null) "مقروءة" else "مرسلة",
+                senderRole = msg.senderRole.uppercase(),
             )
         },
     )

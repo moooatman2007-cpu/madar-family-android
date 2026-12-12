@@ -685,13 +685,13 @@ fun MadarAppRoot(
                                 teacherId = teacherId,
                                 uiState = uiState,
                                 onBack = { navController.popBackStack() },
-                                onOpenMessagingThread = { threadId ->
-                                    if (threadId.startsWith("new_")) {
-                                        dataViewModel.openOrCreateTeacherThread(studentId, teacherId) { realId ->
-                                            navController.navigate(MadarRoutes.messageThread(realId))
-                                        }
-                                    } else {
-                                        navController.navigate(MadarRoutes.messageThread(threadId))
+                                onOpenMessagingThread = { allowStudentParticipation ->
+                                    dataViewModel.openOrCreateTeacherThread(
+                                        studentId = studentId,
+                                        teacherId = teacherId,
+                                        allowStudentParticipation = allowStudentParticipation,
+                                    ) { realId ->
+                                        navController.navigate(MadarRoutes.messageThread(realId))
                                     }
                                 },
                             )
@@ -834,6 +834,7 @@ fun MadarAppRoot(
                                 threadId = threadId,
                                 uiState = uiState,
                                 onAttemptSend = { text, attachment -> dataViewModel.sendMessage(threadId, text, attachment) },
+                                onRefreshThread = { dataViewModel.refreshMessageThread(it) },
                                 onAttachmentSelected = { dataViewModel.selectMessageAttachment(it) },
                                 onOpenAttachment = { dataViewModel.openMessageAttachment(it) },
                                 onClearAttachmentUrl = { dataViewModel.clearAttachmentUrl() },
@@ -1076,6 +1077,7 @@ fun MadarAppRoot(
                                 threadId = threadId,
                                 uiState = studentUiState,
                                 onAttemptSend = { text, attachment -> studentDataViewModel.sendMessage(threadId, text, attachment) },
+                                onRefreshThread = { studentDataViewModel.refreshMessageThread(it) },
                                 onAttachmentSelected = { studentDataViewModel.selectMessageAttachment(it) },
                                 onOpenAttachment = { studentDataViewModel.openMessageAttachment(it) },
                                 onClearAttachmentUrl = { studentDataViewModel.clearAttachmentUrl() },

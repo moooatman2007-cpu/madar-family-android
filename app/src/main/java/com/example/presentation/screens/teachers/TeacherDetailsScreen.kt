@@ -16,12 +16,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -48,7 +55,7 @@ fun TeacherDetailsScreen(
     teacherId: String,
     uiState: ParentDashboardUiState,
     onBack: () -> Unit,
-    onOpenMessagingThread: (String) -> Unit,
+    onOpenMessagingThread: (Boolean) -> Unit,
 ) {
     BackHandler(onBack = onBack)
 
@@ -72,6 +79,10 @@ fun TeacherDetailsScreen(
         .filter { it.studentId == studentId && it.teacherId == teacherId }
     val thread = (uiState.messageThreads as? ScreenUiState.Success)?.data.orEmpty()
         .firstOrNull { it.studentId == studentId && it.teacherId == teacherId }
+    var showMessagingConsent by remember(studentId, teacherId) { mutableStateOf(false) }
+    var allowStudentParticipation by remember(studentId, teacherId, thread?.allowStudentParticipation) {
+        mutableStateOf(thread?.allowStudentParticipation ?: false)
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -153,8 +164,11 @@ fun TeacherDetailsScreen(
                     }
                     Spacer(Modifier.height(14.dp))
                     MadarSecondaryButton(
-                        text = if (teacher.isMessagingEnabled) "مراسلة المعلم" else "مركز التواصل مع المعلم",
-                        onClick = { onOpenMessagingThread(thread?.id ?: "new_${teacher.id}") },
+                        text = if (teacher.isMessagingEnabled) "مراسلة المعلم" else "فتح محادثة مع المعلم",
+                        onClick = {
+                            allowStudentParticipation = thread?.allowStudentParticipation ?: false
+                            showMessagingConsent = true
+                        },
                         leadingIcon = Icons.Rounded.ChatBubbleOutline,
                         tag = "teacher_open_messaging",
                     )
@@ -338,6 +352,63 @@ fun TeacherDetailsScreen(
                 }
             }
         }
+    }
+
+    if (showMessagingConsent) {
+        AlertDialog(
+            onDismissRequest = {
+                allowStudentParticipation = thread?.allowStudentParticipation ?: false
+                showMessagingConsent = false
+            },
+            title = { Text("فتح محادثة مع ${teacher?.teacherName ?: "المدرس"}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "ستكون هذه محادثة مشتركة بين ولي الأمر والمدرس. ويمكن للطالب المشاركة من حسابه إذا سمحت بذلك.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("parent_student_chat_consent_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Checkbox(
+                            checked = allowStudentParticipation,
+                            onCheckedChange = { allowStudentParticipation = it },
+                            modifier = Modifier.testTag("parent_student_chat_consent_checkbox"),
+                        )
+                        Text(
+                            "أسمح للطالب ${studentName} بالمشاركة في هذه المحادثة",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showMessagingConsent = false
+                        onOpenMessagingThread(allowStudentParticipation)
+                    },
+                    modifier = Modifier.testTag("parent_open_chat_confirm"),
+                ) {
+                    Text("فتح المحادثة")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        allowStudentParticipation = thread?.allowStudentParticipation ?: false
+                        showMessagingConsent = false
+                    },
+                    modifier = Modifier.testTag("parent_open_chat_cancel"),
+                ) {
+                    Text("إلغاء")
+                }
+            },
+        )
     }
 }
 
