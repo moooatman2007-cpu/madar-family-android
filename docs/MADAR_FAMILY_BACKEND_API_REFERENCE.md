@@ -91,5 +91,7 @@
 - `complete_family_notification_outbox_item(p_outbox_id, p_lease_token, p_status, p_error)` (`service_role` only)
 
 ### Edge Functions
-1. `POST /functions/v1/madar-family-auth-signup` — Body: `{ accountType: "PARENT" | "STUDENT", email, password, fullName?, phone?, studentInviteCode? }`
-2. `POST /functions/v1/dispatch-family-notifications` — Invoked by cron/worker (`service_role`), claims outbox items and dispatches FCM HTTP v1 notifications.
+1. `POST /functions/v1/madar-family-auth-signup` — Body: `{ accountType: "PARENT" | "STUDENT", email, password, fullName?, phone?, studentInviteCode? }`.
+2. Existing-account OTP actions use the same endpoint: `{ action: "REQUEST_LOGIN_OTP", email }` for passwordless login and `{ action: "RESEND_OTP", email }` to resend a parent verification code. Both actions use `shouldCreateUser: false`; they never create another account.
+3. After `verifyEmailOtp` creates an authenticated session, the app sets or repairs the password via authenticated `auth.modifyUser { password = newPassword }`. This is required for an OTP-only account that has no password credential.
+4. `POST /functions/v1/dispatch-family-notifications` — Invoked by cron/worker (`service_role`), claims outbox items and dispatches FCM HTTP v1 notifications.
