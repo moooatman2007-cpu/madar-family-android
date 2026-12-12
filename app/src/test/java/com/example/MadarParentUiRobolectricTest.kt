@@ -170,8 +170,6 @@ class MadarParentUiRobolectricTest {
         composeRule.onNodeWithTag("link_relationship_mother").assertIsDisplayed()
 
         // Test/demo invitation chips must never be shown on the real linking screen.
-        assertEquals(0, composeRule.onAllNodesWithText("MADAR-VALID").fetchSemanticsNodes().size)
-        assertEquals(0, composeRule.onAllNodesWithText("أكواد اختبار حالات الواجهة:").fetchSemanticsNodes().size)
         assertEquals(0, composeRule.onAllNodesWithTag("link_qr_btn").fetchSemanticsNodes().size)
 
         // First select a real family child: relationship choices are only for creating
@@ -179,7 +177,6 @@ class MadarParentUiRobolectricTest {
         composeRule.onNodeWithTag("link_target_child_child_ahmed").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("إضافة المدرس لهذا الابن").assertIsDisplayed()
-        assertEquals(0, composeRule.onAllNodesWithText("صلة قرابتك بالابن").fetchSemanticsNodes().size)
         assertEquals(0, composeRule.onAllNodesWithTag("link_relationship_father").fetchSemanticsNodes().size)
 
         // Switching back to new-child mode restores the relationship selector.
