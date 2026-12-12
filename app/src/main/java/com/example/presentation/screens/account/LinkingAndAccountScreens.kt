@@ -87,7 +87,10 @@ fun LinkChildScreen(
     val existingChildren = (uiState.children as? ScreenUiState.Success)?.data.orEmpty()
     val childrenReady = uiState.children is ScreenUiState.Success || uiState.children is ScreenUiState.Empty
     val selectedChild = existingChildren.firstOrNull { it.id == uiState.linkTargetChildId }
+    val targetChildCanBeManaged =
+        uiState.linkTargetChildId == null || selectedChild?.canManageLinks == true
     val canRedeem = childrenReady &&
+        targetChildCanBeManaged &&
         uiState.linkCodeInput.count { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' } >= 8 &&
         !uiState.isRedeemingLinkCode
 
@@ -168,10 +171,15 @@ fun LinkChildScreen(
                         existingChildren.forEach { child ->
                             AssistChip(
                                 onClick = { onSelectTargetChild(child.id) },
+                                enabled = child.canManageLinks,
                                 modifier = Modifier.testTag("link_target_child_${child.id}"),
                                 label = {
                                     Text(
-                                        if (uiState.linkTargetChildId == child.id) "✓ ${child.fullName} • ${child.teachersCount} مدرس" else "${child.fullName} • ${child.teachersCount} مدرس",
+                                        when {
+                                            !child.canManageLinks -> "${child.fullName} • متابعة فقط"
+                                            uiState.linkTargetChildId == child.id -> "✓ ${child.fullName} • ${child.teachersCount} مدرس"
+                                            else -> "${child.fullName} • ${child.teachersCount} مدرس"
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                     )
                                 },
@@ -224,7 +232,7 @@ fun LinkChildScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    } else if (selectedChild != null) {
+                    } else if (selectedChild != null && selectedChild.canManageLinks) {
                         Spacer(Modifier.height(10.dp))
                         MadarBadge(
                             text = "إضافة مدرس إلى ${selectedChild.fullName}",
@@ -235,6 +243,18 @@ fun LinkChildScreen(
                             text = "سيظل الابن نفسه داخل حسابك، وستظهر له علاقة مدرس جديدة بجانب المدرسين الحاليين.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else if (uiState.linkTargetChildId != null) {
+                        Spacer(Modifier.height(10.dp))
+                        MadarBadge(
+                            text = "صلاحية متابعة فقط",
+                            tone = MadarBadgeTone.WARNING,
+                            showDot = true,
+                        )
+                        Text(
+                            text = "هذا الحساب لا يملك صلاحية إضافة مدرس لهذا الابن. اطلب من ولي الأمر الأساسي إدارة الربط من حسابه.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
                         )
                     }
 
