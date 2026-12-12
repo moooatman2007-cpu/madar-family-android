@@ -406,6 +406,8 @@ data class MessageThread(
     val messages: List<ChatMessage> = emptyList(),
     /** A closed thread remains readable but does not accept new replies. */
     val isThreadOpen: Boolean = true,
+    /** Whether the parent has explicitly allowed the linked student to join. */
+    val allowStudentParticipation: Boolean = false,
 )
 
 data class PendingLinkRequest(
