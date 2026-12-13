@@ -146,6 +146,61 @@ data class OfflineSnapshotResult<T>(
     val fetchedAtMillis: Long,
 )
 
+internal class OfflineSnapshotStore(
+    private val dao: OfflineSnapshotDao,
+    private val cipher: AtRestCipher,
+) {
+    suspend fun <T> readThrough(
+        accountId: String,
+        role: String,
+        cacheKey: String,
+        serializer: KSerializer<T>,
+        json: Json,
+        maxAgeMillis: Long,
+        remote: suspend () -> T,
+    ): OfflineSnapshotResult<T> {
+        try {
+            val freshValue = remote()
+            val now = System.currentTimeMillis()
+            runCatching {
+                val encoded = json.encodeToString(serializer, freshValue)
+                dao.upsert(
+                    OfflineSnapshotEntity(
+                        accountId = accountId,
+                        role = role,
+                        cacheKey = cacheKey,
+                        encryptedPayload = cipher.encrypt(encoded.encodeToByteArray()),
+                        updatedAtMillis = now,
+                    ),
+                )
+            }
+            return OfflineSnapshotResult(freshValue, servedFromCache = false, fetchedAtMillis = now)
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
+
+            val cached = dao.find(accountId, role, cacheKey) ?: throw error
+            val age = System.currentTimeMillis() - cached.updatedAtMillis
+            if (age < 0 || age > maxAgeMillis) throw error
+
+            val decoded = runCatching {
+                val clearPayload = cipher.decrypt(cached.encryptedPayload).decodeToString()
+                json.decodeFromString(serializer, clearPayload)
+            }.getOrElse {
+                // A damaged or invalidated Keystore entry must never be treated as usable data.
+                runCatching { dao.delete(accountId, role, cacheKey) }
+                throw error
+            }
+
+            return OfflineSnapshotResult(
+                value = decoded,
+                servedFromCache = true,
+                fetchedAtMillis = cached.updatedAtMillis,
+            )
+        }
+    }
+}
+
 object MadarOfflineCache {
     private const val DATABASE_NAME = "madar_family_offline.db"
     private const val CACHE_KEY_ALIAS = "madar_family_offline_snapshots_v1"
@@ -180,46 +235,15 @@ object MadarOfflineCache {
         val dao = requireNotNull(database) {
             "Madar offline cache was not initialized. Call SupabaseClientProvider.init(context) first."
         }.offlineSnapshotDao()
-
-        try {
-            val freshValue = remote()
-            val now = System.currentTimeMillis()
-            runCatching {
-                val encoded = json.encodeToString(serializer, freshValue)
-                dao.upsert(
-                    OfflineSnapshotEntity(
-                        accountId = accountId,
-                        role = role,
-                        cacheKey = cacheKey,
-                        encryptedPayload = cipher.encrypt(encoded.encodeToByteArray()),
-                        updatedAtMillis = now,
-                    ),
-                )
-            }
-            return OfflineSnapshotResult(freshValue, servedFromCache = false, fetchedAtMillis = now)
-        } catch (error: Throwable) {
-            if (error is CancellationException) throw error
-            if (!isConnectivityFailure(error)) throw error
-
-            val cached = dao.find(accountId, role, cacheKey) ?: throw error
-            val age = System.currentTimeMillis() - cached.updatedAtMillis
-            if (age < 0 || age > maxAgeMillis) throw error
-
-            val decoded = runCatching {
-                val clearPayload = cipher.decrypt(cached.encryptedPayload).decodeToString()
-                json.decodeFromString(serializer, clearPayload)
-            }.getOrElse {
-                // A damaged or invalidated Keystore entry must never be treated as usable data.
-                runCatching { dao.delete(accountId, role, cacheKey) }
-                throw error
-            }
-
-            return OfflineSnapshotResult(
-                value = decoded,
-                servedFromCache = true,
-                fetchedAtMillis = cached.updatedAtMillis,
-            )
-        }
+        return OfflineSnapshotStore(dao, cipher).readThrough(
+            accountId = accountId,
+            role = role,
+            cacheKey = cacheKey,
+            serializer = serializer,
+            json = json,
+            maxAgeMillis = maxAgeMillis,
+            remote = remote,
+        )
     }
 
     suspend fun purgeExpiredSnapshots(maxAgeMillis: Long = DEFAULT_MAX_AGE_MILLIS) {
