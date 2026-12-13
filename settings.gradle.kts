@@ -14,7 +14,8 @@ pluginManagement {
   }
 }
 
-plugins { id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0" }
+// JDK 17 is provisioned by Android Studio and GitHub Actions; this project does not
+// declare Java toolchains, so avoid resolving an unnecessary Foojay plugin at configuration time.
 
 dependencyResolutionManagement {
   repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
