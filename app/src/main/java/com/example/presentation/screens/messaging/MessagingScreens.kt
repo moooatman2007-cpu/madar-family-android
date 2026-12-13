@@ -3,7 +3,10 @@ package com.example.presentation.screens.messaging
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.widget.Toast
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.compose.foundation.clickable
@@ -37,6 +40,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.components.MadarAvatar
@@ -56,6 +61,7 @@ import com.example.core.components.MadarCard
 import com.example.core.components.MadarChatComposer
 import com.example.core.components.MadarChatMessageBubble
 import com.example.core.components.MadarChatTopBar
+import com.example.core.components.MadarVoiceRecorder
 import com.example.core.components.Madar3DIcon
 import com.example.core.components.loadMessageAttachment
 import com.example.core.components.MadarSearchBar
@@ -206,6 +212,7 @@ fun MessageThreadScreen(
     onOpenAttachment: (String) -> Unit,
     onClearAttachmentUrl: () -> Unit,
     onDismissBlockedNotice: () -> Unit,
+    onToggleReaction: (String, String) -> Unit,
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -246,6 +253,32 @@ fun MessageThreadScreen(
         }
     }
     val context = LocalContext.current
+    val recorder = remember(context) { MadarVoiceRecorder(context) }
+    var isRecording by remember(threadId) { mutableStateOf(false) }
+    val recordPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            runCatching { recorder.start(); isRecording = true }
+                .onFailure { Toast.makeText(context, "تعذر بدء التسجيل الصوتي.", Toast.LENGTH_SHORT).show() }
+        } else {
+            Toast.makeText(context, "اسمح باستخدام الميكروفون لتسجيل رسالة صوتية.", Toast.LENGTH_SHORT).show()
+        }
+    }
+    val toggleVoiceRecording: () -> Unit = {
+        if (isRecording) {
+            val voice = recorder.stop()
+            isRecording = false
+            if (voice != null) onAttachmentSelected(voice)
+            else Toast.makeText(context, "التسجيل قصير جدًا أو تعذر حفظه.", Toast.LENGTH_SHORT).show()
+        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            runCatching { recorder.start(); isRecording = true }
+                .onFailure { Toast.makeText(context, "تعذر بدء التسجيل الصوتي.", Toast.LENGTH_SHORT).show() }
+        } else {
+            recordPermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    DisposableEffect(recorder) {
+        onDispose { recorder.cancel() }
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val attachment = runCatching { loadMessageAttachment(context, uri) }.getOrNull()
@@ -280,12 +313,14 @@ fun MessageThreadScreen(
                 attachmentName = uiState.selectedMessageAttachment?.fileName,
                 attachmentSizeLabel = uiState.selectedMessageAttachment?.let { "${(it.byteSize + 1023) / 1024} ك.ب" },
                 onPickAttachment = {
-                    picker.launch(arrayOf("image/jpeg", "image/png", "image/webp", "application/pdf"))
+                    picker.launch(arrayOf("image/jpeg", "image/png", "image/webp", "application/pdf", "audio/*"))
                 },
                 onClearAttachment = { onAttachmentSelected(null) },
                 onSend = {
-                    val messageText = draft.trim()
-                    if (messageText.isNotEmpty()) {
+                    val messageText = draft.trim().ifBlank {
+                        if (uiState.selectedMessageAttachment?.isAudio == true) "رسالة صوتية" else "مرفق"
+                    }
+                    if (draft.isNotBlank() || uiState.selectedMessageAttachment != null) {
                         pendingDraft = messageText
                         messageCountAtSubmit = messageCount
                         onAttemptSend(messageText, uiState.selectedMessageAttachment)
@@ -301,6 +336,8 @@ fun MessageThreadScreen(
                 inputTag = "message_draft_input",
                 attachmentTag = "message_attachment_btn",
                 sendTag = "message_send_btn",
+                onRecordVoice = toggleVoiceRecording,
+                isRecording = isRecording,
             )
         },
         modifier = Modifier.testTag("message_thread_screen"),
@@ -385,6 +422,7 @@ fun MessageThreadScreen(
                             ownBubbleColor = MaterialTheme.colorScheme.primary,
                             ownContentColor = MaterialTheme.colorScheme.onPrimary,
                             onOpenAttachment = onOpenAttachment,
+                            onToggleReaction = onToggleReaction,
                         )
                     }
                 }
