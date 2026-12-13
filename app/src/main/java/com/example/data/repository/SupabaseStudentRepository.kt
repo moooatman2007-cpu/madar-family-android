@@ -514,7 +514,7 @@ class SupabaseStudentRepository(
         if (!SupabaseClientProvider.isConfigured) {
             return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
         }
-        if (!attachment.isAllowed()) {
+        if (!attachment.isAllowedForHomework()) {
             return Result.failure(IllegalArgumentException("نوع الملف أو حجمه غير مسموح. الحد الأقصى 5 ميجابايت."))
         }
 
