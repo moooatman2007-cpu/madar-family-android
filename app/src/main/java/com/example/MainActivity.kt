@@ -36,7 +36,8 @@ class MainActivity : ComponentActivity() {
      * Import it before Compose starts, then notify an already-running ViewModel.
      */
     private fun handleAuthDeepLink(incomingIntent: Intent?) {
-        val callback = incomingIntent?.data ?: return
+        val authIntent = incomingIntent ?: return
+        val callback = authIntent.data ?: return
         if (
             callback.scheme != SupabaseClientProvider.AUTH_REDIRECT_SCHEME ||
             callback.host != SupabaseClientProvider.AUTH_REDIRECT_HOST
@@ -48,7 +49,7 @@ class MainActivity : ComponentActivity() {
         }
 
         runCatching {
-            SupabaseClientProvider.client.handleDeeplinks(incomingIntent) {
+            SupabaseClientProvider.client.handleDeeplinks(authIntent) {
                 SupabaseClientProvider.notifyAuthSessionImported()
                 Log.i(TAG, "Madar Family authentication session imported.")
             }
