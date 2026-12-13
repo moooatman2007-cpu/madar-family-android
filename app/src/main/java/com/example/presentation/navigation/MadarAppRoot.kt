@@ -32,8 +32,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,6 +52,8 @@ import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import com.example.data.MadarNetworkMonitor
+import com.example.data.MadarOfflineSyncScheduler
 import com.example.core.components.MadarBottomBar
 import com.example.core.components.MadarBottomTab
 import com.example.core.components.Madar3DIcon
@@ -171,6 +176,49 @@ fun MadarAppRoot(
     val authState by sessionViewModel.authState.collectAsStateWithLifecycle()
     val uiState by dataViewModel.uiState.collectAsStateWithLifecycle()
     val studentUiState by studentDataViewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val isNetworkOnline by MadarNetworkMonitor.isOnline.collectAsStateWithLifecycle()
+    val wasOffline = remember { mutableStateOf(false) }
+
+    LaunchedEffect(
+        sessionState.isAuthenticatedOrPreview,
+        sessionState.activeRole,
+        sessionState.verifiedStudentId,
+    ) {
+        val hasLiveVerifiedSession = sessionState.verifiedSession?.let { verified ->
+            !verified.isPreviewMode && !verified.userId.startsWith("unconfigured_")
+        } == true
+        if (sessionState.isAuthenticatedOrPreview &&
+            hasLiveVerifiedSession &&
+            (sessionState.activeRole == AccountRole.PARENT ||
+                (sessionState.activeRole == AccountRole.STUDENT && !sessionState.verifiedStudentId.isNullOrBlank()))
+        ) {
+            MadarOfflineSyncScheduler.requestImmediateRefresh(context)
+        }
+    }
+
+    LaunchedEffect(
+        isNetworkOnline,
+        sessionState.isAuthenticatedOrPreview,
+        sessionState.activeRole,
+        sessionState.selectedChildId,
+        sessionState.verifiedStudentId,
+    ) {
+        when (isNetworkOnline) {
+            false -> wasOffline.value = true
+            true -> {
+                if (wasOffline.value && sessionState.isAuthenticatedOrPreview) {
+                    when (sessionState.activeRole) {
+                        AccountRole.PARENT -> dataViewModel.refresh(sessionState.selectedChildId)
+                        AccountRole.STUDENT -> studentDataViewModel.refresh()
+                        null -> Unit
+                    }
+                }
+                wasOffline.value = false
+            }
+            null -> Unit
+        }
+    }
 
     LaunchedEffect(
         sessionState.isPreviewMode,
@@ -181,11 +229,14 @@ fun MadarAppRoot(
         sessionState.isAuthenticatedOrPreview,
     ) {
         if (!sessionState.isAuthenticatedOrPreview) {
+            // A signed-out session must not retain either role's previously loaded data.
+            dataViewModel.clearSessionData()
             studentDataViewModel.clearSessionData()
             return@LaunchedEffect
         }
         when (sessionState.activeRole) {
             AccountRole.PARENT -> {
+                // Keep the role boundary strict even when both ViewModels remain in the same Activity.
                 studentDataViewModel.clearSessionData()
                 dataViewModel.syncWithSession(
                     isPreviewMode = sessionState.isPreviewMode,
@@ -194,6 +245,7 @@ fun MadarAppRoot(
                 )
             }
             AccountRole.STUDENT -> {
+                dataViewModel.clearSessionData()
                 val sid = sessionState.verifiedStudentId
                 if (!sid.isNullOrBlank()) {
                     studentDataViewModel.syncWithSession(
@@ -201,9 +253,14 @@ fun MadarAppRoot(
                         boundStudentId = sid,
                         simulation = sessionState.stateSimulation,
                     )
+                } else {
+                    studentDataViewModel.clearSessionData()
                 }
             }
-            null -> Unit
+            null -> {
+                dataViewModel.clearSessionData()
+                studentDataViewModel.clearSessionData()
+            }
         }
     }
 
@@ -971,6 +1028,9 @@ fun MadarAppRoot(
                                 onOpenAttachment = { dataViewModel.openMessageAttachment(it) },
                                 onClearAttachmentUrl = { dataViewModel.clearAttachmentUrl() },
                                 onDismissBlockedNotice = { dataViewModel.dismissMessagingNotice() },
+                                onToggleReaction = { messageId, emoji -> dataViewModel.toggleMessageReaction(threadId, messageId, emoji) },
+                                onStartRealtime = { dataViewModel.startMessageRealtime(it) },
+                                onStopRealtime = { dataViewModel.stopMessageRealtime(it) },
                                 onBack = { navController.popBackStack() },
                             )
                         }
@@ -1271,6 +1331,9 @@ fun MadarAppRoot(
                                 onOpenAttachment = { studentDataViewModel.openMessageAttachment(it) },
                                 onClearAttachmentUrl = { studentDataViewModel.clearAttachmentUrl() },
                                 onDismissBlockedNotice = { studentDataViewModel.dismissMessagingNotice() },
+                                onToggleReaction = { messageId, emoji -> studentDataViewModel.toggleMessageReaction(threadId, messageId, emoji) },
+                                onStartRealtime = { studentDataViewModel.startMessageRealtime(it) },
+                                onStopRealtime = { studentDataViewModel.stopMessageRealtime(it) },
                                 onBack = { navController.popBackStack() },
                             )
                         }

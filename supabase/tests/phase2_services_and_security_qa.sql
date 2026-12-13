@@ -45,7 +45,10 @@ BEGIN
 END $$;
 
 -- Seed organizations, grades, groups, group_days, and 3 teacher records for Ahmed + 1 unrelated student
-UPDATE public.teachers SET subject = 'الرياضيات', center_name = 'مركز النخبة' WHERE id = '11111111-1111-1111-1111-111111111111';
+UPDATE public.teachers
+SET subject = 'الرياضيات',
+    center_name = 'مركز النخبة'
+WHERE id = '11111111-1111-1111-1111-111111111111';
 UPDATE public.teachers SET subject = 'الفيزياء', center_name = 'سنتر المستقبل' WHERE id = '22222222-2222-2222-2222-222222222222';
 UPDATE public.teachers SET subject = 'اللغة العربية', center_name = 'مركز البيان' WHERE id = '33333333-3333-3333-3333-333333333333';
 
@@ -151,7 +154,7 @@ INSERT INTO public.monthly_reports (teacher_id, student_id, month, year, teacher
 
 INSERT INTO public.lesson_payments (teacher_id, student_id, year, month, amount, is_paid, organization_id) VALUES
     ('11111111-1111-1111-1111-111111111111', 'a0000001-0000-0000-0000-000000000001', 2026, 12, 400, false, 'aaaa1111-1111-1111-1111-111111111111'),
-    ('22222222-2222-2222-2222-222222222222', 'b0000001-0000-0000-0000-000000000001', 2026, 12, 350, true, 'bbbb2222-2222-2222-2222-222222222222');
+    ('22222222-2222-2222-2222-222222222222', 'b0000001-0000-0000-0000-000000000001', 2026, 12, 350, false, 'bbbb2222-2222-2222-2222-222222222222');
 
 -- ============================================================================
 -- 4. Test Announcements, Messaging, Parent APIs, Student APIs, Outbox & Isolation
@@ -162,11 +165,31 @@ DECLARE
     v_ahmed_fs uuid;
     v_thread_id uuid;
     v_msg_id uuid;
+    v_client_request_id uuid;
+    v_idem_msg_a uuid;
+    v_idem_msg_b uuid;
+    v_attachment_id uuid;
+    v_homework_id uuid;
+    v_homework_submission_a uuid;
+    v_homework_submission_b uuid;
+    v_homework_storage_path text;
     v_cnt integer;
     v_dash record;
     v_outbox record;
 BEGIN
-    SELECT id INTO v_ahmed_fs FROM public.family_students WHERE student_user_id = '77777777-7777-7777-7777-777777777777';
+    SELECT psl.family_student_id INTO v_ahmed_fs
+    FROM public.parent_student_links psl
+    WHERE psl.parent_id = '44444444-4444-4444-4444-444444444444'
+      AND psl.status = 'active'
+    ORDER BY psl.created_at
+    LIMIT 1;
+    IF v_ahmed_fs IS NULL OR NOT EXISTS (
+        SELECT 1 FROM public.family_students fs
+        WHERE fs.id = v_ahmed_fs
+          AND fs.student_user_id = '77777777-7777-7777-7777-777777777777'
+    ) THEN
+        RAISE EXCEPTION 'FAIL ParentStudentBinding: expected the linked student account on the active parent child link';
+    END IF;
 
     -- Teacher A publishes announcement for group g0000001
     PERFORM set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
@@ -197,6 +220,33 @@ BEGIN
     SELECT public.create_family_message_thread(v_ahmed_fs, '11111111-1111-1111-1111-111111111111', true) INTO v_thread_id;
     SELECT public.send_family_message(v_thread_id, 'السلام عليكم، كيف مستوى أحمد هذا الأسبوع؟', NULL) INTO v_msg_id;
 
+    -- Retrying the same offline client request must return the same message, not create a duplicate.
+    v_client_request_id := gen_random_uuid();
+    SELECT public.send_family_message_idempotent(
+        v_thread_id, 'رسالة محفوظة دون اتصال', v_client_request_id, NULL
+    ) INTO v_idem_msg_a;
+    SELECT public.send_family_message_idempotent(
+        v_thread_id, 'رسالة محفوظة دون اتصال', v_client_request_id, NULL
+    ) INTO v_idem_msg_b;
+    IF v_idem_msg_a <> v_idem_msg_b THEN
+        RAISE EXCEPTION 'FAIL OfflineMessageIdempotency: retry returned a different message id';
+    END IF;
+    SELECT count(*) INTO v_cnt
+    FROM public.family_messages
+    WHERE sender_user_id = '44444444-4444-4444-4444-444444444444'
+      AND client_request_id = v_client_request_id;
+    IF v_cnt <> 1 THEN
+        RAISE EXCEPTION 'FAIL OfflineMessageIdempotency: expected one message row, got %', v_cnt;
+    END IF;
+    BEGIN
+        PERFORM public.send_family_message_idempotent(
+            v_thread_id, 'different payload', v_client_request_id, NULL
+        );
+        RAISE EXCEPTION 'FAIL OfflineMessagePayloadGuard: reused request id accepted different content';
+    EXCEPTION WHEN invalid_parameter_value THEN
+        NULL;
+    END;
+
     -- Teacher A replies
     RESET ROLE;
     PERFORM set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
@@ -213,15 +263,41 @@ BEGIN
     EXCEPTION WHEN insufficient_privilege THEN
         NULL;
     END;
+    -- Teacher B must not be able to read Teacher A's family conversation either.
+    BEGIN
+        PERFORM * FROM public.get_family_thread_messages(v_thread_id, 50, 0);
+        RAISE EXCEPTION 'FAIL MsgReadScope: Teacher B read Teacher A family thread!';
+    EXCEPTION WHEN insufficient_privilege THEN
+        NULL;
+    END;
+    -- A second unrelated parent cannot replay the request or access the thread.
+    RESET ROLE;
+    PERFORM set_config('request.jwt.claim.sub', '66666666-6666-6666-6666-666666666666', true);
+    SET LOCAL ROLE authenticated;
+    BEGIN
+        PERFORM public.send_family_message_idempotent(
+            v_thread_id, 'رسالة محفوظة دون اتصال', gen_random_uuid(), NULL
+        );
+        RAISE EXCEPTION 'FAIL OfflineMessageIsolation: unrelated parent sent to another family';
+    EXCEPTION WHEN insufficient_privilege THEN
+        NULL;
+    END;
 
     -- Verify Parent Dashboard, Multi-teacher Aggregation, Payments & Announcements
     RESET ROLE;
     PERFORM set_config('request.jwt.claim.sub', '44444444-4444-4444-4444-444444444444', true);
     SET LOCAL ROLE authenticated;
 
+    IF NOT public.is_parent_of_family_student(v_ahmed_fs) THEN
+        RAISE EXCEPTION 'FAIL ParentLink: parent should retain its active child relationship';
+    END IF;
+
     SELECT * INTO v_dash FROM public.get_parent_dashboard_summary();
     IF v_dash.children_count <> 1 OR v_dash.linked_teachers_count <> 3 OR v_dash.overdue_homework_count <> 1 THEN
         RAISE EXCEPTION 'FAIL ParentDash: %', v_dash;
+    END IF;
+    IF NOT public.is_parent_of_family_student(v_ahmed_fs) THEN
+        RAISE EXCEPTION 'FAIL ParentLink: dashboard call changed the parent-child authorization context';
     END IF;
 
     SELECT count(*) INTO v_cnt FROM public.get_parent_attendance(v_ahmed_fs);
@@ -269,12 +345,91 @@ BEGIN
         NULL;
     END;
 
+    -- Student identity is server-bound. Student-only RPCs must reject teacher and anonymous identities.
+    BEGIN
+        PERFORM public.get_parent_children();
+        RAISE EXCEPTION 'FAIL StuParentScope: Student accessed parent child directory!';
+    EXCEPTION WHEN insufficient_privilege THEN
+        NULL;
+    END;
+
+    SELECT count(*) INTO v_cnt FROM public.get_student_attendance(NULL, NULL, NULL, NULL, 50, 0);
+    IF v_cnt <> 2 THEN RAISE EXCEPTION 'FAIL StuAttendanceScope: expected only the linked student''s rows, got %', v_cnt; END IF;
+
+    SELECT count(*) INTO v_cnt FROM public.get_student_homework(NULL, NULL, NULL, NULL, 50, 0);
+    IF v_cnt <> 2 THEN RAISE EXCEPTION 'FAIL StuHomeworkScope: expected 2 homework rows across the linked teachers, got %', v_cnt; END IF;
+
+    -- The student role has no raw-table path to sibling/family ownership records.
+    SELECT count(*) INTO v_cnt FROM public.family_students;
+    IF v_cnt <> 1 THEN RAISE EXCEPTION 'FAIL StuRawFamilyScope: expected only the bound family student row, got %', v_cnt; END IF;
+
     -- Verify Unrelated Parent sees 0 of Ahmed's data!
     RESET ROLE;
     PERFORM set_config('request.jwt.claim.sub', '66666666-6666-6666-6666-666666666666', true);
     SET LOCAL ROLE authenticated;
     SELECT count(*) INTO v_cnt FROM public.get_parent_notifications(30, 0);
     IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL Isolation: other_parent saw notifications!'; END IF;
+
+    -- Cross-family isolation for all key parent read surfaces.
+    -- Scoped RPCs deliberately raise 42501 when the child is not linked; assert denial.
+    SELECT count(*) INTO v_cnt FROM public.get_parent_children();
+    IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationChildren: unrelated parent saw child records (%).', v_cnt; END IF;
+
+    BEGIN
+        PERFORM 1 FROM public.get_parent_attendance(v_ahmed_fs);
+        RAISE EXCEPTION 'FAIL IsolationAttendance: unrelated parent was not denied.';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+
+    BEGIN
+        PERFORM 1 FROM public.get_parent_homework(v_ahmed_fs);
+        RAISE EXCEPTION 'FAIL IsolationHomework: unrelated parent was not denied.';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+
+    BEGIN
+        PERFORM 1 FROM public.get_parent_exams(v_ahmed_fs);
+        RAISE EXCEPTION 'FAIL IsolationExams: unrelated parent was not denied.';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+
+    BEGIN
+        PERFORM 1 FROM public.get_parent_schedule(v_ahmed_fs);
+        RAISE EXCEPTION 'FAIL IsolationSchedule: unrelated parent was not denied.';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+
+    BEGIN
+        PERFORM 1 FROM public.get_parent_announcements(v_ahmed_fs);
+        RAISE EXCEPTION 'FAIL IsolationAnnouncements: unrelated parent was not denied.';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+
+    BEGIN
+        PERFORM 1 FROM public.get_parent_payments(v_ahmed_fs);
+        RAISE EXCEPTION 'FAIL IsolationPayments: unrelated parent was not denied.';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+
+    BEGIN
+        PERFORM 1 FROM public.get_parent_child_reports(v_ahmed_fs, NULL, NULL, 30, 0);
+        RAISE EXCEPTION 'FAIL IsolationReports: unrelated parent was not denied.';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+
+    SELECT count(*) INTO v_cnt FROM public.family_students;
+    IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationRawFamily: unrelated parent saw family student rows (%).', v_cnt; END IF;
+
+    SELECT count(*) INTO v_cnt FROM public.student_teacher_links;
+    IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationRawTeacherLinks: unrelated parent saw student-teacher links (%).', v_cnt; END IF;
+
+    -- Sensitive Family RPCs must not be executable by anon.
+    IF has_function_privilege('anon', 'public.get_parent_children()', 'EXECUTE') THEN
+        RAISE EXCEPTION 'FAIL AnonParentRPC: anon can execute get_parent_children.';
+    END IF;
+    IF has_function_privilege('anon', 'public.get_student_teachers()', 'EXECUTE') THEN
+        RAISE EXCEPTION 'FAIL AnonStudentRPC: anon can execute get_student_teachers.';
+    END IF;
 
     -- Verify Outbox worker claim & completion (as service_role / postgres)
     RESET ROLE;
@@ -288,25 +443,86 @@ BEGIN
     SELECT count(*) INTO v_cnt FROM public.family_notification_outbox WHERE status = 'ACCEPTED_BY_FCM';
     IF v_cnt = 0 THEN RAISE EXCEPTION 'FAIL OutboxComplete: Expected ACCEPTED_BY_FCM items'; END IF;
 
+    -- Resolve the seeded homework id with the test database owner after RESET ROLE.
+    -- The actual mutation below is then executed under the bound student's RLS context.
+    RESET ROLE;
+    SELECT h.id INTO v_homework_id
+    FROM public.student_teacher_links stl
+    JOIN public.homework h
+      ON h.student_id = stl.teacher_student_id AND h.teacher_id = stl.teacher_id
+    WHERE stl.family_student_id = v_ahmed_fs
+      AND stl.status = 'active'
+    ORDER BY h.created_at
+    LIMIT 1;
+    IF v_homework_id IS NULL THEN
+        RAISE EXCEPTION 'FAIL OfflineHomeworkSetup: no linked homework found';
+    END IF;
+
+    -- Now execute the replay as the actual bound student.
+    RESET ROLE;
+    PERFORM set_config('request.jwt.claim.sub', '77777777-7777-7777-7777-777777777777', true);
+    SET LOCAL ROLE authenticated;
+    v_homework_storage_path := v_ahmed_fs::text || '/' || v_homework_id::text ||
+        '/77777777-7777-7777-7777-777777777777/' || gen_random_uuid()::text || '_offline.pdf';
+    INSERT INTO storage.objects (bucket_id, name)
+    VALUES ('family-homework-submissions', v_homework_storage_path);
+    SELECT public.submit_student_homework(
+        v_homework_id, v_homework_storage_path, 'offline.pdf', 'application/pdf', 1024, NULL
+    ) INTO v_homework_submission_a;
+    SELECT public.submit_student_homework(
+        v_homework_id, v_homework_storage_path, 'offline.pdf', 'application/pdf', 1024, NULL
+    ) INTO v_homework_submission_b;
+    IF v_homework_submission_a <> v_homework_submission_b THEN
+        RAISE EXCEPTION 'FAIL OfflineHomeworkIdempotency: retry returned a different submission id';
+    END IF;
+    SELECT count(*) INTO v_cnt
+    FROM public.homework_submissions
+    WHERE storage_path = v_homework_storage_path;
+    IF v_cnt <> 1 THEN
+        RAISE EXCEPTION 'FAIL OfflineHomeworkIdempotency: expected one submission row, got %', v_cnt;
+    END IF;
+
     -- Storage & Attachment Security Tests (Phase 3)
     -- 1. Authorized parent uploads to <thread_id>/<parent_uid>/doc.pdf
+    RESET ROLE;
     PERFORM set_config('request.jwt.claim.sub', '44444444-4444-4444-4444-444444444444', true);
+    SET LOCAL ROLE authenticated;
     SET LOCAL ROLE authenticated;
     INSERT INTO storage.objects (bucket_id, name)
     VALUES ('family-message-attachments', v_thread_id::text || '/44444444-4444-4444-4444-444444444444/report.pdf');
-    PERFORM public.register_family_message_attachment(
+    -- Attach the object to a message before registering its metadata.
+    SELECT public.send_family_message(
+        v_thread_id,
+        'مرفق اختبار التخزين',
+        v_thread_id::text || '/44444444-4444-4444-4444-444444444444/report.pdf'
+    ) INTO v_msg_id;
+    SELECT public.register_family_message_attachment(
         v_msg_id,
         v_thread_id::text || '/44444444-4444-4444-4444-444444444444/report.pdf',
         'report.pdf',
         'application/pdf',
         102400
-    );
+    ) INTO v_attachment_id;
+    IF public.register_family_message_attachment(
+        v_msg_id,
+        v_thread_id::text || '/44444444-4444-4444-4444-444444444444/report.pdf',
+        'report.pdf',
+        'application/pdf',
+        102400
+    ) <> v_attachment_id THEN
+        RAISE EXCEPTION 'FAIL OfflineAttachmentIdempotency: retry returned a different attachment id';
+    END IF;
 
-    -- 2. Oversized (>5MB) and unsupported MIME must fail check constraint
+    -- 2. Oversized (>5MB) and unsupported MIME must fail metadata validation.
+    -- Each message must own the exact attachment path being tested.
+    v_homework_storage_path := v_thread_id::text || '/44444444-4444-4444-4444-444444444444/huge.pdf';
+    SELECT public.send_family_message(
+        v_thread_id, 'اختبار حجم مرفق غير صالح', v_homework_storage_path
+    ) INTO v_msg_id;
     BEGIN
         PERFORM public.register_family_message_attachment(
             v_msg_id,
-            v_thread_id::text || '/44444444-4444-4444-4444-444444444444/huge.pdf',
+            v_homework_storage_path,
             'huge.pdf',
             'application/pdf',
             6000000
@@ -316,10 +532,14 @@ BEGIN
         NULL;
     END;
 
+    v_homework_storage_path := v_thread_id::text || '/44444444-4444-4444-4444-444444444444/evil.exe';
+    SELECT public.send_family_message(
+        v_thread_id, 'اختبار نوع مرفق غير مسموح', v_homework_storage_path
+    ) INTO v_msg_id;
     BEGIN
         PERFORM public.register_family_message_attachment(
             v_msg_id,
-            v_thread_id::text || '/44444444-4444-4444-4444-444444444444/evil.exe',
+            v_homework_storage_path,
             'evil.exe',
             'application/x-msdownload',
             1024
@@ -374,11 +594,29 @@ BEGIN
         v_pay_id uuid;
         v_att_upd_id uuid;
     BEGIN
-        INSERT INTO public.lesson_payments (teacher_id, student_id, year, month, amount, is_paid)
-        VALUES ('11111111-1111-1111-1111-111111111111', 'a0000001-0000-0000-0000-000000000001', 2026, 11, 400, false)
-        RETURNING id INTO v_pay_id;
+        -- Use the production payment-ledger RPC; direct is_paid updates are intentionally blocked.
+        PERFORM set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
+        SET LOCAL ROLE authenticated;
+        PERFORM public.record_lesson_payment(
+            gen_random_uuid(),
+            gen_random_uuid(),
+            '11111111-1111-1111-1111-111111111111',
+            'a0000001-0000-0000-0000-000000000001',
+            2026,
+            11,
+            400,
+            400,
+            'cash',
+            'Family QA payment notification test'
+        );
+        RESET ROLE;
 
-        UPDATE public.lesson_payments SET is_paid = true WHERE id = v_pay_id;
+        SELECT id INTO v_pay_id
+        FROM public.lesson_payments
+        WHERE teacher_id = '11111111-1111-1111-1111-111111111111'
+          AND student_id = 'a0000001-0000-0000-0000-000000000001'
+          AND year = 2026
+          AND month = 11;
 
         SELECT count(*) INTO v_cnt FROM public.family_notifications
         WHERE source_table = 'lesson_payments' AND source_record_id = v_pay_id;

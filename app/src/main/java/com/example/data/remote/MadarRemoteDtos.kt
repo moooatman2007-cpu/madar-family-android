@@ -258,6 +258,12 @@ data class FamilyNotificationDto(
 )
 
 @Serializable
+data class OfflineMessageThreadSnapshotDto(
+    val thread: MessageThreadDto,
+    val messages: List<FamilyMessageDto> = emptyList(),
+)
+
+@Serializable
 data class MessageThreadDto(
     @SerialName("thread_id") val threadId: String,
     @SerialName("family_student_id") val familyStudentId: String,
@@ -284,6 +290,14 @@ data class FamilyMessageDto(
     val status: String = "sent",
     @SerialName("read_at") val readAt: String? = null,
     @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
+data class FamilyMessageReactionDto(
+    @SerialName("message_id") val messageId: String,
+    val reaction: String,
+    @SerialName("reaction_count") val reactionCount: Int,
+    @SerialName("reacted_by_me") val reactedByMe: Boolean,
 )
 
 @Serializable
@@ -316,6 +330,18 @@ data class RedeemLinkResultDto(
     @SerialName("family_student_id") val familyStudentId: String? = null,
     @SerialName("student_teacher_link_id") val studentTeacherLinkId: String? = null,
     @SerialName("link_status") val linkStatus: String? = null,
+)
+
+@Serializable
+data class StudentProfileSnapshotDto(
+    val profile: StudentProfileDto,
+    val upcomingExamsCount: Int,
+)
+
+@Serializable
+data class StudentActivitySnapshotDto(
+    val homework: List<HomeworkDto> = emptyList(),
+    val exams: List<ExamDto> = emptyList(),
 )
 
 @Serializable

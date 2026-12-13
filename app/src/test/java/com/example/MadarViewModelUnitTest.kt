@@ -87,6 +87,53 @@ class MadarViewModelUnitTest {
     }
 
     @Test
+    fun `clearing parent session removes cached family dashboard data`() = runTest {
+        val vm = ParentDataViewModel()
+        vm.syncWithSession(
+            isPreviewMode = true,
+            preferredChildId = "child_ahmed",
+            simulation = UiStateSimulation.NONE,
+        )
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.children is ScreenUiState.Success)
+        assertNotNull(vm.uiState.value.selectedChild)
+
+        vm.clearSessionData()
+
+        assertTrue(vm.uiState.value.parentAccount is ScreenUiState.Loading)
+        assertTrue(vm.uiState.value.children is ScreenUiState.Loading)
+        assertEquals(null, vm.uiState.value.selectedChild)
+        assertTrue(vm.uiState.value.allTeachers.isEmpty())
+
+        // A late manual refresh after logout must use the unconfigured repository,
+        // never the previous parent's cached preview or authenticated repository.
+        vm.refresh()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.parentAccount is ScreenUiState.DataUnavailable)
+        assertTrue(vm.uiState.value.children is ScreenUiState.Empty)
+    }
+
+    @Test
+    fun `weekly family insights load independently for every linked child`() = runTest {
+        val vm = ParentDataViewModel()
+        vm.syncWithSession(
+            isPreviewMode = true,
+            preferredChildId = "child_ahmed",
+            simulation = UiStateSimulation.NONE,
+        )
+        advanceUntilIdle()
+
+        val weekly = vm.uiState.value.weeklyInsights as ScreenUiState.Success
+        assertEquals(3, weekly.data.size)
+        assertEquals(
+            setOf("child_ahmed", "child_mohammed", "child_sara"),
+            weekly.data.map { it.studentId }.toSet(),
+        )
+        assertTrue(weekly.data.all { it.studentName.isNotBlank() })
+    }
+
+    @Test
     fun `link code evaluation covers all 6 validation states`() = runTest {
         val vm = ParentDataViewModel()
         vm.syncWithSession(isPreviewMode = true, preferredChildId = "child_ahmed", simulation = UiStateSimulation.NONE)

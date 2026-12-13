@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import com.example.data.SupabaseClientProvider
+import com.example.data.cachedRemoteSnapshot
 import com.example.data.remote.AccountContextDto
 import com.example.data.remote.MadarErrorMapper
 import com.example.data.remote.ParentProfileDto
@@ -35,8 +36,15 @@ class SupabaseAuthRepository : AuthContract {
         if (!SupabaseClientProvider.isConfigured) return null
         return runCatching {
             val client = SupabaseClientProvider.client
-            client.auth.awaitInitialization()
+            val initialization = runCatching { client.auth.awaitInitialization() }
+            if (initialization.isFailure &&
+                !com.example.data.MadarOfflineCache.isConnectivityFailure(initialization.exceptionOrNull()!!)
+            ) {
+                throw initialization.exceptionOrNull()!!
+            }
             val user = client.auth.currentUserOrNull() ?: return null
+            // The account context is server-verified on first use and encrypted locally.
+            // When the network is unavailable, reuse it only for this same Supabase Auth user.
             val ctx = fetchAccountContext() ?: return null
             mapContextToSession(ctx, user.email ?: "")
         }.getOrNull()
@@ -45,10 +53,16 @@ class SupabaseAuthRepository : AuthContract {
     suspend fun fetchAccountContext(): AccountContextDto? {
         if (!SupabaseClientProvider.isConfigured) return null
         val client = SupabaseClientProvider.client
-        return client.postgrest
-            .rpc("get_my_madar_account_context")
-            .decodeList<AccountContextDto>()
-            .firstOrNull()
+        val snapshot = cachedRemoteSnapshot(
+            role = "ACCOUNT",
+            cacheKey = "verified_account_context",
+            maxAgeMillis = 24L * 60L * 60L * 1000L,
+        ) {
+            client.postgrest
+                .rpc("get_my_madar_account_context")
+                .decodeList<AccountContextDto>()
+        }
+        return snapshot.value.firstOrNull()
     }
 
     suspend fun switchActiveRole(targetRole: AccountRole): ScreenUiState<VerifiedAccountSession> {
@@ -125,9 +139,14 @@ class SupabaseAuthRepository : AuthContract {
 
     suspend fun signOut() {
         if (!SupabaseClientProvider.isConfigured) return
+        val accountId = runCatching {
+            SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+        }.getOrNull()
         // Deactivate server-side before the authenticated user is cleared.
         deactivateCurrentFcmToken()
         runCatching { SupabaseClientProvider.client.auth.signOut() }
+        // Explicit logout removes all local academic snapshots for this identity.
+        if (!accountId.isNullOrBlank()) runCatching { com.example.data.MadarOfflineCache.clearAccount(accountId) }
         // Also invalidate the local Firebase token so an offline logout cannot keep reusing it.
         runCatching { FirebaseMessaging.getInstance().deleteToken() }
     }

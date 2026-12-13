@@ -1,0 +1,269 @@
+package com.example.data
+
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.net.UnknownHostException
+
+class OfflineSnapshotStoreTest {
+
+    private class FakeCipher : AtRestCipher {
+        override fun encrypt(plainText: ByteArray): ByteArray =
+            plainText.map { (it.toInt() xor 0x33).toByte() }.toByteArray()
+
+        override fun decrypt(cipherText: ByteArray): ByteArray = encrypt(cipherText)
+    }
+
+    private class MemoryDao : OfflineSnapshotDao {
+        private val rows = linkedMapOf<Triple<String, String, String>, OfflineSnapshotEntity>()
+
+        override suspend fun find(accountId: String, role: String, cacheKey: String): OfflineSnapshotEntity? =
+            rows[Triple(accountId, role, cacheKey)]
+
+        override suspend fun upsert(snapshot: OfflineSnapshotEntity) {
+            rows[Triple(snapshot.accountId, snapshot.role, snapshot.cacheKey)] = snapshot
+        }
+
+        override suspend fun delete(accountId: String, role: String, cacheKey: String) {
+            rows.remove(Triple(accountId, role, cacheKey))
+        }
+
+        override suspend fun purgeExpired(cutoffMillis: Long) {
+            rows.entries.removeAll { it.value.updatedAtMillis < cutoffMillis }
+        }
+
+        override suspend fun deleteAccount(accountId: String) {
+            rows.entries.removeAll { it.value.accountId == accountId }
+            mutations.entries.removeAll { it.value.accountId == accountId }
+        }
+
+        private val mutations = linkedMapOf<String, OfflineMutationEntity>()
+
+        override suspend fun enqueueMutation(mutation: OfflineMutationEntity) {
+            mutations[mutation.id] = mutation
+        }
+
+        override suspend fun pendingMutations(
+            accountId: String,
+            role: String,
+            limit: Int,
+        ): List<OfflineMutationEntity> = mutations.values
+            .filter { it.accountId == accountId && it.role == role && it.status == "PENDING" }
+            .sortedBy { it.createdAtMillis }
+            .take(limit)
+
+        override suspend fun deleteMutation(id: String) {
+            mutations.remove(id)
+        }
+
+        override suspend fun incrementMutationAttempt(id: String) {
+            mutations[id]?.let { mutations[id] = it.copy(attemptCount = it.attemptCount + 1) }
+        }
+
+        override suspend fun failMutation(id: String, errorCode: String) {
+            mutations[id]?.let {
+                mutations[id] = it.copy(status = "FAILED", lastErrorCode = errorCode)
+            }
+        }
+
+        override suspend fun deleteMutationsForAccount(accountId: String) {
+            mutations.entries.removeAll { it.value.accountId == accountId }
+        }
+    }
+
+    @Test
+    fun `successful remote reads are encrypted and then available offline to the same scope`() = runBlocking {
+        val dao = MemoryDao()
+        val store = OfflineSnapshotStore(dao, FakeCipher())
+        val serializer = Int.serializer()
+        val json = Json
+
+        val online = store.readThrough(
+            accountId = "parent-a",
+            role = "PARENT",
+            cacheKey = "children",
+            serializer = serializer,
+            json = json,
+            maxAgeMillis = 60_000,
+        ) { 42 }
+
+        assertEquals(42, online.value)
+        assertFalse(online.servedFromCache)
+
+        val stored = dao.find("parent-a", "PARENT", "children")!!
+        assertNotEquals("42", stored.encryptedPayload.decodeToString())
+        assertEquals("42", FakeCipher().decrypt(stored.encryptedPayload).decodeToString())
+
+        val offline = store.readThrough(
+            accountId = "parent-a",
+            role = "PARENT",
+            cacheKey = "children",
+            serializer = serializer,
+            json = json,
+            maxAgeMillis = 60_000,
+        ) { throw UnknownHostException("network offline") }
+
+        assertEquals(42, offline.value)
+        assertTrue(offline.servedFromCache)
+        assertEquals(stored.updatedAtMillis, offline.fetchedAtMillis)
+    }
+
+    @Test
+    fun `offline cache never crosses account role or resource key boundaries`() = runBlocking {
+        val dao = MemoryDao()
+        val store = OfflineSnapshotStore(dao, FakeCipher())
+        val serializer = Int.serializer()
+        val json = Json
+
+        store.readThrough("parent-a", "PARENT", "children", serializer, json, 60_000) { 1 }
+
+        suspend fun assertMiss(account: String, role: String, key: String) {
+            var thrown = false
+            try {
+                store.readThrough(account, role, key, serializer, json, 60_000) {
+                    throw UnknownHostException("network offline")
+                }
+            } catch (_: UnknownHostException) {
+                thrown = true
+            }
+            assertTrue(thrown)
+        }
+
+        assertMiss("parent-b", "PARENT", "children")
+        assertMiss("parent-a", "STUDENT", "children")
+        assertMiss("parent-a", "PARENT", "payments")
+    }
+
+    @Test
+    fun `permission and authorization failures never return cached data`() = runBlocking {
+        val store = OfflineSnapshotStore(MemoryDao(), FakeCipher())
+        val serializer = Int.serializer()
+        val json = Json
+        store.readThrough("parent-a", "PARENT", "children", serializer, json, 60_000) { 7 }
+
+        var failedAsPermissionError = false
+        try {
+            store.readThrough("parent-a", "PARENT", "children", serializer, json, 60_000) {
+                throw SecurityException("RLS permission denied")
+            }
+        } catch (_: SecurityException) {
+            failedAsPermissionError = true
+        }
+
+        assertTrue(failedAsPermissionError)
+    }
+
+    @Test
+    fun `offline mutations are encrypted and isolated by account and role`() = runBlocking {
+        val dao = MemoryDao()
+        val store = OfflineMutationStore(dao, FakeCipher(), Json)
+        val payload = OfflineMutationPayload(
+            id = "00000000-0000-0000-0000-000000000001",
+            accountId = "parent-a",
+            role = "PARENT",
+            operationType = MadarOfflineOutbox.OP_SEND_FAMILY_MESSAGE,
+            createdAtMillis = 100L,
+            threadId = "thread-a",
+            body = "رسالة خاصة",
+            fileName = "report.pdf",
+            mimeType = "application/pdf",
+            fileContentBase64 = "c2Vuc2l0aXZlLWZpbGU=",
+        )
+
+        store.enqueue(payload)
+
+        val stored = dao.pendingMutations("parent-a", "PARENT", 100).single()
+        val storedText = stored.encryptedPayload.decodeToString()
+        assertFalse(storedText.contains("رسالة خاصة"))
+        assertFalse(storedText.contains("c2Vuc2l0aXZlLWZpbGU="))
+        assertEquals(payload, store.pending("parent-a", "PARENT").single().payload)
+        assertTrue(store.pending("parent-b", "PARENT").isEmpty())
+        assertTrue(store.pending("parent-a", "STUDENT").isEmpty())
+    }
+
+    @Test
+    fun `student notification receipt remains bound to the verified child identity`() = runBlocking {
+        val dao = MemoryDao()
+        val store = OfflineMutationStore(dao, FakeCipher(), Json)
+        val payload = OfflineMutationPayload(
+            id = "00000000-0000-0000-0000-000000000004",
+            accountId = "student-account",
+            role = "STUDENT",
+            operationType = MadarOfflineOutbox.OP_MARK_NOTIFICATION_READ,
+            createdAtMillis = 400L,
+            boundStudentId = "family-student-verified",
+            notificationId = "notification-1",
+        )
+
+        store.enqueue(payload)
+
+        val restored = store.pending("student-account", "STUDENT").single().payload
+        assertEquals("family-student-verified", restored.boundStudentId)
+        assertEquals("notification-1", restored.notificationId)
+    }
+
+    @Test
+    fun `failed offline mutation is retained but never auto replayed`() = runBlocking {
+        val dao = MemoryDao()
+        val store = OfflineMutationStore(dao, FakeCipher(), Json)
+        val payload = OfflineMutationPayload(
+            id = "00000000-0000-0000-0000-000000000002",
+            accountId = "student-a",
+            role = "STUDENT",
+            operationType = MadarOfflineOutbox.OP_SUBMIT_STUDENT_HOMEWORK,
+            createdAtMillis = 200L,
+            boundStudentId = "family-student-a",
+            homeworkId = "homework-a",
+        )
+
+        store.enqueue(payload)
+        store.fail(payload.id, "NO_PERMISSION")
+
+        assertTrue(store.pending("student-a", "STUDENT").isEmpty())
+    }
+
+    @Test
+    fun `clearing an account removes its encrypted queued writes`() = runBlocking {
+        val dao = MemoryDao()
+        val store = OfflineMutationStore(dao, FakeCipher(), Json)
+        val payload = OfflineMutationPayload(
+            id = "00000000-0000-0000-0000-000000000003",
+            accountId = "parent-a",
+            role = "PARENT",
+            operationType = MadarOfflineOutbox.OP_MARK_NOTIFICATION_READ,
+            createdAtMillis = 300L,
+            notificationId = "notification-a",
+        )
+
+        store.enqueue(payload)
+        store.clearAccount("parent-a")
+
+        assertTrue(store.pending("parent-a", "PARENT").isEmpty())
+    }
+
+    @Test
+    fun `expired snapshots are not used as offline data`() = runBlocking {
+        val dao = MemoryDao()
+        val store = OfflineSnapshotStore(dao, FakeCipher())
+        val serializer = Int.serializer()
+        val json = Json
+        store.readThrough("parent-a", "PARENT", "children", serializer, json, 60_000) { 9 }
+        val cached = dao.find("parent-a", "PARENT", "children")!!
+        dao.upsert(cached.copy(updatedAtMillis = System.currentTimeMillis() - 10_000))
+
+        var networkErrorPropagated = false
+        try {
+            store.readThrough("parent-a", "PARENT", "children", serializer, json, 1) {
+                throw UnknownHostException("network offline")
+            }
+        } catch (_: UnknownHostException) {
+            networkErrorPropagated = true
+        }
+        assertTrue(networkErrorPropagated)
+    }
+}

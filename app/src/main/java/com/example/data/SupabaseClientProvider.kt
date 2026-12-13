@@ -3,7 +3,6 @@ package com.example.data
 import android.content.Context
 import com.example.BuildConfig
 import com.russhwolf.settings.Settings
-import com.russhwolf.settings.SharedPreferencesSettings
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.MemoryCodeVerifierCache
@@ -13,6 +12,7 @@ import io.github.jan.supabase.auth.SettingsSessionManager
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.serializer.KotlinXSerializer
+import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.storage.Storage
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
@@ -184,7 +184,9 @@ object SupabaseClientProvider {
     }
 
     fun init(context: Context) {
-        appContext = context.applicationContext
+        val applicationContext = context.applicationContext
+        appContext = applicationContext
+        MadarOfflineCache.initialize(applicationContext)
     }
 
     val baseUrl: String
@@ -203,10 +205,7 @@ object SupabaseClientProvider {
 
     private fun resolveSettings(): Settings? {
         val ctx = appContext ?: return null
-        return runCatching {
-            val prefs = ctx.getSharedPreferences("madar_family_supabase_session", Context.MODE_PRIVATE)
-            SharedPreferencesSettings(prefs)
-        }.getOrNull()
+        return runCatching { createEncryptedSupabaseSettings(ctx) }.getOrNull()
     }
 
     fun clientOrNull(): SupabaseClient? {
@@ -253,6 +252,7 @@ object SupabaseClientProvider {
             }
             install(Postgrest)
             install(Storage)
+            install(Realtime)
             defaultSerializer = KotlinXSerializer(json)
         }
 }

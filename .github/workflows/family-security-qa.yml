@@ -1,0 +1,50 @@
+name: Madar Family database security QA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  family-database-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Require a dedicated non-production test database
+        shell: bash
+        run: |
+          if [[ -z "$SUPABASE_TEST_DB_URL" ]]; then
+            echo "::error::Configure SUPABASE_TEST_DB_URL to a dedicated, disposable Family QA database."
+            exit 1
+          fi
+          if [[ "$SUPABASE_TEST_DB_URL" == *"oknpfsvmopdsgsfbbdcs"* ]]; then
+            echo "::error::Refusing to run seed/isolation QA against the TeacherHub production project."
+            exit 1
+          fi
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Apply the offline mutation idempotency migration to the test database
+        shell: bash
+        run: |
+          psql "$SUPABASE_TEST_DB_URL" \
+            --no-psqlrc \
+            --set ON_ERROR_STOP=1 \
+            --file supabase/migrations/20261213193952_madar_family_offline_mutation_idempotency.sql
+
+      - name: Run Family RLS, identity, storage, messaging, and idempotency QA
+        shell: bash
+        run: |
+          psql "$SUPABASE_TEST_DB_URL" \
+            --no-psqlrc \
+            --set ON_ERROR_STOP=1 \
+            --file supabase/tests/phase2_services_and_security_qa.sql

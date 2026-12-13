@@ -2,6 +2,8 @@ package com.example.presentation.state
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.MadarChatRealtimeObserver
+import com.example.data.SupabaseClientProvider
 import com.example.data.repository.SupabaseParentRepository
 import com.example.domain.model.*
 import com.example.domain.repository.ParentDataRepository
@@ -10,7 +12,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import java.util.UUID
 
 data class ParentDashboardUiState(
     val parentAccount: ScreenUiState<ParentAccount> = ScreenUiState.Loading,
@@ -34,6 +44,7 @@ data class ParentDashboardUiState(
     val messageThreads: ScreenUiState<List<MessageThread>> = ScreenUiState.Loading,
     val pendingLinks: ScreenUiState<List<PendingLinkRequest>> = ScreenUiState.Loading,
     val familyRelations: ScreenUiState<List<FamilyRelation>> = ScreenUiState.Loading,
+    val weeklyInsights: ScreenUiState<List<FamilyWeeklyInsight>> = ScreenUiState.Loading,
     // Filters
     val homeworkCategory: HomeworkStatus = HomeworkStatus.ALL,
     val homeworkStudentFilterId: String? = null,
@@ -73,6 +84,25 @@ data class ParentDashboardUiState(
         get() = (notifications as? ScreenUiState.Success)?.data?.count { !it.isRead && !it.isArchived } ?: 0
 }
 
+private data class ParentDashboardLoadDetails(
+    val childTeachers: ScreenUiState<List<TeacherLink>>,
+    val activities: ScreenUiState<List<ActivityEvent>>,
+    val upcoming: ScreenUiState<List<UpcomingScheduleItem>>,
+    val attendance: ScreenUiState<List<AttendanceRecord>>,
+    val homework: ScreenUiState<List<HomeworkTask>>,
+    val exams: ScreenUiState<List<ExamResult>>,
+    val progress: ScreenUiState<List<SubjectProgressSeries>>,
+    val evaluations: ScreenUiState<List<TeacherEvaluation>>,
+    val reports: ScreenUiState<List<AcademicReport>>,
+    val payments: ScreenUiState<List<PaymentRecord>>,
+    val schedule: ScreenUiState<List<ScheduleSession>>,
+    val announcements: ScreenUiState<List<AnnouncementItem>>,
+    val notifications: ScreenUiState<List<NotificationItem>>,
+    val threads: ScreenUiState<List<MessageThread>>,
+    val pendingLinks: ScreenUiState<List<PendingLinkRequest>>,
+    val relations: ScreenUiState<List<FamilyRelation>>,
+)
+
 class ParentDataViewModel(
     initialRepository: ParentDataRepository = UnconfiguredProductionRepository(),
 ) : ViewModel() {
@@ -81,6 +111,8 @@ class ParentDataViewModel(
     private var currentSimulation: UiStateSimulation = UiStateSimulation.NONE
     private var lastLoadedPreviewMode: Boolean? = null
     private var lastLoadedChildId: String? = null
+    private var loadJob: Job? = null
+    private var loadGeneration: Long = 0L
 
     private val _uiState = MutableStateFlow(ParentDashboardUiState())
     val uiState: StateFlow<ParentDashboardUiState> = _uiState.asStateFlow()
@@ -108,58 +140,113 @@ class ParentDataViewModel(
     }
 
     private fun loadAll(preferredChildId: String?) {
-        viewModelScope.launch {
-            val account = repository.getParentAccount()
-            val childrenResult = repository.getChildren()
-            val allTeachersResult = repository.getAllTeachers()
-            val allTeachersList = (allTeachersResult as? ScreenUiState.Success)?.data.orEmpty()
+        val requestGeneration = ++loadGeneration
+        val sourceRepository = repository
+        val simulation = currentSimulation
+        loadJob?.cancel()
+
+        loadJob = viewModelScope.launch {
+            // These requests are independent. Start them together so dashboard time is
+            // bounded by the slowest request instead of the sum of all request times.
+            val (account, childrenResult, allTeachersResult) = coroutineScope {
+                val accountRequest = async { sourceRepository.getParentAccount() }
+                val childrenRequest = async { sourceRepository.getChildren() }
+                val teachersRequest = async { sourceRepository.getAllTeachers() }
+
+                Triple(
+                    accountRequest.await(),
+                    childrenRequest.await(),
+                    teachersRequest.await(),
+                )
+            }
+
+            if (requestGeneration != loadGeneration) return@launch
 
             val childrenList = (childrenResult as? ScreenUiState.Success)?.data.orEmpty()
-            val chosenChild = childrenList.firstOrNull { it.id == preferredChildId } ?: childrenList.firstOrNull()
+            val allTeachersList = (allTeachersResult as? ScreenUiState.Success)?.data.orEmpty()
+            val chosenChild = childrenList.firstOrNull { it.id == preferredChildId }
+                ?: childrenList.firstOrNull()
+            val studentId = chosenChild?.id.orEmpty()
+
+            val details = coroutineScope {
+                val childTeachersRequest = async {
+                    if (studentId.isNotEmpty()) sourceRepository.getTeachersForStudent(studentId)
+                    else allTeachersResult
+                }
+                val activitiesRequest = async { sourceRepository.getRecentActivities(studentId) }
+                val upcomingRequest = async { sourceRepository.getUpcomingScheduleItems(studentId) }
+                val attendanceRequest = async { sourceRepository.getAttendanceRecords(studentId) }
+                val homeworkRequest = async { sourceRepository.getHomeworkTasks(null) }
+                val examsRequest = async { sourceRepository.getExamResults(studentId) }
+                val progressRequest = async { sourceRepository.getSubjectProgressSeries(studentId) }
+                val evaluationsRequest = async { sourceRepository.getTeacherEvaluations(studentId) }
+                val reportsRequest = async { sourceRepository.getAcademicReports(studentId) }
+                val paymentsRequest = async { sourceRepository.getPaymentRecords(null) }
+                val scheduleRequest = async { sourceRepository.getWeeklySchedule() }
+                val announcementsRequest = async { sourceRepository.getAnnouncements(null) }
+                val notificationsRequest = async { sourceRepository.getNotifications() }
+                val threadsRequest = async { sourceRepository.getMessageThreads(null) }
+                val pendingLinksRequest = async { sourceRepository.getPendingLinkRequests() }
+                val relationsRequest = async { sourceRepository.getFamilyRelations() }
+
+                ParentDashboardLoadDetails(
+                    childTeachers = childTeachersRequest.await(),
+                    activities = activitiesRequest.await(),
+                    upcoming = upcomingRequest.await(),
+                    attendance = attendanceRequest.await(),
+                    homework = homeworkRequest.await(),
+                    exams = examsRequest.await(),
+                    progress = progressRequest.await(),
+                    evaluations = evaluationsRequest.await(),
+                    reports = reportsRequest.await(),
+                    payments = paymentsRequest.await(),
+                    schedule = scheduleRequest.await(),
+                    announcements = announcementsRequest.await(),
+                    notifications = notificationsRequest.await(),
+                    threads = threadsRequest.await(),
+                    pendingLinks = pendingLinksRequest.await(),
+                    relations = relationsRequest.await(),
+                )
+            }
+
+            if (requestGeneration != loadGeneration) return@launch
+            val weeklyInsights = loadWeeklyInsights(
+                sourceRepository = sourceRepository,
+                children = childrenList,
+                selectedChildId = studentId,
+                selectedAttendance = details.attendance,
+                selectedExams = details.exams,
+                allHomework = details.homework,
+            )
+            if (requestGeneration != loadGeneration) return@launch
             lastLoadedChildId = chosenChild?.id
-            val studentId = chosenChild?.id ?: ""
 
-            val childTeachers = if (studentId.isNotEmpty()) repository.getTeachersForStudent(studentId) else allTeachersResult
-            val activities = if (studentId.isNotEmpty()) repository.getRecentActivities(studentId) else repository.getRecentActivities("")
-            val upcoming = if (studentId.isNotEmpty()) repository.getUpcomingScheduleItems(studentId) else repository.getUpcomingScheduleItems("")
-            val attendance = if (studentId.isNotEmpty()) repository.getAttendanceRecords(studentId) else repository.getAttendanceRecords("")
-            val homework = repository.getHomeworkTasks(null)
-            val exams = if (studentId.isNotEmpty()) repository.getExamResults(studentId) else repository.getExamResults("")
-            val progress = if (studentId.isNotEmpty()) repository.getSubjectProgressSeries(studentId) else repository.getSubjectProgressSeries("")
-            val evaluations = if (studentId.isNotEmpty()) repository.getTeacherEvaluations(studentId) else repository.getTeacherEvaluations("")
-            val reports = if (studentId.isNotEmpty()) repository.getAcademicReports(studentId) else repository.getAcademicReports("")
-            val payments = repository.getPaymentRecords(null)
-            val schedule = repository.getWeeklySchedule()
-            val announcements = repository.getAnnouncements(null)
-            val notifications = repository.getNotifications()
-            val threads = repository.getMessageThreads(null)
-            val pendingLinks = repository.getPendingLinkRequests()
-            val relations = repository.getFamilyRelations()
-
-            val sim = currentSimulation
             _uiState.update { prev ->
+                if (requestGeneration != loadGeneration) return@update prev
+
                 prev.copy(
-                    parentAccount = applySim(account, sim),
-                    children = applySim(childrenResult, sim),
+                    parentAccount = applySim(account, simulation),
+                    children = applySim(childrenResult, simulation),
                     selectedChild = chosenChild,
                     allTeachers = allTeachersList,
-                    allTeachersState = applySim(allTeachersResult, sim),
-                    selectedChildTeachers = applySim(childTeachers, sim),
-                    recentActivities = applySim(activities, sim),
-                    upcomingItems = applySim(upcoming, sim),
-                    attendance = applySim(attendance, sim),
-                    homework = applySim(homework, sim),
-                    exams = applySim(exams, sim),
-                    progressSeries = applySim(progress, sim),
-                    evaluations = applySim(evaluations, sim),
-                    reports = applySim(reports, sim),
-                    payments = applySim(payments, sim),
-                    weeklySchedule = applySim(schedule, sim),
-                    announcements = applySim(announcements, sim),
-                    notifications = applySim(notifications, sim),
-                    messageThreads = applySim(threads, sim),
-                    pendingLinks = applySim(pendingLinks, sim),
-                    familyRelations = applySim(relations, sim),
+                    allTeachersState = applySim(allTeachersResult, simulation),
+                    selectedChildTeachers = applySim(details.childTeachers, simulation),
+                    recentActivities = applySim(details.activities, simulation),
+                    upcomingItems = applySim(details.upcoming, simulation),
+                    attendance = applySim(details.attendance, simulation),
+                    homework = applySim(details.homework, simulation),
+                    exams = applySim(details.exams, simulation),
+                    progressSeries = applySim(details.progress, simulation),
+                    evaluations = applySim(details.evaluations, simulation),
+                    reports = applySim(details.reports, simulation),
+                    payments = applySim(details.payments, simulation),
+                    weeklySchedule = applySim(details.schedule, simulation),
+                    announcements = applySim(details.announcements, simulation),
+                    notifications = applySim(details.notifications, simulation),
+                    messageThreads = applySim(details.threads, simulation),
+                    pendingLinks = applySim(details.pendingLinks, simulation),
+                    familyRelations = applySim(details.relations, simulation),
+                    weeklyInsights = applySim(weeklyInsights, simulation),
                     notificationSettings = prev.notificationSettings.copy(
                         perChildEnabled = childrenList.associate {
                             it.id to (prev.notificationSettings.perChildEnabled[it.id] ?: true)
@@ -171,6 +258,105 @@ class ParentDataViewModel(
                 )
             }
         }
+    }
+
+    private suspend fun loadWeeklyInsights(
+        sourceRepository: ParentDataRepository,
+        children: List<ChildStudent>,
+        selectedChildId: String,
+        selectedAttendance: ScreenUiState<List<AttendanceRecord>>,
+        selectedExams: ScreenUiState<List<ExamResult>>,
+        allHomework: ScreenUiState<List<HomeworkTask>>,
+    ): ScreenUiState<List<FamilyWeeklyInsight>> {
+        if (children.isEmpty()) {
+            return ScreenUiState.Empty("لا توجد بيانات أسبوعية", "اربط أبناءك بمدرسيهم لبدء إنشاء التقرير الأسري.")
+        }
+
+        val homework = (allHomework as? ScreenUiState.Success)?.data.orEmpty()
+        val semaphore = Semaphore(permits = 3)
+        data class ChildWeeklySources(
+            val childId: String,
+            val attendance: List<AttendanceRecord>,
+            val exams: List<ExamResult>,
+            val isPartial: Boolean,
+        )
+
+        val rows = coroutineScope {
+            children.map { child ->
+                async {
+                    semaphore.withPermit {
+                        val attendanceState = if (child.id == selectedChildId) {
+                            selectedAttendance
+                        } else {
+                            sourceRepository.getAttendanceRecords(child.id)
+                        }
+                        val examState = if (child.id == selectedChildId) {
+                            selectedExams
+                        } else {
+                            sourceRepository.getExamResults(child.id)
+                        }
+                        fun needsOfflineNotice(state: ScreenUiState<*>): Boolean = when (state) {
+                            is ScreenUiState.Success -> state.isPartial
+                            is ScreenUiState.Empty -> false
+                            ScreenUiState.Loading -> true
+                            is ScreenUiState.Error,
+                            is ScreenUiState.NoInternet,
+                            is ScreenUiState.NoPermission,
+                            is ScreenUiState.DataUnavailable -> true
+                        }
+                        ChildWeeklySources(
+                            childId = child.id,
+                            attendance = (attendanceState as? ScreenUiState.Success)?.data.orEmpty(),
+                            exams = (examState as? ScreenUiState.Success)?.data.orEmpty(),
+                            isPartial = needsOfflineNotice(attendanceState) || needsOfflineNotice(examState),
+                        )
+                    }
+                }
+            }.awaitAll()
+        }
+
+        val attendanceByChild = rows.associate { it.childId to it.attendance }
+        val examsByChild = rows.associate { it.childId to it.exams }
+        val insights = FamilyWeeklyInsightsCalculator.calculateFamily(
+            children = children,
+            attendanceByStudent = attendanceByChild,
+            homework = homework,
+            examsByStudent = examsByChild,
+        )
+        val homeworkIsPartial = when (allHomework) {
+            is ScreenUiState.Success -> allHomework.isPartial
+            is ScreenUiState.Empty -> false
+            ScreenUiState.Loading -> true
+            is ScreenUiState.Error,
+            is ScreenUiState.NoInternet,
+            is ScreenUiState.NoPermission,
+            is ScreenUiState.DataUnavailable -> true
+        }
+        val anyPartial = rows.any { it.isPartial } || homeworkIsPartial
+        return ScreenUiState.Success(
+            data = insights,
+            isPartial = anyPartial,
+            partialNotice = if (anyPartial) {
+                "بعض مؤشرات التقرير مأخوذة من آخر بيانات محفوظة دون اتصال."
+            } else {
+                null
+            },
+        )
+    }
+
+    /**
+     * Drop every parent-scoped value when signing out or switching to a student account.
+     * Incrementing the generation also prevents a late network response from restoring old data.
+     */
+    fun clearSessionData() {
+        loadGeneration += 1
+        loadJob?.cancel()
+        loadJob = null
+        lastLoadedPreviewMode = null
+        lastLoadedChildId = null
+        currentSimulation = UiStateSimulation.NONE
+        repository = UnconfiguredProductionRepository()
+        _uiState.value = ParentDashboardUiState()
     }
 
     private fun <T> applySim(original: ScreenUiState<T>, sim: UiStateSimulation): ScreenUiState<T> {
@@ -542,36 +728,134 @@ class ParentDataViewModel(
     }
 
     /** Refreshes one open conversation without reloading the entire parent dashboard. */
+    private var activeMessageRealtimeThreadId: String? = null
+    private var messageRealtimeJob: Job? = null
+    private var messageThreadRefreshJob: Job? = null
+
+    private fun updateMessageThread(threadId: String, transform: (MessageThread) -> MessageThread) {
+        _uiState.update { current ->
+            val thread = (current.messageThreads as? ScreenUiState.Success)?.data
+                ?.firstOrNull { it.id == threadId } ?: return@update current
+            current.copy(messageThreads = mergeMessageThread(current.messageThreads, transform(thread)))
+        }
+    }
+
+    fun startMessageRealtime(threadId: String) {
+        val repo = repository as? SupabaseParentRepository ?: return
+        if (threadId.isBlank() || !SupabaseClientProvider.isConfigured) return
+        if (activeMessageRealtimeThreadId == threadId && messageRealtimeJob?.isActive == true) return
+        messageRealtimeJob?.cancel()
+        activeMessageRealtimeThreadId = threadId
+        viewModelScope.launch { repo.markMessageThreadRead(threadId) }
+        messageRealtimeJob = MadarChatRealtimeObserver.observe(
+            client = SupabaseClientProvider.client,
+            threadId = threadId,
+            scope = viewModelScope,
+            onChanged = { refreshMessageThread(threadId) },
+        )
+    }
+
+    fun stopMessageRealtime(threadId: String) {
+        if (activeMessageRealtimeThreadId != threadId) return
+        messageRealtimeJob?.cancel()
+        messageRealtimeJob = null
+        activeMessageRealtimeThreadId = null
+    }
+
     fun refreshMessageThread(threadId: String) {
         val repo = repository as? SupabaseParentRepository ?: return
-        viewModelScope.launch {
-            repo.getMessageThread(threadId)?.let { refreshed ->
-                _uiState.update { it.copy(messageThreads = mergeMessageThread(it.messageThreads, refreshed)) }
+        messageThreadRefreshJob?.cancel()
+        messageThreadRefreshJob = viewModelScope.launch {
+            // Coalesce paired message/reaction Realtime events into one lightweight refresh.
+            delay(100)
+            runCatching { repo.getMessageThread(threadId) }.onSuccess { refreshed ->
+                if (refreshed == null) return@onSuccess
+                updateMessageThread(threadId) { current ->
+                    val localPending = current.messages.filter { local ->
+                        local.id.startsWith("local-") &&
+                            refreshed.messages.none { remote ->
+                                remote.senderRole == local.senderRole && remote.text == local.text
+                            }
+                    }
+                    refreshed.copy(messages = refreshed.messages + localPending)
+                }
             }
         }
     }
 
+    fun toggleMessageReaction(threadId: String, messageId: String, reaction: String) {
+        val repo = repository as? SupabaseParentRepository ?: return
+        viewModelScope.launch {
+            repo.toggleMessageReaction(messageId, reaction)
+                .onFailure {
+                    _uiState.update { it.copy(messagingBlockedNotice = "تعذر حفظ التفاعل. تحقق من اتصالك وحاول مرة أخرى.") }
+                }
+            // The Realtime event refreshes the active thread; no second read is needed here.
+        }
+    }
+
     fun sendMessage(threadId: String, draft: String, attachment: MessageAttachment? = null) {
-        if (draft.isBlank() || _uiState.value.isSendingMessage) return
+        if ((draft.isBlank() && attachment == null) || _uiState.value.isSendingMessage) return
         val repo = repository as? SupabaseParentRepository
         if (repo == null) {
             attemptSendMessage(draft)
             return
         }
-        _uiState.update { it.copy(isSendingMessage = true) }
+        val messageBody = draft.trim().ifBlank { if (attachment?.isAudio == true) "رسالة صوتية" else "مرفق" }
+        val localId = "local-${UUID.randomUUID()}"
+        updateMessageThread(threadId) { thread ->
+            thread.copy(
+                lastMessagePreview = messageBody,
+                lastTimestampLabel = "الآن",
+                messages = thread.messages + ChatMessage(
+                    id = localId,
+                    senderIsParent = true,
+                    text = messageBody,
+                    timestampLabel = "الآن",
+                    attachmentName = attachment?.fileName,
+                    deliveryStatusLabel = "جارٍ الإرسال",
+                    senderRole = "PARENT",
+                    attachmentMimeType = attachment?.mimeType,
+                ),
+            )
+        }
+        _uiState.update { it.copy(isSendingMessage = true, messagingBlockedNotice = null) }
         viewModelScope.launch {
             try {
-                val res = repo.sendMessage(threadId, draft, attachment)
-                if (res.isSuccess) {
-                    val refreshed = repo.getMessageThread(threadId)
-                    _uiState.update { current ->
-                        val nextThreads = refreshed?.let { mergeMessageThread(current.messageThreads, it) }
-                            ?: current.messageThreads
-                        current.copy(messageThreads = nextThreads, selectedMessageAttachment = null)
+                val result = repo.sendMessage(threadId, messageBody, attachment)
+                val serverId = result.getOrNull()
+                when {
+                    result.isSuccess && serverId.orEmpty().startsWith("queued:") -> {
+                        updateMessageThread(threadId) { thread ->
+                            thread.copy(messages = thread.messages.filterNot { it.id == localId })
+                        }
+                        _uiState.update {
+                            it.copy(
+                                selectedMessageAttachment = null,
+                                messagingBlockedNotice = "تم حفظ الرسالة ومرفقها مشفّرين على هذا الجهاز. سيتم إرسالهما تلقائيًا عند عودة الإنترنت.",
+                            )
+                        }
                     }
-                } else {
-                    _uiState.update {
-                        it.copy(messagingBlockedNotice = "تعذر إرسال الرسالة أو المرفق. تحقق من الاتصال وحاول مرة أخرى.")
+                    result.isSuccess && !serverId.isNullOrBlank() -> {
+                        updateMessageThread(threadId) { thread ->
+                            thread.copy(
+                                lastMessagePreview = messageBody,
+                                messages = thread.messages.map { message ->
+                                    if (message.id == localId) {
+                                        message.copy(id = serverId, deliveryStatusLabel = "تم تأكيد الحفظ")
+                                    } else message
+                                },
+                            )
+                        }
+                        _uiState.update { it.copy(selectedMessageAttachment = null) }
+                    }
+                    else -> {
+                        updateMessageThread(threadId) { thread ->
+                            thread.copy(messages = thread.messages.filterNot { it.id == localId })
+                        }
+                        _uiState.update {
+                            it.copy(messagingBlockedNotice = "تعذر إرسال الرسالة أو المرفق. تحقق من الاتصال وحاول مرة أخرى.")
+                        }
                     }
                 }
             } finally {
@@ -584,7 +868,7 @@ class ParentDataViewModel(
         if (attachment == null || attachment.isAllowed()) {
             _uiState.update { it.copy(selectedMessageAttachment = attachment, messagingBlockedNotice = null) }
         } else {
-            _uiState.update { it.copy(messagingBlockedNotice = "نوع الملف أو حجمه غير مسموح. الحد الأقصى 5 ميجابايت.") }
+            _uiState.update { it.copy(messagingBlockedNotice = "نوع الملف أو حجمه غير مسموح. الحد الأقصى 15 ميجابايت.") }
         }
     }
 

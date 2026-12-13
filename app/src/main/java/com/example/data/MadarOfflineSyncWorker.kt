@@ -1,0 +1,336 @@
+package com.example.data
+
+import android.content.Context
+import android.util.Base64
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.example.data.repository.SupabaseAuthRepository
+import com.example.data.repository.SupabaseParentRepository
+import com.example.data.repository.SupabaseStudentRepository
+import com.example.domain.model.AccountRole
+import com.example.domain.model.ScreenUiState
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.storage.storage
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.util.concurrent.TimeUnit
+
+/**
+ * Refreshes previously cached reads using the currently authenticated user session.
+ * The CONNECTED constraint means WorkManager holds this request while offline and runs it
+ * after Android reports a validated network. It never uses service_role credentials.
+ */
+class MadarOfflineSyncWorker(
+    appContext: Context,
+    workerParams: WorkerParameters,
+) : CoroutineWorker(appContext, workerParams) {
+
+    override suspend fun doWork(): Result {
+        SupabaseClientProvider.init(applicationContext)
+        if (!SupabaseClientProvider.isConfigured) return Result.success()
+
+        return try {
+            val authRepository = SupabaseAuthRepository()
+            val session = authRepository.restoreVerifiedSession() ?: return Result.success()
+
+            // Drain queued writes first. Every operation is bound to the exact authenticated
+            // account and role that created it; RPC/RLS still revalidates authorization.
+            drainOfflineMutations(session)
+
+            when (session.role) {
+                AccountRole.PARENT -> refreshParentData()
+                AccountRole.STUDENT -> refreshStudentData(session.boundStudentId ?: return Result.success())
+            }
+
+            MadarOfflineCache.purgeExpiredSnapshots()
+            Result.success()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            if (MadarOfflineCache.isConnectivityFailure(error)) {
+                Result.retry()
+            } else {
+                // Authorization/schema errors should not loop as network retries.
+                Result.failure()
+            }
+        }
+    }
+
+    private suspend fun drainOfflineMutations(session: com.example.domain.model.VerifiedAccountSession) {
+        val client = SupabaseClientProvider.client
+        val records = MadarOfflineCache.pendingMutations(session.userId, session.role.name)
+
+        for (record in records) {
+            val payload = record.payload
+            if (
+                payload.accountId != session.userId ||
+                payload.role != session.role.name ||
+                (session.role == AccountRole.STUDENT && payload.boundStudentId != session.boundStudentId) ||
+                (session.role == AccountRole.PARENT && payload.boundStudentId != null)
+            ) {
+                MadarOfflineCache.failMutation(payload.id, "SESSION_SCOPE_MISMATCH")
+                continue
+            }
+
+            try {
+                when (payload.operationType) {
+                    MadarOfflineOutbox.OP_MARK_NOTIFICATION_READ -> {
+                        val notificationId = payload.notificationId ?: error("Missing notification id.")
+                        client.postgrest.rpc(
+                            function = "mark_family_notification_read",
+                            parameters = buildJsonObject { put("p_notification_id", notificationId) },
+                        )
+                    }
+
+                    MadarOfflineOutbox.OP_SEND_FAMILY_MESSAGE -> {
+                        val threadId = payload.threadId ?: error("Missing message thread id.")
+                        val body = payload.body?.takeIf { it.isNotBlank() }
+                            ?: error("Missing message body.")
+                        val bytes = payload.fileContentBase64?.let { encoded ->
+                            Base64.decode(encoded, Base64.DEFAULT)
+                        }
+                        if (bytes != null && (payload.fileName.isNullOrBlank() || payload.mimeType.isNullOrBlank())) {
+                            error("Incomplete message attachment payload.")
+                        }
+
+                        var uploadError: Throwable? = null
+                        val path = if (bytes != null) {
+                            require(bytes.size in 1..5_242_880) { "Invalid queued attachment size." }
+                            val safeName = payload.fileName.orEmpty()
+                                .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                .ifBlank { "attachment" }
+                            val storagePath = threadId + "/" + session.userId + "/" + payload.id + "_" + safeName
+                            try {
+                                client.storage.from("family-message-attachments").upload(storagePath, bytes)
+                            } catch (error: Throwable) {
+                                uploadError = error
+                            }
+                            storagePath
+                        } else {
+                            null
+                        }
+
+                        try {
+                            val messageId = client.postgrest.rpc(
+                                function = "send_family_message_idempotent",
+                                parameters = buildJsonObject {
+                                    put("p_thread_id", threadId)
+                                    put("p_body", body)
+                                    put("p_client_request_id", payload.id)
+                                    if (path != null) put("p_attachment_path", path)
+                                },
+                            ).decodeAs<String>()
+
+                            if (path != null) {
+                                client.postgrest.rpc(
+                                    function = "register_family_message_attachment",
+                                    parameters = buildJsonObject {
+                                        put("p_message_id", messageId)
+                                        put("p_storage_path", path)
+                                        put("p_file_name", payload.fileName.orEmpty().take(255))
+                                        put("p_mime_type", payload.mimeType.orEmpty())
+                                        put("p_byte_size", bytes!!.size)
+                                    },
+                                )
+                            }
+                        } catch (error: Throwable) {
+                            val failedUpload = uploadError
+                            if (failedUpload != null && MadarOfflineCache.isConnectivityFailure(failedUpload)) {
+                                throw failedUpload
+                            }
+                            throw error
+                        }
+                    }
+
+                    MadarOfflineOutbox.OP_SUBMIT_STUDENT_HOMEWORK -> {
+                        if (session.role != AccountRole.STUDENT) {
+                            error("Homework submission is only valid for a student session.")
+                        }
+                        val studentId = session.boundStudentId ?: error("Missing verified student binding.")
+                        val homeworkId = payload.homeworkId ?: error("Missing homework id.")
+                        val bytes = payload.fileContentBase64?.let { Base64.decode(it, Base64.DEFAULT) }
+                            ?: error("Missing queued homework file.")
+                        require(bytes.size in 1..5_242_880) { "Invalid queued homework file size." }
+                        val mimeType = payload.mimeType ?: error("Missing homework file type.")
+                        val extension = when (mimeType) {
+                            "image/jpeg" -> "jpg"
+                            "image/png" -> "png"
+                            "image/webp" -> "webp"
+                            "application/pdf" -> "pdf"
+                            else -> error("Unsupported queued homework file type.")
+                        }
+                        val safeName = payload.fileName.orEmpty()
+                            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                            .take(100)
+                            .ifBlank { "submission" }
+                        val storagePath = studentId + "/" + homeworkId + "/" + session.userId +
+                            "/" + payload.id + "_" + safeName + "." + extension
+                        val bucket = client.storage.from("family-homework-submissions")
+                        var uploadError: Throwable? = null
+                        try {
+                            bucket.upload(storagePath, bytes)
+                        } catch (error: Throwable) {
+                            uploadError = error
+                        }
+
+                        try {
+                            client.postgrest.rpc(
+                                function = "submit_student_homework",
+                                parameters = buildJsonObject {
+                                    put("p_homework_id", homeworkId)
+                                    put("p_storage_path", storagePath)
+                                    put("p_file_name", payload.fileName.orEmpty().take(255))
+                                    put("p_mime_type", mimeType)
+                                    put("p_byte_size", bytes.size)
+                                },
+                            ).decodeAs<String>()
+                        } catch (error: Throwable) {
+                            val failedUpload = uploadError
+                            if (failedUpload != null && MadarOfflineCache.isConnectivityFailure(failedUpload)) {
+                                throw failedUpload
+                            }
+                            throw error
+                        }
+                    }
+
+                    else -> error("Unsupported queued operation: " + payload.operationType)
+                }
+
+                MadarOfflineCache.completeMutation(payload.id)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                if (MadarOfflineCache.isConnectivityFailure(error)) {
+                    MadarOfflineCache.retryMutation(payload.id)
+                    throw error
+                }
+                // Do not retry authorization, validation, or stale-resource failures forever.
+                // The encrypted row remains marked FAILED and is never replayed under another account.
+                MadarOfflineCache.failMutation(
+                    payload.id,
+                    error.javaClass.simpleName.ifBlank { "PERMANENT_FAILURE" },
+                )
+            }
+        }
+    }
+
+    private suspend fun refreshParentData() {
+        val repository = SupabaseParentRepository()
+        requireRemoteSuccess(repository.getParentAccount(), "parent profile")
+        val childrenState = repository.getChildren()
+        requireRemoteSuccess(childrenState, "children")
+        val childList = (childrenState as? ScreenUiState.Success)?.data.orEmpty()
+
+        requireRemoteSuccess(repository.getAllTeachers(), "teachers")
+        requireRemoteSuccess(repository.getWeeklySchedule(), "weekly schedule")
+        requireRemoteSuccess(repository.getPaymentRecords(null), "payments")
+        requireRemoteSuccess(repository.getAnnouncements(null), "announcements")
+        requireRemoteSuccess(repository.getNotifications(), "notifications")
+        requireRemoteSuccess(repository.getMessageThreads(null), "message threads")
+        requireRemoteSuccess(repository.getPendingLinkRequests(), "pending link requests")
+        requireRemoteSuccess(repository.getFamilyRelations(), "family relations")
+
+        childList.forEach { child ->
+            requireRemoteSuccess(repository.getTeachersForStudent(child.id), "child teachers")
+            requireRemoteSuccess(repository.getRecentActivities(child.id), "recent activities")
+            requireRemoteSuccess(repository.getUpcomingScheduleItems(child.id), "upcoming schedule")
+            requireRemoteSuccess(repository.getAttendanceRecords(child.id), "attendance")
+            requireRemoteSuccess(repository.getHomeworkTasks(child.id), "homework")
+            requireRemoteSuccess(repository.getExamResults(child.id), "exams")
+            requireRemoteSuccess(repository.getSubjectProgressSeries(child.id), "academic progress")
+            requireRemoteSuccess(repository.getTeacherEvaluations(child.id), "teacher evaluations")
+            requireRemoteSuccess(repository.getAcademicReports(child.id), "academic reports")
+        }
+    }
+
+    private suspend fun refreshStudentData(studentId: String) {
+        val repository = SupabaseStudentRepository(studentId)
+        requireRemoteSuccess(repository.getStudentProfile(), "student profile")
+        requireRemoteSuccess(repository.getLinkedTeachers(), "student teachers")
+        requireRemoteSuccess(repository.getRecentActivities(), "student activities")
+        requireRemoteSuccess(repository.getUpcomingScheduleItems(), "student schedule")
+        requireRemoteSuccess(repository.getAttendanceRecords(), "student attendance")
+        requireRemoteSuccess(repository.getHomeworkTasks(), "student homework")
+        requireRemoteSuccess(repository.getExamResults(), "student exams")
+        requireRemoteSuccess(repository.getSubjectProgressSeries(), "student progress")
+        requireRemoteSuccess(repository.getTeacherEvaluations(), "student evaluations")
+        requireRemoteSuccess(repository.getAcademicReports(), "student reports")
+        requireRemoteSuccess(repository.getWeeklySchedule(), "student weekly schedule")
+        requireRemoteSuccess(repository.getAnnouncements(), "student announcements")
+        requireRemoteSuccess(repository.getNotifications(), "student notifications")
+        requireRemoteSuccess(repository.getMessageThreads(), "student messages")
+    }
+
+    private fun requireRemoteSuccess(state: ScreenUiState<*>, label: String) {
+        when (state) {
+            is ScreenUiState.Success -> if (state.isPartial) {
+                throw java.io.IOException("Cached-only response while refreshing $label.")
+            }
+            is ScreenUiState.NoInternet -> throw java.io.IOException("Network unavailable while refreshing $label.")
+            is ScreenUiState.Error -> error("Unable to refresh $label: ${state.description}")
+            is ScreenUiState.NoPermission -> error("Permission denied while refreshing $label.")
+            is ScreenUiState.DataUnavailable -> error("Data unavailable while refreshing $label.")
+            is ScreenUiState.Empty -> Unit
+            ScreenUiState.Loading -> Unit
+        }
+    }
+}
+
+object MadarOfflineSyncScheduler {
+    private const val ONE_TIME_WORK_NAME = "madar-family-offline-refresh"
+    private const val PERIODIC_WORK_NAME = "madar-family-periodic-refresh"
+
+    fun schedule(context: Context) {
+        val appContext = context.applicationContext
+        val connected = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+
+        val oneTime = OneTimeWorkRequestBuilder<MadarOfflineSyncWorker>()
+            .setConstraints(connected)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .addTag(ONE_TIME_WORK_NAME)
+            .build()
+
+        val periodic = PeriodicWorkRequestBuilder<MadarOfflineSyncWorker>(6, TimeUnit.HOURS)
+            .setConstraints(connected)
+            .addTag(PERIODIC_WORK_NAME)
+            .build()
+
+        WorkManager.getInstance(appContext).enqueueUniqueWork(
+            ONE_TIME_WORK_NAME,
+            ExistingWorkPolicy.KEEP,
+            oneTime,
+        )
+        WorkManager.getInstance(appContext).enqueueUniquePeriodicWork(
+            PERIODIC_WORK_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            periodic,
+        )
+    }
+
+    fun requestImmediateRefresh(context: Context) {
+        val appContext = context.applicationContext
+        val connected = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val request = OneTimeWorkRequestBuilder<MadarOfflineSyncWorker>()
+            .setConstraints(connected)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .addTag(ONE_TIME_WORK_NAME)
+            .build()
+        WorkManager.getInstance(appContext).enqueueUniqueWork(
+            ONE_TIME_WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
+            request,
+        )
+    }
+}

@@ -70,6 +70,7 @@ import com.example.domain.model.HomeworkStatus
 import com.example.domain.model.NotificationDestination
 import com.example.domain.model.ScreenUiState
 import com.example.domain.model.UpcomingScheduleItem
+import com.example.domain.model.TrackingStatus
 import com.example.presentation.state.ParentDashboardUiState
 
 private data class QuickActionItem(
@@ -102,7 +103,34 @@ fun HomeDashboardScreen(
     val ext = MadarThemeTokens.colors
     val parentName = (uiState.parentAccount as? ScreenUiState.Success)?.data?.fullName ?: "ولي الأمر"
     val selectedChild = uiState.selectedChild
-    val childrenCount = (uiState.children as? ScreenUiState.Success)?.data?.size ?: 0
+    val familyChildren = (uiState.children as? ScreenUiState.Success)?.data.orEmpty()
+    val childrenCount = familyChildren.size
+    val familyTeacherCount = familyChildren.sumOf { it.teachersCount }
+    val familyPendingHomeworkCount = familyChildren.sumOf { it.pendingHomeworkCount }
+    val familyUpcomingExamCount = familyChildren.sumOf { it.upcomingExamsCount }
+    val familyAttentionCount = familyChildren.count { it.trackingStatus == TrackingStatus.NEEDS_ATTENTION }
+    val familyPulseTitle = when {
+        familyAttentionCount > 0 -> "فيه أبناء محتاجين متابعة"
+        familyPendingHomeworkCount > 0 -> "في واجبات تنتظر المتابعة"
+        familyUpcomingExamCount > 0 -> "استعدوا للاختبارات القادمة"
+        else -> "لا توجد تنبيهات متابعة حالية"
+    }
+    val familyPulseDescription = when {
+        familyAttentionCount > 0 -> "$familyAttentionCount من ${familyChildren.size} أبناء لديهم مؤشرات غياب تستحق المراجعة."
+        familyPendingHomeworkCount > 0 -> "هناك $familyPendingHomeworkCount واجبًا مطلوبًا عبر المدرسين المرتبطين."
+        familyUpcomingExamCount > 0 -> "هناك $familyUpcomingExamCount اختبارات قادمة عبر مدرسي الأسرة."
+        else -> "المؤشرات المعروضة مبنية على السجلات التي وصلت من المدرسين."
+    }
+    val familyPulseColor = when {
+        familyAttentionCount > 0 -> ext.coralContainer
+        familyPendingHomeworkCount > 0 -> ext.citrusContainer
+        else -> ext.mintContainer
+    }
+    val familyPulseTextColor = when {
+        familyAttentionCount > 0 -> ext.onCoralContainer
+        familyPendingHomeworkCount > 0 -> ext.onCitrusContainer
+        else -> ext.onMintContainer
+    }
 
     LazyColumn(
         modifier = modifier
@@ -253,6 +281,206 @@ fun HomeDashboardScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (familyChildren.isNotEmpty()) {
+            // Family-wide signal across every linked child and teacher, not only the selected child.
+            item(key = "family_learning_pulse") {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    MadarSectionHeader(
+                        overline = "02 • رؤية الأسرة",
+                        title = "نبض الأسرة",
+                        subtitle = "صورة موحدة لمتابعة الأبناء عبر جميع المدرسين",
+                    )
+                    MadarEditorialBand(
+                        modifier = Modifier.testTag("family_learning_pulse"),
+                        containerColor = familyPulseColor,
+                        shape = MadarThemeTokens.shapes.asymmetricHero,
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(
+                                    text = familyPulseTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = familyPulseTextColor,
+                                )
+                                Text(
+                                    text = familyPulseDescription,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = familyPulseTextColor,
+                                )
+                            }
+                            Madar3DIcon(
+                                imageVector = Icons.Rounded.FamilyRestroom,
+                                contentDescription = "مؤشر متابعة الأسرة",
+                                size = 46.dp,
+                            )
+                        }
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            color = familyPulseTextColor.copy(alpha = 0.22f),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = familyChildren.size.toString(),
+                                    style = MadarEditorialText.kpiHeroNumber,
+                                    color = familyPulseTextColor,
+                                )
+                                Text("أبناء", style = MaterialTheme.typography.labelSmall, color = familyPulseTextColor)
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = familyTeacherCount.toString(),
+                                    style = MadarEditorialText.kpiHeroNumber,
+                                    color = familyPulseTextColor,
+                                )
+                                Text("روابط مدرسين", style = MaterialTheme.typography.labelSmall, color = familyPulseTextColor)
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = familyPendingHomeworkCount.toString(),
+                                    style = MadarEditorialText.kpiHeroNumber,
+                                    color = familyPulseTextColor,
+                                )
+                                Text("واجبات", style = MaterialTheme.typography.labelSmall, color = familyPulseTextColor)
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = familyUpcomingExamCount.toString(),
+                                    style = MadarEditorialText.kpiHeroNumber,
+                                    color = familyPulseTextColor,
+                                )
+                                Text("اختبارات قادمة", style = MaterialTheme.typography.labelSmall, color = familyPulseTextColor)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (familyChildren.isNotEmpty()) {
+            item(key = "weekly_family_report") {
+                Column(
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .testTag("weekly_family_report"),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    MadarSectionHeader(
+                        overline = "03 • تقرير الأسرة",
+                        title = "حصاد آخر 7 أيام",
+                        subtitle = "مقارنة أسبوعية من سجلات الحضور والواجبات والاختبارات الفعلية",
+                    )
+                    MadarScreenStateView(
+                        state = uiState.weeklyInsights,
+                        onRetry = onRetry,
+                    ) { insights ->
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            insights.forEach { insight ->
+                                MadarCard(
+                                    onClick = { onOpenChildProfile(insight.studentId) },
+                                    modifier = Modifier.testTag("weekly_insight_${insight.studentId}"),
+                                    shape = MadarThemeTokens.shapes.editorialCard,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(
+                                                text = insight.studentName,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = ext.navyHeading,
+                                            )
+                                            Text(
+                                                text = if (insight.hasEnoughData) {
+                                                    "${insight.attendanceSessions} حصص • ${insight.presentSessions} حضور • ${insight.absentSessions} غياب • ${insight.lateSessions} تأخير"
+                                                } else {
+                                                    "لا توجد سجلات كافية خلال آخر 7 أيام بعد."
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        Madar3DIcon(
+                                            imageVector = Icons.Rounded.School,
+                                            contentDescription = "التقرير الأسبوعي للطالب",
+                                            size = 38.dp,
+                                            tone = if (insight.priorityMessage != null) MadarBadgeTone.WARNING else MadarBadgeTone.POSITIVE,
+                                        )
+                                    }
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(vertical = 10.dp),
+                                        color = ext.hairline,
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = "${insight.homeworkCompleted}/${insight.homeworkAssigned}",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = ext.navyHeading,
+                                            )
+                                            Text("واجبات منجزة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = insight.overdueHomework.toString(),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = if (insight.overdueHomework > 0) ext.onCoralContainer else ext.navyHeading,
+                                            )
+                                            Text("متأخرة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = insight.averageScorePercent?.let { "${String.format(java.util.Locale.US, "%.1f", it)}%" } ?: "—",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = ext.navyHeading,
+                                            )
+                                            Text("متوسط الاختبارات", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                    val trendLabel = when {
+                                        insight.progressDeltaPercent == null -> "لا توجد درجات كافية للمقارنة بالأسبوع السابق"
+                                        insight.progressDeltaPercent >= 0.5 -> "تحسن +${String.format(java.util.Locale.US, "%.1f", insight.progressDeltaPercent)} نقطة مئوية"
+                                        insight.progressDeltaPercent <= -0.5 -> "تراجع ${String.format(java.util.Locale.US, "%.1f", insight.progressDeltaPercent)} نقطة مئوية"
+                                        else -> "المستوى مستقر مقارنة بالأسبوع السابق"
+                                    }
+                                    Text(
+                                        text = trendLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = when {
+                                            insight.progressDeltaPercent == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            insight.progressDeltaPercent >= 0.5 -> ext.onMintContainer
+                                            insight.progressDeltaPercent <= -0.5 -> ext.onCoralContainer
+                                            else -> ext.navyHeading
+                                        },
+                                        modifier = Modifier.padding(top = 9.dp),
+                                    )
+                                    insight.priorityMessage?.let { priority ->
+                                        Spacer(Modifier.height(6.dp))
+                                        MadarBadge(text = priority, tone = MadarBadgeTone.WARNING, showDot = true)
+                                    }
                                 }
                             }
                         }

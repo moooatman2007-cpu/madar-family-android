@@ -22,6 +22,9 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.MessageAttachment
+import com.example.domain.model.MessageReaction
 import java.io.ByteArrayOutputStream
 
 @Composable
@@ -109,6 +113,7 @@ fun MadarChatMessageBubble(
     ownBubbleColor: Color,
     ownContentColor: Color,
     onOpenAttachment: (String) -> Unit,
+    onToggleReaction: ((String, String) -> Unit)? = null,
 ) {
     val isOwn = message.senderIsParent
     val ext = MadarThemeTokens.colors
@@ -163,6 +168,8 @@ fun MadarChatMessageBubble(
                 )
             }
             if (!message.attachmentName.isNullOrBlank()) {
+                val isVoice = message.attachmentMimeType?.startsWith("audio/") == true
+                val isImage = message.attachmentMimeType?.startsWith("image/") == true
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -178,27 +185,75 @@ fun MadarChatMessageBubble(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Madar3DIcon(
-                        imageVector = Icons.Rounded.AttachFile,
-                        size = 32.dp,
-                        tone = if (isOwn) MadarBadgeTone.NAVY else MadarBadgeTone.INFO,
-                        animated = false,
-                        contentDescription = "مرفق",
+                    Icon(
+                        imageVector = if (isVoice) Icons.Rounded.PlayCircle else Icons.Rounded.AttachFile,
+                        contentDescription = if (isVoice) "تشغيل التسجيل الصوتي" else if (isImage) "فتح الصورة" else "فتح المرفق",
+                        tint = if (isOwn) ownContentColor else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(34.dp),
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = message.attachmentName,
+                            text = when {
+                                isVoice -> "رسالة صوتية"
+                                isImage -> "صورة"
+                                else -> message.attachmentName
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             color = if (isOwn) ownContentColor else ext.navyHeading,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = if (message.attachmentPath.isNullOrBlank()) "المرفق غير متاح" else "اضغط لفتح المرفق",
+                            text = if (message.attachmentPath.isNullOrBlank()) {
+                                message.deliveryStatusLabel?.takeIf { it.contains("إرسال") || it.contains("الحفظ") } ?: "المرفق غير متاح"
+                            } else if (isVoice) "اضغط للاستماع" else "اضغط لفتح المرفق",
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isOwn) ownContentColor.copy(alpha = 0.72f)
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                    if (isVoice) {
+                        Text("▶", color = if (isOwn) ownContentColor else MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+            if (onToggleReaction != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    listOf("👍", "❤️", "😂", "😮", "😢", "👏").forEach { emoji ->
+                        val active = message.reactions.firstOrNull { it.emoji == emoji }?.reactedByMe == true
+                        Surface(
+                            onClick = { onToggleReaction(message.id, emoji) },
+                            enabled = true,
+                            shape = RoundedCornerShape(50),
+                            color = if (active) MaterialTheme.colorScheme.primaryContainer else ext.linenSurface,
+                            border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else ext.hairline),
+                        ) {
+                            Text(
+                                text = emoji,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                }
+                if (message.reactions.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        message.reactions.forEach { reaction ->
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (reaction.reactedByMe) MaterialTheme.colorScheme.primaryContainer else ext.linenSurface,
+                                border = BorderStroke(1.dp, ext.hairline),
+                            ) {
+                                Text(
+                                    text = "${reaction.emoji} ${reaction.count}",
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -240,10 +295,13 @@ fun MadarChatComposer(
     inputTag: String,
     attachmentTag: String,
     sendTag: String,
+    onRecordVoice: (() -> Unit)? = null,
+    isRecording: Boolean = false,
+    voiceTag: String = "chat_voice_btn",
 ) {
     val ext = MadarThemeTokens.colors
     val canEdit = isThreadWritable && !isSending
-    val canSend = canEdit && draft.isNotBlank()
+    val canSend = canEdit && !isRecording && (draft.isNotBlank() || !attachmentName.isNullOrBlank())
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -315,6 +373,25 @@ fun MadarChatComposer(
                         Icon(Icons.Rounded.AttachFile, contentDescription = "إرفاق صورة أو ملف")
                     }
                 }
+                if (onRecordVoice != null) {
+                    Surface(
+                        color = if (isRecording) MaterialTheme.colorScheme.errorContainer else ext.linenSurface,
+                        shape = RoundedCornerShape(17.dp),
+                        border = BorderStroke(1.dp, if (isRecording) MaterialTheme.colorScheme.error else ext.hairline),
+                    ) {
+                        IconButton(
+                            onClick = onRecordVoice,
+                            enabled = isThreadWritable && (!isSending || isRecording),
+                            modifier = Modifier.size(50.dp).testTag(voiceTag),
+                        ) {
+                            Icon(
+                                imageVector = if (isRecording) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                                contentDescription = if (isRecording) "إنهاء التسجيل الصوتي" else "تسجيل رسالة صوتية",
+                                tint = if (isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = draft,
                     onValueChange = onDraftChange,
@@ -360,6 +437,14 @@ fun MadarChatComposer(
                         }
                     }
                 }
+            }
+            if (isRecording) {
+                Text(
+                    text = "جارٍ تسجيل الرسالة الصوتية… اضغط زر الميكروفون لإنهاء التسجيل",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
             }
             if (!isThreadWritable) {
                 Text(

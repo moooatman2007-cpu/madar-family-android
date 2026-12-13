@@ -11,6 +11,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.example.data.SupabaseClientProvider
+import com.example.data.MadarOfflineSyncScheduler
+import com.example.data.MadarNetworkMonitor
 import com.example.notifications.MadarNotificationDeepLinks
 import com.example.presentation.navigation.MadarAppRoot
 import io.github.jan.supabase.auth.handleDeeplinks
@@ -22,6 +24,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SupabaseClientProvider.init(applicationContext)
+        MadarNetworkMonitor.initialize(applicationContext)
+        MadarOfflineSyncScheduler.schedule(applicationContext)
         handleAuthDeepLink(intent)
         forwardNotificationNavigation(intent)
         requestNotificationPermissionIfNeeded()

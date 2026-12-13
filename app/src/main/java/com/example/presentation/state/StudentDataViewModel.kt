@@ -2,6 +2,8 @@ package com.example.presentation.state
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.MadarChatRealtimeObserver
+import com.example.data.SupabaseClientProvider
 import com.example.data.repository.SupabaseStudentRepository
 import com.example.domain.model.*
 import com.example.domain.repository.StudentDataRepository
@@ -10,7 +12,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import java.util.UUID
 
 data class StudentNotificationSettingsState(
     val allEnabled: Boolean = true,
@@ -66,6 +73,23 @@ data class StudentDashboardUiState(
         get() = (notifications as? ScreenUiState.Success)?.data?.count { !it.isRead && !it.isArchived } ?: 0
 }
 
+private data class StudentDashboardLoadDetails(
+    val profile: ScreenUiState<StudentProfileSummary>,
+    val teachers: ScreenUiState<List<TeacherLink>>,
+    val activities: ScreenUiState<List<ActivityEvent>>,
+    val upcoming: ScreenUiState<List<UpcomingScheduleItem>>,
+    val attendance: ScreenUiState<List<AttendanceRecord>>,
+    val homework: ScreenUiState<List<HomeworkTask>>,
+    val exams: ScreenUiState<List<ExamResult>>,
+    val progress: ScreenUiState<List<SubjectProgressSeries>>,
+    val evaluations: ScreenUiState<List<TeacherEvaluation>>,
+    val reports: ScreenUiState<List<AcademicReport>>,
+    val schedule: ScreenUiState<List<ScheduleSession>>,
+    val announcements: ScreenUiState<List<AnnouncementItem>>,
+    val notifications: ScreenUiState<List<NotificationItem>>,
+    val threads: ScreenUiState<List<MessageThread>>,
+)
+
 class StudentDataViewModel(
     initialRepository: StudentDataRepository = UnconfiguredStudentProductionRepository(),
 ) : ViewModel() {
@@ -74,6 +98,8 @@ class StudentDataViewModel(
     private var currentSimulation: UiStateSimulation = UiStateSimulation.NONE
     private var lastLoadedPreviewMode: Boolean? = null
     private var lastLoadedStudentId: String? = null
+    private var loadJob: Job? = null
+    private var loadGeneration: Long = 0L
 
     private val _uiState = MutableStateFlow(StudentDashboardUiState())
     val uiState: StateFlow<StudentDashboardUiState> = _uiState.asStateFlow()
@@ -103,49 +129,82 @@ class StudentDataViewModel(
     }
 
     fun clearSessionData() {
+        // Invalidate and cancel in-flight work before removing the current identity.
+        loadGeneration += 1
+        loadJob?.cancel()
+        loadJob = null
         lastLoadedPreviewMode = null
         lastLoadedStudentId = null
         currentSimulation = UiStateSimulation.NONE
+        repository = UnconfiguredStudentProductionRepository()
         _uiState.value = StudentDashboardUiState()
     }
 
     private fun loadAll(boundStudentId: String) {
-        viewModelScope.launch {
-            val profile = repository.getStudentProfile()
-            val teachers = repository.getLinkedTeachers()
-            val activities = repository.getRecentActivities()
-            val upcoming = repository.getUpcomingScheduleItems()
-            val attendance = repository.getAttendanceRecords()
-            val homework = repository.getHomeworkTasks()
-            val exams = repository.getExamResults()
-            val progress = repository.getSubjectProgressSeries()
-            val evaluations = repository.getTeacherEvaluations()
-            val reports = repository.getAcademicReports()
-            val schedule = repository.getWeeklySchedule()
-            val announcements = repository.getAnnouncements()
-            val notifications = repository.getNotifications()
-            val threads = repository.getMessageThreads()
+        val requestGeneration = ++loadGeneration
+        val sourceRepository = repository
+        val simulation = currentSimulation
+        loadJob?.cancel()
 
-            val teacherList = (teachers as? ScreenUiState.Success)?.data.orEmpty()
-            val sim = currentSimulation
+        loadJob = viewModelScope.launch {
+            // Load each student section concurrently; every repository call is scoped to
+            // the already-verified student identity held by sourceRepository.
+            val details = coroutineScope {
+                val profileRequest = async { sourceRepository.getStudentProfile() }
+                val teachersRequest = async { sourceRepository.getLinkedTeachers() }
+                val activitiesRequest = async { sourceRepository.getRecentActivities() }
+                val upcomingRequest = async { sourceRepository.getUpcomingScheduleItems() }
+                val attendanceRequest = async { sourceRepository.getAttendanceRecords() }
+                val homeworkRequest = async { sourceRepository.getHomeworkTasks() }
+                val examsRequest = async { sourceRepository.getExamResults() }
+                val progressRequest = async { sourceRepository.getSubjectProgressSeries() }
+                val evaluationsRequest = async { sourceRepository.getTeacherEvaluations() }
+                val reportsRequest = async { sourceRepository.getAcademicReports() }
+                val scheduleRequest = async { sourceRepository.getWeeklySchedule() }
+                val announcementsRequest = async { sourceRepository.getAnnouncements() }
+                val notificationsRequest = async { sourceRepository.getNotifications() }
+                val threadsRequest = async { sourceRepository.getMessageThreads() }
+
+                StudentDashboardLoadDetails(
+                    profile = profileRequest.await(),
+                    teachers = teachersRequest.await(),
+                    activities = activitiesRequest.await(),
+                    upcoming = upcomingRequest.await(),
+                    attendance = attendanceRequest.await(),
+                    homework = homeworkRequest.await(),
+                    exams = examsRequest.await(),
+                    progress = progressRequest.await(),
+                    evaluations = evaluationsRequest.await(),
+                    reports = reportsRequest.await(),
+                    schedule = scheduleRequest.await(),
+                    announcements = announcementsRequest.await(),
+                    notifications = notificationsRequest.await(),
+                    threads = threadsRequest.await(),
+                )
+            }
+
+            if (requestGeneration != loadGeneration) return@launch
+            val teacherList = (details.teachers as? ScreenUiState.Success)?.data.orEmpty()
 
             _uiState.update { prev ->
+                if (requestGeneration != loadGeneration) return@update prev
+
                 prev.copy(
                     boundStudentId = boundStudentId,
-                    profile = applySim(profile, sim),
-                    teachers = applySim(teachers, sim),
-                    recentActivities = applySim(activities, sim),
-                    upcomingItems = applySim(upcoming, sim),
-                    attendance = applySim(attendance, sim),
-                    homework = applySim(homework, sim),
-                    exams = applySim(exams, sim),
-                    progressSeries = applySim(progress, sim),
-                    evaluations = applySim(evaluations, sim),
-                    reports = applySim(reports, sim),
-                    weeklySchedule = applySim(schedule, sim),
-                    announcements = applySim(announcements, sim),
-                    notifications = applySim(notifications, sim),
-                    messageThreads = applySim(threads, sim),
+                    profile = applySim(details.profile, simulation),
+                    teachers = applySim(details.teachers, simulation),
+                    recentActivities = applySim(details.activities, simulation),
+                    upcomingItems = applySim(details.upcoming, simulation),
+                    attendance = applySim(details.attendance, simulation),
+                    homework = applySim(details.homework, simulation),
+                    exams = applySim(details.exams, simulation),
+                    progressSeries = applySim(details.progress, simulation),
+                    evaluations = applySim(details.evaluations, simulation),
+                    reports = applySim(details.reports, simulation),
+                    weeklySchedule = applySim(details.schedule, simulation),
+                    announcements = applySim(details.announcements, simulation),
+                    notifications = applySim(details.notifications, simulation),
+                    messageThreads = applySim(details.threads, simulation),
                     notificationSettings = prev.notificationSettings.copy(
                         perTeacherEnabled = teacherList.associate {
                             it.id to (prev.notificationSettings.perTeacherEnabled[it.id] ?: true)
@@ -363,7 +422,7 @@ class StudentDataViewModel(
             _uiState.update { it.copy(submissionBlockedNotice = "تسليم الواجب متاح للحسابات المتصلة بالخادم فقط.") }
             return
         }
-        if (!attachment.isAllowed()) {
+        if (!attachment.isAllowedForHomework()) {
             _uiState.update {
                 it.copy(submissionBlockedNotice = "نوع الملف أو حجمه غير مسموح. اختر PDF أو صورة بحجم لا يتجاوز 5 ميجابايت.")
             }
@@ -374,7 +433,14 @@ class StudentDataViewModel(
         }
         viewModelScope.launch {
             val result = repo.submitHomework(task.id, attachment)
-            if (result.isSuccess) {
+            if (result.isSuccess && result.getOrNull().orEmpty().startsWith("queued:")) {
+                _uiState.update {
+                    it.copy(
+                        isSubmittingHomework = false,
+                        submissionBlockedNotice = "تم حفظ ملف «${task.title}» مشفّرًا على الجهاز، وسيتم رفعه وإرسال التسليم تلقائيًا عند عودة الإنترنت.",
+                    )
+                }
+            } else if (result.isSuccess) {
                 _uiState.update {
                     it.copy(
                         isSubmittingHomework = false,
@@ -431,21 +497,63 @@ class StudentDataViewModel(
         }
     }
 
+    private var activeMessageRealtimeThreadId: String? = null
+    private var messageRealtimeJob: Job? = null
+    private var messageThreadRefreshJob: Job? = null
+
+    private fun updateMessageThread(threadId: String, transform: (MessageThread) -> MessageThread) {
+        _uiState.update { current ->
+            val thread = (current.messageThreads as? ScreenUiState.Success)?.data
+                ?.firstOrNull { it.id == threadId } ?: return@update current
+            current.copy(messageThreads = mergeMessageThread(current.messageThreads, transform(thread)))
+        }
+    }
+
+    fun startMessageRealtime(threadId: String) {
+        val repo = repository as? SupabaseStudentRepository ?: return
+        if (threadId.isBlank() || !SupabaseClientProvider.isConfigured) return
+        if (activeMessageRealtimeThreadId == threadId && messageRealtimeJob?.isActive == true) return
+        messageRealtimeJob?.cancel()
+        activeMessageRealtimeThreadId = threadId
+        viewModelScope.launch { repo.markMessageThreadRead(threadId) }
+        messageRealtimeJob = MadarChatRealtimeObserver.observe(
+            client = SupabaseClientProvider.client,
+            threadId = threadId,
+            scope = viewModelScope,
+            onChanged = { refreshMessageThread(threadId) },
+        )
+    }
+
+    fun stopMessageRealtime(threadId: String) {
+        if (activeMessageRealtimeThreadId != threadId) return
+        messageRealtimeJob?.cancel()
+        messageRealtimeJob = null
+        activeMessageRealtimeThreadId = null
+    }
+
     fun refreshMessageThread(threadId: String) {
         val repo = repository as? SupabaseStudentRepository ?: return
-        viewModelScope.launch {
+        messageThreadRefreshJob?.cancel()
+        messageThreadRefreshJob = viewModelScope.launch {
+            // Coalesce message and reaction notifications to reduce redundant reads.
+            delay(100)
             repo.getMessageThread(threadId)
                 .onSuccess { refreshed ->
                     if (refreshed == null) {
                         removeStudentThreadAfterConsentRevocation(threadId)
                     } else {
-                        _uiState.update {
-                            it.copy(messageThreads = mergeMessageThread(it.messageThreads, refreshed))
+                        updateMessageThread(threadId) { current ->
+                            val localPending = current.messages.filter { local ->
+                                local.id.startsWith("local-") &&
+                                    refreshed.messages.none { remote ->
+                                        remote.senderRole == local.senderRole && remote.text == local.text
+                                    }
+                            }
+                            refreshed.copy(messages = refreshed.messages + localPending)
                         }
                     }
                 }
                 .onFailure {
-                    // A transient network failure does not revoke already-authorized cached access.
                     _uiState.update { current ->
                         if (current.messageThreads is ScreenUiState.Success &&
                             current.messageThreads.data.any { it.id == threadId }
@@ -456,47 +564,84 @@ class StudentDataViewModel(
         }
     }
 
+    fun toggleMessageReaction(threadId: String, messageId: String, reaction: String) {
+        val repo = repository as? SupabaseStudentRepository ?: return
+        viewModelScope.launch {
+            repo.toggleMessageReaction(messageId, reaction)
+                .onFailure {
+                    _uiState.update { it.copy(messagingBlockedNotice = "تعذر حفظ التفاعل. تحقق من اتصالك وحاول مرة أخرى.") }
+                }
+            // The Realtime event refreshes the active thread; avoid a duplicate thread fetch.
+        }
+    }
+
     fun sendMessage(threadId: String, draft: String, attachment: MessageAttachment? = null) {
-        if (draft.isBlank() || _uiState.value.isSendingMessage) return
+        if ((draft.isBlank() && attachment == null) || _uiState.value.isSendingMessage) return
         val repo = repository as? SupabaseStudentRepository
         if (repo == null) {
             attemptSendMessage(draft)
             return
         }
-        _uiState.update { it.copy(isSendingMessage = true) }
+        val messageBody = draft.trim().ifBlank { if (attachment?.isAudio == true) "رسالة صوتية" else "مرفق" }
+        val localId = "local-${UUID.randomUUID()}"
+        updateMessageThread(threadId) { thread ->
+            thread.copy(
+                lastMessagePreview = messageBody,
+                lastTimestampLabel = "الآن",
+                messages = thread.messages + ChatMessage(
+                    id = localId,
+                    senderIsParent = true,
+                    text = messageBody,
+                    timestampLabel = "الآن",
+                    attachmentName = attachment?.fileName,
+                    deliveryStatusLabel = "جارٍ الإرسال",
+                    senderRole = "STUDENT",
+                    attachmentMimeType = attachment?.mimeType,
+                ),
+            )
+        }
+        _uiState.update { it.copy(isSendingMessage = true, messagingBlockedNotice = null) }
         viewModelScope.launch {
             try {
-                val res = repo.sendMessage(threadId, draft, attachment)
-                if (res.isSuccess) {
-                    repo.getMessageThread(threadId)
-                        .onSuccess { refreshed ->
-                            if (refreshed == null) {
-                                removeStudentThreadAfterConsentRevocation(threadId)
-                            } else {
-                                _uiState.update { current ->
-                                    current.copy(
-                                        messageThreads = mergeMessageThread(current.messageThreads, refreshed),
-                                        selectedMessageAttachment = null,
-                                    )
-                                }
-                            }
+                val result = repo.sendMessage(threadId, messageBody, attachment)
+                val serverId = result.getOrNull()
+                when {
+                    result.isSuccess && serverId.orEmpty().startsWith("queued:") -> {
+                        updateMessageThread(threadId) { thread ->
+                            thread.copy(messages = thread.messages.filterNot { it.id == localId })
                         }
-                        .onFailure {
-                            _uiState.update { current ->
-                                current.copy(
-                                    selectedMessageAttachment = null,
-                                    messagingBlockedNotice = "تم إرسال الرسالة، لكن تعذر تحديث المحادثة الآن.",
-                                )
-                            }
-                        }
-                } else {
-                    // Check whether the server rejected the send because the parent revoked access.
-                    val accessCheck = repo.getMessageThread(threadId)
-                    if (accessCheck.isSuccess && accessCheck.getOrNull() == null) {
-                        removeStudentThreadAfterConsentRevocation(threadId)
-                    } else {
                         _uiState.update {
-                            it.copy(messagingBlockedNotice = "تعذر إرسال الرسالة أو المرفق. تحقق من الاتصال وحاول مرة أخرى.")
+                            it.copy(
+                                selectedMessageAttachment = null,
+                                messagingBlockedNotice = "تم حفظ الرسالة ومرفقها مشفّرين على هذا الجهاز. سيتم إرسالهما تلقائيًا عند عودة الإنترنت.",
+                            )
+                        }
+                    }
+                    result.isSuccess && !serverId.isNullOrBlank() -> {
+                        updateMessageThread(threadId) { thread ->
+                            thread.copy(
+                                lastMessagePreview = messageBody,
+                                messages = thread.messages.map { message ->
+                                    if (message.id == localId) {
+                                        message.copy(id = serverId, deliveryStatusLabel = "تم تأكيد الحفظ")
+                                    } else message
+                                },
+                            )
+                        }
+                        _uiState.update { it.copy(selectedMessageAttachment = null) }
+                    }
+                    else -> {
+                        updateMessageThread(threadId) { thread ->
+                            thread.copy(messages = thread.messages.filterNot { it.id == localId })
+                        }
+                        // Confirm the student's consent only after a rejected send; never query on success.
+                        val accessCheck = repo.getMessageThread(threadId)
+                        if (accessCheck.isSuccess && accessCheck.getOrNull() == null) {
+                            removeStudentThreadAfterConsentRevocation(threadId)
+                        } else {
+                            _uiState.update {
+                                it.copy(messagingBlockedNotice = "تعذر إرسال الرسالة أو المرفق. تحقق من الاتصال وحاول مرة أخرى.")
+                            }
                         }
                     }
                 }
@@ -510,7 +655,7 @@ class StudentDataViewModel(
         if (attachment == null || attachment.isAllowed()) {
             _uiState.update { it.copy(selectedMessageAttachment = attachment, messagingBlockedNotice = null) }
         } else {
-            _uiState.update { it.copy(messagingBlockedNotice = "نوع الملف أو حجمه غير مسموح. الحد الأقصى 5 ميجابايت.") }
+            _uiState.update { it.copy(messagingBlockedNotice = "نوع الملف أو حجمه غير مسموح. الحد الأقصى 15 ميجابايت.") }
         }
     }
 
