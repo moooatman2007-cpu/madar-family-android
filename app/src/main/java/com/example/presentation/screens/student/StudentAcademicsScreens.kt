@@ -73,7 +73,6 @@ import com.example.domain.model.ExamStatus
 import com.example.domain.model.HomeworkStatus
 import com.example.domain.model.HomeworkTask
 import com.example.domain.model.MessageAttachment
-import com.example.domain.model.AcademicReport
 import com.example.domain.model.ScheduleSession
 import com.example.domain.model.ScreenUiState
 import com.example.presentation.state.StudentDashboardUiState
@@ -978,7 +977,7 @@ fun StudentReportsScreen(
                     }
                 }
                 items(reports, key = { it.id }) { report ->
-                    MadarCard(accentStripColor = ext.teacherAccentAt(kotlin.math.abs(report.id.hashCode()) % 6)) {
+                    MadarCard(accentStripColor = ext.teacherAccentAt(Math.floorMod(report.id.hashCode(), 6))) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
