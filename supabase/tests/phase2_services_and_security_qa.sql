@@ -304,6 +304,10 @@ BEGIN
     IF v_dash.children_count <> 1 OR v_dash.linked_teachers_count <> 3 OR v_dash.overdue_homework_count <> 1 THEN
         RAISE EXCEPTION 'FAIL ParentDash: %', v_dash;
     END IF;
+    IF NOT public.is_parent_of_family_student(v_ahmed_fs) THEN
+        RAISE EXCEPTION 'QA ParentLink changed after dashboard: uid=%, fs=%, current_role=%',
+            auth.uid(), v_ahmed_fs, current_user;
+    END IF;
 
     SELECT count(*) INTO v_cnt FROM public.get_parent_attendance(v_ahmed_fs);
     IF v_cnt <> 2 THEN RAISE EXCEPTION 'FAIL ParentAtt: expected 2, got %', v_cnt; END IF;
