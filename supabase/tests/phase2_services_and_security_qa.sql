@@ -177,7 +177,19 @@ DECLARE
     v_dash record;
     v_outbox record;
 BEGIN
-    SELECT id INTO v_ahmed_fs FROM public.family_students WHERE student_user_id = '77777777-7777-7777-7777-777777777777';
+    SELECT psl.family_student_id INTO v_ahmed_fs
+    FROM public.parent_student_links psl
+    WHERE psl.parent_id = '44444444-4444-4444-4444-444444444444'
+      AND psl.status = 'active'
+    ORDER BY psl.created_at
+    LIMIT 1;
+    IF v_ahmed_fs IS NULL OR NOT EXISTS (
+        SELECT 1 FROM public.family_students fs
+        WHERE fs.id = v_ahmed_fs
+          AND fs.student_user_id = '77777777-7777-7777-7777-777777777777'
+    ) THEN
+        RAISE EXCEPTION 'FAIL ParentStudentBinding: expected the linked student account on the active parent child link';
+    END IF;
 
     -- Teacher A publishes announcement for group g0000001
     PERFORM set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
