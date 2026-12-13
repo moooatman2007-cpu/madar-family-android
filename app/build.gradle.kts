@@ -147,6 +147,11 @@ android {
     unitTests {
       isIncludeAndroidResources = true
       all {
+        // Keep local development offline when the pre-cached Android SDK jar exists.
+        // GitHub-hosted runners do not have that local Maven cache, so use Maven
+        // Central's canonical hostname for Robolectric's runtime SDK downloads.
+        it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+
         val localRoboDir = file("/home/appuser/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7")
         if (localRoboDir.exists()) {
           it.systemProperty("robolectric.offline", "true")
@@ -170,6 +175,7 @@ dependencies {
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
   implementation(libs.firebase.messaging)
+  implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
   // implementation(libs.androidx.camera.camera2)

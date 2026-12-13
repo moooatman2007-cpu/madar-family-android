@@ -2,6 +2,7 @@ package com.example
 
 import com.example.domain.model.AccountRole
 import com.example.domain.model.LinkCodeValidationState
+import com.example.domain.model.MessageAttachment
 import com.example.domain.model.NotificationDestination
 import com.example.domain.model.NotificationType
 import com.example.domain.model.ParentAccount
@@ -161,7 +162,10 @@ class MadarStudentUnitTest {
         advanceUntilIdle()
         assertEquals(LinkCodeValidationState.VALID, vm.uiState.value.joinCodeResult?.validationState)
 
-        vm.attemptSubmitHomework(MadarPreviewData.homeworkTasks.first())
+        vm.attemptSubmitHomework(
+            MadarPreviewData.homeworkTasks.first(),
+            MessageAttachment("homework.pdf", "application/pdf", 8, ByteArray(8)),
+        )
         assertNotNull(vm.uiState.value.submissionBlockedNotice)
 
         vm.attemptSendMessage("مرحبًا أستاذي")

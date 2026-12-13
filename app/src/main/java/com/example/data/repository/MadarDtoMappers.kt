@@ -105,7 +105,7 @@ internal object MadarDtoMappers {
         createdAtLabel = dto.homeworkDate,
         status = mapHomeworkStatus(dto.effectiveStatus),
         attachments = emptyList(),
-        supportsSubmission = false,
+        supportsSubmission = true,
     )
 
     fun mapExam(dto: ExamDto): ExamResult = ExamResult(

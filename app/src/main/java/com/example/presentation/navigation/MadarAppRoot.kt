@@ -93,6 +93,7 @@ import com.example.presentation.screens.student.StudentAccountSettingsScreen
 import com.example.presentation.screens.student.StudentAnnouncementsScreen
 import com.example.presentation.screens.student.StudentAttendanceScreen
 import com.example.presentation.screens.student.StudentExamsScreen
+import com.example.presentation.screens.student.StudentReportsScreen
 import com.example.presentation.screens.student.StudentHomeScreen
 import com.example.presentation.screens.student.StudentHomeworkScreen
 import com.example.presentation.screens.student.StudentJoinTeacherScreen
@@ -140,6 +141,7 @@ private val studentRoutesSet = setOf(
     MadarRoutes.STUDENT_ATTENDANCE,
     MadarRoutes.STUDENT_HOMEWORK,
     MadarRoutes.STUDENT_EXAMS,
+    MadarRoutes.STUDENT_REPORTS,
     MadarRoutes.STUDENT_ANNOUNCEMENTS,
     MadarRoutes.STUDENT_NOTIFICATION_SETTINGS,
     MadarRoutes.STUDENT_JOIN_TEACHER,
@@ -1025,6 +1027,7 @@ fun MadarAppRoot(
                                 onOpenSchedule = { navigateToRouteTab(navController, StudentBottomTab.SCHEDULE.route) },
                                 onOpenHomework = { navController.navigate(MadarRoutes.STUDENT_HOMEWORK) },
                                 onOpenExams = { navController.navigate(MadarRoutes.STUDENT_EXAMS) },
+                                onOpenReports = { navController.navigate(MadarRoutes.STUDENT_REPORTS) },
                                 onOpenAttendance = { navController.navigate(MadarRoutes.STUDENT_ATTENDANCE) },
                                 onOpenAnnouncements = { navController.navigate(MadarRoutes.STUDENT_ANNOUNCEMENTS) },
                                 onOpenJoinTeacher = { navController.navigate(MadarRoutes.STUDENT_JOIN_TEACHER) },
@@ -1114,7 +1117,9 @@ fun MadarAppRoot(
                                 onSelectCategory = { studentDataViewModel.setHomeworkCategory(it) },
                                 onSelectTeacherFilter = { studentDataViewModel.setHomeworkTeacherFilter(it) },
                                 onSearchChange = { studentDataViewModel.setHomeworkSearch(it) },
-                                onAttemptSubmitHomework = { studentDataViewModel.attemptSubmitHomework(it) },
+                                onAttemptSubmitHomework = { task, attachment ->
+                                    studentDataViewModel.attemptSubmitHomework(task, attachment)
+                                },
                                 onDismissSubmissionNotice = { studentDataViewModel.dismissSubmissionNotice() },
                                 onRetry = { studentDataViewModel.refresh() },
                                 onBack = { navController.popBackStack() },
@@ -1130,6 +1135,21 @@ fun MadarAppRoot(
                                 return@composable
                             }
                             StudentExamsScreen(
+                                uiState = studentUiState,
+                                onRetry = { studentDataViewModel.refresh() },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.STUDENT_REPORTS,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/reports" }),
+                        ) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentReportsScreen(
                                 uiState = studentUiState,
                                 onRetry = { studentDataViewModel.refresh() },
                                 onBack = { navController.popBackStack() },
@@ -1211,6 +1231,7 @@ fun MadarAppRoot(
                                 uiState = studentUiState,
                                 onCodeChange = { studentDataViewModel.updateJoinCodeInput(it) },
                                 onEvaluateCode = { studentDataViewModel.evaluateJoinCode(it) },
+                                onJoinTeacher = { studentDataViewModel.joinTeacher() },
                                 onBack = { navController.popBackStack() },
                             )
                         }
