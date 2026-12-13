@@ -55,6 +55,7 @@ class SupabaseAuthRepository : AuthContract {
         val snapshot = cachedRemoteSnapshot(
             role = "ACCOUNT",
             cacheKey = "verified_account_context",
+            maxAgeMillis = 24L * 60L * 60L * 1000L,
         ) {
             client.postgrest
                 .rpc("get_my_madar_account_context")
@@ -137,9 +138,14 @@ class SupabaseAuthRepository : AuthContract {
 
     suspend fun signOut() {
         if (!SupabaseClientProvider.isConfigured) return
+        val accountId = runCatching {
+            SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+        }.getOrNull()
         // Deactivate server-side before the authenticated user is cleared.
         deactivateCurrentFcmToken()
         runCatching { SupabaseClientProvider.client.auth.signOut() }
+        // Explicit logout removes all local academic snapshots for this identity.
+        if (!accountId.isNullOrBlank()) runCatching { com.example.data.MadarOfflineCache.clearAccount(accountId) }
         // Also invalidate the local Firebase token so an offline logout cannot keep reusing it.
         runCatching { FirebaseMessaging.getInstance().deleteToken() }
     }
