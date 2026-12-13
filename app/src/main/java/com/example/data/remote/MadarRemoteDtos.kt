@@ -258,6 +258,12 @@ data class FamilyNotificationDto(
 )
 
 @Serializable
+data class OfflineMessageThreadSnapshotDto(
+    val thread: MessageThreadDto,
+    val messages: List<FamilyMessageDto> = emptyList(),
+)
+
+@Serializable
 data class MessageThreadDto(
     @SerialName("thread_id") val threadId: String,
     @SerialName("family_student_id") val familyStudentId: String,
