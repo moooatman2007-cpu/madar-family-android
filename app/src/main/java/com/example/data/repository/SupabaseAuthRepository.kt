@@ -249,7 +249,7 @@ class SupabaseAuthRepository : AuthContract {
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر إنشاء حساب ولي الأمر") }
     }
 
-    suspend fun registerStudentWithInvite(
+    override suspend fun registerStudentWithInvite(
         email: String,
         password: String,
         inviteCode: String,
@@ -263,7 +263,7 @@ class SupabaseAuthRepository : AuthContract {
                 put("studentInviteCode", inviteCode.trim())
             }
             val resp = callSignupEdgeFunction(payload.toString())
-            if (resp.userId.isNullOrBlank()) {
+            if (resp.userId.isNullOrBlank() || resp.accountType != "STUDENT" || resp.boundStudentId.isNullOrBlank()) {
                 return ScreenUiState.Error(
                     title = "تعذر تفعيل حساب الطالب",
                     description = signupErrorMessage(
@@ -277,7 +277,7 @@ class SupabaseAuthRepository : AuthContract {
                 if (resp.requiresEmailVerification) {
                     "تم إنشاء حساب الطالب. يرجى تأكيد البريد الإلكتروني ثم تسجيل الدخول."
                 } else {
-                    "تم إنشاء وربط حساب الطالب بنجاح. يمكنك تسجيل الدخول الآن."
+                    "تم إنشاء حساب الطالب وربطه بالابن بنجاح. سجّل الدخول باستخدام بريد الطالب وكلمة المرور."
                 },
             )
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر إنشاء حساب الطالب") }

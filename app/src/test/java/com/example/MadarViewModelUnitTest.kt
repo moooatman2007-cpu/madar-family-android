@@ -303,6 +303,68 @@ class MadarViewModelUnitTest {
     }
 
     @Test
+    fun `student registration redeems invitation and returns to email sign in only after backend success`() = runTest {
+        var requested: Triple<String, String, String>? = null
+        var completed = 0
+        val fakeAuth = object : AuthContract {
+            override suspend fun signIn(identifier: String, password: String): ScreenUiState<ParentAccount> =
+                ScreenUiState.DataUnavailable("unused", "unused")
+            override suspend fun signInStudent(identifier: String, password: String): ScreenUiState<VerifiedAccountSession> =
+                ScreenUiState.DataUnavailable("unused", "unused")
+            override suspend fun registerParent(fullName: String, email: String, phone: String, password: String): ScreenUiState<ParentAccount> =
+                ScreenUiState.DataUnavailable("unused", "unused")
+            override suspend fun requestPasswordReset(identifier: String): ScreenUiState<String> =
+                ScreenUiState.DataUnavailable("unused", "unused")
+            override suspend fun resendOtpCode(email: String): ScreenUiState<String> = ScreenUiState.Success("unused")
+            override suspend fun verifyOtpCode(email: String, code: String): ScreenUiState<Boolean> = ScreenUiState.Success(true)
+            override suspend fun registerStudentWithInvite(email: String, password: String, inviteCode: String): ScreenUiState<String> {
+                requested = Triple(email, password, inviteCode)
+                return ScreenUiState.Success("student linked")
+            }
+        }
+
+        val vm = ParentSessionViewModel(authContract = fakeAuth)
+        vm.submitStudentRegistration("  STUDENT@EXAMPLE.COM ", "student-fixture-value-not-a-credential", "abcd-efgh") { completed++ }
+        advanceUntilIdle()
+
+        assertEquals(Triple("student@example.com", "student-fixture-value-not-a-credential", "ABCD-EFGH"), requested)
+        assertEquals(1, completed)
+        assertEquals("student@example.com", vm.authState.value.identifier)
+        assertEquals("", vm.authState.value.password)
+        assertEquals("تم إنشاء حساب الطالب", vm.authState.value.feedbackTitle)
+        assertFalse(vm.authState.value.isSubmitting)
+    }
+
+    @Test
+    fun `student registration rejects incomplete details without calling backend`() = runTest {
+        var backendCalled = false
+        val fakeAuth = object : AuthContract {
+            override suspend fun signIn(identifier: String, password: String): ScreenUiState<ParentAccount> =
+                ScreenUiState.DataUnavailable("unused", "unused")
+            override suspend fun signInStudent(identifier: String, password: String): ScreenUiState<VerifiedAccountSession> =
+                ScreenUiState.DataUnavailable("unused", "unused")
+            override suspend fun registerParent(fullName: String, email: String, phone: String, password: String): ScreenUiState<ParentAccount> =
+                ScreenUiState.DataUnavailable("unused", "unused")
+            override suspend fun requestPasswordReset(identifier: String): ScreenUiState<String> =
+                ScreenUiState.DataUnavailable("unused", "unused")
+            override suspend fun resendOtpCode(email: String): ScreenUiState<String> = ScreenUiState.Success("unused")
+            override suspend fun verifyOtpCode(email: String, code: String): ScreenUiState<Boolean> = ScreenUiState.Success(true)
+            override suspend fun registerStudentWithInvite(email: String, password: String, inviteCode: String): ScreenUiState<String> {
+                backendCalled = true
+                return ScreenUiState.Success("unexpected")
+            }
+        }
+
+        val vm = ParentSessionViewModel(authContract = fakeAuth)
+        vm.submitStudentRegistration("not-an-email", "short", "123")
+        advanceUntilIdle()
+
+        assertFalse(backendCalled)
+        assertEquals("تحقق من بيانات الطالب", vm.authState.value.feedbackTitle)
+        assertFalse(vm.authState.value.isSubmitting)
+    }
+
+    @Test
     fun `session viewmodel preserves child selection across mode toggles`() {
         val sessionVm = ParentSessionViewModel(initialPreviewMode = true)
         sessionVm.selectChild("child_sara")

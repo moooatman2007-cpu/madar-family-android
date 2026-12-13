@@ -468,6 +468,56 @@ class ParentSessionViewModel(
         }
     }
 
+    fun submitStudentRegistration(
+        email: String,
+        password: String,
+        inviteCode: String,
+        onRegistrationComplete: () -> Unit = {},
+    ) {
+        val cleanEmail = email.trim().lowercase()
+        val cleanCode = inviteCode.filter { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '-' }.uppercase()
+        if (cleanEmail.isBlank() || !cleanEmail.contains("@") || password.length < 8 || cleanCode.count { it in 'A'..'Z' || it in '0'..'9' } < 8) {
+            _authState.update {
+                it.copy(
+                    feedbackTitle = "تحقق من بيانات الطالب",
+                    feedbackMessage = "أدخل بريدًا إلكترونيًا صحيحًا، وكلمة مرور لا تقل عن 8 أحرف، وكود الدعوة كاملًا.",
+                )
+            }
+            return
+        }
+        if (_authState.value.isSubmitting) return
+        viewModelScope.launch {
+            _authState.update { it.copy(isSubmitting = true, feedbackTitle = null, feedbackMessage = null) }
+            when (val result = authContract.registerStudentWithInvite(cleanEmail, password, cleanCode)) {
+                is ScreenUiState.Success -> {
+                    _authState.update {
+                        it.copy(
+                            identifier = cleanEmail,
+                            password = "",
+                            isSubmitting = false,
+                            feedbackTitle = "تم إنشاء حساب الطالب",
+                            feedbackMessage = "تم إنشاء الحساب وربطه بالابن بنجاح. سجّل الدخول الآن بالبريد الإلكتروني وكلمة المرور التي أنشأتها.",
+                        )
+                    }
+                    onRegistrationComplete()
+                }
+                is ScreenUiState.Error -> _authState.update {
+                    it.copy(isSubmitting = false, feedbackTitle = result.title, feedbackMessage = result.description)
+                }
+                is ScreenUiState.DataUnavailable -> _authState.update {
+                    it.copy(isSubmitting = false, feedbackTitle = result.title, feedbackMessage = result.description)
+                }
+                else -> _authState.update {
+                    it.copy(
+                        isSubmitting = false,
+                        feedbackTitle = "تعذر إنشاء حساب الطالب",
+                        feedbackMessage = "لم يتم تأكيد إنشاء الحساب. تحقق من الكود والبريد وحاول مرة أخرى.",
+                    )
+                }
+            }
+        }
+    }
+
     fun submitRegister(onRegistrationReady: () -> Unit = {}) {
         val current = _authState.value
         val normalizedEmail = current.email.trim().lowercase()

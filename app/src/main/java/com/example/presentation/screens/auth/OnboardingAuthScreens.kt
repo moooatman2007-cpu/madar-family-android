@@ -55,6 +55,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -920,6 +921,7 @@ fun StudentSignInScreen(
     onUpdateField: (identifier: String?, password: String?) -> Unit,
     onSubmit: () -> Unit,
     onRecoverClick: () -> Unit,
+    onRegisterClick: () -> Unit,
     onEnterStudentPreviewMode: () -> Unit,
     onEnterStudentEmptyProductionMode: () -> Unit,
     onBack: () -> Unit,
@@ -959,9 +961,9 @@ fun StudentSignInScreen(
                 MadarTextField(
                     value = authState.identifier,
                     onValueChange = { onUpdateField(it, null) },
-                    label = "الرمز الطلابي أو البريد الإلكتروني",
-                    placeholder = "STD-2026-104",
-                    leadingIcon = Icons.Rounded.School,
+                    label = "البريد الإلكتروني للطالب",
+                    placeholder = "student@example.com",
+                    leadingIcon = Icons.Rounded.Email,
                     keyboardType = KeyboardType.Email,
                     tag = "student_signin_identifier_input",
                 )
@@ -1001,6 +1003,12 @@ fun StudentSignInScreen(
                 isLoading = authState.isSubmitting,
                 tag = "student_signin_submit_button",
             )
+            MadarTextButton(
+                text = "إنشاء حساب طالب بكود الدعوة",
+                onClick = onRegisterClick,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+                tag = "student_register_open_button",
+            )
 
             if (BuildConfig.DEBUG && !SupabaseClientProvider.isConfigured) {
                 MadarEditorialBand {
@@ -1031,6 +1039,123 @@ fun StudentSignInScreen(
                 )
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+fun StudentRegisterScreen(
+    authState: AuthUiState,
+    onSubmit: (email: String, password: String, inviteCode: String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val ext = MadarThemeTokens.colors
+    var email by rememberSaveable { mutableStateOf("") }
+    var inviteCode by rememberSaveable { mutableStateOf("") }
+    // Never persist credentials in the Activity saved-state Bundle.
+    var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var formError by remember { mutableStateOf<String?>(null) }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = { MadarTopBar(title = "إنشاء حساب الطالب", showBack = true, onBackClick = onBack) },
+        modifier = Modifier.testTag("student_register_screen"),
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp)
+                .widthIn(max = 520.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                MadarBadge(text = "ربط آمن بهوية الطالب", tone = MadarBadgeTone.POSITIVE, showDot = true)
+                Text(
+                    text = "حساب مستقل للطالب",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = ext.navyHeading,
+                )
+                Text(
+                    text = "أدخل كود الدعوة الذي أصدره ولي الأمر لهذا الابن. سيُربط الحساب بهذا الملف فقط، ولن يتيح بيانات الأسرة أو المدفوعات.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            MadarCard(accentStripColor = MaterialTheme.colorScheme.secondary) {
+                MadarTextField(
+                    value = inviteCode,
+                    onValueChange = { inviteCode = it.filter { ch -> ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '-' }.uppercase() },
+                    label = "كود دعوة حساب الطالب",
+                    placeholder = "أدخل الكود الذي أرسله ولي الأمر",
+                    leadingIcon = Icons.Rounded.Pin,
+                    tag = "student_register_invite_code",
+                )
+                Spacer(Modifier.height(12.dp))
+                MadarTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = "البريد الإلكتروني للطالب",
+                    placeholder = "student@example.com",
+                    leadingIcon = Icons.Rounded.Email,
+                    keyboardType = KeyboardType.Email,
+                    tag = "student_register_email",
+                )
+                Spacer(Modifier.height(12.dp))
+                MadarTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = "كلمة المرور",
+                    leadingIcon = Icons.Rounded.Lock,
+                    keyboardType = KeyboardType.Password,
+                    isPassword = true,
+                    tag = "student_register_password",
+                )
+                Spacer(Modifier.height(12.dp))
+                MadarTextField(
+                    value = confirmPassword,
+                    onValueChange = { confirmPassword = it },
+                    label = "تأكيد كلمة المرور",
+                    leadingIcon = Icons.Rounded.Lock,
+                    keyboardType = KeyboardType.Password,
+                    isPassword = true,
+                    imeAction = ImeAction.Done,
+                    tag = "student_register_confirm_password",
+                )
+            }
+            if (formError != null) {
+                AuthFeedbackBanner(title = "راجع البيانات", message = formError!!)
+            }
+            if (authState.feedbackMessage != null) {
+                AuthFeedbackBanner(
+                    title = authState.feedbackTitle ?: "تعذر إنشاء الحساب",
+                    message = authState.feedbackMessage,
+                )
+            }
+            MadarPrimaryButton(
+                text = "إنشاء الحساب وربطه بالابن",
+                onClick = {
+                    val cleanEmail = email.trim().lowercase()
+                    formError = when {
+                        inviteCode.count { it in 'A'..'Z' || it in '0'..'9' } < 8 -> "كود الدعوة غير مكتمل."
+                        !cleanEmail.contains("@") -> "أدخل بريدًا إلكترونيًا صحيحًا."
+                        password.length < 8 -> "كلمة المرور يجب ألا تقل عن 8 أحرف."
+                        password != confirmPassword -> "كلمتا المرور غير متطابقتين."
+                        else -> null
+                    }
+                    if (formError == null) onSubmit(cleanEmail, password, inviteCode)
+                },
+                isLoading = authState.isSubmitting,
+                tag = "student_register_submit",
+            )
+            Text(
+                text = "الكود صالح للاستخدام مرة واحدة فقط. عند نجاح التسجيل، ارجع إلى شاشة دخول الطالب واستخدم البريد وكلمة المرور اللذين أنشأتهما.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

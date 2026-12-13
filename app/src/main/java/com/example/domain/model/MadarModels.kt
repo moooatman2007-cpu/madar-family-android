@@ -175,6 +175,13 @@ data class ChildStudent(
     val isPrimaryGuardian: Boolean = false,
     val canManageLinks: Boolean = false,
     val canViewPayments: Boolean = false,
+    val hasStudentAccount: Boolean = false,
+)
+
+data class StudentAccountInvitation(
+    val invitationId: String,
+    val inviteCode: String,
+    val expiresAt: String,
 )
 
 data class TeacherLink(

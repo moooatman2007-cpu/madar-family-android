@@ -1,5 +1,7 @@
 package com.example.presentation.screens.children
 
+import android.content.Intent
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +18,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -25,14 +30,19 @@ import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.components.MadarAvatar
@@ -158,11 +168,17 @@ fun ChildProfileScreen(
     onOpenFullPayments: () -> Unit,
     onOpenFullAnnouncements: () -> Unit,
     onLinkTeacher: () -> Unit,
+    onCreateStudentAccountInvitation: (String, Boolean) -> Unit,
     onRetry: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
 
     val ext = MadarThemeTokens.colors
+    var showStudentInviteDialog by rememberSaveable { mutableStateOf(false) }
+    val currentStudentInvite = uiState.studentAccountInvitation
+        ?.takeIf { uiState.studentAccountInvitationChildId == childId }
+    val clipboardManager = LocalClipboardManager.current
+    val context = LocalContext.current
     val children = (uiState.children as? ScreenUiState.Success)?.data.orEmpty()
     val child = children.firstOrNull { it.id == childId } ?: uiState.selectedChild
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -279,6 +295,55 @@ fun ChildProfileScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
+                                }
+                            }
+                        }
+                        item(key = "student_account_invitation") {
+                            MadarCard {
+                                Text(
+                                    text = "حساب الطالب المستقل",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = ext.navyHeading,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                when {
+                                    child.hasStudentAccount -> {
+                                        MadarBadge(text = "الحساب مفعّل", tone = MadarBadgeTone.POSITIVE, showDot = true)
+                                        Text(
+                                            text = "تم ربط حساب الطالب بهذا الملف. يمكنه الآن تسجيل الدخول ببريده وكلمة مروره لمتابعة بياناته الدراسية.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    child.canManageLinks -> {
+                                        Text(
+                                            text = "أنشئ حسابًا مستقلًا لهذا الابن، ثم شارك كود التفعيل معه ليُكمل التسجيل ببريده وكلمة مروره.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Spacer(Modifier.height(10.dp))
+                                        Button(
+                                            onClick = {
+                                                showStudentInviteDialog = true
+                                                onCreateStudentAccountInvitation(childId, false)
+                                            },
+                                            enabled = !uiState.isCreatingStudentAccountInvitation,
+                                            modifier = Modifier.fillMaxWidth().testTag("create_student_account_invite"),
+                                        ) {
+                                            Text(if (currentStudentInvite != null) "عرض كود حساب الطالب" else "إنشاء حساب الطالب وإصدار كود")
+                                        }
+                                    }
+                                    else -> {
+                                        Text(
+                                            text = "إصدار كود حساب الطالب متاح لولي الأمر الأساسي الذي يملك صلاحية إدارة روابط هذا الابن.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                uiState.studentAccountInvitationError?.takeIf { uiState.studentAccountInvitationChildId == childId }?.let {
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
@@ -551,5 +616,83 @@ fun ChildProfileScreen(
                 }
             }
         }
+    }
+
+    if (showStudentInviteDialog) {
+        AlertDialog(
+            onDismissRequest = { showStudentInviteDialog = false },
+            title = { Text("كود تفعيل حساب ${child?.fullName ?: "الطالب"}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    when {
+                        uiState.isCreatingStudentAccountInvitation && currentStudentInvite == null -> {
+                            CircularProgressIndicator()
+                            Text("يتم إنشاء كود آمن من الخادم...")
+                        }
+                        currentStudentInvite != null -> {
+                            Text("شارك هذا الكود مع الطالب ليُنشئ حسابه ويرتبط بهذا الملف فقط.")
+                            Surface(
+                                color = ext.linenSurface,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = currentStudentInvite.inviteCode,
+                                    modifier = Modifier.padding(16.dp),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = ext.navyHeading,
+                                )
+                            }
+                            Text(
+                                text = "صالح حتى: ${currentStudentInvite.expiresAt}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "الكود للاستخدام مرة واحدة. لا تشاركه إلا مع الطالب المقصود.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        else -> Text(
+                            text = uiState.studentAccountInvitationError ?: "تعذر إصدار الكود. أغلق النافذة وحاول مرة أخرى.",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (currentStudentInvite != null) {
+                        TextButton(onClick = {
+                            clipboardManager.setText(AnnotatedString(currentStudentInvite.inviteCode))
+                            Toast.makeText(context, "تم نسخ كود حساب الطالب", Toast.LENGTH_SHORT).show()
+                        }) { Text("نسخ") }
+                        TextButton(onClick = {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(
+                                    Intent.EXTRA_TEXT,
+                                    "كود تفعيل حساب الطالب ${child?.fullName ?: "الطالب"}: ${currentStudentInvite.inviteCode}\nصالح حتى: ${currentStudentInvite.expiresAt}",
+                                )
+                            }
+                            runCatching { context.startActivity(Intent.createChooser(shareIntent, "مشاركة كود حساب الطالب")) }
+                                .onFailure { Toast.makeText(context, "تعذرت مشاركة الكود على هذا الجهاز", Toast.LENGTH_SHORT).show() }
+                        }) { Text("مشاركة") }
+                    }
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (currentStudentInvite != null) {
+                        TextButton(
+                            enabled = !uiState.isCreatingStudentAccountInvitation,
+                            onClick = { onCreateStudentAccountInvitation(childId, true) },
+                        ) { Text("إصدار كود جديد") }
+                    }
+                    TextButton(onClick = { showStudentInviteDialog = false }) { Text("إغلاق") }
+                }
+            },
+        )
     }
 }
