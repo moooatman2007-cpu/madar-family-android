@@ -411,16 +411,7 @@ class SupabaseStudentRepository(
                                     ).decodeList<FamilyMessageDto>()
                                 }
                                 val threadDto = metadataRequest.await().firstOrNull { it.threadId == threadId }
-                                    ?: return@cachedRemoteSnapshot OfflineMessageThreadSnapshotDto(
-                                        MessageThreadDto(
-                                            threadId = threadId,
-                                            familyStudentId = boundStudentId,
-                                            teacherId = "",
-                                            teacherStudentId = "",
-                                            teacherName = "",
-                                        ),
-                                        emptyList(),
-                                    )
+                                    ?: error("هذه المحادثة غير متاحة لهذا الطالب.")
                                 OfflineMessageThreadSnapshotDto(threadDto, messagesRequest.await())
                             }
                         }
