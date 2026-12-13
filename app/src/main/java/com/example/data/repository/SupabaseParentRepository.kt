@@ -556,13 +556,12 @@ class SupabaseParentRepository : ParentDataRepository {
                     val reactionsByMessage = reactionRows.groupBy { it.messageId }.mapValues { (_, rows) ->
                         rows.map { MessageReaction(it.reaction, it.reactionCount, it.reactedByMe) }
                     }
-                    return@when thread.copy(
+                    thread.copy(
                         messages = thread.messages.map { message ->
                             message.copy(reactions = reactionsByMessage[message.id].orEmpty())
                         },
                     )
-                }
-                thread
+                } else thread
             }
             is ScreenUiState.Empty -> null
             is ScreenUiState.NoInternet -> throw java.io.IOException(state.description)
