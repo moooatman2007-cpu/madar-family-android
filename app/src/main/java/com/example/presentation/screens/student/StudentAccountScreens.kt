@@ -1,6 +1,7 @@
 package com.example.presentation.screens.student
 
 import com.example.BuildConfig
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.core.components.MadarAvatar
@@ -65,25 +67,38 @@ import com.example.domain.model.ScreenUiState
 import com.example.presentation.state.ParentSessionUiState
 import com.example.presentation.state.StudentDashboardUiState
 import com.example.presentation.state.UiStateSimulation
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StudentJoinTeacherScreen(
     uiState: StudentDashboardUiState,
     onCodeChange: (String) -> Unit,
     onEvaluateCode: (String?) -> Unit,
+    onJoinTeacher: () -> Unit,
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
     val ext = MadarThemeTokens.colors
-    var showQrNotice by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var scannerNotice by remember { mutableStateOf<String?>(null) }
+    val scanner = remember(context) {
+        GmsBarcodeScanning.getClient(
+            context,
+            GmsBarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                .build(),
+        )
+    }
+    val result = uiState.joinCodeResult
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             MadarTopBar(
                 title = "الانضمام إلى معلم",
-                subtitle = "نفس حسابك الدراسي لجميع معلميك",
+                subtitle = "أضف معلمًا إلى حسابك الدراسي",
                 showBack = true,
                 onBackClick = onBack,
             )
@@ -91,9 +106,7 @@ fun StudentJoinTeacherScreen(
         modifier = Modifier.testTag("student_join_teacher_screen"),
     ) { padding ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -104,33 +117,24 @@ fun StudentJoinTeacherScreen(
                 ) {
                     MadarBadge(text = "حساب طالب موحد", tone = MadarBadgeTone.POSITIVE, showDot = true)
                     Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "انضم لجميع معلميك من حساب واحد",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = ext.navyHeading,
-                    )
+                    Text("كل معلميك في حساب واحد", style = MaterialTheme.typography.titleMedium, color = ext.navyHeading)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "لا تحتاج إلى إنشاء حساب جديد عند الانضمام لمعلم أو مادة جديدة؛ أدخل كود الدعوة المقدم من المعلم ليظهر في قائمة مدرسيك.",
+                        "أدخل كود الدعوة الذي أنشأه المعلم أو امسح رمز QR. سنعرض بيانات الدعوة أولًا، ولن يتم الربط إلا بعد تأكيدك.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-
             item(key = "st_join_form") {
                 MadarCard {
-                    Text(
-                        text = "إدخال كود دعوة المعلم",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = ext.navyHeading,
-                    )
+                    Text("كود دعوة المعلم", style = MaterialTheme.typography.titleSmall, color = ext.navyHeading)
                     Spacer(Modifier.height(10.dp))
                     MadarTextField(
                         value = uiState.joinCodeInput,
                         onValueChange = onCodeChange,
-                        label = "كود الدعوة",
-                        placeholder = "مثال: MADAR-VALID",
+                        label = "أدخل كود الدعوة",
+                        placeholder = "اكتب الكود الموجود لدى المعلم",
                         tag = "student_join_code_input",
                     )
                     Spacer(Modifier.height(10.dp))
@@ -139,71 +143,81 @@ fun StudentJoinTeacherScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         MadarPrimaryButton(
-                            text = "تحقق من الكود",
-                            onClick = { onEvaluateCode(null) },
+                            text = if (uiState.isEvaluatingJoinCode) "جارٍ التحقق..." else "تحقق من الكود",
+                            onClick = { if (!uiState.isEvaluatingJoinCode && !uiState.isJoiningTeacher) onEvaluateCode(null) },
                             modifier = Modifier.weight(1f),
                             tag = "student_join_verify_btn",
                         )
                         MadarOutlinedButton(
                             text = "مسح QR",
-                            onClick = { showQrNotice = true },
+                            onClick = {
+                                scanner.startScan()
+                                    .addOnSuccessListener { barcode ->
+                                        val raw = barcode.rawValue.orEmpty().trim()
+                                        val uri = runCatching { Uri.parse(raw) }.getOrNull()
+                                        val candidate = uri?.getQueryParameter("inviteCode")
+                                            ?: uri?.getQueryParameter("code")
+                                            ?: raw.takeUnless { it.startsWith("http://") || it.startsWith("https://") }
+                                        if (!candidate.isNullOrBlank() && Regex("^[A-Za-z0-9-]{8,80}$").matches(candidate)) {
+                                            onCodeChange(candidate)
+                                            onEvaluateCode(candidate)
+                                            scannerNotice = null
+                                        } else {
+                                            scannerNotice = "رمز QR لا يحتوي على كود دعوة مدار صالح."
+                                        }
+                                    }
+                                    .addOnFailureListener {
+                                        scannerNotice = "تعذر قراءة رمز QR. تحقق من خدمات Google Play وحاول مرة أخرى."
+                                    }
+                            },
                             leadingIcon = Icons.Rounded.QrCodeScanner,
                             modifier = Modifier.weight(0.75f),
                             tag = "student_join_qr_btn",
                         )
                     }
-
-                    Spacer(Modifier.height(12.dp))
-                    HorizontalDivider(color = ext.hairline)
-                    Spacer(Modifier.height(10.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        listOf(
-                            "MADAR-VALID" to "كود صالح",
-                            "MADAR-INVALID" to "غير صالح",
-                            "MADAR-EXPIRED" to "منتهي",
-                            "MADAR-LINKED" to "منضم مسبقًا",
-                            "MADAR-APPROVAL" to "ينتظر الموافقة",
-                        ).forEach { (code, label) ->
-                            AssistChip(
-                                onClick = { onEvaluateCode(code) },
-                                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                            )
-                        }
-                    }
-
-                    uiState.joinCodeResult?.let { result ->
+                    if (uiState.isEvaluatingJoinCode) {
                         Spacer(Modifier.height(12.dp))
-                        val tone = when (result.validationState) {
-                            LinkCodeValidationState.VALID, LinkCodeValidationState.LINK_SUCCESS -> MadarBadgeTone.POSITIVE
-                            LinkCodeValidationState.ALREADY_LINKED, LinkCodeValidationState.NEEDS_APPROVAL -> MadarBadgeTone.INFO
-                            LinkCodeValidationState.EXPIRED -> MadarBadgeTone.WARNING
-                            LinkCodeValidationState.INVALID, LinkCodeValidationState.IDLE -> MadarBadgeTone.DANGER
+                        Text("يتم التحقق من الدعوة مع الخادم...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    }
+                    result?.let { checked ->
+                        Spacer(Modifier.height(14.dp))
+                        HorizontalDivider(color = ext.hairline)
+                        Spacer(Modifier.height(12.dp))
+                        val (label, tone) = when (checked.validationState) {
+                            LinkCodeValidationState.VALID -> "دعوة صالحة" to MadarBadgeTone.POSITIVE
+                            LinkCodeValidationState.LINK_SUCCESS -> "تم الانضمام" to MadarBadgeTone.POSITIVE
+                            LinkCodeValidationState.ALREADY_LINKED -> "مرتبط بالفعل" to MadarBadgeTone.INFO
+                            LinkCodeValidationState.EXPIRED -> "دعوة منتهية" to MadarBadgeTone.WARNING
+                            LinkCodeValidationState.NEEDS_APPROVAL -> "تحتاج مراجعة" to MadarBadgeTone.WARNING
+                            LinkCodeValidationState.INVALID, LinkCodeValidationState.IDLE -> "تعذر قبول الكود" to MadarBadgeTone.DANGER
                         }
-                        MadarBadge(text = result.validationState.name, tone = tone, showDot = true)
-                        Spacer(Modifier.height(6.dp))
-                        if (result.teacherName != null) {
-                            Text(
-                                text = "المعلم: ${result.teacherName} (${result.subjectName ?: ""})",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = ext.navyHeading,
+                        MadarBadge(text = label, tone = tone, showDot = true)
+                        Spacer(Modifier.height(8.dp))
+                        if (!checked.teacherName.isNullOrBlank()) {
+                            Text("المعلم: \${checked.teacherName}", style = MaterialTheme.typography.titleSmall, color = ext.navyHeading)
+                            Text(checked.subjectName.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            Spacer(Modifier.height(6.dp))
+                        }
+                        Text(checked.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (checked.validationState == LinkCodeValidationState.VALID) {
+                            Spacer(Modifier.height(12.dp))
+                            MadarPrimaryButton(
+                                text = if (uiState.isJoiningTeacher) "جارٍ الانضمام..." else "انضم إلى هذا المعلم",
+                                onClick = { if (!uiState.isJoiningTeacher) onJoinTeacher() },
+                                modifier = Modifier.fillMaxWidth(),
+                                tag = "student_join_confirm_btn",
                             )
-                            Spacer(Modifier.height(4.dp))
                         }
-                        Text(result.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
     }
-
-    if (showQrNotice) {
+    scannerNotice?.let { message ->
         MadarInfoDialog(
-            title = "مسح رمز QR",
-            message = "واجهة مسح QR للانضمام لحصة المعلم جاهزة للربط مع وحدة الكاميرا عند تفعيل الخادم.",
-            onDismiss = { showQrNotice = false },
+            title = "قارئ رمز QR",
+            message = message,
+            onDismiss = { scannerNotice = null },
         )
     }
 }
