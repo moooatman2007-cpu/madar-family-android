@@ -125,6 +125,10 @@ class StudentDataViewModel(
     }
 
     fun clearSessionData() {
+        // Invalidate and cancel in-flight work before removing the current identity.
+        loadGeneration += 1
+        loadJob?.cancel()
+        loadJob = null
         lastLoadedPreviewMode = null
         lastLoadedStudentId = null
         currentSimulation = UiStateSimulation.NONE
