@@ -382,4 +382,4 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.submit_student_homework(uuid, text, text, text, integer, text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.submit_student_homework(uuid, uuid, text, text, integer, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.submit_student_homework(uuid, text, text, text, integer, text) TO authenticated;
