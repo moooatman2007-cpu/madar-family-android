@@ -529,6 +529,35 @@ class SupabaseParentRepository : ParentDataRepository {
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل المحادثات") }
     }
 
+    /**
+     * Refreshes one conversation from the authenticated parent's scoped, encrypted inbox snapshot.
+     * A cached thread can be opened offline; only an online thread sends the read acknowledgement.
+     */
+    suspend fun getMessageThread(threadId: String): MessageThread? {
+        if (!SupabaseClientProvider.isConfigured || threadId.isBlank()) return null
+
+        return when (val state = getMessageThreads()) {
+            is ScreenUiState.Success -> {
+                val thread = state.data.firstOrNull { it.id == threadId } ?: return null
+                if (!state.isPartial) {
+                    runCatching {
+                        client.postgrest.rpc(
+                            function = "mark_family_thread_read",
+                            parameters = buildJsonObject { put("p_thread_id", threadId) },
+                        )
+                    }
+                }
+                thread
+            }
+            is ScreenUiState.Empty -> null
+            is ScreenUiState.NoInternet -> throw java.io.IOException(state.description)
+            is ScreenUiState.Error -> error(state.description)
+            is ScreenUiState.NoPermission -> throw SecurityException(state.description)
+            is ScreenUiState.DataUnavailable -> error(state.description)
+            ScreenUiState.Loading -> null
+        }
+    }
+
     override suspend fun getPendingLinkRequests(): ScreenUiState<List<PendingLinkRequest>> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
