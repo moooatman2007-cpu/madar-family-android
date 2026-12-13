@@ -150,7 +150,7 @@ android {
         // Keep local development offline when the pre-cached Android SDK jar exists.
         // GitHub-hosted runners do not have that local Maven cache, so use Maven
         // Central's canonical hostname for Robolectric's runtime SDK downloads.
-        it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+        it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
 
         val localRoboDir = file("/home/appuser/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7")
         if (localRoboDir.exists()) {
