@@ -181,11 +181,14 @@ fun MadarAppRoot(
         sessionState.isAuthenticatedOrPreview,
     ) {
         if (!sessionState.isAuthenticatedOrPreview) {
+            // A signed-out session must not retain either role's previously loaded data.
+            dataViewModel.clearSessionData()
             studentDataViewModel.clearSessionData()
             return@LaunchedEffect
         }
         when (sessionState.activeRole) {
             AccountRole.PARENT -> {
+                // Keep the role boundary strict even when both ViewModels remain in the same Activity.
                 studentDataViewModel.clearSessionData()
                 dataViewModel.syncWithSession(
                     isPreviewMode = sessionState.isPreviewMode,
@@ -194,6 +197,7 @@ fun MadarAppRoot(
                 )
             }
             AccountRole.STUDENT -> {
+                dataViewModel.clearSessionData()
                 val sid = sessionState.verifiedStudentId
                 if (!sid.isNullOrBlank()) {
                     studentDataViewModel.syncWithSession(
@@ -201,9 +205,14 @@ fun MadarAppRoot(
                         boundStudentId = sid,
                         simulation = sessionState.stateSimulation,
                     )
+                } else {
+                    studentDataViewModel.clearSessionData()
                 }
             }
-            null -> Unit
+            null -> {
+                dataViewModel.clearSessionData()
+                studentDataViewModel.clearSessionData()
+            }
         }
     }
 
