@@ -210,6 +210,7 @@ fun MessageThreadScreen(
     onRefreshThread: (String) -> Unit,
     onAttachmentSelected: (MessageAttachment?) -> Unit,
     onOpenAttachment: (String) -> Unit,
+    onResolveAttachmentUrl: suspend (String) -> String? = { null },
     onClearAttachmentUrl: () -> Unit,
     onDismissBlockedNotice: () -> Unit,
     onToggleReaction: (String, String) -> Unit,
@@ -328,7 +329,7 @@ fun MessageThreadScreen(
                 attachmentName = uiState.selectedMessageAttachment?.fileName,
                 attachmentSizeLabel = uiState.selectedMessageAttachment?.let { "${(it.byteSize + 1023) / 1024} ك.ب" },
                 onPickAttachment = {
-                    picker.launch(arrayOf("image/jpeg", "image/png", "image/webp", "application/pdf", "audio/*"))
+                    picker.launch(arrayOf("image/jpeg", "image/png", "image/webp", "application/pdf", "audio/*", "video/mp4", "video/webm"))
                 },
                 onClearAttachment = { onAttachmentSelected(null) },
                 onSend = {
@@ -437,6 +438,7 @@ fun MessageThreadScreen(
                             ownBubbleColor = MaterialTheme.colorScheme.primary,
                             ownContentColor = MaterialTheme.colorScheme.onPrimary,
                             onOpenAttachment = onOpenAttachment,
+                            onResolveAttachmentUrl = onResolveAttachmentUrl,
                             onToggleReaction = onToggleReaction,
                         )
                     }
