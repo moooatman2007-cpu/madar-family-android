@@ -52,7 +52,7 @@ internal class EncryptedSupabaseSettings(
     }
 
     private fun getDecoded(key: String, expectedType: String): String? {
-        val stored = delegate.getStringOrNull(key)
+        val stored = runCatching { delegate.getStringOrNull(key) }.getOrNull()
         if (stored != null && stored.startsWith(ENCRYPTED_PREFIX)) {
             val encoded = stored.removePrefix(ENCRYPTED_PREFIX)
             return runCatching {
@@ -70,11 +70,11 @@ internal class EncryptedSupabaseSettings(
         // Lazy one-time migration for values written by the previous plaintext SDK settings store.
         val legacyValue = when (expectedType) {
             "S" -> stored
-            "I" -> delegate.getIntOrNull(key)?.toString()
-            "L" -> delegate.getLongOrNull(key)?.toString()
-            "F" -> delegate.getFloatOrNull(key)?.toString()
-            "D" -> delegate.getDoubleOrNull(key)?.toString()
-            "B" -> delegate.getBooleanOrNull(key)?.toString()
+            "I" -> runCatching { delegate.getIntOrNull(key) }.getOrNull()?.toString()
+            "L" -> runCatching { delegate.getLongOrNull(key) }.getOrNull()?.toString()
+            "F" -> runCatching { delegate.getFloatOrNull(key) }.getOrNull()?.toString()
+            "D" -> runCatching { delegate.getDoubleOrNull(key) }.getOrNull()?.toString()
+            "B" -> runCatching { delegate.getBooleanOrNull(key) }.getOrNull()?.toString()
             else -> null
         } ?: return null
 
@@ -103,15 +103,15 @@ internal fun createEncryptedSupabaseSettings(context: Context): Settings {
     )
 
     delegate.keys.toList().forEach { key ->
-        val stringValue = delegate.getStringOrNull(key)
+        val stringValue = runCatching { delegate.getStringOrNull(key) }.getOrNull()
         if (stringValue?.startsWith("ENC1:") == true) return@forEach
         when {
             stringValue != null -> secure.getStringOrNull(key)
-            delegate.getIntOrNull(key) != null -> secure.getIntOrNull(key)
-            delegate.getLongOrNull(key) != null -> secure.getLongOrNull(key)
-            delegate.getFloatOrNull(key) != null -> secure.getFloatOrNull(key)
-            delegate.getDoubleOrNull(key) != null -> secure.getDoubleOrNull(key)
-            delegate.getBooleanOrNull(key) != null -> secure.getBooleanOrNull(key)
+            runCatching { delegate.getIntOrNull(key) }.getOrNull() != null -> secure.getIntOrNull(key)
+            runCatching { delegate.getLongOrNull(key) }.getOrNull() != null -> secure.getLongOrNull(key)
+            runCatching { delegate.getFloatOrNull(key) }.getOrNull() != null -> secure.getFloatOrNull(key)
+            runCatching { delegate.getDoubleOrNull(key) }.getOrNull() != null -> secure.getDoubleOrNull(key)
+            runCatching { delegate.getBooleanOrNull(key) }.getOrNull() != null -> secure.getBooleanOrNull(key)
         }
     }
 
