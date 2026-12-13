@@ -1,6 +1,9 @@
 package com.example.presentation.screens.student
 
+import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +72,8 @@ import com.example.domain.model.ExamResult
 import com.example.domain.model.ExamStatus
 import com.example.domain.model.HomeworkStatus
 import com.example.domain.model.HomeworkTask
+import com.example.domain.model.MessageAttachment
+import com.example.domain.model.AcademicReport
 import com.example.domain.model.ScheduleSession
 import com.example.domain.model.ScreenUiState
 import com.example.presentation.state.StudentDashboardUiState
@@ -255,7 +261,7 @@ fun StudentHomeworkScreen(
     onSelectCategory: (HomeworkStatus) -> Unit,
     onSelectTeacherFilter: (String?) -> Unit,
     onSearchChange: (String) -> Unit,
-    onAttemptSubmitHomework: (HomeworkTask) -> Unit,
+    onAttemptSubmitHomework: (HomeworkTask, MessageAttachment) -> Unit,
     onDismissSubmissionNotice: () -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
@@ -264,6 +270,51 @@ fun StudentHomeworkScreen(
 
     val ext = MadarThemeTokens.colors
     var selectedTask by remember { mutableStateOf<HomeworkTask?>(null) }
+    var selectedSubmissionTask by remember { mutableStateOf<HomeworkTask?>(null) }
+    var localSubmissionNotice by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val documentPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        val task = selectedSubmissionTask
+        selectedSubmissionTask = null
+        if (uri != null && task != null) {
+            runCatching {
+                val resolver = context.contentResolver
+                val mimeType = resolver.getType(uri).orEmpty()
+                require(mimeType in MessageAttachment.ALLOWED_MIME_TYPES) {
+                    "نوع الملف غير مدعوم. اختر PDF أو صورة JPG أو PNG أو WEBP."
+                }
+                val fileName = resolver.query(
+                    uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null,
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                } ?: "homework-submission"
+                val bytes = resolver.openInputStream(uri)?.use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8_192)
+                    var total = 0
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        require(total <= MessageAttachment.MAX_BYTES) {
+                            "حجم الملف أكبر من 5 ميجابايت."
+                        }
+                        output.write(buffer, 0, read)
+                    }
+                    output.toByteArray()
+                } ?: error("تعذر قراءة الملف المحدد.")
+                require(bytes.isNotEmpty()) { "الملف المحدد فارغ." }
+                MessageAttachment(fileName, mimeType, bytes.size, bytes)
+            }.onSuccess { attachment ->
+                localSubmissionNotice = null
+                onAttemptSubmitHomework(task, attachment)
+            }.onFailure { error ->
+                localSubmissionNotice = error.message ?: "تعذر تجهيز الملف المختار."
+            }
+        }
+    }
     val teachers = (uiState.teachers as? ScreenUiState.Success)?.data.orEmpty()
 
     Scaffold(
@@ -426,8 +477,15 @@ fun StudentHomeworkScreen(
                             if (task.status != HomeworkStatus.COMPLETED) {
                                 Spacer(Modifier.height(10.dp))
                                 MadarOutlinedButton(
-                                    text = "تسليم الواجب",
-                                    onClick = { onAttemptSubmitHomework(task) },
+                                    text = if (uiState.isSubmittingHomework) "جارٍ التسليم..." else "تسليم الواجب",
+                                    onClick = {
+                                        if (!uiState.isSubmittingHomework) {
+                                            selectedSubmissionTask = task
+                                            documentPicker.launch(
+                                                arrayOf("application/pdf", "image/jpeg", "image/png", "image/webp"),
+                                            )
+                                        }
+                                    },
                                     leadingIcon = Icons.Rounded.UploadFile,
                                     tag = "student_submit_hw_${task.id}",
                                 )
@@ -459,11 +517,14 @@ fun StudentHomeworkScreen(
         )
     }
 
-    uiState.submissionBlockedNotice?.let { notice ->
+    (localSubmissionNotice ?: uiState.submissionBlockedNotice)?.let { notice ->
         MadarInfoDialog(
             title = "تسليم الواجب الإلكتروني",
             message = notice,
-            onDismiss = onDismissSubmissionNotice,
+            onDismiss = {
+                localSubmissionNotice = null
+                onDismissSubmissionNotice()
+            },
         )
     }
 }
@@ -864,6 +925,85 @@ private fun StudentScheduleCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+    }
+}
+
+
+
+@Composable
+fun StudentReportsScreen(
+    uiState: StudentDashboardUiState,
+    onRetry: () -> Unit,
+    onBack: () -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    val ext = MadarThemeTokens.colors
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            MadarTopBar(
+                title = "تقاريري الدراسية",
+                subtitle = "التقارير الشهرية المنشورة من معلميك",
+                showBack = true,
+                onBackClick = onBack,
+            )
+        },
+        modifier = Modifier.testTag("student_reports_screen"),
+    ) { padding ->
+        MadarScreenStateView(
+            state = uiState.reports,
+            onRetry = onRetry,
+            modifier = Modifier.fillMaxSize().padding(padding),
+        ) { reports ->
+            LazyColumn(
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    MadarEditorialBand(shape = MadarThemeTokens.shapes.asymmetricHero) {
+                        MadarBadge(text = "تقارير منشورة من المدرسين", tone = MadarBadgeTone.INFO)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "\${reports.size} تقريرًا دراسيًا",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = ext.navyHeading,
+                        )
+                        Text(
+                            "كل تقرير مرتبط بالمدرس والطالب والفترة التي نشرها المعلم.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                items(reports, key = { it.id }) { report ->
+                    MadarCard(accentStripColor = ext.teacherAccentAt(kotlin.math.abs(report.id.hashCode()) % 6)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            MadarBadge(text = report.periodLabel, tone = MadarBadgeTone.NAVY)
+                            Text(
+                                report.reportDateLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(report.teacherName, style = MaterialTheme.typography.titleMedium, color = ext.navyHeading)
+                        Text(report.subjectName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                        Spacer(Modifier.height(8.dp))
+                        HorizontalDivider(color = ext.hairline)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            report.summaryText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }

@@ -85,6 +85,7 @@ fun StudentHomeScreen(
     onOpenSchedule: () -> Unit,
     onOpenHomework: () -> Unit,
     onOpenExams: () -> Unit,
+    onOpenReports: () -> Unit,
     onOpenAttendance: () -> Unit,
     onOpenAnnouncements: () -> Unit,
     onOpenJoinTeacher: () -> Unit,
@@ -313,6 +314,7 @@ fun StudentHomeScreen(
                 StudentQuickActionItem("جدولي", Icons.Rounded.CalendarMonth, "student_qa_schedule", onOpenSchedule),
                 StudentQuickActionItem("واجباتي", Icons.Rounded.Assignment, "student_qa_homework", onOpenHomework),
                 StudentQuickActionItem("اختباراتي", Icons.Rounded.Grading, "student_qa_exams", onOpenExams),
+                StudentQuickActionItem("تقاريري", Icons.Rounded.Assignment, "student_qa_reports", onOpenReports),
                 StudentQuickActionItem("حضوري", Icons.Rounded.CheckCircle, "student_qa_attendance", onOpenAttendance),
                 StudentQuickActionItem("انضمام لمعلم", Icons.Rounded.AddLink, "student_qa_join_teacher", onOpenJoinTeacher),
             )
