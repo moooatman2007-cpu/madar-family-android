@@ -420,8 +420,19 @@ class SupabaseStudentRepository(
                         parameters = buildJsonObject { put("p_thread_id", threadId) },
                     )
                 }
-            }
-            thread
+                val reactionRows = client.postgrest.rpc(
+                    function = "get_family_thread_message_reactions",
+                    parameters = buildJsonObject { put("p_thread_id", threadId) },
+                ).decodeList<FamilyMessageReactionDto>()
+                val reactionsByMessage = reactionRows.groupBy { it.messageId }.mapValues { (_, rows) ->
+                    rows.map { MessageReaction(it.reaction, it.reactionCount, it.reactedByMe) }
+                }
+                thread.copy(
+                    messages = thread.messages.map { message ->
+                        message.copy(reactions = reactionsByMessage[message.id].orEmpty())
+                    },
+                )
+            } else thread
         }
     }
 
@@ -584,8 +595,11 @@ class SupabaseStudentRepository(
         if (!SupabaseClientProvider.isConfigured) {
             return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
         }
-        if (body.isBlank()) {
-            return Result.failure(IllegalArgumentException("لا يمكن إرسال رسالة فارغة."))
+        if (body.isBlank() && attachment == null) {
+            return Result.failure(IllegalArgumentException("اكتب رسالة أو أرفق صورة أو تسجيلاً صوتياً أولاً."))
+        }
+        val messageBody = body.trim().ifBlank {
+            if (attachment?.isAudio == true) "رسالة صوتية" else "مرفق"
         }
         val requestId = UUID.randomUUID().toString()
         return runCatching {
@@ -598,7 +612,7 @@ class SupabaseStudentRepository(
                     function = "send_family_message_idempotent",
                     parameters = buildJsonObject {
                         put("p_thread_id", threadId)
-                        put("p_body", body.trim())
+                        put("p_body", messageBody)
                         put("p_client_request_id", requestId)
                         if (uploadedPath != null) put("p_attachment_path", uploadedPath)
                     },
@@ -632,11 +646,23 @@ class SupabaseStudentRepository(
                 operationType = MadarOfflineOutbox.OP_SEND_FAMILY_MESSAGE,
             boundStudentId = boundStudentId,
                 threadId = threadId,
-                body = body.trim(),
+                body = messageBody,
                 attachment = attachment,
             )
             "queued:$requestId"
         }
+    }
+
+    suspend fun toggleMessageReaction(messageId: String, reaction: String): Result<Unit> = runCatching {
+        require(messageId.isNotBlank()) { "معرّف الرسالة غير صالح." }
+        client.postgrest.rpc(
+            function = "toggle_family_message_reaction",
+            parameters = buildJsonObject {
+                put("p_message_id", messageId)
+                put("p_reaction", reaction)
+            },
+        )
+        Unit
     }
 
     suspend fun uploadThreadAttachment(
