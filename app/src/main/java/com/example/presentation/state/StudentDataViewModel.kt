@@ -420,7 +420,7 @@ class StudentDataViewModel(
             _uiState.update { it.copy(submissionBlockedNotice = "تسليم الواجب متاح للحسابات المتصلة بالخادم فقط.") }
             return
         }
-        if (!attachment.isAllowed()) {
+        if (!attachment.isAllowedForHomework()) {
             _uiState.update {
                 it.copy(submissionBlockedNotice = "نوع الملف أو حجمه غير مسموح. اختر PDF أو صورة بحجم لا يتجاوز 5 ميجابايت.")
             }
@@ -623,7 +623,7 @@ class StudentDataViewModel(
         if (attachment == null || attachment.isAllowed()) {
             _uiState.update { it.copy(selectedMessageAttachment = attachment, messagingBlockedNotice = null) }
         } else {
-            _uiState.update { it.copy(messagingBlockedNotice = "نوع الملف أو حجمه غير مسموح. الحد الأقصى 5 ميجابايت.") }
+            _uiState.update { it.copy(messagingBlockedNotice = "نوع الملف أو حجمه غير مسموح. الحد الأقصى 15 ميجابايت.") }
         }
     }
 
