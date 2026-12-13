@@ -299,7 +299,7 @@ fun MadarChatComposer(
 ) {
     val ext = MadarThemeTokens.colors
     val canEdit = isThreadWritable && !isSending
-    val canSend = canEdit && (draft.isNotBlank() || !attachmentName.isNullOrBlank())
+    val canSend = canEdit && !isRecording && (draft.isNotBlank() || !attachmentName.isNullOrBlank())
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -379,7 +379,7 @@ fun MadarChatComposer(
                     ) {
                         IconButton(
                             onClick = onRecordVoice,
-                            enabled = canEdit,
+                            enabled = isThreadWritable && (!isSending || isRecording),
                             modifier = Modifier.size(50.dp).testTag(voiceTag),
                         ) {
                             Icon(
