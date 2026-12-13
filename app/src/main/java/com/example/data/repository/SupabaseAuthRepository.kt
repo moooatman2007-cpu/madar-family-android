@@ -231,7 +231,11 @@ class SupabaseAuthRepository : AuthContract {
             if (resp.userId.isNullOrBlank()) {
                 return ScreenUiState.Error(
                     title = "تعذر إنشاء الحساب",
-                    description = resp.message ?: "يرجى التحقق من البيانات والمحاولة مرة أخرى.",
+                    description = signupErrorMessage(
+                        errorCode = resp.errorCode,
+                        serverMessage = resp.message,
+                        fallback = "يرجى التحقق من البيانات والمحاولة مرة أخرى.",
+                    ),
                 )
             }
             ScreenUiState.DataUnavailable(
@@ -262,7 +266,11 @@ class SupabaseAuthRepository : AuthContract {
             if (resp.userId.isNullOrBlank()) {
                 return ScreenUiState.Error(
                     title = "تعذر تفعيل حساب الطالب",
-                    description = resp.message ?: MadarErrorMapper.mapCodeErrorMessage(resp.errorCode),
+                    description = signupErrorMessage(
+                        errorCode = resp.errorCode,
+                        serverMessage = resp.message,
+                        fallback = MadarErrorMapper.mapCodeErrorMessage(resp.errorCode),
+                    ),
                 )
             }
             ScreenUiState.Success(
@@ -351,6 +359,30 @@ class SupabaseAuthRepository : AuthContract {
             }
             ScreenUiState.Success(Unit)
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر حفظ كلمة المرور الجديدة") }
+    }
+
+    private fun signupErrorMessage(
+        errorCode: String?,
+        serverMessage: String?,
+        fallback: String,
+    ): String = when (errorCode?.uppercase()) {
+        "DUPLICATE_ACCOUNT" ->
+            "هذا البريد مسجل بالفعل. لا تنشئ حسابًا جديدًا؛ ارجع إلى شاشة الدخول، أو افتح التحقق واضغط إعادة إرسال الرمز."
+        "WEAK_PASSWORD" ->
+            "كلمة المرور يجب ألا تقل عن 8 أحرف."
+        "INVALID_ROLE" ->
+            "نوع الحساب غير صحيح. اختر حساب ولي أمر أو طالب."
+        "PARENT_PROFILE_SETUP_FAILED" ->
+            "تم إنشاء الحساب لكن تعذر تجهيز ملف ولي الأمر. افتح شاشة التحقق واضغط إعادة إرسال الرمز."
+        "INVALID_INVITATION", "INVALID_CODE" ->
+            "كود دعوة الطالب غير صحيح. راجع ولي الأمر واطلب كودًا صالحًا."
+        "INVITATION_EXPIRED", "EXPIRED" ->
+            "انتهت صلاحية كود الدعوة. اطلب كودًا جديدًا."
+        "INVITATION_USED", "INVITATION_REDEEMED" ->
+            "تم استخدام كود الدعوة مسبقًا."
+        "RATE_LIMITED" ->
+            "تم تجاوز عدد محاولات التسجيل. انتظر قليلًا ثم حاول مرة أخرى."
+        else -> serverMessage?.takeIf { it.isNotBlank() && it.none { ch -> ch.code < 0x20 } } ?: fallback
     }
 
     private suspend fun callSignupEdgeFunction(jsonBody: String): SignupResponseDto = withContext(Dispatchers.IO) {

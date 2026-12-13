@@ -503,7 +503,13 @@ fun MadarAppRoot(
                                 onUpdateField = { name, email, phone, pw ->
                                     sessionViewModel.updateAuthField(fullName = name, email = email, phone = phone, password = pw)
                                 },
-                                onSubmit = { sessionViewModel.submitRegister() },
+                                onSubmit = {
+                                    sessionViewModel.submitRegister {
+                                        navController.navigate(MadarRoutes.VERIFY_CODE) {
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                },
                                 onVerifyClick = { navController.navigate(MadarRoutes.VERIFY_CODE) },
                                 onBack = { navController.popBackStack() },
                             )

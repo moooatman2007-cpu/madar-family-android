@@ -232,6 +232,39 @@ class MadarViewModelUnitTest {
     }
 
     @Test
+    fun `successful parent registration opens verification and stores the pending email`() = runTest {
+        var navigateToVerificationCount = 0
+        val fakeAuth = object : AuthContract {
+            override suspend fun signIn(identifier: String, password: String): ScreenUiState<ParentAccount> =
+                ScreenUiState.DataUnavailable("unused", "unused")
+            override suspend fun signInStudent(identifier: String, password: String): ScreenUiState<VerifiedAccountSession> =
+                ScreenUiState.DataUnavailable("unused", "unused")
+            override suspend fun registerParent(fullName: String, email: String, phone: String, password: String): ScreenUiState<ParentAccount> =
+                ScreenUiState.DataUnavailable("تم إنشاء الحساب — فعّل بريدك", "تم إرسال رمز التحقق.")
+            override suspend fun requestPasswordReset(identifier: String): ScreenUiState<String> =
+                ScreenUiState.DataUnavailable("unused", "unused")
+            override suspend fun resendOtpCode(email: String): ScreenUiState<String> =
+                ScreenUiState.Success("OTP requested")
+            override suspend fun verifyOtpCode(email: String, code: String): ScreenUiState<Boolean> =
+                ScreenUiState.Success(true)
+        }
+
+        val vm = ParentSessionViewModel(authContract = fakeAuth)
+        vm.updateAuthField(
+            fullName = "ولي أمر تجريبي",
+            email = "  PARENT@EXAMPLE.COM ",
+            password = "password123",
+        )
+        vm.submitRegister { navigateToVerificationCount += 1 }
+        advanceUntilIdle()
+
+        assertEquals(1, navigateToVerificationCount)
+        assertEquals("parent@example.com", vm.authState.value.pendingVerificationEmail)
+        assertEquals("تم إنشاء الحساب — فعّل بريدك", vm.authState.value.feedbackTitle)
+        assertFalse(vm.authState.value.isSubmitting)
+    }
+
+    @Test
     fun `session viewmodel preserves child selection across mode toggles`() {
         val sessionVm = ParentSessionViewModel(initialPreviewMode = true)
         sessionVm.selectChild("child_sara")
