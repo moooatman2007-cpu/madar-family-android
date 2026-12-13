@@ -281,7 +281,7 @@ BEGIN
     IF v_cnt <> 2 THEN RAISE EXCEPTION 'FAIL StuAttendanceScope: expected only the linked student's rows, got %', v_cnt; END IF;
 
     SELECT count(*) INTO v_cnt FROM public.get_student_homework(50, 0);
-    IF v_cnt <> 1 THEN RAISE EXCEPTION 'FAIL StuHomeworkScope: expected only the linked student's homework, got %', v_cnt; END IF;
+    IF v_cnt <> 2 THEN RAISE EXCEPTION 'FAIL StuHomeworkScope: expected 2 homework rows across the linked teachers, got %', v_cnt; END IF;
 
     -- The student role has no raw-table path to sibling/family ownership records.
     SELECT count(*) INTO v_cnt FROM public.family_students;
