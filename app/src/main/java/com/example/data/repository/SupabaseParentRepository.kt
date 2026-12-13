@@ -575,20 +575,27 @@ class SupabaseParentRepository : ParentDataRepository {
                     }
                 }
                 val reactionsRequest = async {
-                    cachedRemoteSnapshot(
-                        role = "PARENT",
-                        cacheKey = "message_thread_reactions:$threadId",
-                        maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
-                    ) {
-                        client.postgrest.rpc(
-                            function = "get_family_thread_message_reactions",
-                            parameters = buildJsonObject { put("p_thread_id", threadId) },
-                        ).decodeList<FamilyMessageReactionDto>()
+                    try {
+                        cachedRemoteSnapshot(
+                            role = "PARENT",
+                            cacheKey = "message_thread_reactions:$threadId",
+                            maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                        ) {
+                            client.postgrest.rpc(
+                                function = "get_family_thread_message_reactions",
+                                parameters = buildJsonObject { put("p_thread_id", threadId) },
+                            ).decodeList<FamilyMessageReactionDto>()
+                        }.value
+                    } catch (error: kotlinx.coroutines.CancellationException) {
+                        throw error
+                    } catch (_: Throwable) {
+                        // Reactions are optional UI metadata; never block the actual message history.
+                        emptyList()
                     }
                 }
-                threadRequest.await() to reactionsRequest.await()
+threadRequest.await() to reactionsRequest.await()
             }
-            val reactionsByMessage = reactionSnapshot.value.groupBy { it.messageId }.mapValues { (_, rows) ->
+            val reactionsByMessage = reactionSnapshot.groupBy { it.messageId }.mapValues { (_, rows) ->
                 rows.map { MessageReaction(it.reaction, it.reactionCount, it.reactedByMe) }
             }
             MadarDtoMappers.mapMessages(
