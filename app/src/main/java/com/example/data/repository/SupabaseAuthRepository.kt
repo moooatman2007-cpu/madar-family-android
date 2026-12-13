@@ -35,8 +35,15 @@ class SupabaseAuthRepository : AuthContract {
         if (!SupabaseClientProvider.isConfigured) return null
         return runCatching {
             val client = SupabaseClientProvider.client
-            client.auth.awaitInitialization()
+            val initialization = runCatching { client.auth.awaitInitialization() }
+            if (initialization.isFailure &&
+                !com.example.data.MadarOfflineCache.isConnectivityFailure(initialization.exceptionOrNull()!!)
+            ) {
+                throw initialization.exceptionOrNull()!!
+            }
             val user = client.auth.currentUserOrNull() ?: return null
+            // The account context is server-verified on first use and encrypted locally.
+            // When the network is unavailable, reuse it only for this same Supabase Auth user.
             val ctx = fetchAccountContext() ?: return null
             mapContextToSession(ctx, user.email ?: "")
         }.getOrNull()
@@ -45,10 +52,15 @@ class SupabaseAuthRepository : AuthContract {
     suspend fun fetchAccountContext(): AccountContextDto? {
         if (!SupabaseClientProvider.isConfigured) return null
         val client = SupabaseClientProvider.client
-        return client.postgrest
-            .rpc("get_my_madar_account_context")
-            .decodeList<AccountContextDto>()
-            .firstOrNull()
+        val snapshot = cachedRemoteSnapshot(
+            role = "ACCOUNT",
+            cacheKey = "verified_account_context",
+        ) {
+            client.postgrest
+                .rpc("get_my_madar_account_context")
+                .decodeList<AccountContextDto>()
+        }
+        snapshot.value.firstOrNull()
     }
 
     suspend fun switchActiveRole(targetRole: AccountRole): ScreenUiState<VerifiedAccountSession> {
