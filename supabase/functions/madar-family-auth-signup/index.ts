@@ -210,15 +210,23 @@ Deno.serve(async (req: Request) => {
 
     const { error: otpError } = await userClient.auth.signInWithOtp({
       email,
-      options: { shouldCreateUser: false },
+      options: {
+        shouldCreateUser: false,
+        emailRedirectTo: "madar://login-callback",
+      },
     });
     if (otpError) {
       console.error("Family email OTP request failed:", otpError.message);
+      return jsonResponse(503, {
+        error_code: "OTP_DELIVERY_FAILED",
+        otp_delivery_status: "FAILED",
+        message: "تعذر إرسال رمز التحقق الآن. راجع إعدادات البريد وحاول مرة أخرى.",
+      });
     }
 
     return jsonResponse(202, {
-      otp_delivery_status: otpError ? "UNKNOWN" : "REQUESTED",
-      message: "إذا كان البريد مرتبطاً بحساب صالح، فسيصلك رمز تحقق. راجع الوارد والرسائل غير المرغوب فيها.",
+      otp_delivery_status: "REQUESTED",
+      message: "تم طلب إرسال رمز التحقق. راجع الوارد والرسائل غير المرغوب فيها.",
     });
   }
 
@@ -324,7 +332,10 @@ Deno.serve(async (req: Request) => {
 
     const { error: otpError } = await userClient.auth.signInWithOtp({
       email,
-      options: { shouldCreateUser: false },
+      options: {
+        shouldCreateUser: false,
+        emailRedirectTo: "madar://login-callback",
+      },
     });
     if (otpError) {
       console.error("Family signup OTP delivery failed:", otpError.message);
