@@ -325,6 +325,18 @@ data class RedeemLinkResultDto(
 )
 
 @Serializable
+data class StudentProfileSnapshotDto(
+    val profile: StudentProfileDto,
+    val upcomingExamsCount: Int,
+)
+
+@Serializable
+data class StudentActivitySnapshotDto(
+    val homework: List<HomeworkDto> = emptyList(),
+    val exams: List<ExamDto> = emptyList(),
+)
+
+@Serializable
 data class StudentProfileDto(
     @SerialName("family_student_id") val familyStudentId: String,
     @SerialName("display_name") val displayName: String,
