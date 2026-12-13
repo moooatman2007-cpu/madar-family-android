@@ -543,7 +543,11 @@ fun MadarAppRoot(
                             RecoverAccountScreen(
                                 authState = authState,
                                 onUpdateIdentifier = { sessionViewModel.updateAuthField(identifier = it) },
-                                onSubmit = { sessionViewModel.submitRecoverAccount() },
+                                onSubmit = {
+                                    sessionViewModel.submitRecoverAccount {
+                                        navController.navigate(MadarRoutes.VERIFY_CODE)
+                                    }
+                                },
                                 onGoToVerify = { navController.navigate(MadarRoutes.VERIFY_CODE) },
                                 onBack = { navController.popBackStack() },
                             )
