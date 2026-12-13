@@ -12,16 +12,20 @@ import androidx.activity.enableEdgeToEdge
 import com.example.data.SupabaseClientProvider
 import com.example.presentation.navigation.MadarAppRoot
 import io.github.jan.supabase.auth.handleDeeplinks
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 class MainActivity : ComponentActivity() {
+    private val notificationNavigationIntents = MutableSharedFlow<Intent>(replay = 1, extraBufferCapacity = 1)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SupabaseClientProvider.init(applicationContext)
         handleAuthDeepLink(intent)
+        forwardNotificationNavigation(intent)
         requestNotificationPermissionIfNeeded()
         enableEdgeToEdge()
         setContent {
-            MadarAppRoot()
+            MadarAppRoot(incomingNavigationIntents = notificationNavigationIntents)
         }
     }
 
@@ -29,6 +33,14 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleAuthDeepLink(intent)
+        forwardNotificationNavigation(intent)
+    }
+
+    private fun forwardNotificationNavigation(incomingIntent: Intent?) {
+        val uri = incomingIntent?.data ?: return
+        if (uri.scheme == "madar" && uri.host in setOf("parent", "student")) {
+            notificationNavigationIntents.tryEmit(incomingIntent)
+        }
     }
 
     /**
