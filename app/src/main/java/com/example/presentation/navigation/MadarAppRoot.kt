@@ -1,5 +1,6 @@
 package com.example.presentation.navigation
 
+import android.content.Intent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
@@ -46,6 +47,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import com.example.core.components.MadarBottomBar
 import com.example.core.components.MadarBottomTab
 import com.example.core.components.Madar3DIcon
@@ -158,6 +161,7 @@ fun MadarAppRoot(
     dataViewModel: ParentDataViewModel = viewModel(),
     studentDataViewModel: StudentDataViewModel = viewModel(),
     startDestination: String = MadarRoutes.SPLASH,
+    incomingNavigationIntents: Flow<Intent> = emptyFlow(),
 ) {
     val sessionState by sessionViewModel.sessionState.collectAsStateWithLifecycle()
     val authState by sessionViewModel.authState.collectAsStateWithLifecycle()
@@ -204,6 +208,11 @@ fun MadarAppRoot(
         isRtl = sessionState.isRtl,
     ) {
         val navController = rememberNavController()
+        LaunchedEffect(navController, incomingNavigationIntents) {
+            incomingNavigationIntents.collect { incomingIntent ->
+                navController.handleDeepLink(incomingIntent)
+            }
+        }
         val backStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = backStackEntry?.destination?.route
 
