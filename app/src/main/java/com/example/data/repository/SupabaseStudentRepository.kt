@@ -383,51 +383,76 @@ class SupabaseStudentRepository(
 
     /** Loads only the active thread after the role-scoped RPC confirms student participation is enabled. */
     /** Loads only the active, consent-authorized student thread; message and reaction reads run concurrently. */
+    /** Loads only the active, consent-authorized student thread and keeps an encrypted offline snapshot. */
     suspend fun getMessageThread(threadId: String): Result<MessageThread?> {
         if (!SupabaseClientProvider.isConfigured || threadId.isBlank()) return Result.success(null)
         return runCatching {
             try {
-                val (threadRows, messageResult, reactionResult) = coroutineScope {
+                val (threadSnapshot, reactionSnapshot) = coroutineScope {
                     val threadRequest = async {
-                        client.postgrest.rpc("get_student_message_threads")
-                            .decodeList<MessageThreadDto>()
-                    }
-                    val messagesRequest = async {
-                        runCatching {
-                            client.postgrest.rpc(
-                                function = "get_family_thread_messages",
-                                parameters = buildJsonObject {
-                                    put("p_thread_id", threadId)
-                                    put("p_limit", 50)
-                                    put("p_offset", 0)
-                                },
-                            ).decodeList<FamilyMessageDto>()
+                        cachedRemoteSnapshot(
+                            role = "STUDENT",
+                            cacheKey = "student_message_thread:$boundStudentId:$threadId",
+                            maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                        ) {
+                            coroutineScope {
+                                val metadataRequest = async {
+                                    client.postgrest.rpc("get_student_message_threads")
+                                        .decodeList<MessageThreadDto>()
+                                }
+                                val messagesRequest = async {
+                                    client.postgrest.rpc(
+                                        function = "get_family_thread_messages",
+                                        parameters = buildJsonObject {
+                                            put("p_thread_id", threadId)
+                                            put("p_limit", 50)
+                                            put("p_offset", 0)
+                                        },
+                                    ).decodeList<FamilyMessageDto>()
+                                }
+                                val threadDto = metadataRequest.await().firstOrNull { it.threadId == threadId }
+                                    ?: return@cachedRemoteSnapshot OfflineMessageThreadSnapshotDto(
+                                        MessageThreadDto(
+                                            threadId = threadId,
+                                            familyStudentId = boundStudentId,
+                                            teacherId = "",
+                                            teacherStudentId = "",
+                                            teacherName = "",
+                                        ),
+                                        emptyList(),
+                                    )
+                                OfflineMessageThreadSnapshotDto(threadDto, messagesRequest.await())
+                            }
                         }
                     }
                     val reactionsRequest = async {
-                        runCatching {
+                        cachedRemoteSnapshot(
+                            role = "STUDENT",
+                            cacheKey = "student_message_thread_reactions:$boundStudentId:$threadId",
+                            maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                        ) {
                             client.postgrest.rpc(
                                 function = "get_family_thread_message_reactions",
                                 parameters = buildJsonObject { put("p_thread_id", threadId) },
                             ).decodeList<FamilyMessageReactionDto>()
                         }
                     }
-                    Triple(threadRequest.await(), messagesRequest.await(), reactionsRequest.await())
+                    threadRequest.await() to reactionsRequest.await()
                 }
-                val threadDto = threadRows.firstOrNull { it.threadId == threadId } ?: return@runCatching null
-                val messages = messageResult.getOrThrow()
-                val reactionRows = reactionResult.getOrDefault(emptyList())
-                val reactionsByMessage = reactionRows.groupBy { it.messageId }.mapValues { (_, rows) ->
+                val threadDto = threadSnapshot.value.thread
+                if (threadDto.teacherId.isBlank()) return@runCatching null
+                val reactionsByMessage = reactionSnapshot.value.groupBy { it.messageId }.mapValues { (_, rows) ->
                     rows.map { MessageReaction(it.reaction, it.reactionCount, it.reactedByMe) }
                 }
                 MadarDtoMappers.mapMessages(
                     threadDto = threadDto,
-                    messages = messages,
+                    messages = threadSnapshot.value.messages,
                     selfIsStudent = true,
                     reactionsByMessageId = reactionsByMessage,
                 )
             } catch (error: Throwable) {
                 if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
+                // Older releases cached full history in the encrypted inbox snapshot.
                 val cached = getMessageThreads()
                 (cached as? ScreenUiState.Success)?.data?.firstOrNull { it.id == threadId }
             }
