@@ -49,6 +49,25 @@ class MadarParentUiRobolectricTest {
     }
 
     @Test
+    fun `parent dashboard presents a family wide learning pulse across linked children`() {
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                startDestination = MadarRoutes.HOME,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("home_dashboard_screen")
+            .performScrollToNode(hasTestTag("family_learning_pulse"))
+        composeRule.onNodeWithTag("family_learning_pulse").assertIsDisplayed()
+        composeRule.onNodeWithText("نبض الأسرة").assertIsDisplayed()
+        composeRule.onNodeWithText("روابط مدرسين").assertIsDisplayed()
+        composeRule.onNodeWithText("واجبات").assertIsDisplayed()
+        composeRule.onNodeWithText("اختبارات قادمة").assertIsDisplayed()
+    }
+
+    @Test
     fun `home dashboard displays multiple children and switches teachers when child changes`() {
         composeRule.setContent {
             MadarAppRoot(
