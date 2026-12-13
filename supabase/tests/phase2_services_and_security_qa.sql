@@ -213,6 +213,13 @@ BEGIN
     EXCEPTION WHEN insufficient_privilege THEN
         NULL;
     END;
+    -- Teacher B must not be able to read Teacher A's family conversation either.
+    BEGIN
+        PERFORM * FROM public.get_family_thread_messages(v_thread_id, 50, 0);
+        RAISE EXCEPTION 'FAIL MsgReadScope: Teacher B read Teacher A family thread!';
+    EXCEPTION WHEN insufficient_privilege THEN
+        NULL;
+    END;
 
     -- Verify Parent Dashboard, Multi-teacher Aggregation, Payments & Announcements
     RESET ROLE;
