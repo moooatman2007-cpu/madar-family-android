@@ -187,6 +187,27 @@ class OfflineSnapshotStoreTest {
     }
 
     @Test
+    fun `student notification receipt remains bound to the verified child identity`() = runBlocking {
+        val dao = MemoryDao()
+        val store = OfflineMutationStore(dao, FakeCipher(), Json)
+        val payload = OfflineMutationPayload(
+            id = "00000000-0000-0000-0000-000000000004",
+            accountId = "student-account",
+            role = "STUDENT",
+            operationType = MadarOfflineOutbox.OP_MARK_NOTIFICATION_READ,
+            createdAtMillis = 400L,
+            boundStudentId = "family-student-verified",
+            notificationId = "notification-1",
+        )
+
+        store.enqueue(payload)
+
+        val restored = store.pending("student-account", "STUDENT").single().payload
+        assertEquals("family-student-verified", restored.boundStudentId)
+        assertEquals("notification-1", restored.notificationId)
+    }
+
+    @Test
     fun `failed offline mutation is retained but never auto replayed`() = runBlocking {
         val dao = MemoryDao()
         val store = OfflineMutationStore(dao, FakeCipher(), Json)

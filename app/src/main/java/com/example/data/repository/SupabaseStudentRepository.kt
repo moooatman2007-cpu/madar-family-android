@@ -684,6 +684,7 @@ class SupabaseStudentRepository(
                         id = UUID.randomUUID().toString(),
                         role = "STUDENT",
                         operationType = MadarOfflineOutbox.OP_MARK_NOTIFICATION_READ,
+                        boundStudentId = boundStudentId,
                         notificationId = notificationId,
                     )
                 }

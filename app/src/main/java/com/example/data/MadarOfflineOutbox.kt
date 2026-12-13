@@ -36,7 +36,10 @@ internal object MadarOfflineOutbox {
         ) { "Unsupported offline operation." }
 
         when (operationType) {
-            OP_MARK_NOTIFICATION_READ -> require(!notificationId.isNullOrBlank())
+            OP_MARK_NOTIFICATION_READ -> {
+                require(!notificationId.isNullOrBlank())
+                if (role == "STUDENT") require(!boundStudentId.isNullOrBlank())
+            }
             OP_SEND_FAMILY_MESSAGE -> {
                 require(!threadId.isNullOrBlank() && !body.isNullOrBlank())
                 require(role == "PARENT" || (!boundStudentId.isNullOrBlank() && role == "STUDENT"))
