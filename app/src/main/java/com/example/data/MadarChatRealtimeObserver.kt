@@ -4,6 +4,7 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
+import io.github.jan.supabase.realtime.channel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
@@ -27,10 +28,9 @@ object MadarChatRealtimeObserver {
         require(threadId.isNotBlank())
         return scope.launch {
             val realtime = client.realtime
-            val channel = realtime.createChannel("family-chat:$threadId:${UUID.randomUUID()}")
+            val channel = realtime.channel("family-chat:$threadId:${UUID.randomUUID()}")
             val messageChanges = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                 table = "family_messages"
-                filter = "thread_id=eq.$threadId"
             }
             val reactionChanges = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                 table = "family_message_reactions"
@@ -40,7 +40,7 @@ object MadarChatRealtimeObserver {
             try {
                 val joined = runCatching {
                     realtime.connect()
-                    channel.join(blockUntilJoined = true)
+                    channel.subscribe(blockUntilSubscribed = true)
                 }.isSuccess
                 if (joined) awaitCancellation()
             } finally {
