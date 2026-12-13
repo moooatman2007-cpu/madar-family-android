@@ -3,7 +3,6 @@ package com.example.data
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.decodeFromString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -64,7 +63,7 @@ class OfflineSnapshotStoreTest {
 
         val stored = dao.find("parent-a", "PARENT", "children")!!
         assertNotEquals("42", stored.encryptedPayload.decodeToString())
-        assertEquals(42, json.decodeFromString(serializer, FakeCipher().decrypt(stored.encryptedPayload).decodeToString()))
+        assertEquals("42", FakeCipher().decrypt(stored.encryptedPayload).decodeToString())
 
         val offline = store.readThrough(
             accountId = "parent-a",
