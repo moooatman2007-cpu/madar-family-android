@@ -398,8 +398,15 @@ class SupabaseStudentRepository(
             // Reuse its encrypted snapshot when disconnected; never mark a cached read as a
             // server acknowledgement.
             val state = getMessageThreads()
-            val success = state as? ScreenUiState.Success
-                ?: return@runCatching null
+            val success = when (state) {
+                is ScreenUiState.Success -> state
+                is ScreenUiState.Empty -> return@runCatching null
+                is ScreenUiState.NoInternet -> throw java.io.IOException(state.description)
+                is ScreenUiState.Error -> error(state.description)
+                is ScreenUiState.NoPermission -> throw SecurityException(state.description)
+                is ScreenUiState.DataUnavailable -> error(state.description)
+                ScreenUiState.Loading -> return@runCatching null
+            }
             val thread = success.data.firstOrNull { it.id == threadId }
                 ?: return@runCatching null
 
