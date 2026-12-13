@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 data class ParentDashboardUiState(
@@ -73,6 +76,25 @@ data class ParentDashboardUiState(
         get() = (notifications as? ScreenUiState.Success)?.data?.count { !it.isRead && !it.isArchived } ?: 0
 }
 
+private data class ParentDashboardLoadDetails(
+    val childTeachers: ScreenUiState<List<TeacherLink>>,
+    val activities: ScreenUiState<List<ActivityEvent>>,
+    val upcoming: ScreenUiState<List<UpcomingScheduleItem>>,
+    val attendance: ScreenUiState<List<AttendanceRecord>>,
+    val homework: ScreenUiState<List<HomeworkTask>>,
+    val exams: ScreenUiState<List<ExamResult>>,
+    val progress: ScreenUiState<List<SubjectProgressSeries>>,
+    val evaluations: ScreenUiState<List<TeacherEvaluation>>,
+    val reports: ScreenUiState<List<AcademicReport>>,
+    val payments: ScreenUiState<List<PaymentRecord>>,
+    val schedule: ScreenUiState<List<ScheduleSession>>,
+    val announcements: ScreenUiState<List<AnnouncementItem>>,
+    val notifications: ScreenUiState<List<NotificationItem>>,
+    val threads: ScreenUiState<List<MessageThread>>,
+    val pendingLinks: ScreenUiState<List<PendingLinkRequest>>,
+    val relations: ScreenUiState<List<FamilyRelation>>,
+)
+
 class ParentDataViewModel(
     initialRepository: ParentDataRepository = UnconfiguredProductionRepository(),
 ) : ViewModel() {
@@ -81,6 +103,8 @@ class ParentDataViewModel(
     private var currentSimulation: UiStateSimulation = UiStateSimulation.NONE
     private var lastLoadedPreviewMode: Boolean? = null
     private var lastLoadedChildId: String? = null
+    private var loadJob: Job? = null
+    private var loadGeneration: Long = 0L
 
     private val _uiState = MutableStateFlow(ParentDashboardUiState())
     val uiState: StateFlow<ParentDashboardUiState> = _uiState.asStateFlow()
@@ -108,58 +132,103 @@ class ParentDataViewModel(
     }
 
     private fun loadAll(preferredChildId: String?) {
-        viewModelScope.launch {
-            val account = repository.getParentAccount()
-            val childrenResult = repository.getChildren()
-            val allTeachersResult = repository.getAllTeachers()
-            val allTeachersList = (allTeachersResult as? ScreenUiState.Success)?.data.orEmpty()
+        val requestGeneration = ++loadGeneration
+        val sourceRepository = repository
+        val simulation = currentSimulation
+        loadJob?.cancel()
+
+        loadJob = viewModelScope.launch {
+            // These requests are independent. Start them together so dashboard time is
+            // bounded by the slowest request instead of the sum of all request times.
+            val (account, childrenResult, allTeachersResult) = coroutineScope {
+                val accountRequest = async { sourceRepository.getParentAccount() }
+                val childrenRequest = async { sourceRepository.getChildren() }
+                val teachersRequest = async { sourceRepository.getAllTeachers() }
+
+                Triple(
+                    accountRequest.await(),
+                    childrenRequest.await(),
+                    teachersRequest.await(),
+                )
+            }
+
+            if (requestGeneration != loadGeneration) return@launch
 
             val childrenList = (childrenResult as? ScreenUiState.Success)?.data.orEmpty()
-            val chosenChild = childrenList.firstOrNull { it.id == preferredChildId } ?: childrenList.firstOrNull()
+            val allTeachersList = (allTeachersResult as? ScreenUiState.Success)?.data.orEmpty()
+            val chosenChild = childrenList.firstOrNull { it.id == preferredChildId }
+                ?: childrenList.firstOrNull()
+            val studentId = chosenChild?.id.orEmpty()
+
+            val details = coroutineScope {
+                val childTeachersRequest = async {
+                    if (studentId.isNotEmpty()) sourceRepository.getTeachersForStudent(studentId)
+                    else allTeachersResult
+                }
+                val activitiesRequest = async { sourceRepository.getRecentActivities(studentId) }
+                val upcomingRequest = async { sourceRepository.getUpcomingScheduleItems(studentId) }
+                val attendanceRequest = async { sourceRepository.getAttendanceRecords(studentId) }
+                val homeworkRequest = async { sourceRepository.getHomeworkTasks(null) }
+                val examsRequest = async { sourceRepository.getExamResults(studentId) }
+                val progressRequest = async { sourceRepository.getSubjectProgressSeries(studentId) }
+                val evaluationsRequest = async { sourceRepository.getTeacherEvaluations(studentId) }
+                val reportsRequest = async { sourceRepository.getAcademicReports(studentId) }
+                val paymentsRequest = async { sourceRepository.getPaymentRecords(null) }
+                val scheduleRequest = async { sourceRepository.getWeeklySchedule() }
+                val announcementsRequest = async { sourceRepository.getAnnouncements(null) }
+                val notificationsRequest = async { sourceRepository.getNotifications() }
+                val threadsRequest = async { sourceRepository.getMessageThreads(null) }
+                val pendingLinksRequest = async { sourceRepository.getPendingLinkRequests() }
+                val relationsRequest = async { sourceRepository.getFamilyRelations() }
+
+                ParentDashboardLoadDetails(
+                    childTeachers = childTeachersRequest.await(),
+                    activities = activitiesRequest.await(),
+                    upcoming = upcomingRequest.await(),
+                    attendance = attendanceRequest.await(),
+                    homework = homeworkRequest.await(),
+                    exams = examsRequest.await(),
+                    progress = progressRequest.await(),
+                    evaluations = evaluationsRequest.await(),
+                    reports = reportsRequest.await(),
+                    payments = paymentsRequest.await(),
+                    schedule = scheduleRequest.await(),
+                    announcements = announcementsRequest.await(),
+                    notifications = notificationsRequest.await(),
+                    threads = threadsRequest.await(),
+                    pendingLinks = pendingLinksRequest.await(),
+                    relations = relationsRequest.await(),
+                )
+            }
+
+            if (requestGeneration != loadGeneration) return@launch
             lastLoadedChildId = chosenChild?.id
-            val studentId = chosenChild?.id ?: ""
 
-            val childTeachers = if (studentId.isNotEmpty()) repository.getTeachersForStudent(studentId) else allTeachersResult
-            val activities = if (studentId.isNotEmpty()) repository.getRecentActivities(studentId) else repository.getRecentActivities("")
-            val upcoming = if (studentId.isNotEmpty()) repository.getUpcomingScheduleItems(studentId) else repository.getUpcomingScheduleItems("")
-            val attendance = if (studentId.isNotEmpty()) repository.getAttendanceRecords(studentId) else repository.getAttendanceRecords("")
-            val homework = repository.getHomeworkTasks(null)
-            val exams = if (studentId.isNotEmpty()) repository.getExamResults(studentId) else repository.getExamResults("")
-            val progress = if (studentId.isNotEmpty()) repository.getSubjectProgressSeries(studentId) else repository.getSubjectProgressSeries("")
-            val evaluations = if (studentId.isNotEmpty()) repository.getTeacherEvaluations(studentId) else repository.getTeacherEvaluations("")
-            val reports = if (studentId.isNotEmpty()) repository.getAcademicReports(studentId) else repository.getAcademicReports("")
-            val payments = repository.getPaymentRecords(null)
-            val schedule = repository.getWeeklySchedule()
-            val announcements = repository.getAnnouncements(null)
-            val notifications = repository.getNotifications()
-            val threads = repository.getMessageThreads(null)
-            val pendingLinks = repository.getPendingLinkRequests()
-            val relations = repository.getFamilyRelations()
-
-            val sim = currentSimulation
             _uiState.update { prev ->
+                if (requestGeneration != loadGeneration) return@update prev
+
                 prev.copy(
-                    parentAccount = applySim(account, sim),
-                    children = applySim(childrenResult, sim),
+                    parentAccount = applySim(account, simulation),
+                    children = applySim(childrenResult, simulation),
                     selectedChild = chosenChild,
                     allTeachers = allTeachersList,
-                    allTeachersState = applySim(allTeachersResult, sim),
-                    selectedChildTeachers = applySim(childTeachers, sim),
-                    recentActivities = applySim(activities, sim),
-                    upcomingItems = applySim(upcoming, sim),
-                    attendance = applySim(attendance, sim),
-                    homework = applySim(homework, sim),
-                    exams = applySim(exams, sim),
-                    progressSeries = applySim(progress, sim),
-                    evaluations = applySim(evaluations, sim),
-                    reports = applySim(reports, sim),
-                    payments = applySim(payments, sim),
-                    weeklySchedule = applySim(schedule, sim),
-                    announcements = applySim(announcements, sim),
-                    notifications = applySim(notifications, sim),
-                    messageThreads = applySim(threads, sim),
-                    pendingLinks = applySim(pendingLinks, sim),
-                    familyRelations = applySim(relations, sim),
+                    allTeachersState = applySim(allTeachersResult, simulation),
+                    selectedChildTeachers = applySim(details.childTeachers, simulation),
+                    recentActivities = applySim(details.activities, simulation),
+                    upcomingItems = applySim(details.upcoming, simulation),
+                    attendance = applySim(details.attendance, simulation),
+                    homework = applySim(details.homework, simulation),
+                    exams = applySim(details.exams, simulation),
+                    progressSeries = applySim(details.progress, simulation),
+                    evaluations = applySim(details.evaluations, simulation),
+                    reports = applySim(details.reports, simulation),
+                    payments = applySim(details.payments, simulation),
+                    weeklySchedule = applySim(details.schedule, simulation),
+                    announcements = applySim(details.announcements, simulation),
+                    notifications = applySim(details.notifications, simulation),
+                    messageThreads = applySim(details.threads, simulation),
+                    pendingLinks = applySim(details.pendingLinks, simulation),
+                    familyRelations = applySim(details.relations, simulation),
                     notificationSettings = prev.notificationSettings.copy(
                         perChildEnabled = childrenList.associate {
                             it.id to (prev.notificationSettings.perChildEnabled[it.id] ?: true)
@@ -171,6 +240,20 @@ class ParentDataViewModel(
                 )
             }
         }
+    }
+
+    /**
+     * Drop every parent-scoped value when signing out or switching to a student account.
+     * Incrementing the generation also prevents a late network response from restoring old data.
+     */
+    fun clearSessionData() {
+        loadGeneration += 1
+        loadJob?.cancel()
+        loadJob = null
+        lastLoadedPreviewMode = null
+        lastLoadedChildId = null
+        currentSimulation = UiStateSimulation.NONE
+        _uiState.value = ParentDashboardUiState()
     }
 
     private fun <T> applySim(original: ScreenUiState<T>, sim: UiStateSimulation): ScreenUiState<T> {
