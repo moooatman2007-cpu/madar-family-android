@@ -2,6 +2,8 @@ package com.example.presentation.state
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.MadarChatRealtimeObserver
+import com.example.data.SupabaseClientProvider
 import com.example.data.repository.SupabaseParentRepository
 import com.example.domain.model.*
 import com.example.domain.repository.ParentDataRepository
@@ -724,6 +726,29 @@ class ParentDataViewModel(
     }
 
     /** Refreshes one open conversation without reloading the entire parent dashboard. */
+    private var activeMessageRealtimeThreadId: String? = null
+    private var messageRealtimeJob: Job? = null
+
+    fun startMessageRealtime(threadId: String) {
+        if (threadId.isBlank() || repository !is SupabaseParentRepository || !SupabaseClientProvider.isConfigured) return
+        if (activeMessageRealtimeThreadId == threadId && messageRealtimeJob?.isActive == true) return
+        messageRealtimeJob?.cancel()
+        activeMessageRealtimeThreadId = threadId
+        messageRealtimeJob = MadarChatRealtimeObserver.observe(
+            client = SupabaseClientProvider.client,
+            threadId = threadId,
+            scope = viewModelScope,
+            onChanged = { refreshMessageThread(threadId) },
+        )
+    }
+
+    fun stopMessageRealtime(threadId: String) {
+        if (activeMessageRealtimeThreadId != threadId) return
+        messageRealtimeJob?.cancel()
+        messageRealtimeJob = null
+        activeMessageRealtimeThreadId = null
+    }
+
     fun refreshMessageThread(threadId: String) {
         val repo = repository as? SupabaseParentRepository ?: return
         viewModelScope.launch {
