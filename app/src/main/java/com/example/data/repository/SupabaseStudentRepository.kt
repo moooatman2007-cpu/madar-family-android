@@ -364,14 +364,26 @@ class SupabaseStudentRepository(
     override suspend fun getMessageThreads(): ScreenUiState<List<MessageThread>> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
-            val snapshot = cachedRemoteSnapshot(
-                role = "STUDENT",
-                cacheKey = "student_message_threads:$boundStudentId",
-                maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
-            ) {
-                val threads = client.postgrest.rpc("get_student_message_threads").decodeList<MessageThreadDto>()
-                // Keep the inbox light; the active conversation loads its own message history.
-                threads.map { thread -> OfflineMessageThreadSnapshotDto(thread, emptyList()) }
+            val role = "STUDENT"
+            val legacyKey = "student_message_threads:$boundStudentId"
+            val snapshot = try {
+                cachedRemoteSnapshot(
+                    role = role,
+                    cacheKey = "student_message_threads_metadata:$boundStudentId",
+                    maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                ) {
+                    val threads = client.postgrest.rpc("get_student_message_threads").decodeList<MessageThreadDto>()
+                    // Keep the inbox light; the active conversation loads its own message history.
+                    threads.map { thread -> OfflineMessageThreadSnapshotDto(thread, emptyList()) }
+                }
+            } catch (error: Throwable) {
+                if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
+                // Older app versions cached full message history in this encrypted inbox snapshot.
+                cachedRemoteSnapshot<List<OfflineMessageThreadSnapshotDto>>(
+                    role = role,
+                    cacheKey = legacyKey,
+                    maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                ) { throw error }
             }
             if (snapshot.value.isEmpty()) return ScreenUiState.Empty("لا توجد محادثات", "تظهر القنوات المصرح بها من ولي الأمر هنا.")
             snapshot.toOfflineAwareSuccess(

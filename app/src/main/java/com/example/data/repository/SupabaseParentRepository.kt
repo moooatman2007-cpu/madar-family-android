@@ -501,19 +501,31 @@ class SupabaseParentRepository : ParentDataRepository {
     override suspend fun getMessageThreads(studentId: String?): ScreenUiState<List<MessageThread>> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
-            val snapshot = cachedRemoteSnapshot(
-                role = "PARENT",
-                cacheKey = "message_threads:${studentId?.takeIf { it.isNotBlank() } ?: "all"}",
-                maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
-            ) {
-                val threads = client.postgrest.rpc(
-                    function = "get_parent_message_threads",
-                    parameters = buildJsonObject {
-                        if (!studentId.isNullOrBlank()) put("p_family_student_id", studentId)
-                    },
-                ).decodeList<MessageThreadDto>()
-                // The inbox needs only its last-message preview. Load history only for the open thread.
-                threads.map { thread -> OfflineMessageThreadSnapshotDto(thread, emptyList()) }
+            val role = "PARENT"
+            val keySuffix = studentId?.takeIf { it.isNotBlank() } ?: "all"
+            val snapshot = try {
+                cachedRemoteSnapshot(
+                    role = role,
+                    cacheKey = "message_threads_metadata:$keySuffix",
+                    maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                ) {
+                    val threads = client.postgrest.rpc(
+                        function = "get_parent_message_threads",
+                        parameters = buildJsonObject {
+                            if (!studentId.isNullOrBlank()) put("p_family_student_id", studentId)
+                        },
+                    ).decodeList<MessageThreadDto>()
+                    // Inbox metadata is intentionally lightweight; history has its own encrypted cache.
+                    threads.map { thread -> OfflineMessageThreadSnapshotDto(thread, emptyList()) }
+                }
+            } catch (error: Throwable) {
+                if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
+                // Preserve full-history snapshots written by older app versions for offline users.
+                cachedRemoteSnapshot<List<OfflineMessageThreadSnapshotDto>>(
+                    role = role,
+                    cacheKey = "message_threads:$keySuffix",
+                    maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                ) { throw error }
             }
             if (snapshot.value.isEmpty()) {
                 return ScreenUiState.Empty("لا توجد محادثات", "يمكنك فتح قناة تواصل مع أي مدرس مرتبط من صفحة تفاصيل المدرس.")
