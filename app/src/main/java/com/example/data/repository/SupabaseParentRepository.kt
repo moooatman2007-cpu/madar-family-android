@@ -81,6 +81,7 @@ class SupabaseParentRepository : ParentDataRepository {
                     isPrimaryGuardian = dto.isPrimary,
                     canManageLinks = dto.canManageLinks,
                     canViewPayments = dto.canViewPayments,
+                    hasStudentAccount = dto.hasStudentAccount,
                 )
             },
         )
@@ -684,7 +685,7 @@ class SupabaseParentRepository : ParentDataRepository {
         }
     }
 
-    suspend fun createStudentAccountInvitation(familyStudentId: String): Result<StudentAccountInvitationDto> {
+    override suspend fun createStudentAccountInvitation(familyStudentId: String): Result<StudentAccountInvitation> {
         if (!SupabaseClientProvider.isConfigured) {
             return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
         }
@@ -695,7 +696,13 @@ class SupabaseParentRepository : ParentDataRepository {
                     put("p_family_student_id", familyStudentId)
                     put("p_ttl_hours", 48)
                 },
-            ).decodeList<StudentAccountInvitationDto>().first()
+            ).decodeList<StudentAccountInvitationDto>().first().let { dto ->
+                StudentAccountInvitation(
+                    invitationId = dto.invitationId,
+                    inviteCode = dto.inviteCode,
+                    expiresAt = dto.expiresAt,
+                )
+            }
         }
     }
 }

@@ -15,6 +15,12 @@ interface AuthContract {
             title = "تعيين كلمة المرور غير متاح",
             description = "تعذر تعيين كلمة مرور لهذا الحساب في وضع الاتصال الحالي.",
         )
+
+    suspend fun registerStudentWithInvite(email: String, password: String, inviteCode: String): ScreenUiState<String> =
+        ScreenUiState.DataUnavailable(
+            title = "تسجيل الطالب غير متصل",
+            description = "يلزم الاتصال بالخادم لتفعيل كود دعوة الطالب وإنشاء حسابه.",
+        )
 }
 
 interface ParentDataRepository {
@@ -38,6 +44,8 @@ interface ParentDataRepository {
     suspend fun getMessageThreads(studentId: String?): ScreenUiState<List<MessageThread>>
     suspend fun getPendingLinkRequests(): ScreenUiState<List<PendingLinkRequest>>
     suspend fun getFamilyRelations(): ScreenUiState<List<FamilyRelation>>
+    suspend fun createStudentAccountInvitation(familyStudentId: String): Result<StudentAccountInvitation> =
+        Result.failure(UnsupportedOperationException("إنشاء حساب الطالب غير متاح في هذا المستودع."))
     suspend fun evaluateLinkCode(code: String): LinkCodePreviewResult
 }
 

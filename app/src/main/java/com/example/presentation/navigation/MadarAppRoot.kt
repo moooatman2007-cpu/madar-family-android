@@ -76,6 +76,7 @@ import com.example.presentation.screens.auth.RegisterParentScreen
 import com.example.presentation.screens.auth.SignInScreen
 import com.example.presentation.screens.auth.SplashScreen
 import com.example.presentation.screens.auth.StudentSignInScreen
+import com.example.presentation.screens.auth.StudentRegisterScreen
 import com.example.presentation.screens.auth.VerifyCodeScreen
 import com.example.presentation.screens.auth.WelcomeScreen
 import com.example.presentation.screens.children.ChildProfileScreen
@@ -153,6 +154,7 @@ private val authRoutesSet = setOf(
     MadarRoutes.RECOVER_ACCOUNT,
     MadarRoutes.VERIFY_CODE,
     MadarRoutes.STUDENT_LOGIN_INFO,
+    MadarRoutes.REGISTER_STUDENT,
 )
 
 @Composable
@@ -570,6 +572,7 @@ fun MadarAppRoot(
                                 onUpdateField = { id, pw -> sessionViewModel.updateAuthField(identifier = id, password = pw) },
                                 onSubmit = { sessionViewModel.submitStudentSignIn() },
                                 onRecoverClick = { navController.navigate(MadarRoutes.RECOVER_ACCOUNT) },
+                                onRegisterClick = { navController.navigate(MadarRoutes.REGISTER_STUDENT) },
                                 onEnterStudentPreviewMode = {
                                     sessionViewModel.enterStudentPreviewMode()
                                     navController.navigate(MadarRoutes.STUDENT_HOME) {
@@ -580,6 +583,21 @@ fun MadarAppRoot(
                                     sessionViewModel.enterStudentProductionUnconnectedMode()
                                     navController.navigate(MadarRoutes.STUDENT_HOME) {
                                         popUpTo(MadarRoutes.WELCOME) { inclusive = true }
+                                    }
+                                },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(MadarRoutes.REGISTER_STUDENT) {
+                            StudentRegisterScreen(
+                                authState = authState,
+                                onSubmit = { email, password, inviteCode ->
+                                    sessionViewModel.submitStudentRegistration(email, password, inviteCode) {
+                                        navController.navigate(MadarRoutes.STUDENT_LOGIN_INFO) {
+                                            popUpTo(MadarRoutes.REGISTER_STUDENT) { inclusive = true }
+                                            launchSingleTop = true
+                                        }
                                     }
                                 },
                                 onBack = { navController.popBackStack() },
@@ -754,6 +772,7 @@ fun MadarAppRoot(
                                 onOpenFullPayments = { navController.navigate(MadarRoutes.PAYMENTS) },
                                 onOpenFullAnnouncements = { navController.navigate(MadarRoutes.ANNOUNCEMENTS) },
                                 onLinkTeacher = { dataViewModel.prepareTeacherLink(childId); navController.navigate(MadarRoutes.LINK_CHILD) },
+                                onCreateStudentAccountInvitation = { id, regenerate -> dataViewModel.createStudentAccountInvitation(id, regenerate) },
                                 onRetry = { dataViewModel.refresh(childId) },
                             )
                         }

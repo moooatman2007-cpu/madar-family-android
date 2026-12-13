@@ -7,6 +7,7 @@ object MadarRoutes {
     const val SIGN_IN = "sign_in"
     const val REGISTER_PARENT = "register_parent"
     const val STUDENT_LOGIN_INFO = "student_login_info"
+    const val REGISTER_STUDENT = "register_student"
     const val RECOVER_ACCOUNT = "recover_account"
     const val VERIFY_CODE = "verify_code"
 

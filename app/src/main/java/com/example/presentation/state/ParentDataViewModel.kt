@@ -60,6 +60,10 @@ data class ParentDashboardUiState(
     val linkRelationship: String = "guardian",
     val isRedeemingLinkCode: Boolean = false,
     val linkCodeResult: LinkCodePreviewResult? = null,
+    val studentAccountInvitation: StudentAccountInvitation? = null,
+    val studentAccountInvitationChildId: String? = null,
+    val isCreatingStudentAccountInvitation: Boolean = false,
+    val studentAccountInvitationError: String? = null,
     val messagingBlockedNotice: String? = null,
     val selectedMessageAttachment: MessageAttachment? = null,
     val isSendingMessage: Boolean = false,
@@ -383,6 +387,63 @@ class ParentDataViewModel(
                 linkRelationship = "guardian",
                 linkCodeResult = null,
             )
+        }
+    }
+
+    fun createStudentAccountInvitation(familyStudentId: String, regenerate: Boolean = false) {
+        val current = _uiState.value
+        if (current.isCreatingStudentAccountInvitation) return
+        val child = (current.children as? ScreenUiState.Success)?.data?.firstOrNull { it.id == familyStudentId }
+        if (child == null) {
+            _uiState.update { it.copy(studentAccountInvitationError = "تعذر العثور على الابن ضمن قائمة الأبناء المحمّلة. حدّث البيانات وحاول مرة أخرى.") }
+            return
+        }
+        if (!child.canManageLinks) {
+            _uiState.update { it.copy(studentAccountInvitationError = "إصدار حساب الطالب متاح لولي الأمر الذي يملك صلاحية إدارة روابط هذا الابن فقط.") }
+            return
+        }
+        if (child.hasStudentAccount) {
+            _uiState.update { it.copy(studentAccountInvitationError = "هذا الابن لديه حساب طالب مفعّل بالفعل.") }
+            return
+        }
+        if (!regenerate && current.studentAccountInvitationChildId == familyStudentId && current.studentAccountInvitation != null) return
+
+        _uiState.update {
+            it.copy(
+                // A successful regeneration revokes the previous code server-side.
+                // Clear it before the request so a lost response can never leave a
+                // revoked code visible as if it were still valid.
+                studentAccountInvitation = null,
+                isCreatingStudentAccountInvitation = true,
+                studentAccountInvitationError = null,
+                studentAccountInvitationChildId = familyStudentId,
+            )
+        }
+        viewModelScope.launch {
+            val result = runCatching { repository.createStudentAccountInvitation(familyStudentId).getOrThrow() }
+            _uiState.update { state ->
+                if (result.isSuccess) {
+                    state.copy(
+                        studentAccountInvitation = result.getOrThrow(),
+                        studentAccountInvitationChildId = familyStudentId,
+                        isCreatingStudentAccountInvitation = false,
+                        studentAccountInvitationError = null,
+                    )
+                } else {
+                    val rawMessage = result.exceptionOrNull()?.message.orEmpty()
+                    val message = when {
+                        rawMessage.contains("already", ignoreCase = true) || rawMessage.contains("bound account", ignoreCase = true) ->
+                            "هذا الابن لديه حساب طالب مفعّل بالفعل. حدّث ملف الابن للتأكد من الحالة."
+                        rawMessage.contains("permission", ignoreCase = true) || rawMessage.contains("authorized", ignoreCase = true) ->
+                            "ليس لديك صلاحية إصدار دعوة حساب لهذا الابن."
+                        else -> "تعذر إصدار كود حساب الطالب. تحقق من الاتصال وحاول مرة أخرى."
+                    }
+                    state.copy(
+                        isCreatingStudentAccountInvitation = false,
+                        studentAccountInvitationError = message,
+                    )
+                }
+            }
         }
     }
 
