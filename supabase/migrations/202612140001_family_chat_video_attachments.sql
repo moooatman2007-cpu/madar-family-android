@@ -70,7 +70,8 @@ BEGIN
             USING ERRCODE = 'invalid_parameter_value';
     END IF;
 
-    IF p_mime_type NOT IN (
+    IF p_mime_type IS NULL
+       OR p_mime_type NOT IN (
         'image/jpeg', 'image/png', 'image/webp', 'application/pdf',
         'audio/mp4', 'audio/aac', 'audio/ogg', 'audio/webm', 'audio/mpeg',
         'audio/3gpp', 'audio/amr', 'video/mp4', 'video/webm'
