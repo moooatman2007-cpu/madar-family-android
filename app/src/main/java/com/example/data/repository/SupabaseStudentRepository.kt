@@ -394,28 +394,24 @@ class SupabaseStudentRepository(
             return Result.success(null)
         }
         return runCatching {
-            val thread = client.postgrest.rpc("get_student_message_threads")
-                .decodeList<MessageThreadDto>()
-                .firstOrNull { it.threadId == threadId }
+            // The role- and student-scoped thread inbox is the source of truth for consent.
+            // Reuse its encrypted snapshot when disconnected; never mark a cached read as a
+            // server acknowledgement.
+            val state = getMessageThreads()
+            val success = state as? ScreenUiState.Success
+                ?: return@runCatching null
+            val thread = success.data.firstOrNull { it.id == threadId }
                 ?: return@runCatching null
 
-            // The server-side inbox is the source of truth for explicit parent consent.
-            runCatching {
-                client.postgrest.rpc(
-                    function = "mark_family_thread_read",
-                    parameters = buildJsonObject { put("p_thread_id", threadId) },
-                )
+            if (!success.isPartial) {
+                runCatching {
+                    client.postgrest.rpc(
+                        function = "mark_family_thread_read",
+                        parameters = buildJsonObject { put("p_thread_id", threadId) },
+                    )
+                }
             }
-
-            val messages = client.postgrest.rpc(
-                function = "get_family_thread_messages",
-                parameters = buildJsonObject {
-                    put("p_thread_id", threadId)
-                    put("p_limit", 50)
-                    put("p_offset", 0)
-                },
-            ).decodeList<FamilyMessageDto>()
-            MadarDtoMappers.mapMessages(thread, messages, selfIsStudent = true)
+            thread
         }
     }
 
