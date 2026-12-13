@@ -115,6 +115,25 @@ class MadarViewModelUnitTest {
     }
 
     @Test
+    fun `weekly family insights load independently for every linked child`() = runTest {
+        val vm = ParentDataViewModel()
+        vm.syncWithSession(
+            isPreviewMode = true,
+            preferredChildId = "child_ahmed",
+            simulation = UiStateSimulation.NONE,
+        )
+        advanceUntilIdle()
+
+        val weekly = vm.uiState.value.weeklyInsights as ScreenUiState.Success
+        assertEquals(3, weekly.data.size)
+        assertEquals(
+            setOf("child_ahmed", "child_mohammed", "child_sara"),
+            weekly.data.map { it.studentId }.toSet(),
+        )
+        assertTrue(weekly.data.all { it.studentName.isNotBlank() })
+    }
+
+    @Test
     fun `link code evaluation covers all 6 validation states`() = runTest {
         val vm = ParentDataViewModel()
         vm.syncWithSession(isPreviewMode = true, preferredChildId = "child_ahmed", simulation = UiStateSimulation.NONE)
