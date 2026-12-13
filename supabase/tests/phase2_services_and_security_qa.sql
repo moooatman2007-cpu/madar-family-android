@@ -313,7 +313,7 @@ BEGIN
     SELECT count(*) INTO v_cnt FROM public.get_parent_payments(v_ahmed_fs);
     IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationPayments: unrelated parent saw payments (%).', v_cnt; END IF;
 
-    SELECT count(*) INTO v_cnt FROM public.get_parent_child_reports(v_ahmed_fs, 30, 0);
+    SELECT count(*) INTO v_cnt FROM public.get_parent_child_reports(v_ahmed_fs, NULL, NULL, 30, 0);
     IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationReports: unrelated parent saw monthly reports (%).', v_cnt; END IF;
 
     SELECT count(*) INTO v_cnt FROM public.family_students;
