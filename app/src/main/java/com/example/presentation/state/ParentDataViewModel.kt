@@ -97,7 +97,6 @@ private data class ParentDashboardLoadDetails(
     val threads: ScreenUiState<List<MessageThread>>,
     val pendingLinks: ScreenUiState<List<PendingLinkRequest>>,
     val relations: ScreenUiState<List<FamilyRelation>>,
-    val weeklyInsights: ScreenUiState<List<FamilyWeeklyInsight>>,
 )
 
 class ParentDataViewModel(
@@ -203,7 +202,6 @@ class ParentDataViewModel(
                     threads = threadsRequest.await(),
                     pendingLinks = pendingLinksRequest.await(),
                     relations = relationsRequest.await(),
-                    weeklyInsights = ScreenUiState.Loading,
                 )
             }
 
@@ -272,6 +270,13 @@ class ParentDataViewModel(
 
         val homework = (allHomework as? ScreenUiState.Success)?.data.orEmpty()
         val semaphore = Semaphore(permits = 3)
+        data class ChildWeeklySources(
+            val childId: String,
+            val attendance: List<AttendanceRecord>,
+            val exams: List<ExamResult>,
+            val isPartial: Boolean,
+        )
+
         val rows = coroutineScope {
             children.map { child ->
                 async {
@@ -286,27 +291,31 @@ class ParentDataViewModel(
                         } else {
                             sourceRepository.getExamResults(child.id)
                         }
-                        Triple(
-                            child.id,
-                            (attendanceState as? ScreenUiState.Success)?.data.orEmpty(),
-                            (examState as? ScreenUiState.Success)?.data.orEmpty(),
+                        ChildWeeklySources(
+                            childId = child.id,
+                            attendance = (attendanceState as? ScreenUiState.Success)?.data.orEmpty(),
+                            exams = (examState as? ScreenUiState.Success)?.data.orEmpty(),
+                            isPartial = attendanceState !is ScreenUiState.Success ||
+                                examState !is ScreenUiState.Success ||
+                                (attendanceState as? ScreenUiState.Success)?.isPartial == true ||
+                                (examState as? ScreenUiState.Success)?.isPartial == true,
                         )
                     }
                 }
             }.awaitAll()
         }
 
-        val attendanceByChild = rows.associate { it.first to it.second }
-        val examsByChild = rows.associate { it.first to it.third }
+        val attendanceByChild = rows.associate { it.childId to it.attendance }
+        val examsByChild = rows.associate { it.childId to it.exams }
         val insights = FamilyWeeklyInsightsCalculator.calculateFamily(
             children = children,
             attendanceByStudent = attendanceByChild,
             homework = homework,
             examsByStudent = examsByChild,
         )
-        val anyPartial = (allHomework as? ScreenUiState.Success)?.isPartial == true ||
-            selectedAttendance.let { it is ScreenUiState.Success && it.isPartial } ||
-            selectedExams.let { it is ScreenUiState.Success && it.isPartial }
+        val anyPartial = rows.any { it.isPartial } ||
+            (allHomework !is ScreenUiState.Success) ||
+            (allHomework as? ScreenUiState.Success)?.isPartial == true
         return ScreenUiState.Success(
             data = insights,
             isPartial = anyPartial,
