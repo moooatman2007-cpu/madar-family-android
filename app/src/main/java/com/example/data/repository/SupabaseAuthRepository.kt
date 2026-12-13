@@ -306,9 +306,16 @@ class SupabaseAuthRepository : AuthContract {
                 put("email", cleanEmail)
             }
             val resp = callSignupEdgeFunction(payload.toString())
-            ScreenUiState.Success(
-                resp.message ?: "إذا كان الحساب موجودًا وقابلًا للتحقق، فسيصلك رمز جديد على بريدك.",
-            )
+            if (resp.otpDeliveryStatus.equals("REQUESTED", ignoreCase = true)) {
+                ScreenUiState.Success(
+                    resp.message ?: "تم طلب إرسال رمز جديد. تحقق من بريدك الإلكتروني.",
+                )
+            } else {
+                ScreenUiState.Error(
+                    title = "تعذر تأكيد إرسال الرمز",
+                    description = "لم يؤكد الخادم إرسال رمز جديد. لا تستخدم رمزًا قديمًا؛ حاول مرة أخرى بعد قليل.",
+                )
+            }
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر إعادة إرسال رمز التحقق") }
     }
 
@@ -324,10 +331,17 @@ class SupabaseAuthRepository : AuthContract {
                 put("email", cleanEmail)
             }
             val response = callSignupEdgeFunction(payload.toString())
-            ScreenUiState.Success(
-                response.message
-                    ?: "إذا كان البريد مرتبطًا بحساب صالح، فسيصلك رمز دخول. تحقق من الوارد والرسائل غير المرغوب فيها.",
-            )
+            if (response.otpDeliveryStatus.equals("REQUESTED", ignoreCase = true)) {
+                ScreenUiState.Success(
+                    response.message
+                        ?: "تم طلب رمز الدخول. تحقق من الوارد والرسائل غير المرغوب فيها.",
+                )
+            } else {
+                ScreenUiState.Error(
+                    title = "تعذر تأكيد إرسال رمز الدخول",
+                    description = "لم يؤكد الخادم إرسال الرمز. لا تستخدم أي رمز قديم؛ حاول مجددًا بعد قليل.",
+                )
+            }
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر إرسال رمز الدخول") }
     }
 

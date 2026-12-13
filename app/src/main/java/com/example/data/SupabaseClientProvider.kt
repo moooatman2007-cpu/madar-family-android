@@ -19,6 +19,10 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.net.URI
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * Pure Kotlin validator for MADAR FAMILY Supabase client configuration.
@@ -153,6 +157,17 @@ object SupabaseConfigValidator {
  */
 object SupabaseClientProvider {
 
+    const val AUTH_REDIRECT_SCHEME = "madar"
+    const val AUTH_REDIRECT_HOST = "login-callback"
+    const val AUTH_REDIRECT_URL = "$AUTH_REDIRECT_SCHEME://$AUTH_REDIRECT_HOST"
+
+    private val _authSessionImportVersion = MutableStateFlow(0L)
+    val authSessionImportVersion: StateFlow<Long> = _authSessionImportVersion.asStateFlow()
+
+    fun notifyAuthSessionImported() {
+        _authSessionImportVersion.update { it + 1L }
+    }
+
     @Volatile
     private var appContext: Context? = null
 
@@ -221,9 +236,9 @@ object SupabaseClientProvider {
             supabaseKey = key,
         ) {
             install(Auth) {
-                scheme = "madar"
-                host = "login-callback"
-                defaultRedirectUrl = "madar://login-callback"
+                scheme = AUTH_REDIRECT_SCHEME
+                host = AUTH_REDIRECT_HOST
+                defaultRedirectUrl = AUTH_REDIRECT_URL
                 val settings = resolveSettings()
                 sessionManager = if (settings != null) {
                     SettingsSessionManager(settings)

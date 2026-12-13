@@ -345,5 +345,6 @@ data class SignupResponseDto(
     @SerialName("bound_student_id") val boundStudentId: String? = null,
     @SerialName("requires_email_verification") val requiresEmailVerification: Boolean = true,
     @SerialName("error_code") val errorCode: String? = null,
+    @SerialName("otp_delivery_status") val otpDeliveryStatus: String? = null,
     val message: String? = null,
 )

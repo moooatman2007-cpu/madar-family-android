@@ -22,6 +22,7 @@ import com.example.preview.PreviewStudentRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -83,6 +84,15 @@ class ParentSessionViewModel(
     init {
         if (!initialPreviewMode && authContract is SupabaseAuthRepository) {
             restoreSessionIfAvailable()
+            viewModelScope.launch {
+                var lastImportVersion = SupabaseClientProvider.authSessionImportVersion.value
+                SupabaseClientProvider.authSessionImportVersion.collect { version ->
+                    if (version != lastImportVersion) {
+                        lastImportVersion = version
+                        restoreSessionIfAvailable()
+                    }
+                }
+            }
         }
     }
 
