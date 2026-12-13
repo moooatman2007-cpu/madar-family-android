@@ -375,6 +375,118 @@ fun HomeDashboardScreen(
             }
         }
 
+        if (familyChildren.isNotEmpty()) {
+            item(key = "weekly_family_report") {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    MadarSectionHeader(
+                        overline = "03 • تقرير الأسرة",
+                        title = "حصاد آخر 7 أيام",
+                        subtitle = "مقارنة أسبوعية من سجلات الحضور والواجبات والاختبارات الفعلية",
+                    )
+                    MadarScreenStateView(
+                        state = uiState.weeklyInsights,
+                        onRetry = onRetry,
+                    ) { insights ->
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            insights.forEach { insight ->
+                                MadarCard(
+                                    onClick = { onOpenChildProfile(insight.studentId) },
+                                    modifier = Modifier.testTag("weekly_insight_${insight.studentId}"),
+                                    shape = MadarThemeTokens.shapes.editorialCard,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(
+                                                text = insight.studentName,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = ext.navyHeading,
+                                            )
+                                            Text(
+                                                text = if (insight.hasEnoughData) {
+                                                    "${insight.attendanceSessions} حصص • ${insight.presentSessions} حضور • ${insight.absentSessions} غياب • ${insight.lateSessions} تأخير"
+                                                } else {
+                                                    "لا توجد سجلات كافية خلال آخر 7 أيام بعد."
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        Madar3DIcon(
+                                            imageVector = Icons.Rounded.School,
+                                            contentDescription = "التقرير الأسبوعي للطالب",
+                                            size = 38.dp,
+                                            tone = if (insight.priorityMessage != null) MadarBadgeTone.WARNING else MadarBadgeTone.POSITIVE,
+                                        )
+                                    }
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(vertical = 10.dp),
+                                        color = ext.hairline,
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = "${insight.homeworkCompleted}/${insight.homeworkAssigned}",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = ext.navyHeading,
+                                            )
+                                            Text("واجبات منجزة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = insight.overdueHomework.toString(),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = if (insight.overdueHomework > 0) ext.onCoralContainer else ext.navyHeading,
+                                            )
+                                            Text("متأخرة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = insight.averageScorePercent?.let { "${String.format(java.util.Locale.US, "%.1f", it)}%" } ?: "—",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = ext.navyHeading,
+                                            )
+                                            Text("متوسط الاختبارات", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                    val trendLabel = when {
+                                        insight.progressDeltaPercent == null -> "لا توجد درجات كافية للمقارنة بالأسبوع السابق"
+                                        insight.progressDeltaPercent >= 0.5 -> "تحسن +${String.format(java.util.Locale.US, "%.1f", insight.progressDeltaPercent)} نقطة مئوية"
+                                        insight.progressDeltaPercent <= -0.5 -> "تراجع ${String.format(java.util.Locale.US, "%.1f", insight.progressDeltaPercent)} نقطة مئوية"
+                                        else -> "المستوى مستقر مقارنة بالأسبوع السابق"
+                                    }
+                                    Text(
+                                        text = trendLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = when {
+                                            insight.progressDeltaPercent == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            insight.progressDeltaPercent >= 0.5 -> ext.onMintContainer
+                                            insight.progressDeltaPercent <= -0.5 -> ext.onCoralContainer
+                                            else -> ext.navyHeading
+                                        },
+                                        modifier = Modifier.padding(top = 9.dp),
+                                    )
+                                    insight.priorityMessage?.let { priority ->
+                                        Spacer(Modifier.height(6.dp))
+                                        MadarBadge(text = priority, tone = MadarBadgeTone.WARNING, showDot = true)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         if (selectedChild != null) {
             // 3. Asymmetric Daily Editorial Brief (Replaces 4 identical stat cards)
             item(key = "daily_summary") {
