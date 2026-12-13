@@ -45,7 +45,12 @@ BEGIN
 END $$;
 
 -- Seed organizations, grades, groups, group_days, and 3 teacher records for Ahmed + 1 unrelated student
-UPDATE public.teachers SET subject = 'الرياضيات', center_name = 'مركز النخبة' WHERE id = '11111111-1111-1111-1111-111111111111';
+UPDATE public.teachers
+SET subject = 'الرياضيات',
+    center_name = 'مركز النخبة',
+    account_status = 'active',
+    subscription_end_date = now() + interval '30 days'
+WHERE id = '11111111-1111-1111-1111-111111111111';
 UPDATE public.teachers SET subject = 'الفيزياء', center_name = 'سنتر المستقبل' WHERE id = '22222222-2222-2222-2222-222222222222';
 UPDATE public.teachers SET subject = 'اللغة العربية', center_name = 'مركز البيان' WHERE id = '33333333-3333-3333-3333-333333333333';
 
@@ -151,7 +156,7 @@ INSERT INTO public.monthly_reports (teacher_id, student_id, month, year, teacher
 
 INSERT INTO public.lesson_payments (teacher_id, student_id, year, month, amount, is_paid, organization_id) VALUES
     ('11111111-1111-1111-1111-111111111111', 'a0000001-0000-0000-0000-000000000001', 2026, 12, 400, false, 'aaaa1111-1111-1111-1111-111111111111'),
-    ('22222222-2222-2222-2222-222222222222', 'b0000001-0000-0000-0000-000000000001', 2026, 12, 350, true, 'bbbb2222-2222-2222-2222-222222222222');
+    ('22222222-2222-2222-2222-222222222222', 'b0000001-0000-0000-0000-000000000001', 2026, 12, 350, false, 'bbbb2222-2222-2222-2222-222222222222');
 
 -- ============================================================================
 -- 4. Test Announcements, Messaging, Parent APIs, Student APIs, Outbox & Isolation
@@ -538,11 +543,29 @@ BEGIN
         v_pay_id uuid;
         v_att_upd_id uuid;
     BEGIN
-        INSERT INTO public.lesson_payments (teacher_id, student_id, year, month, amount, is_paid)
-        VALUES ('11111111-1111-1111-1111-111111111111', 'a0000001-0000-0000-0000-000000000001', 2026, 11, 400, false)
-        RETURNING id INTO v_pay_id;
+        -- Use the production payment-ledger RPC; direct is_paid updates are intentionally blocked.
+        PERFORM set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
+        SET LOCAL ROLE authenticated;
+        PERFORM public.record_lesson_payment(
+            gen_random_uuid(),
+            gen_random_uuid(),
+            '11111111-1111-1111-1111-111111111111',
+            'a0000001-0000-0000-0000-000000000001',
+            2026,
+            11,
+            400,
+            400,
+            'cash',
+            'Family QA payment notification test'
+        );
+        RESET ROLE;
 
-        UPDATE public.lesson_payments SET is_paid = true WHERE id = v_pay_id;
+        SELECT id INTO v_pay_id
+        FROM public.lesson_payments
+        WHERE teacher_id = '11111111-1111-1111-1111-111111111111'
+          AND student_id = 'a0000001-0000-0000-0000-000000000001'
+          AND year = 2026
+          AND month = 11;
 
         SELECT count(*) INTO v_cnt FROM public.family_notifications
         WHERE source_table = 'lesson_payments' AND source_record_id = v_pay_id;
