@@ -83,6 +83,15 @@ class ParentSessionViewModel(
     init {
         if (!initialPreviewMode && authContract is SupabaseAuthRepository) {
             restoreSessionIfAvailable()
+            viewModelScope.launch {
+                var lastImportVersion = SupabaseClientProvider.authSessionImportVersion.value
+                SupabaseClientProvider.authSessionImportVersion.collect { version ->
+                    if (version != lastImportVersion) {
+                        lastImportVersion = version
+                        restoreSessionIfAvailable()
+                    }
+                }
+            }
         }
     }
 
