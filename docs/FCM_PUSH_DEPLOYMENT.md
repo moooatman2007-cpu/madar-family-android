@@ -32,19 +32,12 @@ using the `x-madar-cron-secret` header loaded from `vault.decrypted_secrets`. Ne
 
 A production invocation returned HTTP 200 with `{"claimed":0,"sent":0,"failed":0}` when the outbox was empty. This verifies scheduler authentication and the no-work dispatcher path. It does not prove that Firebase accepted a message or that a phone displayed it. The dispatcher only exchanges a Firebase OAuth token after it has claimed at least one outbox item.
 
-## Controlled real-device verification still required
+## Controlled real-device verification
 
-The production Family tables were empty at the time of the latest check: there were no parent profiles, Family student identities, parent-student links, student-teacher links, or Family notifications. Existing Android tokens belonged to an account without a Family parent/student profile, so they were not used for testing.
+A controlled parent-device test was completed on 2026-12-13. The active parent device visibly received one announcement smoke test and eight additional event-type test notifications: attendance, homework, exam creation, exam result, recitation, monthly report, lesson payment, and family message. All nine outbox rows reached `ACCEPTED_BY_FCM`; the user confirmed that the notifications appeared on the device. Temporary test rows were deleted after verification.
 
-Use this safe sequence:
+This confirms provider acceptance and visible receipt on the active parent device. It does not yet verify delivery to a separate student login/device, because no linked student account was available during the test.
 
-1. Install the current Family app build on a real Android device.
-2. Register a real parent account using **إنشاء حساب ولي أمر**, a mailbox the parent can access, and a password of at least 8 characters.
-3. Retrieve the email OTP, choose **لدي رمز تحقق مسبقًا**, enter the code, then sign in.
-4. Allow the Android notification permission prompt.
-5. Open **إضافة ابن وربط المدرسين** and redeem a real invitation code issued by the teacher app. Do not create synthetic Family rows in production.
-6. Verify the authenticated parent's FCM token is registered in `push_notification_tokens`.
-7. Trigger one legitimate, controlled Family event for that linked child, such as a real homework or attendance event.
-8. Verify the outbox reaches `ACCEPTED_BY_FCM`, inspect the Edge Function result for FCM acceptance, and confirm the notification appears on the device.
+The notification-tap routing fix now adds role-specific `madar://parent/...` and `madar://student/...` links, includes a unique notification ID, and forwards both cold-start and already-running activity intents to Navigation Compose. After installing the build containing this fix, tap one notification from each category and verify that it opens the corresponding screen.
 
-Do not send mass notifications as a test. Do not claim real push delivery until both provider acceptance and device receipt have been observed.
+Do not send mass notifications as a test. Continue with a controlled, legitimate event after a real student account has been linked.

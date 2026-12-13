@@ -52,9 +52,10 @@ class MadarFirebaseMessagingService : FirebaseMessagingService() {
             ?: "مدار للأسرة"
         val body = message.notification?.body
             ?: message.data["body"].orEmpty()
-        val destination = safeDeepLink(
-            message.data["destination"] ?: message.data["deep_link"],
-        )
+        val destination = MadarNotificationDeepLinks.fromData(message.data)?.let(Uri::parse)
+        val notificationKey = message.data["notification_id"]?.takeIf { it.isNotBlank() }
+            ?: message.messageId
+            ?: "$title:$body"
 
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -62,7 +63,7 @@ class MadarFirebaseMessagingService : FirebaseMessagingService() {
         }
         val pendingIntent = PendingIntent.getActivity(
             this,
-            stableRequestCode(message.messageId ?: body),
+            stableRequestCode(notificationKey),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -88,7 +89,7 @@ class MadarFirebaseMessagingService : FirebaseMessagingService() {
 
         runCatching {
             NotificationManagerCompat.from(this).notify(
-                stableRequestCode(message.messageId ?: body),
+                stableRequestCode(notificationKey),
                 notification,
             )
         }
@@ -114,15 +115,6 @@ class MadarFirebaseMessagingService : FirebaseMessagingService() {
     }
 
     private fun stableRequestCode(value: String): Int = value.hashCode() and Int.MAX_VALUE
-
-    private fun safeDeepLink(raw: String?): Uri? {
-        val uri = raw?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: return null
-        if (uri.scheme != "madar" || uri.host !in setOf("parent", "student")) return null
-        if (uri.query != null || uri.fragment != null) return null
-        return uri.takeIf {
-            it.path in setOf("/home", "/notifications", "/messaging")
-        }
-    }
 
     companion object {
         const val CHANNEL_ID = "madar_family_updates"

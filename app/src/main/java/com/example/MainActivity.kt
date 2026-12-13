@@ -3,6 +3,7 @@ package com.example
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -10,18 +11,23 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.example.data.SupabaseClientProvider
+import com.example.notifications.MadarNotificationDeepLinks
 import com.example.presentation.navigation.MadarAppRoot
 import io.github.jan.supabase.auth.handleDeeplinks
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 class MainActivity : ComponentActivity() {
+    private val notificationNavigationIntents = MutableSharedFlow<Intent>(replay = 1, extraBufferCapacity = 1)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SupabaseClientProvider.init(applicationContext)
         handleAuthDeepLink(intent)
+        forwardNotificationNavigation(intent)
         requestNotificationPermissionIfNeeded()
         enableEdgeToEdge()
         setContent {
-            MadarAppRoot()
+            MadarAppRoot(incomingNavigationIntents = notificationNavigationIntents)
         }
     }
 
@@ -29,6 +35,22 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleAuthDeepLink(intent)
+        forwardNotificationNavigation(intent)
+    }
+
+    private fun forwardNotificationNavigation(incomingIntent: Intent?) {
+        val source = incomingIntent ?: return
+        // Foreground/local notifications carry the URI in Intent.data. Firebase-rendered
+        // background notifications return FCM data keys as extras on the launcher Intent.
+        val rawDeepLink = source.data?.toString()
+            ?: source.getStringExtra("deep_link")
+            ?: return
+        if (!MadarNotificationDeepLinks.isSafeDeepLink(rawDeepLink)) return
+
+        val navigationIntent = Intent(source).apply {
+            data = Uri.parse(rawDeepLink)
+        }
+        notificationNavigationIntents.tryEmit(navigationIntent)
     }
 
     /**

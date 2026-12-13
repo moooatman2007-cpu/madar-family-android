@@ -50,7 +50,7 @@ The private bucket `family-message-attachments` is configured with a 5 MiB limit
 - Vault contains `madar_dispatch_secret`, synchronized with `MADAR_DISPATCH_SECRET`.
 - Cron job `madar-family-fcm-dispatch` is active with schedule `* * * * *` (every minute).
 - The dispatcher has returned HTTP 200 with `claimed: 0, sent: 0, failed: 0` when the outbox was empty. This verifies scheduler authentication and handler execution, **not** successful FCM delivery.
-- Android includes Firebase Messaging token registration and `MadarFirebaseMessagingService`. Real-device push delivery, Google OAuth token exchange under a non-empty queue, and notification display still require a controlled live-device test.
+- Android includes Firebase Messaging token registration and `MadarFirebaseMessagingService`. Google OAuth token exchange, non-empty outbox delivery, and visible notification display were verified on a controlled parent-device test on 2026-12-13. Student-role delivery and notification-tap navigation still require separate validation.
 
 Never expose secret values in SQL output, app builds, logs, or Git.
 
