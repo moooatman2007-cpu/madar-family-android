@@ -17,6 +17,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlin.time.Duration.Companion.minutes
 import java.util.UUID
 
+internal class InaccessibleMessageThreadException : SecurityException("المحادثة غير متاحة لهذا الحساب.")
+
 class SupabaseParentRepository : ParentDataRepository {
     override val isPreviewSource: Boolean = false
 
@@ -569,7 +571,7 @@ class SupabaseParentRepository : ParentDataRepository {
                                 ).decodeList<FamilyMessageDto>()
                             }
                             val threadDto = metadataRequest.await().firstOrNull { it.threadId == threadId }
-                                ?: error("هذه المحادثة غير متاحة لهذا الحساب.")
+                                ?: throw InaccessibleMessageThreadException()
                             OfflineMessageThreadSnapshotDto(threadDto, messagesRequest.await())
                         }
                     }
@@ -593,7 +595,7 @@ class SupabaseParentRepository : ParentDataRepository {
                         emptyList()
                     }
                 }
-threadRequest.await() to reactionsRequest.await()
+                threadRequest.await() to reactionsRequest.await()
             }
             val reactionsByMessage = reactionSnapshot.groupBy { it.messageId }.mapValues { (_, rows) ->
                 rows.map { MessageReaction(it.reaction, it.reactionCount, it.reactedByMe) }
@@ -604,6 +606,8 @@ threadRequest.await() to reactionsRequest.await()
                 selfIsStudent = false,
                 reactionsByMessageId = reactionsByMessage,
             )
+        } catch (error: InaccessibleMessageThreadException) {
+            null
         } catch (error: Throwable) {
             if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
             // Older releases cached full history in the encrypted inbox snapshot.

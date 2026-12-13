@@ -423,7 +423,7 @@ class SupabaseStudentRepository(
                                     ).decodeList<FamilyMessageDto>()
                                 }
                                 val threadDto = metadataRequest.await().firstOrNull { it.threadId == threadId }
-                                    ?: error("هذه المحادثة غير متاحة لهذا الطالب.")
+                                    ?: throw InaccessibleMessageThreadException()
                                 OfflineMessageThreadSnapshotDto(threadDto, messagesRequest.await())
                             }
                         }
@@ -447,7 +447,7 @@ class SupabaseStudentRepository(
                             emptyList()
                         }
                     }
-threadRequest.await() to reactionsRequest.await()
+                    threadRequest.await() to reactionsRequest.await()
                 }
                 val threadDto = threadSnapshot.value.thread
                 if (threadDto.teacherId.isBlank()) return@runCatching null
@@ -460,6 +460,8 @@ threadRequest.await() to reactionsRequest.await()
                     selfIsStudent = true,
                     reactionsByMessageId = reactionsByMessage,
                 )
+            } catch (error: InaccessibleMessageThreadException) {
+                null
             } catch (error: Throwable) {
                 if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
                 // Older releases cached full history in the encrypted inbox snapshot.
