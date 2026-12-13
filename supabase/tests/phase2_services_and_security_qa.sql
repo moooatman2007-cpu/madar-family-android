@@ -288,6 +288,18 @@ BEGIN
     PERFORM set_config('request.jwt.claim.sub', '44444444-4444-4444-4444-444444444444', true);
     SET LOCAL ROLE authenticated;
 
+    IF NOT public.is_parent_of_family_student(v_ahmed_fs) THEN
+        SELECT count(*) INTO v_cnt
+        FROM public.parent_student_links psl
+        JOIN public.parent_profiles pp ON pp.id = psl.parent_id
+        WHERE psl.family_student_id = v_ahmed_fs
+          AND psl.parent_id = auth.uid()
+          AND psl.status = 'active'
+          AND pp.status = 'active';
+        RAISE EXCEPTION 'QA ParentLink diagnostic: uid=%, fs=%, matching_links=%, helper=%',
+            auth.uid(), v_ahmed_fs, v_cnt, public.is_parent_of_family_student(v_ahmed_fs);
+    END IF;
+
     SELECT * INTO v_dash FROM public.get_parent_dashboard_summary();
     IF v_dash.children_count <> 1 OR v_dash.linked_teachers_count <> 3 OR v_dash.overdue_homework_count <> 1 THEN
         RAISE EXCEPTION 'FAIL ParentDash: %', v_dash;
