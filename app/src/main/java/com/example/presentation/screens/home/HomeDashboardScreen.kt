@@ -324,7 +324,7 @@ fun HomeDashboardScreen(
                                 )
                             }
                             Madar3DIcon(
-                                icon = Icons.Rounded.FamilyRestroom,
+                                imageVector = Icons.Rounded.FamilyRestroom,
                                 contentDescription = "مؤشر متابعة الأسرة",
                                 size = 46.dp,
                             )
