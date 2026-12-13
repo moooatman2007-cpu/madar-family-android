@@ -208,9 +208,24 @@ fun MadarAppRoot(
         isRtl = sessionState.isRtl,
     ) {
         val navController = rememberNavController()
-        LaunchedEffect(navController, incomingNavigationIntents) {
+        LaunchedEffect(
+            navController,
+            incomingNavigationIntents,
+            sessionState.isAuthenticatedOrPreview,
+            sessionState.activeRole,
+        ) {
+            // Keep cold-start taps queued until Supabase restores the authenticated role.
+            // Never allow a parent notification to route into the student graph (or vice versa).
+            if (!sessionState.isAuthenticatedOrPreview) return@LaunchedEffect
             incomingNavigationIntents.collect { incomingIntent ->
-                navController.handleDeepLink(incomingIntent)
+                val expectedHost = when (sessionState.activeRole) {
+                    AccountRole.PARENT -> "parent"
+                    AccountRole.STUDENT -> "student"
+                    null -> null
+                }
+                if (incomingIntent.data?.host == expectedHost) {
+                    navController.handleDeepLink(incomingIntent)
+                }
             }
         }
         val backStackEntry by navController.currentBackStackEntryAsState()
