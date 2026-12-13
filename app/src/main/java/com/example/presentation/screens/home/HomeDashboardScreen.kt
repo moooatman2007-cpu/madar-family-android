@@ -378,7 +378,9 @@ fun HomeDashboardScreen(
         if (familyChildren.isNotEmpty()) {
             item(key = "weekly_family_report") {
                 Column(
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .testTag("weekly_family_report"),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     MadarSectionHeader(
