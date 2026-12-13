@@ -396,9 +396,10 @@ BEGIN
     SELECT count(*) INTO v_cnt FROM public.family_notification_outbox WHERE status = 'ACCEPTED_BY_FCM';
     IF v_cnt = 0 THEN RAISE EXCEPTION 'FAIL OutboxComplete: Expected ACCEPTED_BY_FCM items'; END IF;
 
-    -- Offline homework submission retry uses the same storage request path and must create one row.
+    -- Fetch the seeded homework id as its teacher; students intentionally cannot SELECT
+    -- the teacher-owned homework table directly and must use the student RPC for reads.
     RESET ROLE;
-    PERFORM set_config('request.jwt.claim.sub', '77777777-7777-7777-7777-777777777777', true);
+    PERFORM set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
     SET LOCAL ROLE authenticated;
     SELECT h.id INTO v_homework_id
     FROM public.student_teacher_links stl
@@ -411,6 +412,11 @@ BEGIN
     IF v_homework_id IS NULL THEN
         RAISE EXCEPTION 'FAIL OfflineHomeworkSetup: no linked homework found';
     END IF;
+
+    -- Now execute the replay as the actual bound student.
+    RESET ROLE;
+    PERFORM set_config('request.jwt.claim.sub', '77777777-7777-7777-7777-777777777777', true);
+    SET LOCAL ROLE authenticated;
     v_homework_storage_path := v_ahmed_fs::text || '/' || v_homework_id::text ||
         '/77777777-7777-7777-7777-777777777777/' || gen_random_uuid()::text || '_offline.pdf';
     INSERT INTO storage.objects (bucket_id, name)
