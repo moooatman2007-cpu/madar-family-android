@@ -68,6 +68,24 @@ class MadarParentUiRobolectricTest {
     }
 
     @Test
+    fun `home dashboard displays the family weekly learning report for each child`() {
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                startDestination = MadarRoutes.HOME,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("home_dashboard_screen")
+            .performScrollToNode(hasTestTag("weekly_family_report"))
+        composeRule.onNodeWithText("حصاد آخر 7 أيام").assertIsDisplayed()
+        composeRule.onNodeWithTag("weekly_insight_child_ahmed").assertIsDisplayed()
+        composeRule.onNodeWithTag("weekly_insight_child_mohammed").assertIsDisplayed()
+        composeRule.onNodeWithTag("weekly_insight_child_sara").assertIsDisplayed()
+    }
+
+    @Test
     fun `home dashboard displays multiple children and switches teachers when child changes`() {
         composeRule.setContent {
             MadarAppRoot(
