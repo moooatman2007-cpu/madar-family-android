@@ -32,6 +32,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +51,7 @@ import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import com.example.data.MadarNetworkMonitor
 import com.example.core.components.MadarBottomBar
 import com.example.core.components.MadarBottomTab
 import com.example.core.components.Madar3DIcon
@@ -171,6 +174,31 @@ fun MadarAppRoot(
     val authState by sessionViewModel.authState.collectAsStateWithLifecycle()
     val uiState by dataViewModel.uiState.collectAsStateWithLifecycle()
     val studentUiState by studentDataViewModel.uiState.collectAsStateWithLifecycle()
+    val isNetworkOnline by MadarNetworkMonitor.isOnline.collectAsStateWithLifecycle()
+    val wasOffline = remember { mutableStateOf(false) }
+
+    LaunchedEffect(
+        isNetworkOnline,
+        sessionState.isAuthenticatedOrPreview,
+        sessionState.activeRole,
+        sessionState.selectedChildId,
+        sessionState.verifiedStudentId,
+    ) {
+        when (isNetworkOnline) {
+            false -> wasOffline.value = true
+            true -> {
+                if (wasOffline.value && sessionState.isAuthenticatedOrPreview) {
+                    when (sessionState.activeRole) {
+                        AccountRole.PARENT -> dataViewModel.refresh(sessionState.selectedChildId)
+                        AccountRole.STUDENT -> studentDataViewModel.refresh()
+                        null -> Unit
+                    }
+                }
+                wasOffline.value = false
+            }
+            null -> Unit
+        }
+    }
 
     LaunchedEffect(
         sessionState.isPreviewMode,
