@@ -47,9 +47,7 @@ END $$;
 -- Seed organizations, grades, groups, group_days, and 3 teacher records for Ahmed + 1 unrelated student
 UPDATE public.teachers
 SET subject = 'الرياضيات',
-    center_name = 'مركز النخبة',
-    account_status = 'active',
-    subscription_end_date = now() + interval '30 days'
+    center_name = 'مركز النخبة'
 WHERE id = '11111111-1111-1111-1111-111111111111';
 UPDATE public.teachers SET subject = 'الفيزياء', center_name = 'سنتر المستقبل' WHERE id = '22222222-2222-2222-2222-222222222222';
 UPDATE public.teachers SET subject = 'اللغة العربية', center_name = 'مركز البيان' WHERE id = '33333333-3333-3333-3333-333333333333';
