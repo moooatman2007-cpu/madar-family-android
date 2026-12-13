@@ -87,6 +87,27 @@ class MadarViewModelUnitTest {
     }
 
     @Test
+    fun `clearing parent session removes cached family dashboard data`() = runTest {
+        val vm = ParentDataViewModel()
+        vm.syncWithSession(
+            isPreviewMode = true,
+            preferredChildId = "child_ahmed",
+            simulation = UiStateSimulation.NONE,
+        )
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.children is ScreenUiState.Success)
+        assertNotNull(vm.uiState.value.selectedChild)
+
+        vm.clearSessionData()
+
+        assertTrue(vm.uiState.value.parentAccount is ScreenUiState.Loading)
+        assertTrue(vm.uiState.value.children is ScreenUiState.Loading)
+        assertEquals(null, vm.uiState.value.selectedChild)
+        assertTrue(vm.uiState.value.allTeachers.isEmpty())
+    }
+
+    @Test
     fun `link code evaluation covers all 6 validation states`() = runTest {
         val vm = ParentDataViewModel()
         vm.syncWithSession(isPreviewMode = true, preferredChildId = "child_ahmed", simulation = UiStateSimulation.NONE)
