@@ -291,14 +291,20 @@ class ParentDataViewModel(
                         } else {
                             sourceRepository.getExamResults(child.id)
                         }
+                        fun needsOfflineNotice(state: ScreenUiState<*>): Boolean = when (state) {
+                            is ScreenUiState.Success -> state.isPartial
+                            is ScreenUiState.Empty -> false
+                            ScreenUiState.Loading -> true
+                            is ScreenUiState.Error,
+                            is ScreenUiState.NoInternet,
+                            is ScreenUiState.NoPermission,
+                            is ScreenUiState.DataUnavailable -> true
+                        }
                         ChildWeeklySources(
                             childId = child.id,
                             attendance = (attendanceState as? ScreenUiState.Success)?.data.orEmpty(),
                             exams = (examState as? ScreenUiState.Success)?.data.orEmpty(),
-                            isPartial = attendanceState !is ScreenUiState.Success ||
-                                examState !is ScreenUiState.Success ||
-                                (attendanceState as? ScreenUiState.Success)?.isPartial == true ||
-                                (examState as? ScreenUiState.Success)?.isPartial == true,
+                            isPartial = needsOfflineNotice(attendanceState) || needsOfflineNotice(examState),
                         )
                     }
                 }
@@ -313,9 +319,16 @@ class ParentDataViewModel(
             homework = homework,
             examsByStudent = examsByChild,
         )
-        val anyPartial = rows.any { it.isPartial } ||
-            (allHomework !is ScreenUiState.Success) ||
-            (allHomework as? ScreenUiState.Success)?.isPartial == true
+        val homeworkIsPartial = when (allHomework) {
+            is ScreenUiState.Success -> allHomework.isPartial
+            is ScreenUiState.Empty -> false
+            ScreenUiState.Loading -> true
+            is ScreenUiState.Error,
+            is ScreenUiState.NoInternet,
+            is ScreenUiState.NoPermission,
+            is ScreenUiState.DataUnavailable -> true
+        }
+        val anyPartial = rows.any { it.isPartial } || homeworkIsPartial
         return ScreenUiState.Success(
             data = insights,
             isPartial = anyPartial,
