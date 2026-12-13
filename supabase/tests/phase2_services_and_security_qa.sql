@@ -513,11 +513,16 @@ BEGIN
         RAISE EXCEPTION 'FAIL OfflineAttachmentIdempotency: retry returned a different attachment id';
     END IF;
 
-    -- 2. Oversized (>5MB) and unsupported MIME must fail check constraint
+    -- 2. Oversized (>5MB) and unsupported MIME must fail metadata validation.
+    -- Each message must own the exact attachment path being tested.
+    v_homework_storage_path := v_thread_id::text || '/44444444-4444-4444-4444-444444444444/huge.pdf';
+    SELECT public.send_family_message(
+        v_thread_id, 'اختبار حجم مرفق غير صالح', v_homework_storage_path
+    ) INTO v_msg_id;
     BEGIN
         PERFORM public.register_family_message_attachment(
             v_msg_id,
-            v_thread_id::text || '/44444444-4444-4444-4444-444444444444/huge.pdf',
+            v_homework_storage_path,
             'huge.pdf',
             'application/pdf',
             6000000
@@ -527,10 +532,14 @@ BEGIN
         NULL;
     END;
 
+    v_homework_storage_path := v_thread_id::text || '/44444444-4444-4444-4444-444444444444/evil.exe';
+    SELECT public.send_family_message(
+        v_thread_id, 'اختبار نوع مرفق غير مسموح', v_homework_storage_path
+    ) INTO v_msg_id;
     BEGIN
         PERFORM public.register_family_message_attachment(
             v_msg_id,
-            v_thread_id::text || '/44444444-4444-4444-4444-444444444444/evil.exe',
+            v_homework_storage_path,
             'evil.exe',
             'application/x-msdownload',
             1024
