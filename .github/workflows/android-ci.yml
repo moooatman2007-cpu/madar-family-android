@@ -39,3 +39,36 @@ jobs:
         run: ./gradlew lintDebug --no-daemon
       - name: Compile release sources
         run: ./gradlew compileReleaseKotlin --no-daemon
+
+  # Keep packaging independent from network-dependent Robolectric tests so an APK
+  # can still be produced when Maven test-fixture downloads are temporarily unavailable.
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+      - name: Make Gradle executable
+        run: chmod +x gradlew
+      - name: Assemble debug APK
+        run: ./gradlew assembleDebug --no-daemon
+      - name: Upload installable debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: madar-family-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
