@@ -43,6 +43,9 @@ jobs:
   # Keep packaging independent from network-dependent Robolectric tests so an APK
   # can still be produced when Maven test-fixture downloads are temporarily unavailable.
   build-debug-apk:
+    # Build a downloadable APK only for an explicit release branch push.
+    # Feature PR CI remains test/lint/compile-only.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
