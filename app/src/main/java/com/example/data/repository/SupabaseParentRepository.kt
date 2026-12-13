@@ -12,6 +12,8 @@ import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlin.time.Duration.Companion.minutes
 import java.util.UUID
 
@@ -510,17 +512,8 @@ class SupabaseParentRepository : ParentDataRepository {
                         if (!studentId.isNullOrBlank()) put("p_family_student_id", studentId)
                     },
                 ).decodeList<MessageThreadDto>()
-                threads.map { thread ->
-                    val messages = client.postgrest.rpc(
-                        function = "get_family_thread_messages",
-                        parameters = buildJsonObject {
-                            put("p_thread_id", thread.threadId)
-                            put("p_limit", 50)
-                            put("p_offset", 0)
-                        },
-                    ).decodeList<FamilyMessageDto>()
-                    OfflineMessageThreadSnapshotDto(thread, messages)
-                }
+                // The inbox needs only its last-message preview. Load history only for the open thread.
+                threads.map { thread -> OfflineMessageThreadSnapshotDto(thread, emptyList()) }
             }
             if (snapshot.value.isEmpty()) {
                 return ScreenUiState.Empty("لا توجد محادثات", "يمكنك فتح قناة تواصل مع أي مدرس مرتبط من صفحة تفاصيل المدرس.")
@@ -532,44 +525,59 @@ class SupabaseParentRepository : ParentDataRepository {
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل المحادثات") }
     }
 
-    /**
-     * Refreshes one conversation from the authenticated parent's scoped, encrypted inbox snapshot.
-     * A cached thread can be opened offline; only an online thread sends the read acknowledgement.
-     */
+    /** Loads only the active, parent-authorized thread. Message history and reactions are fetched concurrently. */
     suspend fun getMessageThread(threadId: String): MessageThread? {
         if (!SupabaseClientProvider.isConfigured || threadId.isBlank()) return null
 
-        return when (val state = getMessageThreads(null)) {
-            is ScreenUiState.Success -> {
-                val thread = state.data.firstOrNull { it.id == threadId } ?: return null
-                if (!state.isPartial) {
-                    runCatching {
-                        client.postgrest.rpc(
-                            function = "mark_family_thread_read",
-                            parameters = buildJsonObject { put("p_thread_id", threadId) },
-                        )
-                    }
-                    val reactionRows = client.postgrest.rpc(
+        return try {
+            val threadDto = client.postgrest.rpc(
+                function = "get_parent_message_threads",
+                parameters = buildJsonObject {},
+            ).decodeList<MessageThreadDto>().firstOrNull { it.threadId == threadId } ?: return null
+
+            val (messages, reactionRows) = coroutineScope {
+                val messagesRequest = async {
+                    client.postgrest.rpc(
+                        function = "get_family_thread_messages",
+                        parameters = buildJsonObject {
+                            put("p_thread_id", threadId)
+                            put("p_limit", 50)
+                            put("p_offset", 0)
+                        },
+                    ).decodeList<FamilyMessageDto>()
+                }
+                val reactionsRequest = async {
+                    client.postgrest.rpc(
                         function = "get_family_thread_message_reactions",
                         parameters = buildJsonObject { put("p_thread_id", threadId) },
                     ).decodeList<FamilyMessageReactionDto>()
-                    val reactionsByMessage = reactionRows.groupBy { it.messageId }.mapValues { (_, rows) ->
-                        rows.map { MessageReaction(it.reaction, it.reactionCount, it.reactedByMe) }
-                    }
-                    thread.copy(
-                        messages = thread.messages.map { message ->
-                            message.copy(reactions = reactionsByMessage[message.id].orEmpty())
-                        },
-                    )
-                } else thread
+                }
+                messagesRequest.await() to reactionsRequest.await()
             }
-            is ScreenUiState.Empty -> null
-            is ScreenUiState.NoInternet -> throw java.io.IOException(state.description)
-            is ScreenUiState.Error -> error(state.description)
-            is ScreenUiState.NoPermission -> throw SecurityException(state.description)
-            is ScreenUiState.DataUnavailable -> error(state.description)
-            ScreenUiState.Loading -> null
+            val reactionsByMessage = reactionRows.groupBy { it.messageId }.mapValues { (_, rows) ->
+                rows.map { MessageReaction(it.reaction, it.reactionCount, it.reactedByMe) }
+            }
+            MadarDtoMappers.mapMessages(
+                threadDto = threadDto,
+                messages = messages,
+                selfIsStudent = false,
+                reactionsByMessageId = reactionsByMessage,
+            )
+        } catch (error: Throwable) {
+            if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
+            // Preserve the last encrypted inbox snapshot when the network is unavailable.
+            val cached = getMessageThreads(null)
+            (cached as? ScreenUiState.Success)?.data?.firstOrNull { it.id == threadId }
         }
+    }
+
+    suspend fun markMessageThreadRead(threadId: String): Result<Unit> = runCatching {
+        require(threadId.isNotBlank())
+        client.postgrest.rpc(
+            function = "mark_family_thread_read",
+            parameters = buildJsonObject { put("p_thread_id", threadId) },
+        )
+        Unit
     }
 
     override suspend fun getPendingLinkRequests(): ScreenUiState<List<PendingLinkRequest>> {
