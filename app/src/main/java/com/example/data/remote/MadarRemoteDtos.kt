@@ -293,6 +293,14 @@ data class FamilyMessageDto(
 )
 
 @Serializable
+data class FamilyMessageReactionDto(
+    @SerialName("message_id") val messageId: String,
+    val reaction: String,
+    @SerialName("reaction_count") val reactionCount: Int,
+    @SerialName("reacted_by_me") val reactedByMe: Boolean,
+)
+
+@Serializable
 data class PendingLinkDto(
     @SerialName("link_id") val linkId: String,
     @SerialName("link_kind") val linkKind: String,

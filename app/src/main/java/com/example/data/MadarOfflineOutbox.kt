@@ -46,7 +46,7 @@ internal object MadarOfflineOutbox {
             }
             OP_SUBMIT_STUDENT_HOMEWORK -> {
                 require(role == "STUDENT" && !boundStudentId.isNullOrBlank())
-                require(!homeworkId.isNullOrBlank() && attachment?.isAllowed() == true)
+                require(!homeworkId.isNullOrBlank() && attachment?.isAllowedForHomework() == true)
             }
         }
 

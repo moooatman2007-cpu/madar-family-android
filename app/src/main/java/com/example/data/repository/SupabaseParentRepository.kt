@@ -12,8 +12,12 @@ import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlin.time.Duration.Companion.minutes
 import java.util.UUID
+
+internal class InaccessibleMessageThreadException : SecurityException("المحادثة غير متاحة لهذا الحساب.")
 
 class SupabaseParentRepository : ParentDataRepository {
     override val isPreviewSource: Boolean = false
@@ -499,28 +503,31 @@ class SupabaseParentRepository : ParentDataRepository {
     override suspend fun getMessageThreads(studentId: String?): ScreenUiState<List<MessageThread>> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
-            val snapshot = cachedRemoteSnapshot(
-                role = "PARENT",
-                cacheKey = "message_threads:${studentId?.takeIf { it.isNotBlank() } ?: "all"}",
-                maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
-            ) {
-                val threads = client.postgrest.rpc(
-                    function = "get_parent_message_threads",
-                    parameters = buildJsonObject {
-                        if (!studentId.isNullOrBlank()) put("p_family_student_id", studentId)
-                    },
-                ).decodeList<MessageThreadDto>()
-                threads.map { thread ->
-                    val messages = client.postgrest.rpc(
-                        function = "get_family_thread_messages",
+            val role = "PARENT"
+            val keySuffix = studentId?.takeIf { it.isNotBlank() } ?: "all"
+            val snapshot = try {
+                cachedRemoteSnapshot(
+                    role = role,
+                    cacheKey = "message_threads_metadata:$keySuffix",
+                    maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                ) {
+                    val threads = client.postgrest.rpc(
+                        function = "get_parent_message_threads",
                         parameters = buildJsonObject {
-                            put("p_thread_id", thread.threadId)
-                            put("p_limit", 50)
-                            put("p_offset", 0)
+                            if (!studentId.isNullOrBlank()) put("p_family_student_id", studentId)
                         },
-                    ).decodeList<FamilyMessageDto>()
-                    OfflineMessageThreadSnapshotDto(thread, messages)
+                    ).decodeList<MessageThreadDto>()
+                    // Inbox metadata is intentionally lightweight; history has its own encrypted cache.
+                    threads.map { thread -> OfflineMessageThreadSnapshotDto(thread, emptyList()) }
                 }
+            } catch (error: Throwable) {
+                if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
+                // Preserve full-history snapshots written by older app versions for offline users.
+                cachedRemoteSnapshot<List<OfflineMessageThreadSnapshotDto>>(
+                    role = role,
+                    cacheKey = "message_threads:$keySuffix",
+                    maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                ) { throw error }
             }
             if (snapshot.value.isEmpty()) {
                 return ScreenUiState.Empty("لا توجد محادثات", "يمكنك فتح قناة تواصل مع أي مدرس مرتبط من صفحة تفاصيل المدرس.")
@@ -532,33 +539,90 @@ class SupabaseParentRepository : ParentDataRepository {
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل المحادثات") }
     }
 
-    /**
-     * Refreshes one conversation from the authenticated parent's scoped, encrypted inbox snapshot.
-     * A cached thread can be opened offline; only an online thread sends the read acknowledgement.
-     */
+    /** Loads only the active, parent-authorized thread. Message history and reactions are fetched concurrently. */
+    /** Loads the active, parent-authorized thread and reads message data concurrently. */
+    /** Loads only the active parent-authorized thread; encrypted per-thread snapshots preserve offline history. */
     suspend fun getMessageThread(threadId: String): MessageThread? {
         if (!SupabaseClientProvider.isConfigured || threadId.isBlank()) return null
 
-        return when (val state = getMessageThreads(null)) {
-            is ScreenUiState.Success -> {
-                val thread = state.data.firstOrNull { it.id == threadId } ?: return null
-                if (!state.isPartial) {
-                    runCatching {
-                        client.postgrest.rpc(
-                            function = "mark_family_thread_read",
-                            parameters = buildJsonObject { put("p_thread_id", threadId) },
-                        )
+        return try {
+            val (threadSnapshot, reactionSnapshot) = coroutineScope {
+                val threadRequest = async {
+                    cachedRemoteSnapshot(
+                        role = "PARENT",
+                        cacheKey = "message_thread:$threadId",
+                        maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                    ) {
+                        coroutineScope {
+                            val metadataRequest = async {
+                                client.postgrest.rpc(
+                                    function = "get_parent_message_threads",
+                                    parameters = buildJsonObject {},
+                                ).decodeList<MessageThreadDto>()
+                            }
+                            val messagesRequest = async {
+                                client.postgrest.rpc(
+                                    function = "get_family_thread_messages",
+                                    parameters = buildJsonObject {
+                                        put("p_thread_id", threadId)
+                                        put("p_limit", 50)
+                                        put("p_offset", 0)
+                                    },
+                                ).decodeList<FamilyMessageDto>()
+                            }
+                            val threadDto = metadataRequest.await().firstOrNull { it.threadId == threadId }
+                                ?: throw InaccessibleMessageThreadException()
+                            OfflineMessageThreadSnapshotDto(threadDto, messagesRequest.await())
+                        }
                     }
                 }
-                thread
+                val reactionsRequest = async {
+                    try {
+                        cachedRemoteSnapshot(
+                            role = "PARENT",
+                            cacheKey = "message_thread_reactions:$threadId",
+                            maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                        ) {
+                            client.postgrest.rpc(
+                                function = "get_family_thread_message_reactions",
+                                parameters = buildJsonObject { put("p_thread_id", threadId) },
+                            ).decodeList<FamilyMessageReactionDto>()
+                        }.value
+                    } catch (error: kotlinx.coroutines.CancellationException) {
+                        throw error
+                    } catch (_: Throwable) {
+                        // Reactions are optional UI metadata; never block the actual message history.
+                        emptyList()
+                    }
+                }
+                threadRequest.await() to reactionsRequest.await()
             }
-            is ScreenUiState.Empty -> null
-            is ScreenUiState.NoInternet -> throw java.io.IOException(state.description)
-            is ScreenUiState.Error -> error(state.description)
-            is ScreenUiState.NoPermission -> throw SecurityException(state.description)
-            is ScreenUiState.DataUnavailable -> error(state.description)
-            ScreenUiState.Loading -> null
+            val reactionsByMessage = reactionSnapshot.groupBy { it.messageId }.mapValues { (_, rows) ->
+                rows.map { MessageReaction(it.reaction, it.reactionCount, it.reactedByMe) }
+            }
+            MadarDtoMappers.mapMessages(
+                threadDto = threadSnapshot.value.thread,
+                messages = threadSnapshot.value.messages,
+                selfIsStudent = false,
+                reactionsByMessageId = reactionsByMessage,
+            )
+        } catch (error: InaccessibleMessageThreadException) {
+            null
+        } catch (error: Throwable) {
+            if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
+            // Older releases cached full history in the encrypted inbox snapshot.
+            val cached = getMessageThreads(null)
+            (cached as? ScreenUiState.Success)?.data?.firstOrNull { it.id == threadId }
         }
+    }
+
+    suspend fun markMessageThreadRead(threadId: String): Result<Unit> = runCatching {
+        require(threadId.isNotBlank())
+        client.postgrest.rpc(
+            function = "mark_family_thread_read",
+            parameters = buildJsonObject { put("p_thread_id", threadId) },
+        )
+        Unit
     }
 
     override suspend fun getPendingLinkRequests(): ScreenUiState<List<PendingLinkRequest>> {
@@ -719,8 +783,11 @@ class SupabaseParentRepository : ParentDataRepository {
         if (!SupabaseClientProvider.isConfigured) {
             return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
         }
-        if (body.isBlank()) {
-            return Result.failure(IllegalArgumentException("لا يمكن إرسال رسالة فارغة."))
+        if (body.isBlank() && attachment == null) {
+            return Result.failure(IllegalArgumentException("اكتب رسالة أو أرفق صورة أو تسجيلاً صوتياً أولاً."))
+        }
+        val messageBody = body.trim().ifBlank {
+            if (attachment?.isAudio == true) "رسالة صوتية" else "مرفق"
         }
         val requestId = UUID.randomUUID().toString()
         return runCatching {
@@ -733,7 +800,7 @@ class SupabaseParentRepository : ParentDataRepository {
                     function = "send_family_message_idempotent",
                     parameters = buildJsonObject {
                         put("p_thread_id", threadId)
-                        put("p_body", body.trim())
+                        put("p_body", messageBody)
                         put("p_client_request_id", requestId)
                         if (uploadedPath != null) put("p_attachment_path", uploadedPath)
                     },
@@ -766,11 +833,23 @@ class SupabaseParentRepository : ParentDataRepository {
                 role = "PARENT",
                 operationType = MadarOfflineOutbox.OP_SEND_FAMILY_MESSAGE,
                 threadId = threadId,
-                body = body.trim(),
+                body = messageBody,
                 attachment = attachment,
             )
             "queued:$requestId"
         }
+    }
+
+    suspend fun toggleMessageReaction(messageId: String, reaction: String): Result<Unit> = runCatching {
+        require(messageId.isNotBlank()) { "معرّف الرسالة غير صالح." }
+        client.postgrest.rpc(
+            function = "toggle_family_message_reaction",
+            parameters = buildJsonObject {
+                put("p_message_id", messageId)
+                put("p_reaction", reaction)
+            },
+        )
+        Unit
     }
 
     suspend fun uploadThreadAttachment(

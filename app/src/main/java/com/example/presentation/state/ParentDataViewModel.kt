@@ -2,6 +2,8 @@ package com.example.presentation.state
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.MadarChatRealtimeObserver
+import com.example.data.SupabaseClientProvider
 import com.example.data.repository.SupabaseParentRepository
 import com.example.domain.model.*
 import com.example.domain.repository.ParentDataRepository
@@ -17,6 +19,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import java.util.UUID
 
 data class ParentDashboardUiState(
     val parentAccount: ScreenUiState<ParentAccount> = ScreenUiState.Loading,
@@ -724,43 +728,134 @@ class ParentDataViewModel(
     }
 
     /** Refreshes one open conversation without reloading the entire parent dashboard. */
+    private var activeMessageRealtimeThreadId: String? = null
+    private var messageRealtimeJob: Job? = null
+    private var messageThreadRefreshJob: Job? = null
+
+    private fun updateMessageThread(threadId: String, transform: (MessageThread) -> MessageThread) {
+        _uiState.update { current ->
+            val thread = (current.messageThreads as? ScreenUiState.Success)?.data
+                ?.firstOrNull { it.id == threadId } ?: return@update current
+            current.copy(messageThreads = mergeMessageThread(current.messageThreads, transform(thread)))
+        }
+    }
+
+    fun startMessageRealtime(threadId: String) {
+        val repo = repository as? SupabaseParentRepository ?: return
+        if (threadId.isBlank() || !SupabaseClientProvider.isConfigured) return
+        if (activeMessageRealtimeThreadId == threadId && messageRealtimeJob?.isActive == true) return
+        messageRealtimeJob?.cancel()
+        activeMessageRealtimeThreadId = threadId
+        viewModelScope.launch { repo.markMessageThreadRead(threadId) }
+        messageRealtimeJob = MadarChatRealtimeObserver.observe(
+            client = SupabaseClientProvider.client,
+            threadId = threadId,
+            scope = viewModelScope,
+            onChanged = { refreshMessageThread(threadId) },
+        )
+    }
+
+    fun stopMessageRealtime(threadId: String) {
+        if (activeMessageRealtimeThreadId != threadId) return
+        messageRealtimeJob?.cancel()
+        messageRealtimeJob = null
+        activeMessageRealtimeThreadId = null
+    }
+
     fun refreshMessageThread(threadId: String) {
         val repo = repository as? SupabaseParentRepository ?: return
-        viewModelScope.launch {
-            repo.getMessageThread(threadId)?.let { refreshed ->
-                _uiState.update { it.copy(messageThreads = mergeMessageThread(it.messageThreads, refreshed)) }
+        messageThreadRefreshJob?.cancel()
+        messageThreadRefreshJob = viewModelScope.launch {
+            // Coalesce paired message/reaction Realtime events into one lightweight refresh.
+            delay(100)
+            runCatching { repo.getMessageThread(threadId) }.onSuccess { refreshed ->
+                if (refreshed == null) return@onSuccess
+                updateMessageThread(threadId) { current ->
+                    val localPending = current.messages.filter { local ->
+                        local.id.startsWith("local-") &&
+                            refreshed.messages.none { remote ->
+                                remote.senderRole == local.senderRole && remote.text == local.text
+                            }
+                    }
+                    refreshed.copy(messages = refreshed.messages + localPending)
+                }
             }
         }
     }
 
+    fun toggleMessageReaction(threadId: String, messageId: String, reaction: String) {
+        val repo = repository as? SupabaseParentRepository ?: return
+        viewModelScope.launch {
+            repo.toggleMessageReaction(messageId, reaction)
+                .onFailure {
+                    _uiState.update { it.copy(messagingBlockedNotice = "تعذر حفظ التفاعل. تحقق من اتصالك وحاول مرة أخرى.") }
+                }
+            // The Realtime event refreshes the active thread; no second read is needed here.
+        }
+    }
+
     fun sendMessage(threadId: String, draft: String, attachment: MessageAttachment? = null) {
-        if (draft.isBlank() || _uiState.value.isSendingMessage) return
+        if ((draft.isBlank() && attachment == null) || _uiState.value.isSendingMessage) return
         val repo = repository as? SupabaseParentRepository
         if (repo == null) {
             attemptSendMessage(draft)
             return
         }
-        _uiState.update { it.copy(isSendingMessage = true) }
+        val messageBody = draft.trim().ifBlank { if (attachment?.isAudio == true) "رسالة صوتية" else "مرفق" }
+        val localId = "local-${UUID.randomUUID()}"
+        updateMessageThread(threadId) { thread ->
+            thread.copy(
+                lastMessagePreview = messageBody,
+                lastTimestampLabel = "الآن",
+                messages = thread.messages + ChatMessage(
+                    id = localId,
+                    senderIsParent = true,
+                    text = messageBody,
+                    timestampLabel = "الآن",
+                    attachmentName = attachment?.fileName,
+                    deliveryStatusLabel = "جارٍ الإرسال",
+                    senderRole = "PARENT",
+                    attachmentMimeType = attachment?.mimeType,
+                ),
+            )
+        }
+        _uiState.update { it.copy(isSendingMessage = true, messagingBlockedNotice = null) }
         viewModelScope.launch {
             try {
-                val res = repo.sendMessage(threadId, draft, attachment)
-                if (res.isSuccess && res.getOrNull().orEmpty().startsWith("queued:")) {
-                    _uiState.update {
-                        it.copy(
-                            selectedMessageAttachment = null,
-                            messagingBlockedNotice = "تم حفظ الرسالة ومرفقها مشفّرين على هذا الجهاز. سيتم إرسالهما تلقائيًا عند عودة الإنترنت.",
-                        )
+                val result = repo.sendMessage(threadId, messageBody, attachment)
+                val serverId = result.getOrNull()
+                when {
+                    result.isSuccess && serverId.orEmpty().startsWith("queued:") -> {
+                        updateMessageThread(threadId) { thread ->
+                            thread.copy(messages = thread.messages.filterNot { it.id == localId })
+                        }
+                        _uiState.update {
+                            it.copy(
+                                selectedMessageAttachment = null,
+                                messagingBlockedNotice = "تم حفظ الرسالة ومرفقها مشفّرين على هذا الجهاز. سيتم إرسالهما تلقائيًا عند عودة الإنترنت.",
+                            )
+                        }
                     }
-                } else if (res.isSuccess) {
-                    val refreshed = repo.getMessageThread(threadId)
-                    _uiState.update { current ->
-                        val nextThreads = refreshed?.let { mergeMessageThread(current.messageThreads, it) }
-                            ?: current.messageThreads
-                        current.copy(messageThreads = nextThreads, selectedMessageAttachment = null)
+                    result.isSuccess && !serverId.isNullOrBlank() -> {
+                        updateMessageThread(threadId) { thread ->
+                            thread.copy(
+                                lastMessagePreview = messageBody,
+                                messages = thread.messages.map { message ->
+                                    if (message.id == localId) {
+                                        message.copy(id = serverId, deliveryStatusLabel = "تم تأكيد الحفظ")
+                                    } else message
+                                },
+                            )
+                        }
+                        _uiState.update { it.copy(selectedMessageAttachment = null) }
                     }
-                } else {
-                    _uiState.update {
-                        it.copy(messagingBlockedNotice = "تعذر إرسال الرسالة أو المرفق. تحقق من الاتصال وحاول مرة أخرى.")
+                    else -> {
+                        updateMessageThread(threadId) { thread ->
+                            thread.copy(messages = thread.messages.filterNot { it.id == localId })
+                        }
+                        _uiState.update {
+                            it.copy(messagingBlockedNotice = "تعذر إرسال الرسالة أو المرفق. تحقق من الاتصال وحاول مرة أخرى.")
+                        }
                     }
                 }
             } finally {
@@ -773,7 +868,7 @@ class ParentDataViewModel(
         if (attachment == null || attachment.isAllowed()) {
             _uiState.update { it.copy(selectedMessageAttachment = attachment, messagingBlockedNotice = null) }
         } else {
-            _uiState.update { it.copy(messagingBlockedNotice = "نوع الملف أو حجمه غير مسموح. الحد الأقصى 5 ميجابايت.") }
+            _uiState.update { it.copy(messagingBlockedNotice = "نوع الملف أو حجمه غير مسموح. الحد الأقصى 15 ميجابايت.") }
         }
     }
 
