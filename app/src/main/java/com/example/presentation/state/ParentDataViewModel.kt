@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.launch
 
 data class ParentDashboardUiState(
@@ -37,6 +40,7 @@ data class ParentDashboardUiState(
     val messageThreads: ScreenUiState<List<MessageThread>> = ScreenUiState.Loading,
     val pendingLinks: ScreenUiState<List<PendingLinkRequest>> = ScreenUiState.Loading,
     val familyRelations: ScreenUiState<List<FamilyRelation>> = ScreenUiState.Loading,
+    val weeklyInsights: ScreenUiState<List<FamilyWeeklyInsight>> = ScreenUiState.Loading,
     // Filters
     val homeworkCategory: HomeworkStatus = HomeworkStatus.ALL,
     val homeworkStudentFilterId: String? = null,
@@ -93,6 +97,7 @@ private data class ParentDashboardLoadDetails(
     val threads: ScreenUiState<List<MessageThread>>,
     val pendingLinks: ScreenUiState<List<PendingLinkRequest>>,
     val relations: ScreenUiState<List<FamilyRelation>>,
+    val weeklyInsights: ScreenUiState<List<FamilyWeeklyInsight>>,
 )
 
 class ParentDataViewModel(
@@ -198,9 +203,19 @@ class ParentDataViewModel(
                     threads = threadsRequest.await(),
                     pendingLinks = pendingLinksRequest.await(),
                     relations = relationsRequest.await(),
+                    weeklyInsights = ScreenUiState.Loading,
                 )
             }
 
+            if (requestGeneration != loadGeneration) return@launch
+            val weeklyInsights = loadWeeklyInsights(
+                sourceRepository = sourceRepository,
+                children = childrenList,
+                selectedChildId = studentId,
+                selectedAttendance = details.attendance,
+                selectedExams = details.exams,
+                allHomework = details.homework,
+            )
             if (requestGeneration != loadGeneration) return@launch
             lastLoadedChildId = chosenChild?.id
 
@@ -229,6 +244,7 @@ class ParentDataViewModel(
                     messageThreads = applySim(details.threads, simulation),
                     pendingLinks = applySim(details.pendingLinks, simulation),
                     familyRelations = applySim(details.relations, simulation),
+                    weeklyInsights = applySim(weeklyInsights, simulation),
                     notificationSettings = prev.notificationSettings.copy(
                         perChildEnabled = childrenList.associate {
                             it.id to (prev.notificationSettings.perChildEnabled[it.id] ?: true)
@@ -240,6 +256,66 @@ class ParentDataViewModel(
                 )
             }
         }
+    }
+
+    private suspend fun loadWeeklyInsights(
+        sourceRepository: ParentDataRepository,
+        children: List<ChildStudent>,
+        selectedChildId: String,
+        selectedAttendance: ScreenUiState<List<AttendanceRecord>>,
+        selectedExams: ScreenUiState<List<ExamResult>>,
+        allHomework: ScreenUiState<List<HomeworkTask>>,
+    ): ScreenUiState<List<FamilyWeeklyInsight>> {
+        if (children.isEmpty()) {
+            return ScreenUiState.Empty("لا توجد بيانات أسبوعية", "اربط أبناءك بمدرسيهم لبدء إنشاء التقرير الأسري.")
+        }
+
+        val homework = (allHomework as? ScreenUiState.Success)?.data.orEmpty()
+        val semaphore = Semaphore(permits = 3)
+        val rows = coroutineScope {
+            children.map { child ->
+                async {
+                    semaphore.withPermit {
+                        val attendanceState = if (child.id == selectedChildId) {
+                            selectedAttendance
+                        } else {
+                            sourceRepository.getAttendanceRecords(child.id)
+                        }
+                        val examState = if (child.id == selectedChildId) {
+                            selectedExams
+                        } else {
+                            sourceRepository.getExamResults(child.id)
+                        }
+                        Triple(
+                            child.id,
+                            (attendanceState as? ScreenUiState.Success)?.data.orEmpty(),
+                            (examState as? ScreenUiState.Success)?.data.orEmpty(),
+                        )
+                    }
+                }
+            }.awaitAll()
+        }
+
+        val attendanceByChild = rows.associate { it.first to it.second }
+        val examsByChild = rows.associate { it.first to it.third }
+        val insights = FamilyWeeklyInsightsCalculator.calculateFamily(
+            children = children,
+            attendanceByStudent = attendanceByChild,
+            homework = homework,
+            examsByStudent = examsByChild,
+        )
+        val anyPartial = (allHomework as? ScreenUiState.Success)?.isPartial == true ||
+            selectedAttendance.let { it is ScreenUiState.Success && it.isPartial } ||
+            selectedExams.let { it is ScreenUiState.Success && it.isPartial }
+        return ScreenUiState.Success(
+            data = insights,
+            isPartial = anyPartial,
+            partialNotice = if (anyPartial) {
+                "بعض مؤشرات التقرير مأخوذة من آخر بيانات محفوظة دون اتصال."
+            } else {
+                null
+            },
+        )
     }
 
     /**
