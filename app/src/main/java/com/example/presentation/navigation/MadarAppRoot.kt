@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,6 +53,7 @@ import androidx.navigation.navDeepLink
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import com.example.data.MadarNetworkMonitor
+import com.example.data.MadarOfflineSyncScheduler
 import com.example.core.components.MadarBottomBar
 import com.example.core.components.MadarBottomTab
 import com.example.core.components.Madar3DIcon
@@ -174,8 +176,22 @@ fun MadarAppRoot(
     val authState by sessionViewModel.authState.collectAsStateWithLifecycle()
     val uiState by dataViewModel.uiState.collectAsStateWithLifecycle()
     val studentUiState by studentDataViewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val isNetworkOnline by MadarNetworkMonitor.isOnline.collectAsStateWithLifecycle()
     val wasOffline = remember { mutableStateOf(false) }
+
+    LaunchedEffect(
+        sessionState.isAuthenticatedOrPreview,
+        sessionState.activeRole,
+        sessionState.verifiedStudentId,
+    ) {
+        if (sessionState.isAuthenticatedOrPreview &&
+            (sessionState.activeRole == AccountRole.PARENT ||
+                (sessionState.activeRole == AccountRole.STUDENT && !sessionState.verifiedStudentId.isNullOrBlank()))
+        ) {
+            MadarOfflineSyncScheduler.requestImmediateRefresh(context)
+        }
+    }
 
     LaunchedEffect(
         isNetworkOnline,
