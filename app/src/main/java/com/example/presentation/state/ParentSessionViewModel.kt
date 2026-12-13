@@ -458,7 +458,7 @@ class ParentSessionViewModel(
         }
     }
 
-    fun submitRegister() {
+    fun submitRegister(onRegistrationReady: () -> Unit = {}) {
         val current = _authState.value
         val normalizedEmail = current.email.trim().lowercase()
         if (current.fullName.isBlank() || normalizedEmail.isBlank() || current.password.length < 8) {
@@ -478,7 +478,13 @@ class ParentSessionViewModel(
                 current.phone,
                 current.password,
             )
-            val isSuccessOrPendingVerification = result is ScreenUiState.DataUnavailable || result is ScreenUiState.Success
+            // DataUnavailable is used by the repository only for the accepted, pending-verification
+            // signup result. Do not treat configuration or network errors as a successful signup.
+            val isRegistrationAccepted = when (result) {
+                is ScreenUiState.Success -> true
+                is ScreenUiState.DataUnavailable -> result.title.startsWith("تم إنشاء الحساب")
+                else -> false
+            }
             val msg = when (result) {
                 is ScreenUiState.DataUnavailable -> result.title to result.description
                 is ScreenUiState.Error -> result.title to result.description
@@ -487,11 +493,14 @@ class ParentSessionViewModel(
             _authState.update {
                 it.copy(
                     isSubmitting = false,
-                    pendingVerificationEmail = if (isSuccessOrPendingVerification) normalizedEmail else it.pendingVerificationEmail,
+                    pendingVerificationEmail = if (isRegistrationAccepted) normalizedEmail else it.pendingVerificationEmail,
                     feedbackTitle = msg.first,
                     feedbackMessage = msg.second,
                 )
             }
+            // Move directly to verification after the backend confirms account creation.
+            // The verification screen exposes resend and password-recovery actions.
+            if (isRegistrationAccepted) onRegistrationReady()
         }
     }
 
