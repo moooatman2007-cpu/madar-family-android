@@ -228,13 +228,22 @@ fun MessageThreadScreen(
     val listState = rememberLazyListState()
     val messageCount = thread?.messages?.size ?: 0
 
-    LaunchedEffect(messageCount, pendingDraft) {
+    LaunchedEffect(messageCount, thread?.messages?.lastOrNull()?.id, pendingDraft) {
         val pending = pendingDraft ?: return@LaunchedEffect
         val delivered = thread?.messages
             ?.drop(messageCountAtSubmit)
-            ?.any { it.senderIsParent && it.text == pending } == true
+            ?.any { it.senderIsParent && it.text == pending && !it.id.startsWith("local-") } == true
         if (delivered) {
             if (draft.trim() == pending) draft = ""
+            pendingDraft = null
+        }
+    }
+
+    LaunchedEffect(uiState.isSendingMessage, uiState.messagingBlockedNotice) {
+        if (!uiState.isSendingMessage &&
+            uiState.messagingBlockedNotice?.startsWith("تم حفظ الرسالة") == true
+        ) {
+            if (draft.trim() == pendingDraft) draft = ""
             pendingDraft = null
         }
     }
