@@ -424,8 +424,16 @@ data class MessageAttachment(
 
     val isAudio: Boolean get() = mimeType.lowercase().startsWith("audio/")
 
+    /** Homework submissions deliberately retain their original image/PDF-only 5 MiB policy. */
+    fun isAllowedForHomework(): Boolean =
+        mimeType.lowercase() in HOMEWORK_ALLOWED_MIME_TYPES &&
+            byteSize in 1..HOMEWORK_MAX_BYTES &&
+            content.size == byteSize
+
     companion object {
         const val MAX_BYTES = 15_728_640
+        const val HOMEWORK_MAX_BYTES = 5_242_880
+        val HOMEWORK_ALLOWED_MIME_TYPES = setOf("image/jpeg", "image/png", "image/webp", "application/pdf")
         val ALLOWED_MIME_TYPES = setOf(
             "image/jpeg", "image/png", "image/webp", "application/pdf",
             "audio/mp4", "audio/aac", "audio/ogg", "audio/webm",
