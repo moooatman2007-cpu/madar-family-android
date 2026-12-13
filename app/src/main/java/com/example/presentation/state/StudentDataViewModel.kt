@@ -518,8 +518,27 @@ class StudentDataViewModel(
         }
     }
 
+    fun toggleMessageReaction(threadId: String, messageId: String, reaction: String) {
+        val repo = repository as? SupabaseStudentRepository ?: return
+        viewModelScope.launch {
+            repo.toggleMessageReaction(messageId, reaction)
+                .onSuccess {
+                    repo.getMessageThread(threadId).onSuccess { refreshed ->
+                        if (refreshed == null) {
+                            removeStudentThreadAfterConsentRevocation(threadId)
+                        } else {
+                            _uiState.update { it.copy(messageThreads = mergeMessageThread(it.messageThreads, refreshed)) }
+                        }
+                    }
+                }
+                .onFailure {
+                    _uiState.update { it.copy(messagingBlockedNotice = "تعذر حفظ التفاعل. تحقق من اتصالك وحاول مرة أخرى.") }
+                }
+        }
+    }
+
     fun sendMessage(threadId: String, draft: String, attachment: MessageAttachment? = null) {
-        if (draft.isBlank() || _uiState.value.isSendingMessage) return
+        if ((draft.isBlank() && attachment == null) || _uiState.value.isSendingMessage) return
         val repo = repository as? SupabaseStudentRepository
         if (repo == null) {
             attemptSendMessage(draft)
