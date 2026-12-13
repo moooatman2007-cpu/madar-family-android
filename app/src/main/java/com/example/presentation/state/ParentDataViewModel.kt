@@ -253,6 +253,7 @@ class ParentDataViewModel(
         lastLoadedPreviewMode = null
         lastLoadedChildId = null
         currentSimulation = UiStateSimulation.NONE
+        repository = UnconfiguredProductionRepository()
         _uiState.value = ParentDashboardUiState()
     }
 
