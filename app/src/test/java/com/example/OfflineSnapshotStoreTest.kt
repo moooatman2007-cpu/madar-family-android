@@ -177,7 +177,7 @@ class OfflineSnapshotStoreTest {
 
         store.enqueue(payload)
 
-        val stored = dao.pendingMutations("parent-a", "PARENT").single()
+        val stored = dao.pendingMutations("parent-a", "PARENT", 100).single()
         val storedText = stored.encryptedPayload.decodeToString()
         assertFalse(storedText.contains("رسالة خاصة"))
         assertFalse(storedText.contains("c2Vuc2l0aXZlLWZpbGU="))
