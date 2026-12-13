@@ -496,95 +496,90 @@ class SupabaseParentRepository : ParentDataRepository {
     override suspend fun getMessageThreads(studentId: String?): ScreenUiState<List<MessageThread>> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
-        val threads = client.postgrest.rpc(
-            function = "get_parent_message_threads",
-            parameters = buildJsonObject {
-                if (!studentId.isNullOrBlank()) put("p_family_student_id", studentId)
-            },
-        ).decodeList<MessageThreadDto>()
-        if (threads.isEmpty()) return ScreenUiState.Empty("لا توجد محادثات", "يمكنك فتح قناة تواصل مع أي مدرس مرتبط من صفحة تفاصيل المدرس.")
-        val mapped = threads.map { t ->
-            val msgs = runCatching {
-                client.postgrest.rpc(
-                    function = "get_family_thread_messages",
+            val snapshot = cachedRemoteSnapshot(
+                role = "PARENT",
+                cacheKey = "message_threads:${studentId?.takeIf { it.isNotBlank() } ?: "all"}",
+                maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+            ) {
+                val threads = client.postgrest.rpc(
+                    function = "get_parent_message_threads",
                     parameters = buildJsonObject {
-                        put("p_thread_id", t.threadId)
-                        put("p_limit", 50)
-                        put("p_offset", 0)
+                        if (!studentId.isNullOrBlank()) put("p_family_student_id", studentId)
                     },
-                ).decodeList<FamilyMessageDto>()
-            }.getOrDefault(emptyList())
-            MadarDtoMappers.mapMessages(t, msgs, selfIsStudent = false)
-        }
-        ScreenUiState.Success(mapped)
-    }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل المحادثات") }
-    }
-
-    /**
-     * Loads one conversation for the open chat screen and marks incoming messages as read.
-     * Server-side RPCs enforce the current parent's relationship to this child/thread.
-     */
-    suspend fun getMessageThread(threadId: String): MessageThread? {
-        if (!SupabaseClientProvider.isConfigured || threadId.isBlank()) return null
-        return runCatching {
-            val thread = client.postgrest.rpc("get_parent_message_threads")
-                .decodeList<MessageThreadDto>()
-                .firstOrNull { it.threadId == threadId }
-                ?: return@runCatching null
-            runCatching {
-                client.postgrest.rpc(
-                    function = "mark_family_thread_read",
-                    parameters = buildJsonObject { put("p_thread_id", threadId) },
-                )
+                ).decodeList<MessageThreadDto>()
+                threads.map { thread ->
+                    val messages = client.postgrest.rpc(
+                        function = "get_family_thread_messages",
+                        parameters = buildJsonObject {
+                            put("p_thread_id", thread.threadId)
+                            put("p_limit", 50)
+                            put("p_offset", 0)
+                        },
+                    ).decodeList<FamilyMessageDto>()
+                    OfflineMessageThreadSnapshotDto(thread, messages)
+                }
             }
-            val messages = client.postgrest.rpc(
-                function = "get_family_thread_messages",
-                parameters = buildJsonObject {
-                    put("p_thread_id", threadId)
-                    put("p_limit", 50)
-                    put("p_offset", 0)
-                },
-            ).decodeList<FamilyMessageDto>()
-            MadarDtoMappers.mapMessages(thread, messages, selfIsStudent = false)
-        }.getOrNull()
+            if (snapshot.value.isEmpty()) {
+                return ScreenUiState.Empty("لا توجد محادثات", "يمكنك فتح قناة تواصل مع أي مدرس مرتبط من صفحة تفاصيل المدرس.")
+            }
+            snapshot.toOfflineAwareSuccess(
+                snapshot.value.map { MadarDtoMappers.mapMessages(it.thread, it.messages, selfIsStudent = false) },
+                "المحادثات",
+            )
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل المحادثات") }
     }
 
     override suspend fun getPendingLinkRequests(): ScreenUiState<List<PendingLinkRequest>> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
-        val rows = client.postgrest.rpc("get_parent_pending_links").decodeList<PendingLinkDto>()
-        if (rows.isEmpty()) return ScreenUiState.Empty("لا توجد طلبات معلقة", "طلبات الربط بانتظار الموافقة ستظهر هنا.")
-        ScreenUiState.Success(
-            rows.map { dto ->
-                PendingLinkRequest(
-                    id = dto.linkId,
-                    studentName = dto.studentName,
-                    teacherName = dto.teacherName ?: "حساب عائلي",
-                    subjectName = dto.linkKind,
-                    requestedAtLabel = dto.createdAt.take(10),
-                    statusLabel = dto.status,
-                )
-            },
-        )
-    }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الطلبات المعلقة") }
+            val snapshot = cachedRemoteSnapshot(
+                role = "PARENT",
+                cacheKey = "pending_link_requests",
+                maxAgeMillis = 24L * 60L * 60L * 1000L,
+            ) {
+                client.postgrest.rpc("get_parent_pending_links").decodeList<PendingLinkDto>()
+            }
+            if (snapshot.value.isEmpty()) return ScreenUiState.Empty("لا توجد طلبات معلقة", "طلبات الربط بانتظار الموافقة ستظهر هنا.")
+            snapshot.toOfflineAwareSuccess(
+                snapshot.value.map { dto ->
+                    PendingLinkRequest(
+                        id = dto.linkId,
+                        studentName = dto.studentName,
+                        teacherName = dto.teacherName ?: "حساب عائلي",
+                        subjectName = dto.linkKind,
+                        requestedAtLabel = dto.createdAt.take(10),
+                        statusLabel = dto.status,
+                    )
+                },
+                "طلبات الربط",
+            )
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الطلبات المعلقة") }
     }
 
     override suspend fun getFamilyRelations(): ScreenUiState<List<FamilyRelation>> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
-        val children = client.postgrest.rpc("get_parent_children").decodeList<ParentChildDto>()
-        if (children.isEmpty()) return ScreenUiState.Empty("لا توجد علاقات أسرية", "ستظهر هنا صلات القرابة والصلاحيات بعد ربط الأبناء.")
-        ScreenUiState.Success(
-            children.map { c ->
-                FamilyRelation(
-                    id = c.familyStudentId,
-                    memberName = c.displayName,
-                    roleLabel = if (c.isPrimary) "ولي الأمر الأساسي (${c.relationship})" else "متابعة أسرية (${c.relationship})",
-                    linkedChildrenNames = listOf(c.displayName),
-                )
-            },
-        )
-    }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل العلاقات الأسرية") }
+            val snapshot = cachedRemoteSnapshot(
+                role = "PARENT",
+                cacheKey = "children",
+            ) {
+                client.postgrest.rpc("get_parent_children").decodeList<ParentChildDto>()
+            }
+            if (snapshot.value.isEmpty()) {
+                return ScreenUiState.Empty("لا توجد علاقات أسرية", "ستظهر هنا صلات القرابة والصلاحيات بعد ربط الأبناء.")
+            }
+            snapshot.toOfflineAwareSuccess(
+                snapshot.value.map { child ->
+                    FamilyRelation(
+                        id = child.familyStudentId,
+                        memberName = child.displayName,
+                        roleLabel = if (child.isPrimary) "ولي الأمر الأساسي (${child.relationship})" else "متابعة أسرية (${child.relationship})",
+                        linkedChildrenNames = listOf(child.displayName),
+                    )
+                },
+                "العلاقات الأسرية",
+            )
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل العلاقات الأسرية") }
     }
 
     override suspend fun evaluateLinkCode(code: String): LinkCodePreviewResult =
