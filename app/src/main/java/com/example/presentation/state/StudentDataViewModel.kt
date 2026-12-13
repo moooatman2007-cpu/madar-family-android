@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 data class StudentNotificationSettingsState(
@@ -66,6 +69,23 @@ data class StudentDashboardUiState(
         get() = (notifications as? ScreenUiState.Success)?.data?.count { !it.isRead && !it.isArchived } ?: 0
 }
 
+private data class StudentDashboardLoadDetails(
+    val profile: ScreenUiState<StudentProfileSummary>,
+    val teachers: ScreenUiState<List<TeacherLink>>,
+    val activities: ScreenUiState<List<ActivityEvent>>,
+    val upcoming: ScreenUiState<List<UpcomingScheduleItem>>,
+    val attendance: ScreenUiState<List<AttendanceRecord>>,
+    val homework: ScreenUiState<List<HomeworkTask>>,
+    val exams: ScreenUiState<List<ExamResult>>,
+    val progress: ScreenUiState<List<SubjectProgressSeries>>,
+    val evaluations: ScreenUiState<List<TeacherEvaluation>>,
+    val reports: ScreenUiState<List<AcademicReport>>,
+    val schedule: ScreenUiState<List<ScheduleSession>>,
+    val announcements: ScreenUiState<List<AnnouncementItem>>,
+    val notifications: ScreenUiState<List<NotificationItem>>,
+    val threads: ScreenUiState<List<MessageThread>>,
+)
+
 class StudentDataViewModel(
     initialRepository: StudentDataRepository = UnconfiguredStudentProductionRepository(),
 ) : ViewModel() {
@@ -74,6 +94,8 @@ class StudentDataViewModel(
     private var currentSimulation: UiStateSimulation = UiStateSimulation.NONE
     private var lastLoadedPreviewMode: Boolean? = null
     private var lastLoadedStudentId: String? = null
+    private var loadJob: Job? = null
+    private var loadGeneration: Long = 0L
 
     private val _uiState = MutableStateFlow(StudentDashboardUiState())
     val uiState: StateFlow<StudentDashboardUiState> = _uiState.asStateFlow()
@@ -110,42 +132,70 @@ class StudentDataViewModel(
     }
 
     private fun loadAll(boundStudentId: String) {
-        viewModelScope.launch {
-            val profile = repository.getStudentProfile()
-            val teachers = repository.getLinkedTeachers()
-            val activities = repository.getRecentActivities()
-            val upcoming = repository.getUpcomingScheduleItems()
-            val attendance = repository.getAttendanceRecords()
-            val homework = repository.getHomeworkTasks()
-            val exams = repository.getExamResults()
-            val progress = repository.getSubjectProgressSeries()
-            val evaluations = repository.getTeacherEvaluations()
-            val reports = repository.getAcademicReports()
-            val schedule = repository.getWeeklySchedule()
-            val announcements = repository.getAnnouncements()
-            val notifications = repository.getNotifications()
-            val threads = repository.getMessageThreads()
+        val requestGeneration = ++loadGeneration
+        val sourceRepository = repository
+        val simulation = currentSimulation
+        loadJob?.cancel()
 
-            val teacherList = (teachers as? ScreenUiState.Success)?.data.orEmpty()
-            val sim = currentSimulation
+        loadJob = viewModelScope.launch {
+            // Load each student section concurrently; every repository call is scoped to
+            // the already-verified student identity held by sourceRepository.
+            val details = coroutineScope {
+                val profileRequest = async { sourceRepository.getStudentProfile() }
+                val teachersRequest = async { sourceRepository.getLinkedTeachers() }
+                val activitiesRequest = async { sourceRepository.getRecentActivities() }
+                val upcomingRequest = async { sourceRepository.getUpcomingScheduleItems() }
+                val attendanceRequest = async { sourceRepository.getAttendanceRecords() }
+                val homeworkRequest = async { sourceRepository.getHomeworkTasks() }
+                val examsRequest = async { sourceRepository.getExamResults() }
+                val progressRequest = async { sourceRepository.getSubjectProgressSeries() }
+                val evaluationsRequest = async { sourceRepository.getTeacherEvaluations() }
+                val reportsRequest = async { sourceRepository.getAcademicReports() }
+                val scheduleRequest = async { sourceRepository.getWeeklySchedule() }
+                val announcementsRequest = async { sourceRepository.getAnnouncements() }
+                val notificationsRequest = async { sourceRepository.getNotifications() }
+                val threadsRequest = async { sourceRepository.getMessageThreads() }
+
+                StudentDashboardLoadDetails(
+                    profile = profileRequest.await(),
+                    teachers = teachersRequest.await(),
+                    activities = activitiesRequest.await(),
+                    upcoming = upcomingRequest.await(),
+                    attendance = attendanceRequest.await(),
+                    homework = homeworkRequest.await(),
+                    exams = examsRequest.await(),
+                    progress = progressRequest.await(),
+                    evaluations = evaluationsRequest.await(),
+                    reports = reportsRequest.await(),
+                    schedule = scheduleRequest.await(),
+                    announcements = announcementsRequest.await(),
+                    notifications = notificationsRequest.await(),
+                    threads = threadsRequest.await(),
+                )
+            }
+
+            if (requestGeneration != loadGeneration) return@launch
+            val teacherList = (details.teachers as? ScreenUiState.Success)?.data.orEmpty()
 
             _uiState.update { prev ->
+                if (requestGeneration != loadGeneration) return@update prev
+
                 prev.copy(
                     boundStudentId = boundStudentId,
-                    profile = applySim(profile, sim),
-                    teachers = applySim(teachers, sim),
-                    recentActivities = applySim(activities, sim),
-                    upcomingItems = applySim(upcoming, sim),
-                    attendance = applySim(attendance, sim),
-                    homework = applySim(homework, sim),
-                    exams = applySim(exams, sim),
-                    progressSeries = applySim(progress, sim),
-                    evaluations = applySim(evaluations, sim),
-                    reports = applySim(reports, sim),
-                    weeklySchedule = applySim(schedule, sim),
-                    announcements = applySim(announcements, sim),
-                    notifications = applySim(notifications, sim),
-                    messageThreads = applySim(threads, sim),
+                    profile = applySim(details.profile, simulation),
+                    teachers = applySim(details.teachers, simulation),
+                    recentActivities = applySim(details.activities, simulation),
+                    upcomingItems = applySim(details.upcoming, simulation),
+                    attendance = applySim(details.attendance, simulation),
+                    homework = applySim(details.homework, simulation),
+                    exams = applySim(details.exams, simulation),
+                    progressSeries = applySim(details.progress, simulation),
+                    evaluations = applySim(details.evaluations, simulation),
+                    reports = applySim(details.reports, simulation),
+                    weeklySchedule = applySim(details.schedule, simulation),
+                    announcements = applySim(details.announcements, simulation),
+                    notifications = applySim(details.notifications, simulation),
+                    messageThreads = applySim(details.threads, simulation),
                     notificationSettings = prev.notificationSettings.copy(
                         perTeacherEnabled = teacherList.associate {
                             it.id to (prev.notificationSettings.perTeacherEnabled[it.id] ?: true)
