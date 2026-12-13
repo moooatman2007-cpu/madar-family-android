@@ -149,7 +149,7 @@ data class OfflineSnapshotResult<T>(
 object MadarOfflineCache {
     private const val DATABASE_NAME = "madar_family_offline.db"
     private const val CACHE_KEY_ALIAS = "madar_family_offline_snapshots_v1"
-    private const val DEFAULT_MAX_AGE_MILLIS = 30L * 24L * 60L * 60L * 1000L
+    private const val DEFAULT_MAX_AGE_MILLIS = 7L * 24L * 60L * 60L * 1000L
 
     @Volatile
     private var database: MadarOfflineDatabase? = null
@@ -265,7 +265,7 @@ object MadarOfflineCache {
 internal suspend inline fun <reified T> cachedRemoteSnapshot(
     role: String,
     cacheKey: String,
-    maxAgeMillis: Long = 30L * 24L * 60L * 60L * 1000L,
+    maxAgeMillis: Long = 7L * 24L * 60L * 60L * 1000L,
     crossinline remote: suspend () -> T,
 ): OfflineSnapshotResult<T> {
     val authenticatedAccountId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
