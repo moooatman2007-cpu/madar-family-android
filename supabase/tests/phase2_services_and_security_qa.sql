@@ -289,15 +289,7 @@ BEGIN
     SET LOCAL ROLE authenticated;
 
     IF NOT public.is_parent_of_family_student(v_ahmed_fs) THEN
-        SELECT count(*) INTO v_cnt
-        FROM public.parent_student_links psl
-        JOIN public.parent_profiles pp ON pp.id = psl.parent_id
-        WHERE psl.family_student_id = v_ahmed_fs
-          AND psl.parent_id = auth.uid()
-          AND psl.status = 'active'
-          AND pp.status = 'active';
-        RAISE EXCEPTION 'QA ParentLink diagnostic: uid=%, fs=%, matching_links=%, helper=%',
-            auth.uid(), v_ahmed_fs, v_cnt, public.is_parent_of_family_student(v_ahmed_fs);
+        RAISE EXCEPTION 'FAIL ParentLink: parent should retain its active child relationship';
     END IF;
 
     SELECT * INTO v_dash FROM public.get_parent_dashboard_summary();
@@ -305,8 +297,7 @@ BEGIN
         RAISE EXCEPTION 'FAIL ParentDash: %', v_dash;
     END IF;
     IF NOT public.is_parent_of_family_student(v_ahmed_fs) THEN
-        RAISE EXCEPTION 'QA ParentLink changed after dashboard: uid=%, fs=%, current_role=%',
-            auth.uid(), v_ahmed_fs, current_user;
+        RAISE EXCEPTION 'FAIL ParentLink: dashboard call changed the parent-child authorization context';
     END IF;
 
     SELECT count(*) INTO v_cnt FROM public.get_parent_attendance(v_ahmed_fs);
@@ -380,26 +371,51 @@ BEGIN
     IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL Isolation: other_parent saw notifications!'; END IF;
 
     -- Cross-family isolation for all key parent read surfaces.
+    -- Scoped RPCs deliberately raise 42501 when the child is not linked; assert denial.
     SELECT count(*) INTO v_cnt FROM public.get_parent_children();
     IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationChildren: unrelated parent saw child records (%).', v_cnt; END IF;
 
-    SELECT count(*) INTO v_cnt FROM public.get_parent_attendance(v_ahmed_fs);
-    IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationAttendance: unrelated parent saw attendance (%).', v_cnt; END IF;
+    BEGIN
+        PERFORM 1 FROM public.get_parent_attendance(v_ahmed_fs);
+        RAISE EXCEPTION 'FAIL IsolationAttendance: unrelated parent was not denied.';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
 
-    SELECT count(*) INTO v_cnt FROM public.get_parent_homework(v_ahmed_fs);
-    IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationHomework: unrelated parent saw homework (%).', v_cnt; END IF;
+    BEGIN
+        PERFORM 1 FROM public.get_parent_homework(v_ahmed_fs);
+        RAISE EXCEPTION 'FAIL IsolationHomework: unrelated parent was not denied.';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
 
-    SELECT count(*) INTO v_cnt FROM public.get_parent_exams(v_ahmed_fs);
-    IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationExams: unrelated parent saw exams (%).', v_cnt; END IF;
+    BEGIN
+        PERFORM 1 FROM public.get_parent_exams(v_ahmed_fs);
+        RAISE EXCEPTION 'FAIL IsolationExams: unrelated parent was not denied.';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
 
-    SELECT count(*) INTO v_cnt FROM public.get_parent_announcements(v_ahmed_fs);
-    IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationAnnouncements: unrelated parent saw announcements (%).', v_cnt; END IF;
+    BEGIN
+        PERFORM 1 FROM public.get_parent_schedule(v_ahmed_fs);
+        RAISE EXCEPTION 'FAIL IsolationSchedule: unrelated parent was not denied.';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
 
-    SELECT count(*) INTO v_cnt FROM public.get_parent_payments(v_ahmed_fs);
-    IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationPayments: unrelated parent saw payments (%).', v_cnt; END IF;
+    BEGIN
+        PERFORM 1 FROM public.get_parent_announcements(v_ahmed_fs);
+        RAISE EXCEPTION 'FAIL IsolationAnnouncements: unrelated parent was not denied.';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
 
-    SELECT count(*) INTO v_cnt FROM public.get_parent_child_reports(v_ahmed_fs, NULL, NULL, 30, 0);
-    IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationReports: unrelated parent saw monthly reports (%).', v_cnt; END IF;
+    BEGIN
+        PERFORM 1 FROM public.get_parent_payments(v_ahmed_fs);
+        RAISE EXCEPTION 'FAIL IsolationPayments: unrelated parent was not denied.';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+
+    BEGIN
+        PERFORM 1 FROM public.get_parent_child_reports(v_ahmed_fs, NULL, NULL, 30, 0);
+        RAISE EXCEPTION 'FAIL IsolationReports: unrelated parent was not denied.';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
 
     SELECT count(*) INTO v_cnt FROM public.family_students;
     IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationRawFamily: unrelated parent saw family student rows (%).', v_cnt; END IF;
