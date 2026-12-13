@@ -744,7 +744,14 @@ class ParentDataViewModel(
         viewModelScope.launch {
             try {
                 val res = repo.sendMessage(threadId, draft, attachment)
-                if (res.isSuccess) {
+                if (res.isSuccess && res.getOrNull().orEmpty().startsWith("queued:")) {
+                    _uiState.update {
+                        it.copy(
+                            selectedMessageAttachment = null,
+                            messagingBlockedNotice = "تم حفظ الرسالة ومرفقها مشفّرين على هذا الجهاز. سيتم إرسالهما تلقائيًا عند عودة الإنترنت.",
+                        )
+                    }
+                } else if (res.isSuccess) {
                     val refreshed = repo.getMessageThread(threadId)
                     _uiState.update { current ->
                         val nextThreads = refreshed?.let { mergeMessageThread(current.messageThreads, it) }

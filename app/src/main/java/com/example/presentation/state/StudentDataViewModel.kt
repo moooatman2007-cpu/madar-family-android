@@ -429,7 +429,14 @@ class StudentDataViewModel(
         }
         viewModelScope.launch {
             val result = repo.submitHomework(task.id, attachment)
-            if (result.isSuccess) {
+            if (result.isSuccess && result.getOrNull().orEmpty().startsWith("queued:")) {
+                _uiState.update {
+                    it.copy(
+                        isSubmittingHomework = false,
+                        submissionBlockedNotice = "تم حفظ ملف «${task.title}» مشفّرًا على الجهاز، وسيتم رفعه وإرسال التسليم تلقائيًا عند عودة الإنترنت.",
+                    )
+                }
+            } else if (result.isSuccess) {
                 _uiState.update {
                     it.copy(
                         isSubmittingHomework = false,
@@ -522,7 +529,14 @@ class StudentDataViewModel(
         viewModelScope.launch {
             try {
                 val res = repo.sendMessage(threadId, draft, attachment)
-                if (res.isSuccess) {
+                if (res.isSuccess && res.getOrNull().orEmpty().startsWith("queued:")) {
+                    _uiState.update {
+                        it.copy(
+                            selectedMessageAttachment = null,
+                            messagingBlockedNotice = "تم حفظ الرسالة ومرفقها مشفّرين على هذا الجهاز. سيتم إرسالهما تلقائيًا عند عودة الإنترنت.",
+                        )
+                    }
+                } else if (res.isSuccess) {
                     repo.getMessageThread(threadId)
                         .onSuccess { refreshed ->
                             if (refreshed == null) {

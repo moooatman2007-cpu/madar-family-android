@@ -39,6 +39,40 @@ class OfflineSnapshotStoreTest {
 
         override suspend fun deleteAccount(accountId: String) {
             rows.entries.removeAll { it.value.accountId == accountId }
+            mutations.entries.removeAll { it.value.accountId == accountId }
+        }
+
+        private val mutations = linkedMapOf<String, OfflineMutationEntity>()
+
+        override suspend fun enqueueMutation(mutation: OfflineMutationEntity) {
+            mutations[mutation.id] = mutation
+        }
+
+        override suspend fun pendingMutations(
+            accountId: String,
+            role: String,
+            limit: Int,
+        ): List<OfflineMutationEntity> = mutations.values
+            .filter { it.accountId == accountId && it.role == role && it.status == "PENDING" }
+            .sortedBy { it.createdAtMillis }
+            .take(limit)
+
+        override suspend fun deleteMutation(id: String) {
+            mutations.remove(id)
+        }
+
+        override suspend fun incrementMutationAttempt(id: String) {
+            mutations[id]?.let { mutations[id] = it.copy(attemptCount = it.attemptCount + 1) }
+        }
+
+        override suspend fun failMutation(id: String, errorCode: String) {
+            mutations[id]?.let {
+                mutations[id] = it.copy(status = "FAILED", lastErrorCode = errorCode)
+            }
+        }
+
+        override suspend fun deleteMutationsForAccount(accountId: String) {
+            mutations.entries.removeAll { it.value.accountId == accountId }
         }
     }
 
@@ -122,6 +156,49 @@ class OfflineSnapshotStoreTest {
         }
 
         assertTrue(failedAsPermissionError)
+    }
+
+    @Test
+    fun `offline mutations are encrypted and isolated by account and role`() = runBlocking {
+        val dao = MemoryDao()
+        val store = OfflineMutationStore(dao, FakeCipher(), Json)
+        val payload = OfflineMutationPayload(
+            id = "00000000-0000-0000-0000-000000000001",
+            accountId = "parent-a",
+            role = "PARENT",
+            operationType = MadarOfflineOutbox.OP_SEND_FAMILY_MESSAGE,
+            createdAtMillis = 100L,
+            threadId = "thread-a",
+            body = "رسالة خاصة",
+        )
+
+        store.enqueue(payload)
+
+        val stored = dao.pendingMutations("parent-a", "PARENT").single()
+        assertFalse(stored.encryptedPayload.decodeToString().contains("رسالة خاصة"))
+        assertEquals(payload, store.pending("parent-a", "PARENT").single().payload)
+        assertTrue(store.pending("parent-b", "PARENT").isEmpty())
+        assertTrue(store.pending("parent-a", "STUDENT").isEmpty())
+    }
+
+    @Test
+    fun `failed offline mutation is retained but never auto replayed`() = runBlocking {
+        val dao = MemoryDao()
+        val store = OfflineMutationStore(dao, FakeCipher(), Json)
+        val payload = OfflineMutationPayload(
+            id = "00000000-0000-0000-0000-000000000002",
+            accountId = "student-a",
+            role = "STUDENT",
+            operationType = MadarOfflineOutbox.OP_SUBMIT_STUDENT_HOMEWORK,
+            createdAtMillis = 200L,
+            boundStudentId = "family-student-a",
+            homeworkId = "homework-a",
+        )
+
+        store.enqueue(payload)
+        store.fail(payload.id, "NO_PERMISSION")
+
+        assertTrue(store.pending("student-a", "STUDENT").isEmpty())
     }
 
     @Test

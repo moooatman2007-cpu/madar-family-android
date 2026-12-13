@@ -162,6 +162,14 @@ DECLARE
     v_ahmed_fs uuid;
     v_thread_id uuid;
     v_msg_id uuid;
+    v_client_request_id uuid;
+    v_idem_msg_a uuid;
+    v_idem_msg_b uuid;
+    v_attachment_id uuid;
+    v_homework_id uuid;
+    v_homework_submission_a uuid;
+    v_homework_submission_b uuid;
+    v_homework_storage_path text;
     v_cnt integer;
     v_dash record;
     v_outbox record;
@@ -197,6 +205,33 @@ BEGIN
     SELECT public.create_family_message_thread(v_ahmed_fs, '11111111-1111-1111-1111-111111111111', true) INTO v_thread_id;
     SELECT public.send_family_message(v_thread_id, 'السلام عليكم، كيف مستوى أحمد هذا الأسبوع؟', NULL) INTO v_msg_id;
 
+    -- Retrying the same offline client request must return the same message, not create a duplicate.
+    v_client_request_id := gen_random_uuid();
+    SELECT public.send_family_message_idempotent(
+        v_thread_id, 'رسالة محفوظة دون اتصال', v_client_request_id, NULL
+    ) INTO v_idem_msg_a;
+    SELECT public.send_family_message_idempotent(
+        v_thread_id, 'رسالة محفوظة دون اتصال', v_client_request_id, NULL
+    ) INTO v_idem_msg_b;
+    IF v_idem_msg_a <> v_idem_msg_b THEN
+        RAISE EXCEPTION 'FAIL OfflineMessageIdempotency: retry returned a different message id';
+    END IF;
+    SELECT count(*) INTO v_cnt
+    FROM public.family_messages
+    WHERE sender_user_id = '44444444-4444-4444-4444-444444444444'
+      AND client_request_id = v_client_request_id;
+    IF v_cnt <> 1 THEN
+        RAISE EXCEPTION 'FAIL OfflineMessageIdempotency: expected one message row, got %', v_cnt;
+    END IF;
+    BEGIN
+        PERFORM public.send_family_message_idempotent(
+            v_thread_id, 'different payload', v_client_request_id, NULL
+        );
+        RAISE EXCEPTION 'FAIL OfflineMessagePayloadGuard: reused request id accepted different content';
+    EXCEPTION WHEN invalid_parameter_value THEN
+        NULL;
+    END;
+
     -- Teacher A replies
     RESET ROLE;
     PERFORM set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
@@ -217,6 +252,18 @@ BEGIN
     BEGIN
         PERFORM * FROM public.get_family_thread_messages(v_thread_id, 50, 0);
         RAISE EXCEPTION 'FAIL MsgReadScope: Teacher B read Teacher A family thread!';
+    EXCEPTION WHEN insufficient_privilege THEN
+        NULL;
+    END;
+    -- A second unrelated parent cannot replay the request or access the thread.
+    RESET ROLE;
+    PERFORM set_config('request.jwt.claim.sub', '66666666-6666-6666-6666-666666666666', true);
+    SET LOCAL ROLE authenticated;
+    BEGIN
+        PERFORM public.send_family_message_idempotent(
+            v_thread_id, 'رسالة محفوظة دون اتصال', gen_random_uuid(), NULL
+        );
+        RAISE EXCEPTION 'FAIL OfflineMessageIsolation: unrelated parent sent to another family';
     EXCEPTION WHEN insufficient_privilege THEN
         NULL;
     END;
@@ -349,19 +396,71 @@ BEGIN
     SELECT count(*) INTO v_cnt FROM public.family_notification_outbox WHERE status = 'ACCEPTED_BY_FCM';
     IF v_cnt = 0 THEN RAISE EXCEPTION 'FAIL OutboxComplete: Expected ACCEPTED_BY_FCM items'; END IF;
 
+    -- Offline homework submission retry uses the same storage request path and must create one row.
+    RESET ROLE;
+    PERFORM set_config('request.jwt.claim.sub', '77777777-7777-7777-7777-777777777777', true);
+    SET LOCAL ROLE authenticated;
+    SELECT h.id INTO v_homework_id
+    FROM public.student_teacher_links stl
+    JOIN public.homework h
+      ON h.student_id = stl.teacher_student_id AND h.teacher_id = stl.teacher_id
+    WHERE stl.family_student_id = v_ahmed_fs
+      AND stl.status = 'active'
+    ORDER BY h.created_at
+    LIMIT 1;
+    IF v_homework_id IS NULL THEN
+        RAISE EXCEPTION 'FAIL OfflineHomeworkSetup: no linked homework found';
+    END IF;
+    v_homework_storage_path := v_ahmed_fs::text || '/' || v_homework_id::text ||
+        '/77777777-7777-7777-7777-777777777777/' || gen_random_uuid()::text || '_offline.pdf';
+    INSERT INTO storage.objects (bucket_id, name)
+    VALUES ('family-homework-submissions', v_homework_storage_path);
+    SELECT public.submit_student_homework(
+        v_homework_id, v_homework_storage_path, 'offline.pdf', 'application/pdf', 1024, NULL
+    ) INTO v_homework_submission_a;
+    SELECT public.submit_student_homework(
+        v_homework_id, v_homework_storage_path, 'offline.pdf', 'application/pdf', 1024, NULL
+    ) INTO v_homework_submission_b;
+    IF v_homework_submission_a <> v_homework_submission_b THEN
+        RAISE EXCEPTION 'FAIL OfflineHomeworkIdempotency: retry returned a different submission id';
+    END IF;
+    SELECT count(*) INTO v_cnt
+    FROM public.homework_submissions
+    WHERE storage_path = v_homework_storage_path;
+    IF v_cnt <> 1 THEN
+        RAISE EXCEPTION 'FAIL OfflineHomeworkIdempotency: expected one submission row, got %', v_cnt;
+    END IF;
+
     -- Storage & Attachment Security Tests (Phase 3)
     -- 1. Authorized parent uploads to <thread_id>/<parent_uid>/doc.pdf
+    RESET ROLE;
     PERFORM set_config('request.jwt.claim.sub', '44444444-4444-4444-4444-444444444444', true);
+    SET LOCAL ROLE authenticated;
     SET LOCAL ROLE authenticated;
     INSERT INTO storage.objects (bucket_id, name)
     VALUES ('family-message-attachments', v_thread_id::text || '/44444444-4444-4444-4444-444444444444/report.pdf');
-    PERFORM public.register_family_message_attachment(
+    -- Attach the object to a message before registering its metadata.
+    SELECT public.send_family_message(
+        v_thread_id,
+        'مرفق اختبار التخزين',
+        v_thread_id::text || '/44444444-4444-4444-4444-444444444444/report.pdf'
+    ) INTO v_msg_id;
+    SELECT public.register_family_message_attachment(
         v_msg_id,
         v_thread_id::text || '/44444444-4444-4444-4444-444444444444/report.pdf',
         'report.pdf',
         'application/pdf',
         102400
-    );
+    ) INTO v_attachment_id;
+    IF public.register_family_message_attachment(
+        v_msg_id,
+        v_thread_id::text || '/44444444-4444-4444-4444-444444444444/report.pdf',
+        'report.pdf',
+        'application/pdf',
+        102400
+    ) <> v_attachment_id THEN
+        RAISE EXCEPTION 'FAIL OfflineAttachmentIdempotency: retry returned a different attachment id';
+    END IF;
 
     -- 2. Oversized (>5MB) and unsupported MIME must fail check constraint
     BEGIN

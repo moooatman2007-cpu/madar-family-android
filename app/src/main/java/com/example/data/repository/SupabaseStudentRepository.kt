@@ -1,6 +1,8 @@
 package com.example.data.repository
 
 import com.example.data.SupabaseClientProvider
+import com.example.data.MadarOfflineCache
+import com.example.data.MadarOfflineOutbox
 import com.example.data.cachedRemoteSnapshot
 import com.example.data.remote.*
 import com.example.domain.model.*
@@ -11,6 +13,7 @@ import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.time.Duration.Companion.minutes
+import java.util.UUID
 
 /**
  * Student-scoped Supabase repository.
@@ -500,9 +503,14 @@ class SupabaseStudentRepository(
         if (!SupabaseClientProvider.isConfigured) {
             return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
         }
+        if (!attachment.isAllowed()) {
+            return Result.failure(IllegalArgumentException("نوع الملف أو حجمه غير مسموح. الحد الأقصى 5 ميجابايت."))
+        }
+
+        val requestId = UUID.randomUUID().toString()
         return runCatching {
-            require(attachment.isAllowed()) { "نوع الملف أو حجمه غير مسموح. الحد الأقصى 5 ميجابايت." }
-            val userId = client.auth.currentUserOrNull()?.id ?: error("انتهت جلسة الطالب. سجل الدخول مرة أخرى.")
+            val userId = client.auth.currentUserOrNull()?.id
+                ?: error("انتهت جلسة الطالب. سجل الدخول مرة أخرى.")
             val extension = when (attachment.mimeType) {
                 "image/jpeg" -> "jpg"
                 "image/png" -> "png"
@@ -512,9 +520,15 @@ class SupabaseStudentRepository(
             }
             val safeName = attachment.fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100)
                 .ifBlank { "submission" }
-            val storagePath = "$boundStudentId/$homeworkId/$userId/${System.currentTimeMillis()}_$safeName.$extension"
+            val storagePath = "$boundStudentId/$homeworkId/$userId/${requestId}_$safeName.$extension"
             val bucket = client.storage.from("family-homework-submissions")
-            bucket.upload(storagePath, attachment.content)
+            var uploadError: Throwable? = null
+            try {
+                bucket.upload(storagePath, attachment.content)
+            } catch (error: Throwable) {
+                uploadError = error
+            }
+
             try {
                 client.postgrest.rpc(
                     function = "submit_student_homework",
@@ -527,9 +541,26 @@ class SupabaseStudentRepository(
                     },
                 ).decodeAs<String>()
             } catch (error: Throwable) {
-                runCatching { bucket.delete(storagePath) }
+                val failedUpload = uploadError
+                if (failedUpload != null && MadarOfflineCache.isConnectivityFailure(failedUpload)) {
+                    throw failedUpload
+                }
+                if (!MadarOfflineCache.isConnectivityFailure(error)) {
+                    runCatching { bucket.delete(storagePath) }
+                }
                 throw error
             }
+        }.recoverCatching { error ->
+            if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
+            MadarOfflineOutbox.enqueue(
+                id = requestId,
+                role = "STUDENT",
+                operationType = MadarOfflineOutbox.OP_SUBMIT_STUDENT_HOMEWORK,
+                boundStudentId = boundStudentId,
+                homeworkId = homeworkId,
+                attachment = attachment,
+            )
+            "queued:$requestId"
         }
     }
 
@@ -553,23 +584,31 @@ class SupabaseStudentRepository(
         if (!SupabaseClientProvider.isConfigured) {
             return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
         }
+        if (body.isBlank()) {
+            return Result.failure(IllegalArgumentException("لا يمكن إرسال رسالة فارغة."))
+        }
+        val requestId = UUID.randomUUID().toString()
         return runCatching {
-            val path = attachment?.let { uploadThreadAttachment(threadId, it).getOrThrow() }
+            var uploadedPath: String? = null
             try {
+                uploadedPath = attachment?.let {
+                    uploadThreadAttachment(threadId, it, requestId).getOrThrow()
+                }
                 val messageId = client.postgrest.rpc(
-                    function = "send_family_message",
+                    function = "send_family_message_idempotent",
                     parameters = buildJsonObject {
                         put("p_thread_id", threadId)
                         put("p_body", body.trim())
-                        if (path != null) put("p_attachment_path", path)
+                        put("p_client_request_id", requestId)
+                        if (uploadedPath != null) put("p_attachment_path", uploadedPath)
                     },
                 ).decodeAs<String>()
-                if (attachment != null && path != null) {
+                if (attachment != null && uploadedPath != null) {
                     client.postgrest.rpc(
                         function = "register_family_message_attachment",
                         parameters = buildJsonObject {
                             put("p_message_id", messageId)
-                            put("p_storage_path", path)
+                            put("p_storage_path", uploadedPath!!)
                             put("p_file_name", attachment.fileName)
                             put("p_mime_type", attachment.mimeType)
                             put("p_byte_size", attachment.byteSize)
@@ -578,15 +617,32 @@ class SupabaseStudentRepository(
                 }
                 messageId
             } catch (error: Throwable) {
-                if (path != null) runCatching { client.storage.from("family-message-attachments").delete(path) }
+                // Preserve an uploaded object after an ambiguous network failure so the same
+                // idempotent request can finish registration when the connection returns.
+                if (uploadedPath != null && !MadarOfflineCache.isConnectivityFailure(error)) {
+                    runCatching { client.storage.from("family-message-attachments").delete(uploadedPath!!) }
+                }
                 throw error
             }
+        }.recoverCatching { error ->
+            if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
+            MadarOfflineOutbox.enqueue(
+                id = requestId,
+                role = "STUDENT",
+                operationType = MadarOfflineOutbox.OP_SEND_FAMILY_MESSAGE,
+            boundStudentId = boundStudentId,
+                threadId = threadId,
+                body = body.trim(),
+                attachment = attachment,
+            )
+            "queued:$requestId"
         }
     }
 
     suspend fun uploadThreadAttachment(
         threadId: String,
         attachment: MessageAttachment,
+        requestId: String = UUID.randomUUID().toString(),
     ): Result<String> {
         if (!SupabaseClientProvider.isConfigured) {
             return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
@@ -596,7 +652,7 @@ class SupabaseStudentRepository(
             val uploaderUserId = client.auth.currentUserOrNull()?.id
                 ?: error("لا توجد جلسة مستخدم صالحة")
             val safeName = attachment.fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
-            val path = "$threadId/$uploaderUserId/${System.currentTimeMillis()}_$safeName"
+            val path = "$threadId/$uploaderUserId/${requestId}_$safeName"
             client.storage.from("family-message-attachments").upload(path, attachment.content)
             path
         }
@@ -615,12 +671,23 @@ class SupabaseStudentRepository(
     }
 
     suspend fun markNotificationRead(notificationId: String) {
-        if (!SupabaseClientProvider.isConfigured) return
-        runCatching {
+        if (!SupabaseClientProvider.isConfigured || notificationId.isBlank()) return
+        try {
             client.postgrest.rpc(
                 function = "mark_family_notification_read",
                 parameters = buildJsonObject { put("p_notification_id", notificationId) },
             )
+        } catch (error: Throwable) {
+            if (MadarOfflineCache.isConnectivityFailure(error)) {
+                runCatching {
+                    MadarOfflineOutbox.enqueue(
+                        id = UUID.randomUUID().toString(),
+                        role = "STUDENT",
+                        operationType = MadarOfflineOutbox.OP_MARK_NOTIFICATION_READ,
+                        notificationId = notificationId,
+                    )
+                }
+            }
         }
     }
 }

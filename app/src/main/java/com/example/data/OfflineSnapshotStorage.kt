@@ -11,11 +11,14 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.example.data.SupabaseClientProvider.json
 import io.github.jan.supabase.auth.auth
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.decodeFromString
@@ -49,6 +52,25 @@ data class OfflineSnapshotEntity(
     @androidx.room.ColumnInfo(name = "updated_at_ms") val updatedAtMillis: Long,
 )
 
+@Entity(
+    tableName = "offline_mutations",
+    indices = [
+        Index(value = ["account_id", "role", "created_at_ms"]),
+        Index(value = ["status", "created_at_ms"]),
+    ],
+)
+data class OfflineMutationEntity(
+    @PrimaryKey val id: String,
+    @androidx.room.ColumnInfo(name = "account_id") val accountId: String,
+    @androidx.room.ColumnInfo(name = "role") val role: String,
+    @androidx.room.ColumnInfo(name = "operation_type") val operationType: String,
+    @androidx.room.ColumnInfo(name = "encrypted_payload") val encryptedPayload: ByteArray,
+    @androidx.room.ColumnInfo(name = "created_at_ms") val createdAtMillis: Long,
+    @androidx.room.ColumnInfo(name = "attempt_count") val attemptCount: Int = 0,
+    @androidx.room.ColumnInfo(name = "status") val status: String = "PENDING",
+    @androidx.room.ColumnInfo(name = "last_error_code") val lastErrorCode: String? = null,
+)
+
 @Dao
 interface OfflineSnapshotDao {
     @Query(
@@ -71,15 +93,72 @@ interface OfflineSnapshotDao {
 
     @Query("DELETE FROM offline_snapshots WHERE account_id = :accountId")
     suspend fun deleteAccount(accountId: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun enqueueMutation(mutation: OfflineMutationEntity)
+
+    @Query(
+        "SELECT * FROM offline_mutations " +
+            "WHERE account_id = :accountId AND role = :role AND status = 'PENDING' " +
+            "ORDER BY created_at_ms ASC LIMIT :limit",
+    )
+    suspend fun pendingMutations(
+        accountId: String,
+        role: String,
+        limit: Int,
+    ): List<OfflineMutationEntity>
+
+    @Query("DELETE FROM offline_mutations WHERE id = :id")
+    suspend fun deleteMutation(id: String)
+
+    @Query("UPDATE offline_mutations SET attempt_count = attempt_count + 1 WHERE id = :id AND status = 'PENDING'")
+    suspend fun incrementMutationAttempt(id: String)
+
+    @Query(
+        "UPDATE offline_mutations SET status = 'FAILED', last_error_code = :errorCode " +
+            "WHERE id = :id AND status = 'PENDING'",
+    )
+    suspend fun failMutation(id: String, errorCode: String)
+
+    @Query("DELETE FROM offline_mutations WHERE account_id = :accountId")
+    suspend fun deleteMutationsForAccount(accountId: String)
 }
 
 @Database(
-    entities = [OfflineSnapshotEntity::class],
-    version = 1,
+    entities = [OfflineSnapshotEntity::class, OfflineMutationEntity::class],
+    version = 2,
     exportSchema = false,
 )
 abstract class MadarOfflineDatabase : RoomDatabase() {
     abstract fun offlineSnapshotDao(): OfflineSnapshotDao
+}
+
+private val OFFLINE_DATABASE_MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS offline_mutations (
+                id TEXT NOT NULL PRIMARY KEY,
+                account_id TEXT NOT NULL,
+                role TEXT NOT NULL,
+                operation_type TEXT NOT NULL,
+                encrypted_payload BLOB NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                attempt_count INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'PENDING',
+                last_error_code TEXT
+            )
+            """.trimIndent(),
+        )
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_offline_mutations_account_id_role_created_at_ms " +
+                "ON offline_mutations(account_id, role, created_at_ms)",
+        )
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_offline_mutations_status_created_at_ms " +
+                "ON offline_mutations(status, created_at_ms)",
+        )
+    }
 }
 
 internal interface AtRestCipher {
@@ -146,6 +225,81 @@ data class OfflineSnapshotResult<T>(
     val fetchedAtMillis: Long,
 )
 
+@Serializable
+internal data class OfflineMutationPayload(
+    val id: String,
+    val accountId: String,
+    val role: String,
+    val operationType: String,
+    val createdAtMillis: Long,
+    val boundStudentId: String? = null,
+    val notificationId: String? = null,
+    val threadId: String? = null,
+    val body: String? = null,
+    val homeworkId: String? = null,
+    val fileName: String? = null,
+    val mimeType: String? = null,
+    /** Base64 is used only inside the encrypted Room payload, never in a plaintext column. */
+    val fileContentBase64: String? = null,
+)
+
+internal data class OfflineMutationRecord(
+    val payload: OfflineMutationPayload,
+    val attemptCount: Int,
+)
+
+internal class OfflineMutationStore(
+    private val dao: OfflineSnapshotDao,
+    private val cipher: AtRestCipher,
+    private val json: Json,
+) {
+    suspend fun enqueue(payload: OfflineMutationPayload) {
+        require(payload.id.isNotBlank() && payload.accountId.isNotBlank())
+        require(payload.role == "PARENT" || payload.role == "STUDENT")
+        val serialized = json.encodeToString(payload).encodeToByteArray()
+        dao.enqueueMutation(
+            OfflineMutationEntity(
+                id = payload.id,
+                accountId = payload.accountId,
+                role = payload.role,
+                operationType = payload.operationType,
+                encryptedPayload = cipher.encrypt(serialized),
+                createdAtMillis = payload.createdAtMillis,
+            ),
+        )
+    }
+
+    suspend fun pending(accountId: String, role: String): List<OfflineMutationRecord> =
+        dao.pendingMutations(accountId, role, 100).mapNotNull { entity ->
+            val decoded = runCatching {
+                json.decodeFromString<OfflineMutationPayload>(
+                    cipher.decrypt(entity.encryptedPayload).decodeToString(),
+                )
+            }.getOrNull()
+            if (
+                decoded == null ||
+                decoded.id != entity.id ||
+                decoded.accountId != accountId ||
+                decoded.role != role ||
+                decoded.operationType != entity.operationType
+            ) {
+                dao.failMutation(entity.id, "INVALID_ENCRYPTED_PAYLOAD")
+                null
+            } else {
+                OfflineMutationRecord(decoded, entity.attemptCount)
+            }
+        }
+
+    suspend fun complete(id: String) = dao.deleteMutation(id)
+
+    suspend fun retry(id: String) = dao.incrementMutationAttempt(id)
+
+    suspend fun fail(id: String, errorCode: String) =
+        dao.failMutation(id, errorCode.take(80).ifBlank { "PERMANENT_FAILURE" })
+
+    suspend fun clearAccount(accountId: String) = dao.deleteMutationsForAccount(accountId)
+}
+
 internal class OfflineSnapshotStore(
     private val dao: OfflineSnapshotDao,
     private val cipher: AtRestCipher,
@@ -209,17 +363,22 @@ object MadarOfflineCache {
     @Volatile
     private var database: MadarOfflineDatabase? = null
 
+    @Volatile
+    private var applicationContext: Context? = null
+
     private val cipher: AtRestCipher by lazy { AndroidKeystoreAesGcmCipher(CACHE_KEY_ALIAS) }
 
     fun initialize(context: Context) {
+        val appContext = context.applicationContext
+        applicationContext = appContext
         if (database != null) return
         synchronized(this) {
             if (database != null) return
             database = Room.databaseBuilder(
-                context.applicationContext,
+                appContext,
                 MadarOfflineDatabase::class.java,
                 DATABASE_NAME,
-            ).build()
+            ).addMigrations(OFFLINE_DATABASE_MIGRATION_1_2).build()
         }
     }
 
@@ -253,6 +412,35 @@ object MadarOfflineCache {
 
     suspend fun clearAccount(accountId: String) {
         database?.offlineSnapshotDao()?.deleteAccount(accountId)
+        database?.offlineSnapshotDao()?.deleteMutationsForAccount(accountId)
+    }
+
+    internal suspend fun enqueueMutation(payload: OfflineMutationPayload) {
+        val dao = requireNotNull(database) {
+            "Madar offline cache was not initialized."
+        }.offlineSnapshotDao()
+        OfflineMutationStore(dao, cipher, SupabaseClientProvider.json).enqueue(payload)
+        applicationContext?.let(MadarOfflineSyncScheduler::requestImmediateRefresh)
+    }
+
+    internal suspend fun pendingMutations(
+        accountId: String,
+        role: String,
+    ): List<OfflineMutationRecord> {
+        val dao = database?.offlineSnapshotDao() ?: return emptyList()
+        return OfflineMutationStore(dao, cipher, SupabaseClientProvider.json).pending(accountId, role)
+    }
+
+    internal suspend fun completeMutation(id: String) {
+        database?.offlineSnapshotDao()?.deleteMutation(id)
+    }
+
+    internal suspend fun retryMutation(id: String) {
+        database?.offlineSnapshotDao()?.incrementMutationAttempt(id)
+    }
+
+    internal suspend fun failMutation(id: String, errorCode: String) {
+        database?.offlineSnapshotDao()?.failMutation(id, errorCode.take(80))
     }
 
     internal fun isConnectivityFailure(error: Throwable): Boolean {
