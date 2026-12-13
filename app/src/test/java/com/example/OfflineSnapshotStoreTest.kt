@@ -170,12 +170,17 @@ class OfflineSnapshotStoreTest {
             createdAtMillis = 100L,
             threadId = "thread-a",
             body = "رسالة خاصة",
+            fileName = "report.pdf",
+            mimeType = "application/pdf",
+            fileContentBase64 = "c2Vuc2l0aXZlLWZpbGU=",
         )
 
         store.enqueue(payload)
 
         val stored = dao.pendingMutations("parent-a", "PARENT").single()
-        assertFalse(stored.encryptedPayload.decodeToString().contains("رسالة خاصة"))
+        val storedText = stored.encryptedPayload.decodeToString()
+        assertFalse(storedText.contains("رسالة خاصة"))
+        assertFalse(storedText.contains("c2Vuc2l0aXZlLWZpbGU="))
         assertEquals(payload, store.pending("parent-a", "PARENT").single().payload)
         assertTrue(store.pending("parent-b", "PARENT").isEmpty())
         assertTrue(store.pending("parent-a", "STUDENT").isEmpty())
@@ -199,6 +204,25 @@ class OfflineSnapshotStoreTest {
         store.fail(payload.id, "NO_PERMISSION")
 
         assertTrue(store.pending("student-a", "STUDENT").isEmpty())
+    }
+
+    @Test
+    fun `clearing an account removes its encrypted queued writes`() = runBlocking {
+        val dao = MemoryDao()
+        val store = OfflineMutationStore(dao, FakeCipher(), Json)
+        val payload = OfflineMutationPayload(
+            id = "00000000-0000-0000-0000-000000000003",
+            accountId = "parent-a",
+            role = "PARENT",
+            operationType = MadarOfflineOutbox.OP_MARK_NOTIFICATION_READ,
+            createdAtMillis = 300L,
+            notificationId = "notification-a",
+        )
+
+        store.enqueue(payload)
+        store.clearAccount("parent-a")
+
+        assertTrue(store.pending("parent-a", "PARENT").isEmpty())
     }
 
     @Test
