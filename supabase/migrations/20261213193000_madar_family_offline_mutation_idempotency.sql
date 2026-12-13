@@ -280,7 +280,10 @@ BEGIN
     END IF;
     IF p_storage_path IS NULL
        OR position('..' in p_storage_path) > 0
+       OR p_storage_path ~ '\\'
+       OR p_storage_path ~* '^[a-z]+://'
        OR array_length(string_to_array(p_storage_path, '/'), 1) <> 4
+       OR char_length(trim(COALESCE(p_file_name, ''))) = 0
        OR split_part(p_storage_path, '/', 1) <> v_fs_id::text
        OR split_part(p_storage_path, '/', 2) <> p_homework_id::text
        OR split_part(p_storage_path, '/', 3) <> v_uid::text

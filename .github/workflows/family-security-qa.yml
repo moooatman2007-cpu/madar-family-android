@@ -33,6 +33,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes postgresql-client
 
+      - name: Apply the offline mutation idempotency migration to the test database
+        shell: bash
+        run: |
+          psql "$SUPABASE_TEST_DB_URL" \
+            --no-psqlrc \
+            --set ON_ERROR_STOP=1 \
+            --file supabase/migrations/20261213193000_madar_family_offline_mutation_idempotency.sql
+
       - name: Run Family RLS, identity, storage, messaging, and idempotency QA
         shell: bash
         run: |
