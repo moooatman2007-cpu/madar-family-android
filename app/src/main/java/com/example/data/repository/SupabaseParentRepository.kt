@@ -526,34 +526,43 @@ class SupabaseParentRepository : ParentDataRepository {
     }
 
     /** Loads only the active, parent-authorized thread. Message history and reactions are fetched concurrently. */
+    /** Loads the active, parent-authorized thread and reads message data concurrently. */
     suspend fun getMessageThread(threadId: String): MessageThread? {
         if (!SupabaseClientProvider.isConfigured || threadId.isBlank()) return null
 
         return try {
-            val threadDto = client.postgrest.rpc(
-                function = "get_parent_message_threads",
-                parameters = buildJsonObject {},
-            ).decodeList<MessageThreadDto>().firstOrNull { it.threadId == threadId } ?: return null
-
-            val (messages, reactionRows) = coroutineScope {
-                val messagesRequest = async {
+            val (threadRows, messageResult, reactionResult) = coroutineScope {
+                val threadRequest = async {
                     client.postgrest.rpc(
-                        function = "get_family_thread_messages",
-                        parameters = buildJsonObject {
-                            put("p_thread_id", threadId)
-                            put("p_limit", 50)
-                            put("p_offset", 0)
-                        },
-                    ).decodeList<FamilyMessageDto>()
+                        function = "get_parent_message_threads",
+                        parameters = buildJsonObject {},
+                    ).decodeList<MessageThreadDto>()
+                }
+                val messagesRequest = async {
+                    runCatching {
+                        client.postgrest.rpc(
+                            function = "get_family_thread_messages",
+                            parameters = buildJsonObject {
+                                put("p_thread_id", threadId)
+                                put("p_limit", 50)
+                                put("p_offset", 0)
+                            },
+                        ).decodeList<FamilyMessageDto>()
+                    }
                 }
                 val reactionsRequest = async {
-                    client.postgrest.rpc(
-                        function = "get_family_thread_message_reactions",
-                        parameters = buildJsonObject { put("p_thread_id", threadId) },
-                    ).decodeList<FamilyMessageReactionDto>()
+                    runCatching {
+                        client.postgrest.rpc(
+                            function = "get_family_thread_message_reactions",
+                            parameters = buildJsonObject { put("p_thread_id", threadId) },
+                        ).decodeList<FamilyMessageReactionDto>()
+                    }
                 }
-                messagesRequest.await() to reactionsRequest.await()
+                Triple(threadRequest.await(), messagesRequest.await(), reactionsRequest.await())
             }
+            val threadDto = threadRows.firstOrNull { it.threadId == threadId } ?: return null
+            val messages = messageResult.getOrThrow()
+            val reactionRows = reactionResult.getOrDefault(emptyList())
             val reactionsByMessage = reactionRows.groupBy { it.messageId }.mapValues { (_, rows) ->
                 rows.map { MessageReaction(it.reaction, it.reactionCount, it.reactedByMe) }
             }
@@ -565,7 +574,6 @@ class SupabaseParentRepository : ParentDataRepository {
             )
         } catch (error: Throwable) {
             if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
-            // Preserve the last encrypted inbox snapshot when the network is unavailable.
             val cached = getMessageThreads(null)
             (cached as? ScreenUiState.Success)?.data?.firstOrNull { it.id == threadId }
         }

@@ -19,6 +19,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.util.UUID
 
 data class ParentDashboardUiState(
@@ -729,6 +730,7 @@ class ParentDataViewModel(
     /** Refreshes one open conversation without reloading the entire parent dashboard. */
     private var activeMessageRealtimeThreadId: String? = null
     private var messageRealtimeJob: Job? = null
+    private var messageThreadRefreshJob: Job? = null
 
     private fun updateMessageThread(threadId: String, transform: (MessageThread) -> MessageThread) {
         _uiState.update { current ->
@@ -762,7 +764,10 @@ class ParentDataViewModel(
 
     fun refreshMessageThread(threadId: String) {
         val repo = repository as? SupabaseParentRepository ?: return
-        viewModelScope.launch {
+        messageThreadRefreshJob?.cancel()
+        messageThreadRefreshJob = viewModelScope.launch {
+            // Coalesce paired message/reaction Realtime events into one lightweight refresh.
+            delay(100)
             runCatching { repo.getMessageThread(threadId) }.onSuccess { refreshed ->
                 if (refreshed == null) return@onSuccess
                 updateMessageThread(threadId) { current ->

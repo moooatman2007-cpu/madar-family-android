@@ -16,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.util.UUID
 
 data class StudentNotificationSettingsState(
@@ -498,6 +499,7 @@ class StudentDataViewModel(
 
     private var activeMessageRealtimeThreadId: String? = null
     private var messageRealtimeJob: Job? = null
+    private var messageThreadRefreshJob: Job? = null
 
     private fun updateMessageThread(threadId: String, transform: (MessageThread) -> MessageThread) {
         _uiState.update { current ->
@@ -531,7 +533,10 @@ class StudentDataViewModel(
 
     fun refreshMessageThread(threadId: String) {
         val repo = repository as? SupabaseStudentRepository ?: return
-        viewModelScope.launch {
+        messageThreadRefreshJob?.cancel()
+        messageThreadRefreshJob = viewModelScope.launch {
+            // Coalesce message and reaction notifications to reduce redundant reads.
+            delay(100)
             repo.getMessageThread(threadId)
                 .onSuccess { refreshed ->
                     if (refreshed == null) {
@@ -549,7 +554,6 @@ class StudentDataViewModel(
                     }
                 }
                 .onFailure {
-                    // A transient network failure does not revoke already-authorized cached access.
                     _uiState.update { current ->
                         if (current.messageThreads is ScreenUiState.Success &&
                             current.messageThreads.data.any { it.id == threadId }
