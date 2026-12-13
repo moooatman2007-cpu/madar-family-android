@@ -792,6 +792,11 @@ fun RecoverAccountScreen(
                 style = MaterialTheme.typography.headlineSmall,
                 color = ext.navyHeading,
             )
+            Text(
+                text = "سنرسل رمز تحقق إلى بريدك المسجل. بعد تأكيده يمكنك إنشاء كلمة مرور جديدة.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             MadarCard {
                 MadarTextField(
                     value = authState.identifier,
@@ -808,7 +813,7 @@ fun RecoverAccountScreen(
                 )
             }
             MadarPrimaryButton(
-                text = "إرسال رابط أو رمز الاستعادة",
+                text = "إرسال رمز استعادة كلمة المرور",
                 onClick = onSubmit,
                 isLoading = authState.isSubmitting,
                 tag = "recover_submit_button",

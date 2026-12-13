@@ -388,7 +388,7 @@ class ParentSessionViewModel(
                 password = "",
                 otpCode = "",
                 pendingVerificationEmail = email,
-                requiresPasswordSetup = true,
+                requiresPasswordSetup = false,
                 otpVerified = false,
                 isSubmitting = true,
                 feedbackTitle = null,
@@ -514,30 +514,64 @@ class ParentSessionViewModel(
         }
     }
 
-    fun submitRecoverAccount() {
-        val current = _authState.value
-        if (current.identifier.isBlank()) {
+    fun submitRecoverAccount(onOtpRequested: () -> Unit = {}) {
+        val email = _authState.value.identifier.trim().lowercase()
+        if (email.isBlank() || !email.contains("@")) {
             _authState.update {
                 it.copy(
-                    feedbackTitle = "أدخل البريد أو الجوال",
-                    feedbackMessage = "يرجى إدخال البريد الإلكتروني أو رقم الجوال لاستعادة الحساب.",
+                    feedbackTitle = "أدخل البريد الإلكتروني",
+                    feedbackMessage = "أدخل البريد المسجل بالحساب لإرسال رمز استعادة كلمة المرور.",
                 )
             }
             return
         }
+
+        _authState.update {
+            it.copy(
+                identifier = email,
+                password = "",
+                otpCode = "",
+                pendingVerificationEmail = email,
+                requiresPasswordSetup = true,
+                otpVerified = false,
+                isSubmitting = true,
+                feedbackTitle = null,
+                feedbackMessage = null,
+            )
+        }
         viewModelScope.launch {
-            _authState.update { it.copy(isSubmitting = true) }
-            val result = authContract.requestPasswordReset(current.identifier)
-            val msg = when (result) {
-                is ScreenUiState.DataUnavailable -> result.title to result.description
-                else -> "تمت المحاولة" to "واجهة الاستعادة جاهزة للربط."
-            }
-            _authState.update {
-                it.copy(
-                    isSubmitting = false,
-                    feedbackTitle = msg.first,
-                    feedbackMessage = msg.second,
-                )
+            when (val result = authContract.resendOtpCode(email)) {
+                is ScreenUiState.Success -> {
+                    _authState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            feedbackTitle = "تم إرسال رمز الاستعادة",
+                            feedbackMessage = "أدخل رمز التحقق المرسل إلى $email، ثم اختر كلمة مرور جديدة لا تقل عن 8 أحرف.",
+                        )
+                    }
+                    onOtpRequested()
+                }
+                is ScreenUiState.Error -> _authState.update {
+                    it.copy(
+                        isSubmitting = false,
+                        feedbackTitle = result.title,
+                        feedbackMessage = result.description,
+                    )
+                }
+                is ScreenUiState.DataUnavailable -> _authState.update {
+                    it.copy(
+                        isSubmitting = false,
+                        feedbackTitle = result.title,
+                        feedbackMessage = result.description,
+                    )
+                }
+                else -> _authState.update {
+                    it.copy(
+                        isSubmitting = false,
+                        feedbackTitle = "تعذر إرسال رمز الاستعادة",
+                        feedbackMessage = "تعذر إرسال الرمز الآن. تحقق من البريد وحاول مرة أخرى.",
+                    )
+                }
             }
         }
     }
