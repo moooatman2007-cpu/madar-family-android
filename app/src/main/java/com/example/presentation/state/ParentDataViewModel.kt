@@ -813,7 +813,7 @@ class ParentDataViewModel(
         if (attachment == null || attachment.isAllowed()) {
             _uiState.update { it.copy(selectedMessageAttachment = attachment, messagingBlockedNotice = null) }
         } else {
-            _uiState.update { it.copy(messagingBlockedNotice = "نوع الملف أو حجمه غير مسموح. الحد الأقصى 5 ميجابايت.") }
+            _uiState.update { it.copy(messagingBlockedNotice = "نوع الملف أو حجمه غير مسموح. الحد الأقصى 15 ميجابايت.") }
         }
     }
 
