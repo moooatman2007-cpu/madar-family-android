@@ -536,7 +536,7 @@ class SupabaseParentRepository : ParentDataRepository {
     suspend fun getMessageThread(threadId: String): MessageThread? {
         if (!SupabaseClientProvider.isConfigured || threadId.isBlank()) return null
 
-        return when (val state = getMessageThreads()) {
+        return when (val state = getMessageThreads(null)) {
             is ScreenUiState.Success -> {
                 val thread = state.data.firstOrNull { it.id == threadId } ?: return null
                 if (!state.isPartial) {
