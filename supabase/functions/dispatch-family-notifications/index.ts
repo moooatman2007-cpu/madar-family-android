@@ -94,12 +94,75 @@ async function getFcmAccessToken(sa: ServiceAccount): Promise<string> {
   return tokenJson.access_token;
 }
 
-function stringifyDataValues(data: Record<string, unknown> | undefined): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (!data) return out;
-  for (const [k, v] of Object.entries(data)) {
-    if (v !== undefined && v !== null) out[k] = String(v);
+function isUuid(value: unknown): value is string {
+  return typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+function buildNotificationDeepLink(data: Record<string, unknown> | undefined): string | null {
+  if (!data) return null;
+  const role = String(data.recipient_role ?? "").toUpperCase();
+  const destination = String(data.destination ?? "").toUpperCase();
+  const studentId = data.family_student_id;
+  const teacherId = data.teacher_id;
+  const threadId = data.thread_id;
+
+  if (role === "PARENT") {
+    switch (destination) {
+      case "ATTENDANCE":
+        return isUuid(studentId) ? `madar://parent/attendance/${studentId}` : "madar://parent/notifications";
+      case "HOMEWORK":
+        return "madar://parent/homework";
+      case "EXAMS":
+        return isUuid(studentId) ? `madar://parent/exams/${studentId}` : "madar://parent/notifications";
+      case "ANNOUNCEMENTS":
+        return "madar://parent/announcements";
+      case "PAYMENTS":
+        return "madar://parent/payments";
+      case "TEACHER_DETAILS":
+        if (isUuid(threadId)) return `madar://parent/messages/${threadId}`;
+        if (isUuid(studentId) && isUuid(teacherId)) return `madar://parent/teacher/${studentId}/${teacherId}`;
+        return "madar://parent/messages";
+      default:
+        return "madar://parent/notifications";
+    }
   }
+
+  if (role === "STUDENT") {
+    switch (destination) {
+      case "ATTENDANCE":
+        return "madar://student/attendance";
+      case "HOMEWORK":
+        return "madar://student/homework";
+      case "EXAMS":
+        return "madar://student/exams";
+      case "ANNOUNCEMENTS":
+        return "madar://student/announcements";
+      case "TEACHER_DETAILS":
+        if (isUuid(threadId)) return `madar://student/messages/${threadId}`;
+        if (isUuid(teacherId)) return `madar://student/teacher/${teacherId}`;
+        return "madar://student/messages";
+      default:
+        return "madar://student/notifications";
+    }
+  }
+
+  return null;
+}
+
+function stringifyDataValues(
+  data: Record<string, unknown> | undefined,
+  notificationId?: string,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (data) {
+    for (const [k, v] of Object.entries(data)) {
+      if (v !== undefined && v !== null && typeof v !== "object") out[k] = String(v);
+    }
+  }
+  if (notificationId) out.notification_id = notificationId;
+  const deepLink = buildNotificationDeepLink(data);
+  if (deepLink) out.deep_link = deepLink;
   return out;
 }
 
@@ -232,7 +295,7 @@ Deno.serve(async (req: Request) => {
               title: item.payload?.title ?? "مدار للأسرة",
               body: item.payload?.body ?? "",
             },
-            data: stringifyDataValues(item.payload?.data),
+            data: stringifyDataValues(item.payload?.data, item.payload?.notification_id ?? item.family_notification_id),
             android: {
               priority: "HIGH",
               notification: {
