@@ -390,6 +390,12 @@ data class NotificationItem(
     val destination: NotificationDestination,
 )
 
+data class MessageReaction(
+    val emoji: String,
+    val count: Int,
+    val reactedByMe: Boolean,
+)
+
 data class ChatMessage(
     val id: String,
     /** True when this message was sent by the currently signed-in family participant. */
@@ -401,6 +407,8 @@ data class ChatMessage(
     val deliveryStatusLabel: String? = null,
     /** PARENT, STUDENT, or TEACHER; retained so family members see who sent each message. */
     val senderRole: String = if (senderIsParent) "PARENT" else "TEACHER",
+    val attachmentMimeType: String? = null,
+    val reactions: List<MessageReaction> = emptyList(),
 )
 
 data class MessageAttachment(
@@ -410,13 +418,19 @@ data class MessageAttachment(
     val content: ByteArray,
 ) {
     fun isAllowed(): Boolean =
-        mimeType in ALLOWED_MIME_TYPES &&
+        mimeType.lowercase() in ALLOWED_MIME_TYPES &&
             byteSize in 1..MAX_BYTES &&
             content.size == byteSize
 
+    val isAudio: Boolean get() = mimeType.lowercase().startsWith("audio/")
+
     companion object {
-        const val MAX_BYTES = 5_242_880
-        val ALLOWED_MIME_TYPES = setOf("image/jpeg", "image/png", "image/webp", "application/pdf")
+        const val MAX_BYTES = 15_728_640
+        val ALLOWED_MIME_TYPES = setOf(
+            "image/jpeg", "image/png", "image/webp", "application/pdf",
+            "audio/mp4", "audio/aac", "audio/ogg", "audio/webm",
+            "audio/mpeg", "audio/3gpp", "audio/amr",
+        )
     }
 }
 
