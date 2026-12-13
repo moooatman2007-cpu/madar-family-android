@@ -62,7 +62,7 @@ class SupabaseAuthRepository : AuthContract {
                 .rpc("get_my_madar_account_context")
                 .decodeList<AccountContextDto>()
         }
-        snapshot.value.firstOrNull()
+        return snapshot.value.firstOrNull()
     }
 
     suspend fun switchActiveRole(targetRole: AccountRole): ScreenUiState<VerifiedAccountSession> {
