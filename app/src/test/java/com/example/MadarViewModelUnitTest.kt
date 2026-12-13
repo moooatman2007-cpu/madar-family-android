@@ -105,6 +105,13 @@ class MadarViewModelUnitTest {
         assertTrue(vm.uiState.value.children is ScreenUiState.Loading)
         assertEquals(null, vm.uiState.value.selectedChild)
         assertTrue(vm.uiState.value.allTeachers.isEmpty())
+
+        // A late manual refresh after logout must use the unconfigured repository,
+        // never the previous parent's cached preview or authenticated repository.
+        vm.refresh()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.parentAccount is ScreenUiState.DataUnavailable)
+        assertTrue(vm.uiState.value.children is ScreenUiState.Empty)
     }
 
     @Test
