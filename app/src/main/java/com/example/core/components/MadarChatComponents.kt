@@ -204,7 +204,9 @@ fun MadarChatMessageBubble(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = if (message.attachmentPath.isNullOrBlank()) "المرفق غير متاح" else if (isVoice) "اضغط للاستماع" else "اضغط لفتح المرفق",
+                            text = if (message.attachmentPath.isNullOrBlank()) {
+                                message.deliveryStatusLabel?.takeIf { it.contains("إرسال") || it.contains("الحفظ") } ?: "المرفق غير متاح"
+                            } else if (isVoice) "اضغط للاستماع" else "اضغط لفتح المرفق",
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isOwn) ownContentColor.copy(alpha = 0.72f)
                             else MaterialTheme.colorScheme.onSurfaceVariant,
