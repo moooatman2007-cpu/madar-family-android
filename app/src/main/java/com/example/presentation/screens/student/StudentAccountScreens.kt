@@ -83,14 +83,6 @@ fun StudentJoinTeacherScreen(
     val ext = MadarThemeTokens.colors
     val context = LocalContext.current
     var scannerNotice by remember { mutableStateOf<String?>(null) }
-    val scanner = remember(context) {
-        GmsBarcodeScanning.getClient(
-            context,
-            GmsBarcodeScannerOptions.Builder()
-                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                .build(),
-        )
-    }
     val result = uiState.joinCodeResult
 
     Scaffold(
@@ -151,7 +143,15 @@ fun StudentJoinTeacherScreen(
                         MadarOutlinedButton(
                             text = "مسح QR",
                             onClick = {
-                                scanner.startScan()
+                                // Create the Google Play scanner only on demand. This keeps
+                                // screen composition independent from Google Play Services,
+                                // including Robolectric UI tests and devices before first use.
+                                GmsBarcodeScanning.getClient(
+                                    context,
+                                    GmsBarcodeScannerOptions.Builder()
+                                        .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                                        .build(),
+                                ).startScan()
                                     .addOnSuccessListener { barcode ->
                                         val raw = barcode.rawValue.orEmpty().trim()
                                         val uri = runCatching { Uri.parse(raw) }.getOrNull()
