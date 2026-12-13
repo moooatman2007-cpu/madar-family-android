@@ -600,6 +600,8 @@ fun StudentMessageThreadScreen(
     onClearAttachmentUrl: () -> Unit,
     onDismissBlockedNotice: () -> Unit,
     onToggleReaction: (String, String) -> Unit,
+    onStartRealtime: (String) -> Unit,
+    onStopRealtime: (String) -> Unit,
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -633,10 +635,14 @@ fun StudentMessageThreadScreen(
 
     LaunchedEffect(threadId) {
         onRefreshThread(threadId)
+        onStartRealtime(threadId)
         while (true) {
-            delay(5_000)
+            delay(30_000)
             onRefreshThread(threadId)
         }
+    }
+    DisposableEffect(threadId) {
+        onDispose { onStopRealtime(threadId) }
     }
     val context = LocalContext.current
     val recorder = remember(context) { MadarVoiceRecorder(context) }
