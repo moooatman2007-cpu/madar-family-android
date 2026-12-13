@@ -53,11 +53,14 @@ data class StudentDashboardUiState(
     val notificationSettings: StudentNotificationSettingsState = StudentNotificationSettingsState(),
     val joinCodeInput: String = "",
     val joinCodeResult: LinkCodePreviewResult? = null,
+    val isEvaluatingJoinCode: Boolean = false,
+    val isJoiningTeacher: Boolean = false,
     val messagingBlockedNotice: String? = null,
     val selectedMessageAttachment: MessageAttachment? = null,
     val isSendingMessage: Boolean = false,
     val attachmentUrlToOpen: String? = null,
     val submissionBlockedNotice: String? = null,
+    val isSubmittingHomework: Boolean = false,
 ) {
     val unreadNotificationsCount: Int
         get() = (notifications as? ScreenUiState.Success)?.data?.count { !it.isRead && !it.isArchived } ?: 0
@@ -296,24 +299,99 @@ class StudentDataViewModel(
     }
 
     fun evaluateJoinCode(codeOverride: String? = null) {
-        val code = codeOverride ?: _uiState.value.joinCodeInput
+        val code = (codeOverride ?: _uiState.value.joinCodeInput).trim()
+        if (code.isBlank() || _uiState.value.isEvaluatingJoinCode || _uiState.value.isJoiningTeacher) return
+        _uiState.update {
+            it.copy(joinCodeInput = code, joinCodeResult = null, isEvaluatingJoinCode = true)
+        }
         viewModelScope.launch {
             val result = repository.evaluateTeacherJoinCode(code)
             _uiState.update {
-                it.copy(joinCodeInput = code, joinCodeResult = result)
+                it.copy(joinCodeInput = code, joinCodeResult = result, isEvaluatingJoinCode = false)
             }
         }
     }
 
-    fun attemptSubmitHomework(task: HomeworkTask) {
+    fun joinTeacher() {
+        val current = _uiState.value
+        if (current.isJoiningTeacher || current.joinCodeResult?.validationState != LinkCodeValidationState.VALID) return
+        val repo = repository as? SupabaseStudentRepository
+        if (repo == null) {
+            _uiState.update {
+                it.copy(joinCodeResult = it.joinCodeResult?.copy(
+                    validationState = LinkCodeValidationState.INVALID,
+                    message = "الانضمام الفعلي يتطلب حساب طالب متصلًا بالخادم.",
+                ))
+            }
+            return
+        }
+        val code = current.joinCodeInput.trim()
+        val previous = current.joinCodeResult
+        _uiState.update { it.copy(isJoiningTeacher = true) }
+        viewModelScope.launch {
+            repo.redeemTeacherJoinCode(code)
+                .onSuccess { outcome ->
+                    _uiState.update {
+                        it.copy(
+                            isJoiningTeacher = false,
+                            joinCodeResult = outcome.copy(
+                                teacherName = previous?.teacherName,
+                                subjectName = previous?.subjectName,
+                            ),
+                        )
+                    }
+                    if (outcome.validationState == LinkCodeValidationState.LINK_SUCCESS) refresh()
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            isJoiningTeacher = false,
+                            joinCodeResult = previous?.copy(
+                                validationState = LinkCodeValidationState.INVALID,
+                                message = error.message ?: "تعذر إكمال الانضمام. حاول مرة أخرى.",
+                            ),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun attemptSubmitHomework(task: HomeworkTask, attachment: MessageAttachment) {
+        if (_uiState.value.isSubmittingHomework) return
+        val repo = repository as? SupabaseStudentRepository
+        if (repo == null) {
+            _uiState.update { it.copy(submissionBlockedNotice = "تسليم الواجب متاح للحسابات المتصلة بالخادم فقط.") }
+            return
+        }
+        if (!attachment.isAllowed()) {
+            _uiState.update {
+                it.copy(submissionBlockedNotice = "نوع الملف أو حجمه غير مسموح. اختر PDF أو صورة بحجم لا يتجاوز 5 ميجابايت.")
+            }
+            return
+        }
         _uiState.update {
-            it.copy(
-                submissionBlockedNotice = if (task.supportsSubmission) {
-                    "جاهز لرفع تسليم «${task.title}»."
-                } else {
-                    "خدمة رفع وتسليم الواجبات إلكترونيًا غير مفعلة بعد بالخلفية المعتمدة. لا يتم إرسال ملفات وهمية في وضع الواجهة الأمامية."
-                },
-            )
+            it.copy(isSubmittingHomework = true, submissionBlockedNotice = "جارٍ رفع الملف وتسجيل تسليم الواجب...")
+        }
+        viewModelScope.launch {
+            val result = repo.submitHomework(task.id, attachment)
+            if (result.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        isSubmittingHomework = false,
+                        submissionBlockedNotice = "تم رفع الملف وتسجيل تسليم «${task.title}» بنجاح.",
+                    )
+                }
+                refresh()
+            } else {
+                val reason = result.exceptionOrNull()?.message
+                _uiState.update {
+                    it.copy(
+                        isSubmittingHomework = false,
+                        submissionBlockedNotice = reason?.takeIf { it.isNotBlank() }
+                            ?: "تعذر تسليم الواجب. تحقق من الاتصال وحاول مرة أخرى.",
+                    )
+                }
+            }
         }
     }
 

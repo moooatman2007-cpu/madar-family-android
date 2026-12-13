@@ -52,7 +52,7 @@ class SupabaseStudentRepository(
                 trackingStatus = if (dto.pendingHomeworkCount > 0) TrackingStatus.NEW_UPDATES else TrackingStatus.ON_TRACK,
                 teachersCount = dto.teachersCount,
                 pendingHomeworkCount = dto.pendingHomeworkCount,
-                upcomingExamsCount = 0,
+                upcomingExamsCount = client.postgrest.rpc("get_student_upcoming_exam_count").decodeAs<Int>(),
                 todayAttendanceLabel = attLabel,
                 isPreviewMode = false,
             ),
@@ -217,10 +217,10 @@ class SupabaseStudentRepository(
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
         val rows = client.postgrest.rpc(
-            function = "get_student_recitations",
-            parameters = buildJsonObject { put("p_limit", 30); put("p_offset", 0) },
-        ).decodeList<RecitationDto>()
-        if (rows.isEmpty()) return ScreenUiState.Empty("لا توجد تقارير", "ستظهر ملاحظات التسميع والتقارير هنا.")
+            function = "get_student_academic_reports",
+            parameters = buildJsonObject { put("p_limit", 50); put("p_offset", 0) },
+        ).decodeList<MonthlyReportDto>()
+        if (rows.isEmpty()) return ScreenUiState.Empty("لا توجد تقارير شهرية", "ستظهر هنا التقارير التي ينشرها معلموك لحسابك.")
         ScreenUiState.Success(
             rows.map { dto ->
                 AcademicReport(
@@ -230,13 +230,11 @@ class SupabaseStudentRepository(
                     teacherId = dto.teacherId,
                     teacherName = dto.teacherName,
                     subjectName = dto.subjectName ?: "مادة دراسية",
-                    category = ReportCategory.PROGRESS,
-                    periodLabel = dto.title,
-                    reportDateLabel = dto.recitationDate,
-                    summaryText = dto.note?.ifBlank { dto.content } ?: dto.content,
-                    highlights = listOfNotNull(
-                        if (dto.score != null && dto.maxScore != null) "الدرجة" to "${dto.score} / ${dto.maxScore}" else null,
-                    ),
+                    category = ReportCategory.MONTHLY,
+                    periodLabel = "تقرير شهر ${dto.reportMonth.toString().padStart(2, '0')}/${dto.reportYear}",
+                    reportDateLabel = dto.createdAt.take(10),
+                    summaryText = dto.teacherNote.ifBlank { "لم يضف المعلم ملاحظة مكتوبة لهذا التقرير." },
+                    highlights = emptyList(),
                     supportsExport = false,
                 )
             },
@@ -333,11 +331,128 @@ class SupabaseStudentRepository(
         }
     }
 
-    override suspend fun evaluateTeacherJoinCode(code: String): LinkCodePreviewResult =
-        LinkCodePreviewResult(
-            validationState = LinkCodeValidationState.NEEDS_APPROVAL,
-            message = "ربط مدرس جديد يتم عبر كود الدعوة في حساب ولي الأمر، وبعدها يظهر المعلم تلقائياً في حساب الطالب.",
-        )
+    override suspend fun evaluateTeacherJoinCode(code: String): LinkCodePreviewResult {
+        if (code.isBlank()) {
+            return LinkCodePreviewResult(LinkCodeValidationState.INVALID, message = "أدخل كود دعوة المعلم أولاً.")
+        }
+        if (!SupabaseClientProvider.isConfigured) {
+            return LinkCodePreviewResult(LinkCodeValidationState.INVALID, message = "الاتصال بالخادم غير متاح حاليًا.")
+        }
+        return runCatching {
+            val row = client.postgrest.rpc(
+                function = "preview_student_teacher_invitation",
+                parameters = buildJsonObject { put("p_code", code.trim()) },
+            ).decodeList<StudentTeacherInvitationPreviewDto>().firstOrNull()
+                ?: return@runCatching LinkCodePreviewResult(
+                    LinkCodeValidationState.INVALID,
+                    message = "لم يتم العثور على دعوة بهذا الكود.",
+                )
+            val state = when {
+                row.valid -> LinkCodeValidationState.VALID
+                row.errorCode.equals("EXPIRED", true) || row.errorCode.equals("INVITATION_EXPIRED", true) ->
+                    LinkCodeValidationState.EXPIRED
+                row.errorCode.equals("ALREADY_LINKED", true) || row.errorCode.equals("ALREADY_USED", true) ->
+                    LinkCodeValidationState.ALREADY_LINKED
+                else -> LinkCodeValidationState.INVALID
+            }
+            LinkCodePreviewResult(
+                validationState = state,
+                teacherName = row.teacherName,
+                subjectName = row.subjectName,
+                message = when (state) {
+                    LinkCodeValidationState.VALID -> "الدعوة صالحة. راجع اسم المعلم ثم أكد الانضمام."
+                    LinkCodeValidationState.EXPIRED -> "انتهت صلاحية الدعوة. اطلب من المعلم إنشاء كود جديد."
+                    LinkCodeValidationState.ALREADY_LINKED -> "هذا المعلم مرتبط بحسابك بالفعل أو سبق استخدام الدعوة."
+                    else -> if (row.errorCode.equals("RATE_LIMITED", true))
+                        "تم إيقاف المحاولات مؤقتًا لكثرة الأكواد غير الصحيحة. حاول لاحقًا."
+                    else "الكود غير صحيح أو لم يعد نشطًا."
+                },
+                familyStudentId = row.familyStudentId,
+            )
+        }.getOrElse { error ->
+            LinkCodePreviewResult(
+                LinkCodeValidationState.INVALID,
+                message = error.message?.takeIf { it.isNotBlank() }
+                    ?: "تعذر التحقق من الكود. تحقق من الاتصال وحاول مرة أخرى.",
+            )
+        }
+    }
+
+    suspend fun redeemTeacherJoinCode(code: String): Result<LinkCodePreviewResult> = runCatching {
+        val response = client.postgrest.rpc(
+            function = "redeem_student_teacher_invitation",
+            parameters = buildJsonObject { put("p_code", code.trim()) },
+        ).decodeList<RedeemLinkResultDto>().firstOrNull()
+            ?: error("لم يؤكد الخادم عملية الانضمام.")
+        if (response.success) {
+            LinkCodePreviewResult(
+                validationState = LinkCodeValidationState.LINK_SUCCESS,
+                message = "تم ربط حسابك بالمعلم بنجاح. ستظهر بياناته ضمن قائمة مدرسيك.",
+                familyStudentId = response.familyStudentId,
+                studentTeacherLinkId = response.studentTeacherLinkId,
+            )
+        } else {
+            val state = when (response.errorCode?.uppercase()) {
+                "EXPIRED" -> LinkCodeValidationState.EXPIRED
+                "ALREADY_LINKED", "ALREADY_USED" -> LinkCodeValidationState.ALREADY_LINKED
+                else -> LinkCodeValidationState.INVALID
+            }
+            LinkCodePreviewResult(
+                validationState = state,
+                message = response.errorMessage ?: "لم يتم قبول الدعوة. تحقق من الكود وحاول مرة أخرى.",
+                familyStudentId = response.familyStudentId,
+            )
+        }
+    }
+
+    suspend fun submitHomework(homeworkId: String, attachment: MessageAttachment): Result<String> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
+        }
+        return runCatching {
+            require(attachment.isAllowed()) { "نوع الملف أو حجمه غير مسموح. الحد الأقصى 5 ميجابايت." }
+            val userId = client.auth.currentUserOrNull()?.id ?: error("انتهت جلسة الطالب. سجل الدخول مرة أخرى.")
+            val extension = when (attachment.mimeType) {
+                "image/jpeg" -> "jpg"
+                "image/png" -> "png"
+                "image/webp" -> "webp"
+                "application/pdf" -> "pdf"
+                else -> error("نوع الملف غير مدعوم.")
+            }
+            val safeName = attachment.fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100)
+                .ifBlank { "submission" }
+            val storagePath = "$boundStudentId/$homeworkId/$userId/${System.currentTimeMillis()}_$safeName.$extension"
+            val bucket = client.storage.from("family-homework-submissions")
+            bucket.upload(storagePath, attachment.content)
+            try {
+                client.postgrest.rpc(
+                    function = "submit_student_homework",
+                    parameters = buildJsonObject {
+                        put("p_homework_id", homeworkId)
+                        put("p_storage_path", storagePath)
+                        put("p_file_name", attachment.fileName.take(255))
+                        put("p_mime_type", attachment.mimeType)
+                        put("p_byte_size", attachment.byteSize)
+                    },
+                ).decodeAs<String>()
+            } catch (error: Throwable) {
+                runCatching { bucket.delete(storagePath) }
+                throw error
+            }
+        }
+    }
+
+    suspend fun createSignedHomeworkSubmissionUrl(storagePath: String): Result<String> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
+        }
+        return runCatching {
+            client.storage.from("family-homework-submissions").createSignedUrl(
+                storagePath,
+                expiresIn = 5.minutes,
+            )
+        }
+    }
 
     suspend fun sendMessage(
         threadId: String,

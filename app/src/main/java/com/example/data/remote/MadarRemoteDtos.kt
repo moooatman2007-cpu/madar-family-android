@@ -299,6 +299,16 @@ data class PendingLinkDto(
 )
 
 @Serializable
+data class StudentTeacherInvitationPreviewDto(
+    val valid: Boolean,
+    @SerialName("error_code") val errorCode: String? = null,
+    @SerialName("family_student_id") val familyStudentId: String? = null,
+    @SerialName("teacher_id") val teacherId: String? = null,
+    @SerialName("teacher_name") val teacherName: String? = null,
+    @SerialName("subject_name") val subjectName: String? = null,
+)
+
+@Serializable
 data class RedeemLinkResultDto(
     val success: Boolean,
     @SerialName("error_code") val errorCode: String? = null,
