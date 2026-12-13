@@ -163,6 +163,13 @@ class MadarStudentUnitTest {
         assertTrue(vm.uiState.value.profile is ScreenUiState.Loading)
         assertTrue(vm.uiState.value.teachers is ScreenUiState.Loading)
         assertEquals("", vm.uiState.value.boundStudentId)
+
+        // Refresh after logout cannot reuse the previous student's repository or identity.
+        vm.refresh()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.profile is ScreenUiState.DataUnavailable)
+        assertTrue(vm.uiState.value.teachers is ScreenUiState.Empty)
+        assertEquals("", vm.uiState.value.boundStudentId)
     }
 
     @Test
