@@ -66,8 +66,8 @@ data class OfflineMutationEntity(
     @androidx.room.ColumnInfo(name = "operation_type") val operationType: String,
     @androidx.room.ColumnInfo(name = "encrypted_payload") val encryptedPayload: ByteArray,
     @androidx.room.ColumnInfo(name = "created_at_ms") val createdAtMillis: Long,
-    @androidx.room.ColumnInfo(name = "attempt_count") val attemptCount: Int = 0,
-    @androidx.room.ColumnInfo(name = "status") val status: String = "PENDING",
+    @androidx.room.ColumnInfo(name = "attempt_count", defaultValue = "0") val attemptCount: Int = 0,
+    @androidx.room.ColumnInfo(name = "status", defaultValue = "'PENDING'") val status: String = "PENDING",
     @androidx.room.ColumnInfo(name = "last_error_code") val lastErrorCode: String? = null,
 )
 
@@ -133,7 +133,7 @@ abstract class MadarOfflineDatabase : RoomDatabase() {
     abstract fun offlineSnapshotDao(): OfflineSnapshotDao
 }
 
-private val OFFLINE_DATABASE_MIGRATION_1_2 = object : Migration(1, 2) {
+internal val MADAR_OFFLINE_DATABASE_MIGRATION_1_2 = object : Migration(1, 2) {
     override fun migrate(database: SupportSQLiteDatabase) {
         database.execSQL(
             """
@@ -378,7 +378,7 @@ object MadarOfflineCache {
                 appContext,
                 MadarOfflineDatabase::class.java,
                 DATABASE_NAME,
-            ).addMigrations(OFFLINE_DATABASE_MIGRATION_1_2).build()
+            ).addMigrations(MADAR_OFFLINE_DATABASE_MIGRATION_1_2).build()
         }
     }
 
