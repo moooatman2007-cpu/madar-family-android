@@ -225,6 +225,7 @@ internal object MadarDtoMappers {
         threadDto: MessageThreadDto,
         messages: List<FamilyMessageDto>,
         selfIsStudent: Boolean = false,
+        reactionsByMessageId: Map<String, List<MessageReaction>> = emptyMap(),
     ): MessageThread = MessageThread(
         id = threadDto.threadId,
         studentId = threadDto.familyStudentId,
@@ -247,8 +248,25 @@ internal object MadarDtoMappers {
                 timestampLabel = msg.createdAt.take(16).replace("T", " "),
                 attachmentName = msg.attachmentPath?.substringAfterLast('/'),
                 attachmentPath = msg.attachmentPath,
+                attachmentMimeType = msg.attachmentPath?.substringAfterLast('.')?.lowercase()?.let { extension ->
+                    when (extension) {
+                        "jpg", "jpeg" -> "image/jpeg"
+                        "png" -> "image/png"
+                        "webp" -> "image/webp"
+                        "pdf" -> "application/pdf"
+                        "m4a", "mp4" -> "audio/mp4"
+                        "aac" -> "audio/aac"
+                        "ogg" -> "audio/ogg"
+                        "webm" -> "audio/webm"
+                        "mp3" -> "audio/mpeg"
+                        "3gp" -> "audio/3gpp"
+                        "amr" -> "audio/amr"
+                        else -> null
+                    }
+                },
                 deliveryStatusLabel = if (msg.readAt != null) "مقروءة" else "مرسلة",
                 senderRole = msg.senderRole.uppercase(),
+                reactions = reactionsByMessageId[msg.messageId].orEmpty(),
             )
         },
     )
