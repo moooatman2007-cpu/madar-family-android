@@ -185,7 +185,11 @@ fun MadarAppRoot(
         sessionState.activeRole,
         sessionState.verifiedStudentId,
     ) {
+        val hasLiveVerifiedSession = sessionState.verifiedSession?.let { verified ->
+            !verified.isPreviewMode && !verified.userId.startsWith("unconfigured_")
+        } == true
         if (sessionState.isAuthenticatedOrPreview &&
+            hasLiveVerifiedSession &&
             (sessionState.activeRole == AccountRole.PARENT ||
                 (sessionState.activeRole == AccountRole.STUDENT && !sessionState.verifiedStudentId.isNullOrBlank()))
         ) {
