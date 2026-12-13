@@ -89,7 +89,7 @@ class MadarFirebaseMessagingService : FirebaseMessagingService() {
 
         runCatching {
             NotificationManagerCompat.from(this).notify(
-                stableRequestCode(message.messageId ?: body),
+                stableRequestCode(notificationKey),
                 notification,
             )
         }
