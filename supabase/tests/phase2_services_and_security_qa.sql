@@ -269,12 +269,66 @@ BEGIN
         NULL;
     END;
 
+    -- Student identity is server-bound. Student-only RPCs must reject teacher and anonymous identities.
+    BEGIN
+        PERFORM public.get_parent_children();
+        RAISE EXCEPTION 'FAIL StuParentScope: Student accessed parent child directory!';
+    EXCEPTION WHEN insufficient_privilege THEN
+        NULL;
+    END;
+
+    SELECT count(*) INTO v_cnt FROM public.get_student_attendance(NULL, NULL, NULL, NULL, 50, 0);
+    IF v_cnt <> 2 THEN RAISE EXCEPTION 'FAIL StuAttendanceScope: expected only the linked student's rows, got %', v_cnt; END IF;
+
+    SELECT count(*) INTO v_cnt FROM public.get_student_homework(50, 0);
+    IF v_cnt <> 1 THEN RAISE EXCEPTION 'FAIL StuHomeworkScope: expected only the linked student's homework, got %', v_cnt; END IF;
+
+    -- The student role has no raw-table path to sibling/family ownership records.
+    SELECT count(*) INTO v_cnt FROM public.family_students;
+    IF v_cnt <> 1 THEN RAISE EXCEPTION 'FAIL StuRawFamilyScope: expected only the bound family student row, got %', v_cnt; END IF;
+
     -- Verify Unrelated Parent sees 0 of Ahmed's data!
     RESET ROLE;
     PERFORM set_config('request.jwt.claim.sub', '66666666-6666-6666-6666-666666666666', true);
     SET LOCAL ROLE authenticated;
     SELECT count(*) INTO v_cnt FROM public.get_parent_notifications(30, 0);
     IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL Isolation: other_parent saw notifications!'; END IF;
+
+    -- Cross-family isolation for all key parent read surfaces.
+    SELECT count(*) INTO v_cnt FROM public.get_parent_children();
+    IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationChildren: unrelated parent saw child records (%).', v_cnt; END IF;
+
+    SELECT count(*) INTO v_cnt FROM public.get_parent_attendance(v_ahmed_fs);
+    IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationAttendance: unrelated parent saw attendance (%).', v_cnt; END IF;
+
+    SELECT count(*) INTO v_cnt FROM public.get_parent_homework(v_ahmed_fs);
+    IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationHomework: unrelated parent saw homework (%).', v_cnt; END IF;
+
+    SELECT count(*) INTO v_cnt FROM public.get_parent_exams(v_ahmed_fs);
+    IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationExams: unrelated parent saw exams (%).', v_cnt; END IF;
+
+    SELECT count(*) INTO v_cnt FROM public.get_parent_announcements(v_ahmed_fs);
+    IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationAnnouncements: unrelated parent saw announcements (%).', v_cnt; END IF;
+
+    SELECT count(*) INTO v_cnt FROM public.get_parent_payments(v_ahmed_fs);
+    IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationPayments: unrelated parent saw payments (%).', v_cnt; END IF;
+
+    SELECT count(*) INTO v_cnt FROM public.get_parent_child_reports(v_ahmed_fs, 30, 0);
+    IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationReports: unrelated parent saw monthly reports (%).', v_cnt; END IF;
+
+    SELECT count(*) INTO v_cnt FROM public.family_students;
+    IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationRawFamily: unrelated parent saw family student rows (%).', v_cnt; END IF;
+
+    SELECT count(*) INTO v_cnt FROM public.student_teacher_links;
+    IF v_cnt <> 0 THEN RAISE EXCEPTION 'FAIL IsolationRawTeacherLinks: unrelated parent saw student-teacher links (%).', v_cnt; END IF;
+
+    -- Sensitive Family RPCs must not be executable by anon.
+    IF has_function_privilege('anon', 'public.get_parent_children()', 'EXECUTE') THEN
+        RAISE EXCEPTION 'FAIL AnonParentRPC: anon can execute get_parent_children.';
+    END IF;
+    IF has_function_privilege('anon', 'public.get_student_teachers()', 'EXECUTE') THEN
+        RAISE EXCEPTION 'FAIL AnonStudentRPC: anon can execute get_student_teachers.';
+    END IF;
 
     -- Verify Outbox worker claim & completion (as service_role / postgres)
     RESET ROLE;
