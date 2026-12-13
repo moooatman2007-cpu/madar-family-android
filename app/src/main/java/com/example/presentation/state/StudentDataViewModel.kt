@@ -132,6 +132,7 @@ class StudentDataViewModel(
         lastLoadedPreviewMode = null
         lastLoadedStudentId = null
         currentSimulation = UiStateSimulation.NONE
+        repository = UnconfiguredStudentProductionRepository()
         _uiState.value = StudentDashboardUiState()
     }
 
