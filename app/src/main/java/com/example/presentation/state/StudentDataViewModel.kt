@@ -2,6 +2,8 @@ package com.example.presentation.state
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.MadarChatRealtimeObserver
+import com.example.data.SupabaseClientProvider
 import com.example.data.repository.SupabaseStudentRepository
 import com.example.domain.model.*
 import com.example.domain.repository.StudentDataRepository
@@ -491,6 +493,29 @@ class StudentDataViewModel(
                 selectedMessageAttachment = null,
             )
         }
+    }
+
+    private var activeMessageRealtimeThreadId: String? = null
+    private var messageRealtimeJob: Job? = null
+
+    fun startMessageRealtime(threadId: String) {
+        if (threadId.isBlank() || repository !is SupabaseStudentRepository || !SupabaseClientProvider.isConfigured) return
+        if (activeMessageRealtimeThreadId == threadId && messageRealtimeJob?.isActive == true) return
+        messageRealtimeJob?.cancel()
+        activeMessageRealtimeThreadId = threadId
+        messageRealtimeJob = MadarChatRealtimeObserver.observe(
+            client = SupabaseClientProvider.client,
+            threadId = threadId,
+            scope = viewModelScope,
+            onChanged = { refreshMessageThread(threadId) },
+        )
+    }
+
+    fun stopMessageRealtime(threadId: String) {
+        if (activeMessageRealtimeThreadId != threadId) return
+        messageRealtimeJob?.cancel()
+        messageRealtimeJob = null
+        activeMessageRealtimeThreadId = null
     }
 
     fun refreshMessageThread(threadId: String) {
