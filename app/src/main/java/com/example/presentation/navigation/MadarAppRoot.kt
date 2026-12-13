@@ -1028,6 +1028,7 @@ fun MadarAppRoot(
                                 onOpenAttachment = { dataViewModel.openMessageAttachment(it) },
                                 onClearAttachmentUrl = { dataViewModel.clearAttachmentUrl() },
                                 onDismissBlockedNotice = { dataViewModel.dismissMessagingNotice() },
+                                onToggleReaction = { messageId, emoji -> dataViewModel.toggleMessageReaction(threadId, messageId, emoji) },
                                 onBack = { navController.popBackStack() },
                             )
                         }
@@ -1328,6 +1329,7 @@ fun MadarAppRoot(
                                 onOpenAttachment = { studentDataViewModel.openMessageAttachment(it) },
                                 onClearAttachmentUrl = { studentDataViewModel.clearAttachmentUrl() },
                                 onDismissBlockedNotice = { studentDataViewModel.dismissMessagingNotice() },
+                                onToggleReaction = { messageId, emoji -> studentDataViewModel.toggleMessageReaction(threadId, messageId, emoji) },
                                 onBack = { navController.popBackStack() },
                             )
                         }
