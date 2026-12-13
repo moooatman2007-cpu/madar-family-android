@@ -396,11 +396,9 @@ BEGIN
     SELECT count(*) INTO v_cnt FROM public.family_notification_outbox WHERE status = 'ACCEPTED_BY_FCM';
     IF v_cnt = 0 THEN RAISE EXCEPTION 'FAIL OutboxComplete: Expected ACCEPTED_BY_FCM items'; END IF;
 
-    -- Fetch the seeded homework id as its teacher; students intentionally cannot SELECT
-    -- the teacher-owned homework table directly and must use the student RPC for reads.
+    -- Resolve the seeded homework id with the test database owner after RESET ROLE.
+    -- The actual mutation below is then executed under the bound student's RLS context.
     RESET ROLE;
-    PERFORM set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
-    SET LOCAL ROLE authenticated;
     SELECT h.id INTO v_homework_id
     FROM public.student_teacher_links stl
     JOIN public.homework h
