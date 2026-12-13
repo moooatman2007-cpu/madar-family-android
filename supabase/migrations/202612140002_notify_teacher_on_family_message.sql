@@ -85,11 +85,12 @@ BEGIN
             RAISE EXCEPTION 'CLIENT_REQUEST_ID_REUSED_WITH_DIFFERENT_PAYLOAD'
                 USING ERRCODE = 'invalid_parameter_value';
         END IF;
-        RETURN v_existing.id;
+        v_msg_id := v_existing.id;
     END IF;
 
-    BEGIN
-        INSERT INTO public.family_messages (
+    IF v_msg_id IS NULL THEN
+        BEGIN
+            INSERT INTO public.family_messages (
             thread_id, sender_user_id, sender_role, message_type, body,
             attachment_path, client_request_id
         )
@@ -112,8 +113,9 @@ BEGIN
             RAISE EXCEPTION 'CLIENT_REQUEST_ID_REUSED_WITH_DIFFERENT_PAYLOAD'
                 USING ERRCODE = 'invalid_parameter_value';
         END IF;
-        v_msg_id := v_existing.id;
-    END;
+            v_msg_id := v_existing.id;
+        END;
+    END IF;
 
     UPDATE public.family_message_threads
     SET last_message_at = now(), updated_at = now()
