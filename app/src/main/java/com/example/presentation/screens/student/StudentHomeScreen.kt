@@ -127,23 +127,13 @@ fun StudentHomeScreen(
 
         item(key = "student_quick_actions") {
             val actions = listOf(
-            StudentQuickActionItem("مدرسوني", Icons.Rounded.School, "student_qa_teachers", onOpenTeachers),
-            StudentQuickActionItem("جدولي", Icons.Rounded.CalendarMonth, "student_qa_schedule", onOpenSchedule),
-            StudentQuickActionItem("واجباتي", Icons.Rounded.Assignment, "student_qa_homework", onOpenHomework),
-            StudentQuickActionItem("اختباراتي", Icons.Rounded.Grading, "student_qa_exams", onOpenExams),
-            StudentQuickActionItem("تقاريري", Icons.Rounded.Assignment, "student_qa_reports", onOpenReports),
-            StudentQuickActionItem("حضوري", Icons.Rounded.CheckCircle, "student_qa_attendance", onOpenAttendance),
-            StudentQuickActionItem("انضمام لمعلم", Icons.Rounded.AddLink, "student_qa_join_teacher", onOpenJoinTeacher),
-            )
-            Column(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-            MadarSectionHeader(
-                title = "أدواتي الدراسية",
-                actionLabel = "الإعلانات",
-                onActionClick = onOpenAnnouncements,
-                showRule = true,
+                StudentQuickActionItem("مدرسوني", Icons.Rounded.School, "student_qa_teachers", onOpenTeachers),
+                StudentQuickActionItem("جدولي", Icons.Rounded.CalendarMonth, "student_qa_schedule", onOpenSchedule),
+                StudentQuickActionItem("واجباتي", Icons.Rounded.Assignment, "student_qa_homework", onOpenHomework),
+                StudentQuickActionItem("اختباراتي", Icons.Rounded.Grading, "student_qa_exams", onOpenExams),
+                StudentQuickActionItem("تقاريري", Icons.Rounded.Assignment, "student_qa_reports", onOpenReports),
+                StudentQuickActionItem("حضوري", Icons.Rounded.CheckCircle, "student_qa_attendance", onOpenAttendance),
+                StudentQuickActionItem("انضمام لمعلم", Icons.Rounded.AddLink, "student_qa_join_teacher", onOpenJoinTeacher),
             )
             val tones = listOf(
                 ext.mintContainer to ext.onMintContainer,
@@ -295,7 +285,6 @@ fun StudentHomeScreen(
             }
         }
 
-        // 3. Quick Actions (Student-Only — No Payments, No Children)
 
         // 4. Student's Linked Teachers (Isolated per Teacher)
         item(key = "student_teachers_section") {
