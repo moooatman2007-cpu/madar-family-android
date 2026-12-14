@@ -181,7 +181,7 @@ class MadarRedesignRegressionTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("parent_bottom_bar").assertIsDisplayed()
         composeRule.onRoot(useUnmergedTree = true).printToLog("MADAR_PARENT_NAV_TREE")
-        composeRule.onNodeWithTag("nav_tab_messages", useUnmergedTree = true).performClick()
+        composeRule.onNodeWithTag("nav_tab_messages").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("messaging_list_screen").assertIsDisplayed()
     }
@@ -201,7 +201,7 @@ class MadarRedesignRegressionTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_bottom_bar").assertIsDisplayed()
         composeRule.onRoot(useUnmergedTree = true).printToLog("MADAR_STUDENT_NAV_TREE")
-        composeRule.onNodeWithTag("student_nav_messages", useUnmergedTree = true).performClick()
+        composeRule.onNodeWithTag("student_nav_messages").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_messaging_list_screen").assertIsDisplayed()
     }
