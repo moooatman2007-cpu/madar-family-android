@@ -265,27 +265,27 @@ Deno.serve(async (req: Request) => {
     }
 
     const { data: invitation, error: invitationError } = await adminClient
-      .from("student_account_invitations")
-      .select("id, family_student_id, status, expires_at")
+      .from("student_teacher_signup_invitations")
+      .select("id, teacher_student_id, status, expires_at")
       .eq("code_hash", inviteHash)
       .maybeSingle();
 
     if (invitationError || !invitation) {
       return jsonResponse(400, {
         error_code: "INVALID_INVITATION",
-        message: "Student invitation code is invalid",
+        message: "Student registration code is invalid",
       });
     }
     if (invitation.status !== "active") {
       return jsonResponse(409, {
         error_code: "INVITATION_USED",
-        message: "Student invitation is no longer active",
+        message: "Student registration code is no longer active",
       });
     }
     if (new Date(invitation.expires_at).getTime() <= Date.now()) {
       return jsonResponse(410, {
         error_code: "INVITATION_EXPIRED",
-        message: "Student invitation has expired",
+        message: "Student registration code has expired",
       });
     }
   }
@@ -357,7 +357,7 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  // Student accounts are confirmed only after a valid parent invitation was checked.
+  // Student accounts are confirmed only after a valid teacher-issued student code was checked.
   const { data: signInData, error: studentSignInError } =
     await userClient.auth.signInWithPassword({ email, password });
 
@@ -374,7 +374,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const { data: redeemData, error: redeemError } = await userClient.rpc(
-    "redeem_student_account_invitation",
+    "redeem_student_teacher_signup_invitation",
     { p_code: body.studentInviteCode },
   );
 
