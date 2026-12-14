@@ -99,8 +99,13 @@ android {
     applicationId = "com.aistudio.madarfamily.xqrmkp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    // Play upload codes are supplied by the release workflow; local builds keep a safe fallback.
+    versionCode = providers.gradleProperty("VERSION_CODE").orNull?.toIntOrNull()
+      ?: providers.environmentVariable("VERSION_CODE").orNull?.toIntOrNull()
+      ?: 1
+    versionName = providers.gradleProperty("VERSION_NAME").orNull
+      ?: providers.environmentVariable("VERSION_NAME").orNull
+      ?: "1.0"
 
     // BuildConfig carries only the public Supabase URL and publishable client key.
     // Local overrides are resolved first; safe TeacherHub production defaults are used otherwise.
@@ -116,8 +121,8 @@ android {
       val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
       storeFile = file(keystorePath)
       storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      keyAlias = System.getenv("KEY_ALIAS") ?: "upload"
+      keyPassword = System.getenv("KEY_PASSWORD") ?: System.getenv("STORE_PASSWORD")
     }
   }
 
