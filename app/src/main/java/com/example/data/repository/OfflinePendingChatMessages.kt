@@ -45,7 +45,8 @@ private fun OfflineMutationPayload.toPendingChatMessage(role: String): ChatMessa
     }.getOrDefault("الآن")
     return ChatMessage(
         id = "local-$id",
-        senderIsParent = role.equals("PARENT", ignoreCase = true),
+        // The legacy flag means "sent by this session", not "sender role is PARENT".
+        senderIsParent = true,
         text = body.orEmpty(),
         timestampLabel = timeLabel,
         attachmentName = fileName,
