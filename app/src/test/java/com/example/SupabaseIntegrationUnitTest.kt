@@ -359,6 +359,18 @@ class SupabaseIntegrationUnitTest {
         assertTrue(repoResult is ScreenUiState.Success)
         assertEquals("  TEST.PARENT@EXAMPLE.COM ", fakeAuthContract.verifiedEmailPassed)
     }
+
+    @Test
+    fun `preview mode availability respects BuildConfig DEBUG flag`() {
+        val vm = ParentSessionViewModel(initialPreviewMode = false)
+        if (BuildConfig.DEBUG) {
+            vm.enterPreviewMode()
+            assertTrue(vm.sessionState.value.isPreviewMode)
+        } else {
+            vm.enterPreviewMode()
+            assertFalse(vm.sessionState.value.isPreviewMode)
+        }
+    }
 }
 
 

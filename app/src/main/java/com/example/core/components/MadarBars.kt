@@ -57,7 +57,6 @@ enum class MadarBottomTab(
     HOME("home", "الرئيسية", Icons.Rounded.Home, Icons.Outlined.Home, "nav_tab_home"),
     CHILDREN("children", "الأبناء", Icons.Rounded.FamilyRestroom, Icons.Outlined.FamilyRestroom, "nav_tab_children"),
     SCHEDULE("schedule", "الجدول", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth, "nav_tab_schedule"),
-    MESSAGES("messaging", "الرسائل", Icons.Rounded.ChatBubbleOutline, Icons.Outlined.ChatBubbleOutline, "nav_tab_messages"),
     NOTIFICATIONS("notifications", "الإشعارات", Icons.Rounded.Notifications, Icons.Outlined.Notifications, "nav_tab_notifications"),
     ACCOUNT("account", "حسابي", Icons.Rounded.Person, Icons.Outlined.Person, "nav_tab_account"),
 }
@@ -72,7 +71,6 @@ enum class StudentBottomTab(
     HOME("student_home", "الرئيسية", Icons.Rounded.Home, Icons.Outlined.Home, "student_nav_home"),
     TEACHERS("student_teachers", "مدرسوني", Icons.Rounded.School, Icons.Outlined.School, "student_nav_teachers"),
     SCHEDULE("student_schedule", "الجدول", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth, "student_nav_schedule"),
-    MESSAGES("student_messaging", "الرسائل", Icons.Rounded.ChatBubbleOutline, Icons.Outlined.ChatBubbleOutline, "student_nav_messages"),
     NOTIFICATIONS("student_notifications", "الإشعارات", Icons.Rounded.Notifications, Icons.Outlined.Notifications, "student_nav_notifications"),
     ACCOUNT("student_account", "حسابي", Icons.Rounded.Person, Icons.Outlined.Person, "student_nav_account"),
 }

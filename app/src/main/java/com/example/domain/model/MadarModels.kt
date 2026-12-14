@@ -409,7 +409,22 @@ data class ChatMessage(
     val senderRole: String = if (senderIsParent) "PARENT" else "TEACHER",
     val attachmentMimeType: String? = null,
     val reactions: List<MessageReaction> = emptyList(),
-)
+    val clientId: String? = null,
+    val createdAtMillis: Long = 0L,
+) {
+    val hasAttachment: Boolean
+        get() = !attachmentPath.isNullOrBlank() || !attachmentName.isNullOrBlank()
+
+    val displayText: String
+        get() {
+            val trimmed = text.trim()
+            return if (hasAttachment && trimmed in LEGACY_ATTACHMENT_PLACEHOLDERS) "" else text
+        }
+
+    companion object {
+        val LEGACY_ATTACHMENT_PLACEHOLDERS = setOf("", "مرفق", "رسالة صوتية")
+    }
+}
 
 data class MessageAttachment(
     val fileName: String,

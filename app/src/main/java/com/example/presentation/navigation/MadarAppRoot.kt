@@ -291,6 +291,27 @@ fun MadarAppRoot(
         }
         val backStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = backStackEntry?.destination?.route
+        val previousRoute = remember { mutableStateOf<String?>(null) }
+
+        LaunchedEffect(currentRoute) {
+            val prev = previousRoute.value
+            if (prev != null && prev != currentRoute) {
+                when (currentRoute) {
+                    MadarRoutes.SIGN_IN,
+                    MadarRoutes.REGISTER_PARENT,
+                    MadarRoutes.REGISTER_STUDENT -> sessionViewModel.clearFeedback()
+                    MadarRoutes.STUDENT_LOGIN_INFO -> {
+                        val isStudentRegisterSuccess =
+                            prev == MadarRoutes.REGISTER_STUDENT &&
+                                sessionViewModel.authState.value.feedbackTitle == "تم إنشاء حساب الطالب"
+                        if (!isStudentRegisterSuccess) {
+                            sessionViewModel.clearFeedback()
+                        }
+                    }
+                }
+            }
+            previousRoute.value = currentRoute
+        }
 
         // Verified role routing after credential sign-in + cross-role route guard
         LaunchedEffect(sessionState.isAuthenticatedOrPreview, sessionState.activeRole, currentRoute) {
@@ -544,9 +565,9 @@ fun MadarAppRoot(
 
                         composable(MadarRoutes.WELCOME) {
                             WelcomeScreen(
-                                onSignInClick = { navController.navigate(MadarRoutes.SIGN_IN) },
-                                onCreateParentAccountClick = { navController.navigate(MadarRoutes.REGISTER_PARENT) },
-                                onStudentLoginClick = { navController.navigate(MadarRoutes.STUDENT_LOGIN_INFO) },
+                                onSignInClick = { sessionViewModel.clearFeedback(); navController.navigate(MadarRoutes.SIGN_IN) },
+                                onCreateParentAccountClick = { sessionViewModel.clearFeedback(); navController.navigate(MadarRoutes.REGISTER_PARENT) },
+                                onStudentLoginClick = { sessionViewModel.clearFeedback(); navController.navigate(MadarRoutes.STUDENT_LOGIN_INFO) },
                                 onEnterPreviewMode = {
                                     sessionViewModel.enterPreviewMode()
                                     navController.navigate(MadarRoutes.HOME) {
@@ -567,10 +588,15 @@ fun MadarAppRoot(
                                 authState = authState,
                                 onUpdateField = { id, pw -> sessionViewModel.updateAuthField(identifier = id, password = pw) },
                                 onSubmit = { sessionViewModel.submitSignIn() },
-                                onRecoverClick = { navController.navigate(MadarRoutes.RECOVER_ACCOUNT) },
+                                onRecoverClick = { sessionViewModel.clearFeedback(); navController.navigate(MadarRoutes.RECOVER_ACCOUNT) },
                                 onVerifyClick = {
+                                    sessionViewModel.clearFeedback()
                                     sessionViewModel.requestLoginOtp()
                                     navController.navigate(MadarRoutes.VERIFY_CODE)
+                                },
+                                onCreateAccountClick = {
+                                    sessionViewModel.clearFeedback()
+                                    navController.navigate(MadarRoutes.REGISTER_PARENT)
                                 },
                                 onEnterPreviewMode = {
                                     sessionViewModel.enterPreviewMode()
@@ -578,7 +604,7 @@ fun MadarAppRoot(
                                         popUpTo(MadarRoutes.WELCOME) { inclusive = true }
                                     }
                                 },
-                                onBack = { navController.popBackStack() },
+                                onBack = { sessionViewModel.clearFeedback(); navController.popBackStack() },
                             )
                         }
 
@@ -590,13 +616,21 @@ fun MadarAppRoot(
                                 },
                                 onSubmit = {
                                     sessionViewModel.submitRegister {
+                                        sessionViewModel.clearFeedback()
                                         navController.navigate(MadarRoutes.VERIFY_CODE) {
                                             launchSingleTop = true
                                         }
                                     }
                                 },
-                                onVerifyClick = { navController.navigate(MadarRoutes.VERIFY_CODE) },
-                                onBack = { navController.popBackStack() },
+                                onVerifyClick = { sessionViewModel.clearFeedback(); navController.navigate(MadarRoutes.VERIFY_CODE) },
+                                onBack = { sessionViewModel.clearFeedback(); navController.popBackStack() },
+                                onSwitchToStudentRegister = {
+                                    sessionViewModel.clearFeedback()
+                                    navController.navigate(MadarRoutes.REGISTER_STUDENT) {
+                                        popUpTo(MadarRoutes.REGISTER_PARENT) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
+                                },
                             )
                         }
 
@@ -606,11 +640,12 @@ fun MadarAppRoot(
                                 onUpdateIdentifier = { sessionViewModel.updateAuthField(identifier = it) },
                                 onSubmit = {
                                     sessionViewModel.submitRecoverAccount {
+                                        sessionViewModel.clearFeedback()
                                         navController.navigate(MadarRoutes.VERIFY_CODE)
                                     }
                                 },
-                                onGoToVerify = { navController.navigate(MadarRoutes.VERIFY_CODE) },
-                                onBack = { navController.popBackStack() },
+                                onGoToVerify = { sessionViewModel.clearFeedback(); navController.navigate(MadarRoutes.VERIFY_CODE) },
+                                onBack = { sessionViewModel.clearFeedback(); navController.popBackStack() },
                             )
                         }
 
@@ -621,7 +656,7 @@ fun MadarAppRoot(
                                 onUpdatePassword = { sessionViewModel.updateAuthField(password = it) },
                                 onSubmit = { sessionViewModel.submitVerifyCode() },
                                 onResendClick = { sessionViewModel.resendOtpCode() },
-                                onBack = { navController.popBackStack() },
+                                onBack = { sessionViewModel.clearFeedback(); navController.popBackStack() },
                             )
                         }
 
@@ -630,8 +665,14 @@ fun MadarAppRoot(
                                 authState = authState,
                                 onUpdateField = { id, pw -> sessionViewModel.updateAuthField(identifier = id, password = pw) },
                                 onSubmit = { sessionViewModel.submitStudentSignIn() },
-                                onRecoverClick = { navController.navigate(MadarRoutes.RECOVER_ACCOUNT) },
-                                onRegisterClick = { navController.navigate(MadarRoutes.REGISTER_STUDENT) },
+                                onRecoverClick = {
+                                    sessionViewModel.clearFeedback()
+                                    navController.navigate(MadarRoutes.RECOVER_ACCOUNT)
+                                },
+                                onRegisterClick = {
+                                    sessionViewModel.clearFeedback()
+                                    navController.navigate(MadarRoutes.REGISTER_STUDENT)
+                                },
                                 onEnterStudentPreviewMode = {
                                     sessionViewModel.enterStudentPreviewMode()
                                     navController.navigate(MadarRoutes.STUDENT_HOME) {
@@ -644,7 +685,10 @@ fun MadarAppRoot(
                                         popUpTo(MadarRoutes.WELCOME) { inclusive = true }
                                     }
                                 },
-                                onBack = { navController.popBackStack() },
+                                onBack = {
+                                    sessionViewModel.clearFeedback()
+                                    navController.popBackStack()
+                                },
                             )
                         }
 
@@ -659,7 +703,17 @@ fun MadarAppRoot(
                                         }
                                     }
                                 },
-                                onBack = { navController.popBackStack() },
+                                onBack = {
+                                    sessionViewModel.clearFeedback()
+                                    navController.popBackStack()
+                                },
+                                onSwitchToParentRegister = {
+                                    sessionViewModel.clearFeedback()
+                                    navController.navigate(MadarRoutes.REGISTER_PARENT) {
+                                        popUpTo(MadarRoutes.REGISTER_STUDENT) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
+                                },
                             )
                         }
 
@@ -854,6 +908,7 @@ fun MadarAppRoot(
                                 studentId = studentId,
                                 teacherId = teacherId,
                                 uiState = uiState,
+                                onRetry = { dataViewModel.refresh(studentId) },
                                 onBack = { navController.popBackStack() },
                                 onOpenMessagingThread = { allowStudentParticipation ->
                                     dataViewModel.openOrCreateTeacherThread(
@@ -1033,6 +1088,10 @@ fun MadarAppRoot(
                                 onStartRealtime = { dataViewModel.startMessageRealtime(it) },
                                 onStopRealtime = { dataViewModel.stopMessageRealtime(it) },
                                 onBack = { navController.popBackStack() },
+                                onRetry = {
+                                    dataViewModel.refresh(sessionState.selectedChildId)
+                                    dataViewModel.refreshMessageThread(threadId)
+                                },
                             )
                         }
 
@@ -1125,6 +1184,7 @@ fun MadarAppRoot(
                             StudentTeacherDetailsScreen(
                                 teacherId = teacherId,
                                 uiState = studentUiState,
+                                onRetry = { studentDataViewModel.refresh() },
                                 onBack = { navController.popBackStack() },
                                 onOpenMessagingThread = { tid -> navController.navigate(MadarRoutes.studentMessageThread(tid)) },
                             )
@@ -1337,6 +1397,10 @@ fun MadarAppRoot(
                                 onStartRealtime = { studentDataViewModel.startMessageRealtime(it) },
                                 onStopRealtime = { studentDataViewModel.stopMessageRealtime(it) },
                                 onBack = { navController.popBackStack() },
+                                onRetry = {
+                                    studentDataViewModel.refresh()
+                                    studentDataViewModel.refreshMessageThread(threadId)
+                                },
                             )
                         }
 

@@ -635,6 +635,7 @@ class SupabaseStudentRepository(
         threadId: String,
         body: String,
         attachment: MessageAttachment? = null,
+        clientRequestId: String = UUID.randomUUID().toString(),
     ): Result<String> {
         if (!SupabaseClientProvider.isConfigured) {
             return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
@@ -645,7 +646,7 @@ class SupabaseStudentRepository(
         val messageBody = body.trim().ifBlank {
             if (attachment?.isAudio == true) "رسالة صوتية" else "مرفق"
         }
-        val requestId = UUID.randomUUID().toString()
+        val requestId = clientRequestId.ifBlank { UUID.randomUUID().toString() }
         return runCatching {
             var uploadedPath: String? = null
             try {

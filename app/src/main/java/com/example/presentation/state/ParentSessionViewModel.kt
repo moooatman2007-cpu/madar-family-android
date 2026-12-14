@@ -2,6 +2,7 @@ package com.example.presentation.state
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.data.SupabaseClientProvider
 import com.example.data.repository.SupabaseAuthRepository
 import com.example.data.repository.SupabaseParentRepository
@@ -176,6 +177,7 @@ class ParentSessionViewModel(
     val authState: StateFlow<AuthUiState> = _authState.asStateFlow()
 
     fun enterPreviewMode() {
+        if (!BuildConfig.DEBUG) return
         _sessionState.update {
             it.copy(
                 isPreviewMode = true,
@@ -193,6 +195,7 @@ class ParentSessionViewModel(
     }
 
     fun enterStudentPreviewMode(studentId: String = "child_ahmed") {
+        if (!BuildConfig.DEBUG) return
         val profile = MadarPreviewData.studentProfiles[studentId]
         _sessionState.update {
             it.copy(
@@ -626,6 +629,10 @@ class ParentSessionViewModel(
         }
     }
 
+    fun clearFeedback() {
+        _authState.update { it.copy(feedbackTitle = null, feedbackMessage = null) }
+    }
+
     fun submitVerifyCode() {
         val current = _authState.value
         val targetEmail = current.pendingVerificationEmail.ifBlank {
@@ -635,7 +642,7 @@ class ParentSessionViewModel(
             _authState.update {
                 it.copy(
                     feedbackTitle = "بيانات غير مكتملة",
-                    feedbackMessage = "يرجى التأكد من البريد وإدخال رمز التحقق المكوّن من 4 أرقام على الأقل.",
+                    feedbackMessage = "يرجى التأكد من البريد وإدخال رمز التحقق كاملاً.",
                 )
             }
             return

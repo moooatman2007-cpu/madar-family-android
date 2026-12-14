@@ -2,6 +2,7 @@ package com.example.presentation.state
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.util.MadarChatTimeFormatter
 import com.example.data.MadarChatRealtimeObserver
 import com.example.data.SupabaseClientProvider
 import com.example.data.repository.SupabaseStudentRepository
@@ -18,6 +19,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 data class StudentNotificationSettingsState(
     val allEnabled: Boolean = true,
@@ -531,6 +533,8 @@ class StudentDataViewModel(
         activeMessageRealtimeThreadId = null
     }
 
+    private val resolvedServerIdsByClientId = ConcurrentHashMap<String, String>()
+
     fun refreshMessageThread(threadId: String) {
         val repo = repository as? SupabaseStudentRepository ?: return
         messageThreadRefreshJob?.cancel()
@@ -542,12 +546,18 @@ class StudentDataViewModel(
                     if (refreshed == null) {
                         removeStudentThreadAfterConsentRevocation(threadId)
                     } else {
+                        val now = System.currentTimeMillis()
                         updateMessageThread(threadId) { current ->
                             val localPending = current.messages.filter { local ->
-                                local.id.startsWith("local-") &&
-                                    refreshed.messages.none { remote ->
-                                        remote.senderRole == local.senderRole && remote.text == local.text
-                                    }
+                                val cId = local.clientId
+                                val knownServerId = cId?.let { resolvedServerIdsByClientId[it] }
+                                val isLocallyUnconfirmed = local.id.startsWith("local-") ||
+                                    (cId != null && (now - local.createdAtMillis) < 15_000L)
+                                isLocallyUnconfirmed && refreshed.messages.none { remote ->
+                                    (cId != null && remote.clientId == cId) ||
+                                        (knownServerId != null && remote.id == knownServerId) ||
+                                        (!local.id.startsWith("local-") && remote.id == local.id)
+                                }
                             }
                             refreshed.copy(messages = refreshed.messages + localPending)
                         }
@@ -566,13 +576,62 @@ class StudentDataViewModel(
 
     fun toggleMessageReaction(threadId: String, messageId: String, reaction: String) {
         val repo = repository as? SupabaseStudentRepository ?: return
+        if (messageId.startsWith("local-")) return
+        var previousReactions: List<MessageReaction>? = null
+        updateMessageThread(threadId) { thread ->
+            thread.copy(
+                messages = thread.messages.map { msg ->
+                    if (msg.id == messageId) {
+                        previousReactions = msg.reactions
+                        msg.copy(reactions = applyOptimisticReaction(msg.reactions, reaction))
+                    } else msg
+                },
+            )
+        }
         viewModelScope.launch {
             repo.toggleMessageReaction(messageId, reaction)
                 .onFailure {
+                    val rollback = previousReactions
+                    if (rollback != null) {
+                        updateMessageThread(threadId) { thread ->
+                            thread.copy(
+                                messages = thread.messages.map { msg ->
+                                    if (msg.id == messageId) msg.copy(reactions = rollback) else msg
+                                },
+                            )
+                        }
+                    }
                     _uiState.update { it.copy(messagingBlockedNotice = "تعذر حفظ التفاعل. تحقق من اتصالك وحاول مرة أخرى.") }
                 }
             // The Realtime event refreshes the active thread; avoid a duplicate thread fetch.
         }
+    }
+
+    private fun applyOptimisticReaction(
+        existing: List<MessageReaction>,
+        targetEmoji: String,
+    ): List<MessageReaction> {
+        val currentMine = existing.firstOrNull { it.reactedByMe }?.emoji
+        val adjusted = existing.mapNotNull { item ->
+            when {
+                item.emoji == targetEmoji && currentMine == targetEmoji -> {
+                    val nextCount = item.count - 1
+                    if (nextCount > 0) item.copy(count = nextCount, reactedByMe = false) else null
+                }
+                item.emoji == currentMine -> {
+                    val nextCount = item.count - 1
+                    if (nextCount > 0) item.copy(count = nextCount, reactedByMe = false) else null
+                }
+                item.emoji == targetEmoji -> {
+                    item.copy(count = item.count + 1, reactedByMe = true)
+                }
+                else -> item
+            }
+        }.toMutableList()
+        if (currentMine != targetEmoji && adjusted.none { it.emoji == targetEmoji }) {
+            adjusted += MessageReaction(emoji = targetEmoji, count = 1, reactedByMe = true)
+        }
+        return adjusted
     }
 
     fun sendMessage(threadId: String, draft: String, attachment: MessageAttachment? = null) {
@@ -582,28 +641,34 @@ class StudentDataViewModel(
             attemptSendMessage(draft)
             return
         }
-        val messageBody = draft.trim().ifBlank { if (attachment?.isAudio == true) "رسالة صوتية" else "مرفق" }
-        val localId = "local-${UUID.randomUUID()}"
+        val cleanText = draft.trim()
+        val previewText = cleanText.ifBlank { if (attachment?.isAudio == true) "رسالة صوتية" else "مرفق" }
+        val clientId = UUID.randomUUID().toString()
+        val localId = "local-$clientId"
+        val nowMillis = System.currentTimeMillis()
+        val timeLabel = MadarChatTimeFormatter.formatMessageTime(nowMillis)
         updateMessageThread(threadId) { thread ->
             thread.copy(
-                lastMessagePreview = messageBody,
-                lastTimestampLabel = "الآن",
+                lastMessagePreview = previewText,
+                lastTimestampLabel = timeLabel,
                 messages = thread.messages + ChatMessage(
                     id = localId,
                     senderIsParent = true,
-                    text = messageBody,
-                    timestampLabel = "الآن",
+                    text = cleanText,
+                    timestampLabel = timeLabel,
                     attachmentName = attachment?.fileName,
                     deliveryStatusLabel = "جارٍ الإرسال",
                     senderRole = "STUDENT",
                     attachmentMimeType = attachment?.mimeType,
+                    clientId = clientId,
+                    createdAtMillis = nowMillis,
                 ),
             )
         }
         _uiState.update { it.copy(isSendingMessage = true, messagingBlockedNotice = null) }
         viewModelScope.launch {
             try {
-                val result = repo.sendMessage(threadId, messageBody, attachment)
+                val result = repo.sendMessage(threadId, cleanText, attachment, clientRequestId = clientId)
                 val serverId = result.getOrNull()
                 when {
                     result.isSuccess && serverId.orEmpty().startsWith("queued:") -> {
@@ -618,12 +683,13 @@ class StudentDataViewModel(
                         }
                     }
                     result.isSuccess && !serverId.isNullOrBlank() -> {
+                        resolvedServerIdsByClientId[clientId] = serverId
                         updateMessageThread(threadId) { thread ->
                             thread.copy(
-                                lastMessagePreview = messageBody,
+                                lastMessagePreview = previewText,
                                 messages = thread.messages.map { message ->
-                                    if (message.id == localId) {
-                                        message.copy(id = serverId, deliveryStatusLabel = "تم تأكيد الحفظ")
+                                    if (message.id == localId || message.clientId == clientId) {
+                                        message.copy(id = serverId, deliveryStatusLabel = "مرسلة")
                                     } else message
                                 },
                             )

@@ -965,7 +965,7 @@ fun StudentReportsScreen(
                         MadarBadge(text = "تقارير منشورة من المدرسين", tone = MadarBadgeTone.INFO)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "\${reports.size} تقريرًا دراسيًا",
+                            "${reports.size} تقريرًا دراسيًا",
                             style = MaterialTheme.typography.titleLarge,
                             color = ext.navyHeading,
                         )

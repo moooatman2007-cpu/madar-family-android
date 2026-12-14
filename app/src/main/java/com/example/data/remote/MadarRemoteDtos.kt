@@ -290,6 +290,7 @@ data class FamilyMessageDto(
     val status: String = "sent",
     @SerialName("read_at") val readAt: String? = null,
     @SerialName("created_at") val createdAt: String,
+    @SerialName("client_request_id") val clientRequestId: String? = null,
 )
 
 @Serializable

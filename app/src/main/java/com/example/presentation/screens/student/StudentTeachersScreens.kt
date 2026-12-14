@@ -46,6 +46,7 @@ import com.example.core.components.MadarScreenStateView
 import com.example.core.components.MadarSearchBar
 import com.example.core.components.MadarSecondaryButton
 import com.example.core.components.MadarSectionHeader
+import com.example.core.components.MadarSectionStateFeedback
 import com.example.core.components.MadarTeacherCard
 import com.example.core.components.MadarTopBar
 import com.example.core.designsystem.MadarThemeTokens
@@ -151,6 +152,7 @@ fun StudentTeacherDetailsScreen(
     uiState: StudentDashboardUiState,
     onBack: () -> Unit,
     onOpenMessagingThread: (String) -> Unit,
+    onRetry: () -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
 
@@ -186,11 +188,23 @@ fun StudentTeacherDetailsScreen(
         modifier = Modifier.testTag("student_teacher_details_screen"),
     ) { padding ->
         if (teacher == null) {
-            MadarEmptyState(
-                title = "بيانات المعلم غير متوفرة",
-                description = "هذا المعلم غير مرتبط بحسابك الدراسي.",
-                modifier = Modifier.padding(padding),
-            )
+            if (uiState.teachers is ScreenUiState.Success) {
+                MadarEmptyState(
+                    title = "بيانات المعلم غير متوفرة",
+                    description = "هذا المعلم غير مرتبط بحسابك الدراسي.",
+                    actionLabel = "إعادة المحاولة",
+                    onActionClick = onRetry,
+                    modifier = Modifier.padding(padding),
+                )
+            } else {
+                MadarScreenStateView(
+                    state = uiState.teachers,
+                    onRetry = onRetry,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                ) {}
+            }
             return@Scaffold
         }
 
@@ -289,13 +303,13 @@ fun StudentTeacherDetailsScreen(
             }
             if (evaluations.isEmpty()) {
                 item(key = "st_eval_empty") {
-                    MadarEditorialBand {
-                        Text(
-                            text = "لا يوجد تقييم منشور من ${teacher.teacherName} حتى الآن.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    MadarSectionStateFeedback(
+                        state = uiState.evaluations,
+                        emptyTitle = "لا يوجد تقييم منشور",
+                        emptyDescription = "لا يوجد تقييم منشور من ${teacher.teacherName} حتى الآن.",
+                        onRetry = onRetry,
+                        loadingItemCount = 1,
+                    )
                 }
             } else {
                 items(evaluations, key = { it.id }) { ev ->
@@ -320,9 +334,13 @@ fun StudentTeacherDetailsScreen(
             }
             if (attendance.isEmpty()) {
                 item(key = "st_att_empty") {
-                    MadarEditorialBand {
-                        Text("لا توجد سجلات حضور مسجلة مع هذا المعلم بعد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    MadarSectionStateFeedback(
+                        state = uiState.attendance,
+                        emptyTitle = "لا توجد سجلات حضور",
+                        emptyDescription = "لا توجد سجلات حضور مسجلة مع هذا المعلم بعد.",
+                        onRetry = onRetry,
+                        loadingItemCount = 1,
+                    )
                 }
             } else {
                 items(attendance, key = { it.id }) { rec ->
@@ -350,9 +368,13 @@ fun StudentTeacherDetailsScreen(
             }
             if (homework.isEmpty()) {
                 item(key = "st_hw_empty") {
-                    MadarEditorialBand {
-                        Text("لا توجد واجبات مسجلة لهذا المعلم.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    MadarSectionStateFeedback(
+                        state = uiState.homework,
+                        emptyTitle = "لا توجد واجبات مسجلة",
+                        emptyDescription = "لا توجد واجبات مسجلة لهذا المعلم.",
+                        onRetry = onRetry,
+                        loadingItemCount = 1,
+                    )
                 }
             } else {
                 items(homework, key = { it.id }) { task ->
@@ -376,9 +398,13 @@ fun StudentTeacherDetailsScreen(
             }
             if (exams.isEmpty()) {
                 item(key = "st_ex_empty") {
-                    MadarEditorialBand {
-                        Text("لا توجد اختبارات مرصودة لهذا المعلم.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    MadarSectionStateFeedback(
+                        state = uiState.exams,
+                        emptyTitle = "لا توجد اختبارات مرصودة",
+                        emptyDescription = "لا توجد اختبارات مرصودة لهذا المعلم.",
+                        onRetry = onRetry,
+                        loadingItemCount = 1,
+                    )
                 }
             } else {
                 items(exams, key = { it.id }) { ex ->
@@ -405,9 +431,13 @@ fun StudentTeacherDetailsScreen(
             }
             if (announcements.isEmpty()) {
                 item(key = "st_ann_empty") {
-                    MadarEditorialBand {
-                        Text("لا توجد إعلانات حالية من هذا المعلم.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    MadarSectionStateFeedback(
+                        state = uiState.announcements,
+                        emptyTitle = "لا توجد إعلانات حالية",
+                        emptyDescription = "لا توجد إعلانات حالية من هذا المعلم.",
+                        onRetry = onRetry,
+                        loadingItemCount = 1,
+                    )
                 }
             } else {
                 items(announcements, key = { it.id }) { ann ->

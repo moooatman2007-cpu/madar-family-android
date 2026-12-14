@@ -4,8 +4,9 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.widget.MediaController
 import android.widget.VideoView
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AttachFile
@@ -27,25 +29,30 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import com.example.domain.model.ChatMessage
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun MadarChatAttachmentPreview(
     message: ChatMessage,
@@ -53,6 +60,7 @@ internal fun MadarChatAttachmentPreview(
     ownContentColor: Color,
     onOpenAttachment: (String) -> Unit,
     onResolveAttachmentUrl: suspend (String) -> String?,
+    onLongPress: () -> Unit = {},
 ) {
     val path = message.attachmentPath
     val mime = message.attachmentMimeType.orEmpty().lowercase()
@@ -62,13 +70,27 @@ internal fun MadarChatAttachmentPreview(
     val isPlayableMedia = isImage || isVideo || isAudio
 
     if (path.isNullOrBlank()) {
-        AttachmentFallback(message.attachmentName.orEmpty(), "المرفق قيد الإرسال", isOwn, ownContentColor, null)
+        AttachmentFallback(
+            attachmentTag = "chat_attachment_${message.id}",
+            name = message.attachmentName.orEmpty(),
+            hint = "قيد الإرسال",
+            isOwn = isOwn,
+            ownContentColor = ownContentColor,
+            onClick = null,
+            onLongPress = onLongPress,
+        )
         return
     }
     if (!isPlayableMedia) {
-        AttachmentFallback(message.attachmentName.orEmpty(), "اضغط لفتح الملف", isOwn, ownContentColor) {
-            onOpenAttachment(path)
-        }
+        AttachmentFallback(
+            attachmentTag = "chat_attachment_${message.id}",
+            name = message.attachmentName.orEmpty(),
+            hint = "اضغط لفتح الملف",
+            isOwn = isOwn,
+            ownContentColor = ownContentColor,
+            onClick = { onOpenAttachment(path) },
+            onLongPress = onLongPress,
+        )
         return
     }
 
@@ -81,53 +103,85 @@ internal fun MadarChatAttachmentPreview(
 
     when {
         signedUrl.isNullOrBlank() && !failed -> Box(
-            modifier = Modifier.fillMaxWidth().height(92.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(92.dp)
+                .combinedClickable(onClick = {}, onLongClick = onLongPress)
+                .testTag("chat_attachment_${message.id}"),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+            CircularProgressIndicator(
+                modifier = Modifier.size(22.dp),
+                strokeWidth = 2.dp,
+                color = if (isOwn) ownContentColor else MaterialTheme.colorScheme.primary,
+            )
         }
         failed -> AttachmentFallback(
-            message.attachmentName.orEmpty(),
-            "تعذر تحميل الوسائط. اضغط لفتحها",
-            isOwn,
-            ownContentColor,
-        ) { onOpenAttachment(path) }
+            attachmentTag = "chat_attachment_${message.id}",
+            name = message.attachmentName.orEmpty(),
+            hint = "تعذر التحميل. اضغط لفتح الملف",
+            isOwn = isOwn,
+            ownContentColor = ownContentColor,
+            onClick = { onOpenAttachment(path) },
+            onLongPress = onLongPress,
+        )
         isImage -> AsyncImage(
             model = signedUrl,
             contentDescription = "صورة مرفقة",
-            contentScale = ContentScale.Fit,
+            contentScale = ContentScale.FillWidth,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 260.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .clickable { onOpenAttachment(path) },
+                .clip(RoundedCornerShape(12.dp))
+                .combinedClickable(
+                    onClick = { onOpenAttachment(path) },
+                    onLongClick = onLongPress,
+                )
+                .testTag("chat_attachment_${message.id}"),
         )
-        isVideo -> InlineVideoPlayer(url = signedUrl!!)
-        isAudio -> InlineAudioPlayer(url = signedUrl!!, isOwn = isOwn, ownContentColor = ownContentColor)
+        isVideo -> InlineVideoPlayer(
+            attachmentTag = "chat_attachment_${message.id}",
+            url = signedUrl!!,
+            onLongPress = onLongPress,
+        )
+        isAudio -> InlineAudioPlayer(
+            attachmentTag = "chat_attachment_${message.id}",
+            url = signedUrl!!,
+            isOwn = isOwn,
+            ownContentColor = ownContentColor,
+            onLongPress = onLongPress,
+        )
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AttachmentFallback(
+    attachmentTag: String,
     name: String,
     hint: String,
     isOwn: Boolean,
     ownContentColor: Color,
     onClick: (() -> Unit)?,
+    onLongPress: () -> Unit,
 ) {
-    val bg = if (isOwn) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant
+    val bg = if (isOwn) ownContentColor.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant
     val fg = if (isOwn) ownContentColor else MaterialTheme.colorScheme.onSurface
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(bg)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(12.dp),
+            .combinedClickable(
+                onClick = { onClick?.invoke() },
+                onLongClick = onLongPress,
+            )
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .testTag(attachmentTag),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = fg)
+        Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(name, color = fg, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(hint, color = fg.copy(alpha = 0.72f), style = MaterialTheme.typography.labelSmall)
@@ -136,21 +190,36 @@ private fun AttachmentFallback(
 }
 
 @Composable
-private fun InlineVideoPlayer(url: String) {
+private fun InlineVideoPlayer(
+    attachmentTag: String,
+    url: String,
+    onLongPress: () -> Unit,
+) {
+    val currentLongPress by rememberUpdatedState(onLongPress)
     AndroidView(
         modifier = Modifier
             .fillMaxWidth()
             .height(210.dp)
-            .clip(RoundedCornerShape(14.dp)),
+            .clip(RoundedCornerShape(12.dp))
+            .testTag(attachmentTag),
         factory = { context ->
             VideoView(context).apply {
                 val playerView = this
+                isLongClickable = true
+                setOnLongClickListener {
+                    currentLongPress()
+                    true
+                }
                 setMediaController(MediaController(context).apply { setAnchorView(playerView) })
                 tag = url
                 setVideoURI(Uri.parse(url))
             }
         },
         update = { view ->
+            view.setOnLongClickListener {
+                currentLongPress()
+                true
+            }
             if (view.tag != url) {
                 view.tag = url
                 view.setVideoURI(Uri.parse(url))
@@ -159,9 +228,15 @@ private fun InlineVideoPlayer(url: String) {
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun InlineAudioPlayer(url: String, isOwn: Boolean, ownContentColor: Color) {
-    val context = LocalContext.current
+private fun InlineAudioPlayer(
+    attachmentTag: String,
+    url: String,
+    isOwn: Boolean,
+    ownContentColor: Color,
+    onLongPress: () -> Unit,
+) {
     var player by remember(url) { mutableStateOf<MediaPlayer?>(null) }
     var ready by remember(url) { mutableStateOf(false) }
     var failed by remember(url) { mutableStateOf(false) }
@@ -206,13 +281,25 @@ private fun InlineAudioPlayer(url: String, isOwn: Boolean, ownContentColor: Colo
     }
 
     val foreground = if (isOwn) ownContentColor else MaterialTheme.colorScheme.onSurface
+    val trackColor = foreground.copy(alpha = 0.22f)
+    val fillColor = foreground.copy(alpha = 0.85f)
+    val progressFraction = if (durationMs > 0) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+
     Surface(
-        color = if (isOwn) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth(),
+        color = if (isOwn) ownContentColor.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .widthIn(min = 190.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .combinedClickable(
+                onClick = {},
+                onLongClick = onLongPress,
+            )
+            .testTag(attachmentTag),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -228,26 +315,62 @@ private fun InlineAudioPlayer(url: String, isOwn: Boolean, ownContentColor: Colo
                     }
                 },
                 enabled = ready && !failed,
+                modifier = Modifier.size(40.dp),
             ) {
                 Icon(
                     imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (playing) "إيقاف مؤقت" else "تشغيل الرسالة الصوتية",
+                    contentDescription = if (playing) "إيقاف مؤقت" else "تشغيل التسجيل",
                     tint = foreground,
                 )
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text("رسالة صوتية", color = foreground, style = MaterialTheme.typography.labelMedium)
-                Text(
-                    when {
-                        failed -> "تعذر تشغيل التسجيل"
-                        !ready -> "جارٍ تجهيز الصوت..."
-                        else -> "${formatAudioTime(positionMs)} / ${formatAudioTime(durationMs)}"
-                    },
-                    color = foreground.copy(alpha = 0.72f),
-                    style = MaterialTheme.typography.labelSmall,
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(trackColor),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progressFraction)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(fillColor),
+                    )
+                }
+                when {
+                    failed -> Text(
+                        text = "تعذر تشغيل التسجيل",
+                        color = foreground.copy(alpha = 0.78f),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    !ready -> Text(
+                        text = "جارٍ تجهيز الصوت...",
+                        color = foreground.copy(alpha = 0.78f),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    else -> CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            text = "${formatAudioTime(positionMs)} / ${formatAudioTime(durationMs)}",
+                            color = foreground.copy(alpha = 0.84f),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
+            }
+            if (!ready && !failed) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = foreground,
                 )
             }
-            if (!ready && !failed) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
         }
     }
 }

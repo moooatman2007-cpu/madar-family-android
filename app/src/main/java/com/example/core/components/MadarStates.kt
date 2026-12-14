@@ -377,3 +377,69 @@ fun <T> MadarScreenStateView(
         }
     }
 }
+
+@Composable
+fun <T> MadarSectionStateFeedback(
+    state: ScreenUiState<T>,
+    emptyTitle: String,
+    emptyDescription: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    emptyActionLabel: String? = "تحديث",
+    onEmptyAction: (() -> Unit)? = null,
+    loadingItemCount: Int = 2,
+) {
+    when (state) {
+        is ScreenUiState.Loading -> MadarLoadingState(
+            modifier = modifier,
+            itemCount = loadingItemCount,
+        )
+        is ScreenUiState.Error -> MadarErrorState(
+            title = state.title,
+            description = state.description,
+            onActionClick = onRetry,
+            modifier = modifier,
+        )
+        is ScreenUiState.NoInternet -> MadarErrorState(
+            title = "لا يوجد اتصال بالإنترنت",
+            description = state.description,
+            icon = Icons.Rounded.WifiOff,
+            onActionClick = onRetry,
+            isWarning = true,
+            modifier = modifier,
+        )
+        is ScreenUiState.NoPermission -> MadarErrorState(
+            title = "صلاحية مطلوبة: ${state.permissionName}",
+            description = state.description,
+            icon = Icons.Rounded.Lock,
+            actionLabel = "تحديث الحالة",
+            onActionClick = onRetry,
+            isWarning = true,
+            modifier = modifier,
+        )
+        is ScreenUiState.DataUnavailable -> MadarErrorState(
+            title = state.title,
+            description = state.description,
+            icon = Icons.Rounded.CloudOff,
+            actionLabel = "تحديث الحالة",
+            onActionClick = onRetry,
+            isWarning = true,
+            modifier = modifier,
+        )
+        is ScreenUiState.Empty -> MadarEmptyState(
+            title = state.title,
+            description = state.description,
+            actionLabel = state.actionLabel ?: emptyActionLabel,
+            onActionClick = onEmptyAction ?: onRetry,
+            modifier = modifier,
+        )
+        is ScreenUiState.Success -> MadarEmptyState(
+            title = emptyTitle,
+            description = emptyDescription,
+            actionLabel = emptyActionLabel,
+            onActionClick = onEmptyAction ?: onRetry,
+            modifier = modifier,
+        )
+    }
+}
+

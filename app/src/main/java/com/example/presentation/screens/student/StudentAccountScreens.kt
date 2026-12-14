@@ -194,7 +194,7 @@ fun StudentJoinTeacherScreen(
                         MadarBadge(text = label, tone = tone, showDot = true)
                         Spacer(Modifier.height(8.dp))
                         if (!checked.teacherName.isNullOrBlank()) {
-                            Text("المعلم: \${checked.teacherName}", style = MaterialTheme.typography.titleSmall, color = ext.navyHeading)
+                            Text("المعلم: ${checked.teacherName}", style = MaterialTheme.typography.titleSmall, color = ext.navyHeading)
                             Text(checked.subjectName.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                             Spacer(Modifier.height(6.dp))
                         }

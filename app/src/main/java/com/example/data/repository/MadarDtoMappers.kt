@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import com.example.core.util.MadarChatTimeFormatter
 import com.example.data.remote.*
 import com.example.domain.model.*
 
@@ -226,49 +227,72 @@ internal object MadarDtoMappers {
         messages: List<FamilyMessageDto>,
         selfIsStudent: Boolean = false,
         reactionsByMessageId: Map<String, List<MessageReaction>> = emptyMap(),
-    ): MessageThread = MessageThread(
-        id = threadDto.threadId,
-        studentId = threadDto.familyStudentId,
-        studentName = threadDto.studentName ?: "",
-        teacherId = threadDto.teacherId,
-        teacherName = threadDto.teacherName,
-        subjectName = threadDto.subjectName ?: "مادة دراسية",
-        accentIndex = accentIndexFor(threadDto.teacherId),
-        lastMessagePreview = threadDto.lastMessagePreview ?: "ابدأ المحادثة مع المعلم",
-        lastTimestampLabel = threadDto.lastMessageAt?.take(16)?.replace("T", " ") ?: "",
-        isMessagingBackendEnabled = true,
-        isThreadOpen = threadDto.status.equals("open", ignoreCase = true),
-        allowStudentParticipation = threadDto.allowStudentParticipation,
-        messages = messages.reversed().map { msg ->
-            val fromFamily = if (selfIsStudent) msg.senderRole == "STUDENT" else msg.senderRole == "PARENT"
-            ChatMessage(
-                id = msg.messageId,
-                senderIsParent = fromFamily,
-                text = msg.body,
-                timestampLabel = msg.createdAt.take(16).replace("T", " "),
-                attachmentName = msg.attachmentPath?.substringAfterLast('/'),
-                attachmentPath = msg.attachmentPath,
-                attachmentMimeType = msg.attachmentPath?.substringAfterLast('.')?.lowercase()?.let { extension ->
-                    when (extension) {
-                        "jpg", "jpeg" -> "image/jpeg"
-                        "png" -> "image/png"
-                        "webp" -> "image/webp"
-                        "pdf" -> "application/pdf"
-                        "m4a" -> "audio/mp4"
-                        "mp4" -> "video/mp4"
-                        "aac" -> "audio/aac"
-                        "ogg" -> "audio/ogg"
-                        "webm" -> "video/webm"
-                        "mp3" -> "audio/mpeg"
-                        "3gp" -> "audio/3gpp"
-                        "amr" -> "audio/amr"
-                        else -> null
-                    }
-                },
-                deliveryStatusLabel = if (msg.readAt != null) "مقروءة" else "مرسلة",
-                senderRole = msg.senderRole.uppercase(),
-                reactions = reactionsByMessageId[msg.messageId].orEmpty(),
-            )
-        },
-    )
+    ): MessageThread {
+        val lastMillis = MadarChatTimeFormatter.parseIsoTimestampMillis(threadDto.lastMessageAt)
+        val lastTimestampLabel = when {
+            lastMillis != null -> MadarChatTimeFormatter.formatThreadListTimestamp(lastMillis)
+            !threadDto.lastMessageAt.isNullOrBlank() -> threadDto.lastMessageAt.take(16).replace("T", " ")
+            else -> ""
+        }
+        return MessageThread(
+            id = threadDto.threadId,
+            studentId = threadDto.familyStudentId,
+            studentName = threadDto.studentName ?: "",
+            teacherId = threadDto.teacherId,
+            teacherName = threadDto.teacherName,
+            subjectName = threadDto.subjectName ?: "مادة دراسية",
+            accentIndex = accentIndexFor(threadDto.teacherId),
+            lastMessagePreview = threadDto.lastMessagePreview ?: "ابدأ المحادثة مع المعلم",
+            lastTimestampLabel = lastTimestampLabel,
+            isMessagingBackendEnabled = true,
+            isThreadOpen = threadDto.status.equals("open", ignoreCase = true),
+            allowStudentParticipation = threadDto.allowStudentParticipation,
+            messages = messages.reversed().map { msg ->
+                val fromFamily = if (selfIsStudent) msg.senderRole == "STUDENT" else msg.senderRole == "PARENT"
+                val createdMillis = MadarChatTimeFormatter.parseIsoTimestampMillis(msg.createdAt) ?: 0L
+                val formattedTime = if (createdMillis > 0L) {
+                    MadarChatTimeFormatter.formatMessageTime(createdMillis)
+                } else {
+                    msg.createdAt.take(16).replace("T", " ")
+                }
+                val cleanBody = if (!msg.attachmentPath.isNullOrBlank() &&
+                    msg.body.trim() in ChatMessage.LEGACY_ATTACHMENT_PLACEHOLDERS
+                ) {
+                    ""
+                } else {
+                    msg.body
+                }
+                ChatMessage(
+                    id = msg.messageId,
+                    senderIsParent = fromFamily,
+                    text = cleanBody,
+                    timestampLabel = formattedTime,
+                    attachmentName = msg.attachmentPath?.substringAfterLast('/'),
+                    attachmentPath = msg.attachmentPath,
+                    attachmentMimeType = msg.attachmentPath?.substringAfterLast('.')?.lowercase()?.let { extension ->
+                        when (extension) {
+                            "jpg", "jpeg" -> "image/jpeg"
+                            "png" -> "image/png"
+                            "webp" -> "image/webp"
+                            "pdf" -> "application/pdf"
+                            "m4a" -> "audio/mp4"
+                            "mp4" -> "video/mp4"
+                            "aac" -> "audio/aac"
+                            "ogg" -> "audio/ogg"
+                            "webm" -> "video/webm"
+                            "mp3" -> "audio/mpeg"
+                            "3gp" -> "audio/3gpp"
+                            "amr" -> "audio/amr"
+                            else -> null
+                        }
+                    },
+                    deliveryStatusLabel = if (msg.readAt != null) "مقروءة" else "مرسلة",
+                    senderRole = msg.senderRole.uppercase(),
+                    reactions = reactionsByMessageId[msg.messageId].orEmpty(),
+                    clientId = msg.clientRequestId,
+                    createdAtMillis = createdMillis,
+                )
+            },
+        )
+    }
 }

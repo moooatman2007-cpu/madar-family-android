@@ -3,28 +3,45 @@ package com.example.core.components
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Done
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
-import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,20 +51,38 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.MessageAttachment
-import com.example.domain.model.MessageReaction
 import java.io.ByteArrayOutputStream
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+val PHASE_A_CHAT_REACTIONS = listOf("👍", "❤️", "😂", "😮", "😢", "👏")
 
 @Composable
 fun MadarChatTopBar(
@@ -108,133 +143,461 @@ fun MadarChatTopBar(
 }
 
 @Composable
+fun MadarChatDateHeader(
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    if (label.isBlank()) return
+    val ext = MadarThemeTokens.colors
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+            .testTag("chat_date_header"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            color = ext.linenSurface,
+            shape = RoundedCornerShape(50),
+            border = BorderStroke(1.dp, ext.hairline),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
 fun MadarChatMessageBubble(
     message: ChatMessage,
     ownBubbleColor: Color,
     ownContentColor: Color,
+    isFirstInGroup: Boolean = true,
     onOpenAttachment: (String) -> Unit,
     onResolveAttachmentUrl: suspend (String) -> String? = { null },
-    onToggleReaction: ((String, String) -> Unit)? = null,
+    onLongPressMessage: ((ChatMessage, Rect?) -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     val isOwn = message.senderIsParent
     val ext = MadarThemeTokens.colors
-    val roleLabel = if (isOwn) "أنت" else when (message.senderRole) {
-        "PARENT" -> "ولي الأمر"
-        "STUDENT" -> "الطالب"
-        else -> "المدرس"
-    }
-    val bubbleShape = if (isOwn) {
-        RoundedCornerShape(topStart = 22.dp, topEnd = 6.dp, bottomStart = 22.dp, bottomEnd = 22.dp)
-    } else {
-        RoundedCornerShape(topStart = 6.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 22.dp)
-    }
-    val bubbleModifier = Modifier
-        .widthIn(max = 320.dp)
-        .shadow(4.dp, bubbleShape)
-        .clip(bubbleShape)
-        .then(
-            if (isOwn) {
-                Modifier.background(
-                    Brush.linearGradient(
-                        colors = listOf(ownBubbleColor, ownBubbleColor.copy(alpha = 0.88f)),
-                    ),
-                )
-            } else {
-                Modifier
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, ext.hairline, bubbleShape)
-            },
-        )
+    val haptic = LocalHapticFeedback.current
+    val hasReactions = message.reactions.isNotEmpty()
+    val visibleText = message.displayText
+    val canReact = !message.id.startsWith("local-") && onLongPressMessage != null
 
-    Column(
-        modifier = Modifier
+    // Dual-party chat hides "أنت" and "المدرس". Only label a third family participant if present.
+    val thirdPartyRoleLabel = if (!isOwn && message.senderRole != "TEACHER") {
+        when (message.senderRole) {
+            "PARENT" -> "ولي الأمر"
+            "STUDENT" -> "الطالب"
+            else -> null
+        }
+    } else {
+        null
+    }
+
+    val tailRadius = 3.dp
+    val cornerRadius = 16.dp
+    val bubbleShape = RoundedCornerShape(
+        topStart = if (isOwn && isFirstInGroup) tailRadius else cornerRadius,
+        topEnd = if (!isOwn && isFirstInGroup) tailRadius else cornerRadius,
+        bottomStart = cornerRadius,
+        bottomEnd = cornerRadius,
+    )
+
+    var bubbleBounds by remember(message.id) { mutableStateOf<Rect?>(null) }
+    val triggerLongPress: () -> Unit = {
+        if (canReact) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            onLongPressMessage?.invoke(message, bubbleBounds)
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
             .fillMaxWidth()
-            .testTag("chat_message_${message.id}"),
-        horizontalAlignment = if (isOwn) Alignment.Start else Alignment.End,
+            .padding(top = if (isFirstInGroup) 8.dp else 2.dp)
+            .testTag("chat_message_row_${message.id}"),
     ) {
+        val maxBubbleWidth = maxWidth * 0.80f
         Column(
-            modifier = bubbleModifier.padding(horizontal = 15.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = if (isOwn) Alignment.Start else Alignment.End,
         ) {
-            Text(
-                text = roleLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (isOwn) ownContentColor.copy(alpha = 0.78f) else MaterialTheme.colorScheme.secondary,
-            )
-            if (message.text.isNotBlank()) {
-                Text(
-                    text = message.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (isOwn) ownContentColor else MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            if (!message.attachmentName.isNullOrBlank()) {
-                MadarChatAttachmentPreview(
-                    message = message,
-                    isOwn = isOwn,
-                    ownContentColor = ownContentColor,
-                    onOpenAttachment = onOpenAttachment,
-                    onResolveAttachmentUrl = onResolveAttachmentUrl,
-                )
-            }
-            if (onToggleReaction != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+            Box(
+                modifier = Modifier
+                    .widthIn(max = maxBubbleWidth)
+                    .padding(bottom = if (hasReactions) 12.dp else 0.dp),
+            ) {
+                val interactionSource = remember { MutableInteractionSource() }
+                Column(
+                    modifier = Modifier
+                        .testTag("chat_message_${message.id}")
+                        .onGloballyPositioned { coords -> bubbleBounds = coords.boundsInRoot() }
+                        .clip(bubbleShape)
+                        .then(
+                            if (isOwn) {
+                                Modifier.background(
+                                    Brush.linearGradient(
+                                        colors = listOf(ownBubbleColor, ownBubbleColor.copy(alpha = 0.92f)),
+                                    ),
+                                )
+                            } else {
+                                Modifier
+                                    .background(MaterialTheme.colorScheme.surface)
+                                    .border(1.dp, ext.hairline, bubbleShape)
+                            },
+                        )
+                        .combinedClickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            onClick = {},
+                            onLongClick = { triggerLongPress() },
+                        )
+                        .padding(
+                            start = 10.dp,
+                            end = 10.dp,
+                            top = 6.dp,
+                            bottom = if (hasReactions) 10.dp else 6.dp,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    listOf("👍", "❤️", "😂", "😮", "😢", "👏").forEach { emoji ->
-                        val active = message.reactions.firstOrNull { it.emoji == emoji }?.reactedByMe == true
-                        Surface(
-                            onClick = { onToggleReaction(message.id, emoji) },
-                            enabled = true,
-                            shape = RoundedCornerShape(50),
-                            color = if (active) MaterialTheme.colorScheme.primaryContainer else ext.linenSurface,
-                            border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else ext.hairline),
-                        ) {
-                            Text(
-                                text = emoji,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelSmall,
+                    if (thirdPartyRoleLabel != null) {
+                        Text(
+                            text = thirdPartyRoleLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                    }
+
+                    if (message.hasAttachment) {
+                        MadarChatAttachmentPreview(
+                            message = message,
+                            isOwn = isOwn,
+                            ownContentColor = ownContentColor,
+                            onOpenAttachment = onOpenAttachment,
+                            onResolveAttachmentUrl = onResolveAttachmentUrl,
+                            onLongPress = triggerLongPress,
+                        )
+                        if (visibleText.isNotBlank()) {
+                            BubbleTextWithInlineFooter(
+                                text = visibleText,
+                                textColor = if (isOwn) ownContentColor else MaterialTheme.colorScheme.onSurface,
+                                footer = {
+                                    BubbleTimestampAndStatus(
+                                        message = message,
+                                        isOwn = isOwn,
+                                        ownContentColor = ownContentColor,
+                                    )
+                                },
                             )
+                        } else {
+                            Box(
+                                modifier = Modifier.align(Alignment.End),
+                            ) {
+                                BubbleTimestampAndStatus(
+                                    message = message,
+                                    isOwn = isOwn,
+                                    ownContentColor = ownContentColor,
+                                )
+                            }
                         }
+                    } else {
+                        BubbleTextWithInlineFooter(
+                            text = visibleText,
+                            textColor = if (isOwn) ownContentColor else MaterialTheme.colorScheme.onSurface,
+                            footer = {
+                                BubbleTimestampAndStatus(
+                                    message = message,
+                                    isOwn = isOwn,
+                                    ownContentColor = ownContentColor,
+                                )
+                            },
+                        )
                     }
                 }
-                if (message.reactions.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        message.reactions.forEach { reaction ->
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = if (reaction.reactedByMe) MaterialTheme.colorScheme.primaryContainer else ext.linenSurface,
-                                border = BorderStroke(1.dp, ext.hairline),
-                            ) {
+
+                if (hasReactions) {
+                    val hasMine = message.reactions.any { it.reactedByMe }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (hasMine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (hasMine) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else ext.hairlineStrong,
+                        ),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier
+                            .align(if (isOwn) Alignment.BottomEnd else Alignment.BottomStart)
+                            .padding(horizontal = 8.dp)
+                            .offset(y = 10.dp)
+                            .testTag("chat_reaction_badge_${message.id}"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            message.reactions.forEach { reaction ->
                                 Text(
-                                    text = "${reaction.emoji} ${reaction.count}",
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = if (reaction.count > 1) "${reaction.emoji} ${reaction.count}" else reaction.emoji,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                    color = if (reaction.reactedByMe) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         }
                     }
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
+        }
+    }
+}
+
+@Composable
+private fun BubbleTextWithInlineFooter(
+    text: String,
+    textColor: Color,
+    footer: @Composable () -> Unit,
+) {
+    var lastLineWidthPx by remember(text) { mutableFloatStateOf(Float.MAX_VALUE) }
+    var lineCount by remember(text) { mutableIntStateOf(1) }
+    val density = LocalDensity.current
+    val inlineGapPx = with(density) { 8.dp.roundToPx() }
+    val stackedGapPx = with(density) { 2.dp.roundToPx() }
+
+    Layout(
+        content = {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = textColor,
+                onTextLayout = { result ->
+                    if (result.lineCount > 0) {
+                        lineCount = result.lineCount
+                        val lastIdx = result.lineCount - 1
+                        lastLineWidthPx = (result.getLineRight(lastIdx) - result.getLineLeft(lastIdx))
+                            .coerceAtLeast(0f)
+                    }
+                },
+            )
+            footer()
+        },
+    ) { measurables, constraints ->
+        val footerPlaceable = measurables[1].measure(constraints.copy(minWidth = 0))
+        val textPlaceable = measurables[0].measure(constraints.copy(minWidth = 0))
+
+        val isSingleLineInline = lineCount <= 1 &&
+            textPlaceable.width + inlineGapPx + footerPlaceable.width <= constraints.maxWidth
+        val isMultiLineLastInline = lineCount > 1 &&
+            lastLineWidthPx.roundToInt() + inlineGapPx + footerPlaceable.width <= constraints.maxWidth
+
+        when {
+            isSingleLineInline -> {
+                val totalWidth = (textPlaceable.width + inlineGapPx + footerPlaceable.width)
+                    .coerceAtMost(constraints.maxWidth)
+                val totalHeight = max(textPlaceable.height, footerPlaceable.height)
+                layout(totalWidth, totalHeight) {
+                    textPlaceable.placeRelative(0, 0)
+                    footerPlaceable.placeRelative(
+                        totalWidth - footerPlaceable.width,
+                        totalHeight - footerPlaceable.height,
+                    )
+                }
+            }
+            isMultiLineLastInline -> {
+                val totalWidth = max(
+                    textPlaceable.width,
+                    lastLineWidthPx.roundToInt() + inlineGapPx + footerPlaceable.width,
+                ).coerceAtMost(constraints.maxWidth)
+                val totalHeight = textPlaceable.height
+                layout(totalWidth, totalHeight) {
+                    textPlaceable.placeRelative(0, 0)
+                    footerPlaceable.placeRelative(
+                        totalWidth - footerPlaceable.width,
+                        totalHeight - footerPlaceable.height,
+                    )
+                }
+            }
+            else -> {
+                val totalWidth = max(textPlaceable.width, footerPlaceable.width)
+                    .coerceAtMost(constraints.maxWidth)
+                val totalHeight = textPlaceable.height + stackedGapPx + footerPlaceable.height
+                layout(totalWidth, totalHeight) {
+                    textPlaceable.placeRelative(0, 0)
+                    footerPlaceable.placeRelative(
+                        totalWidth - footerPlaceable.width,
+                        textPlaceable.height + stackedGapPx,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BubbleTimestampAndStatus(
+    message: ChatMessage,
+    isOwn: Boolean,
+    ownContentColor: Color,
+) {
+    val ext = MadarThemeTokens.colors
+    val timeColor = if (isOwn) {
+        ownContentColor.copy(alpha = 0.78f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Text(
+            text = message.timestampLabel,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+            color = timeColor,
+            maxLines = 1,
+        )
+        if (isOwn) {
+            val isPending = message.id.startsWith("local-") ||
+                message.deliveryStatusLabel == "جارٍ الإرسال"
+            val isRead = message.deliveryStatusLabel == "مقروءة"
+            val readTint = if (ext.isDark) Color(0xFF1D4ED8) else Color(0xFF7DD3FC)
+            when {
+                isPending -> Icon(
+                    imageVector = Icons.Rounded.Schedule,
+                    contentDescription = "جارٍ الإرسال",
+                    tint = timeColor,
+                    modifier = Modifier.size(12.dp),
+                )
+                isRead -> Icon(
+                    imageVector = Icons.Rounded.DoneAll,
+                    contentDescription = "مقروءة",
+                    tint = readTint,
+                    modifier = Modifier.size(14.dp),
+                )
+                else -> Icon(
+                    imageVector = Icons.Rounded.Done,
+                    contentDescription = "مرسلة",
+                    tint = timeColor,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun MadarChatReactionOverlay(
+    targetMessage: ChatMessage?,
+    targetBoundsInRoot: Rect?,
+    onSelectReaction: (messageId: String, emoji: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val visible = targetMessage != null
+    if (visible) {
+        BackHandler(onBack = onDismiss)
+    }
+    val ext = MadarThemeTokens.colors
+    val density = LocalDensity.current
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(animationSpec = tween(140)),
+        exit = fadeOut(animationSpec = tween(120)),
+    ) {
+        val message = targetMessage ?: return@AnimatedVisibility
+        var overlayRootTopPx by remember { mutableFloatStateOf(0f) }
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { overlayRootTopPx = it.positionInRoot().y }
+                .background(Color.Black.copy(alpha = 0.42f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                )
+                .testTag("chat_reaction_overlay"),
+        ) {
+            val barHeightPx = with(density) { 54.dp.roundToPx() }
+            val topMarginPx = with(density) { 68.dp.roundToPx() }
+            val bottomMarginPx = with(density) { 96.dp.roundToPx() }
+            val gapAboveBubblePx = with(density) { 10.dp.roundToPx() }
+            val maxContainerHeightPx = with(density) { maxHeight.roundToPx() }
+
+            val anchorTopPx = targetBoundsInRoot?.let { (it.top - overlayRootTopPx).roundToInt() }
+            val barY = if (anchorTopPx != null) {
+                val above = anchorTopPx - barHeightPx - gapAboveBubblePx
+                val below = (targetBoundsInRoot.bottom - overlayRootTopPx).roundToInt() + gapAboveBubblePx
+                val chosen = if (above >= topMarginPx) above else below
+                chosen.coerceIn(topMarginPx, (maxContainerHeightPx - bottomMarginPx - barHeightPx).coerceAtLeast(topMarginPx))
+            } else {
+                (maxContainerHeightPx / 3).coerceAtLeast(topMarginPx)
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .offset { IntOffset(0, barY) },
+                contentAlignment = if (message.senderIsParent) Alignment.CenterStart else Alignment.CenterEnd,
             ) {
-                val footer = buildString {
-                    append(message.timestampLabel)
-                    if (!message.deliveryStatusLabel.isNullOrBlank()) {
-                        append(" • ")
-                        append(message.deliveryStatusLabel)
+                AnimatedVisibility(
+                    visible = visible,
+                    enter = scaleIn(initialScale = 0.85f, animationSpec = tween(160)) + fadeIn(tween(140)),
+                    exit = scaleOut(targetScale = 0.85f, animationSpec = tween(110)) + fadeOut(tween(110)),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(28.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, ext.hairlineStrong),
+                        shadowElevation = 10.dp,
+                        modifier = Modifier
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = {},
+                            )
+                            .testTag("chat_reaction_bar"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            PHASE_A_CHAT_REACTIONS.forEach { emoji ->
+                                val selected = message.reactions.any { it.emoji == emoji && it.reactedByMe }
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.primaryContainer
+                                            else Color.Transparent,
+                                        )
+                                        .clickable {
+                                            onSelectReaction(message.id, emoji)
+                                            onDismiss()
+                                        }
+                                        .testTag("chat_reaction_option_$emoji"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = emoji,
+                                        fontSize = 22.sp,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-                Text(
-                    text = footer,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isOwn) ownContentColor.copy(alpha = 0.76f)
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }

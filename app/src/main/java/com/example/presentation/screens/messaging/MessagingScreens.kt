@@ -54,12 +54,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.geometry.Rect
 import com.example.core.components.MadarAvatar
 import com.example.core.components.MadarBadge
 import com.example.core.components.MadarBadgeTone
 import com.example.core.components.MadarCard
 import com.example.core.components.MadarChatComposer
+import com.example.core.components.MadarChatDateHeader
 import com.example.core.components.MadarChatMessageBubble
+import com.example.core.components.MadarChatReactionOverlay
 import com.example.core.components.MadarChatTopBar
 import com.example.core.components.MadarVoiceRecorder
 import com.example.core.components.Madar3DIcon
@@ -71,6 +76,8 @@ import com.example.core.components.MadarInfoDialog
 import com.example.core.components.MadarScreenStateView
 import com.example.core.components.MadarTopBar
 import com.example.core.designsystem.MadarThemeTokens
+import com.example.core.util.MadarChatTimeFormatter
+import com.example.domain.model.ChatMessage
 import com.example.domain.model.MessageAttachment
 import com.example.domain.model.ScreenUiState
 import com.example.presentation.state.ParentDashboardUiState
@@ -217,43 +224,33 @@ fun MessageThreadScreen(
     onStartRealtime: (String) -> Unit,
     onStopRealtime: (String) -> Unit,
     onBack: () -> Unit,
+    onRetry: () -> Unit = { onRefreshThread(threadId) },
 ) {
     BackHandler(onBack = onBack)
 
     val ext = MadarThemeTokens.colors
     val threads = (uiState.messageThreads as? ScreenUiState.Success)?.data.orEmpty()
     val thread = threads.firstOrNull { it.id == threadId }
-    var draft by remember { mutableStateOf("") }
-    var pendingDraft by remember { mutableStateOf<String?>(null) }
-    var messageCountAtSubmit by remember { mutableStateOf(0) }
+    var draft by remember(threadId) { mutableStateOf("") }
     val listState = rememberLazyListState()
-    val messageCount = thread?.messages?.size ?: 0
-
-    LaunchedEffect(messageCount, thread?.messages?.lastOrNull()?.id, pendingDraft) {
-        val pending = pendingDraft ?: return@LaunchedEffect
-        val delivered = thread?.messages
-            ?.drop(messageCountAtSubmit)
-            ?.any { it.senderIsParent && it.text == pending && !it.id.startsWith("local-") } == true
-        if (delivered) {
-            if (draft.trim() == pending) draft = ""
-            pendingDraft = null
-        }
+    val messages = thread?.messages.orEmpty()
+    val messageCount = messages.size
+    var reactionTargetId by remember(threadId) { mutableStateOf<String?>(null) }
+    var reactionTargetBounds by remember(threadId) { mutableStateOf<Rect?>(null) }
+    val reactionTargetMessage = remember(messages, reactionTargetId) {
+        reactionTargetId?.let { id -> messages.firstOrNull { it.id == id } }
     }
 
-    LaunchedEffect(uiState.isSendingMessage, uiState.messagingBlockedNotice) {
-        if (!uiState.isSendingMessage &&
-            uiState.messagingBlockedNotice?.startsWith("تم حفظ الرسالة") == true
-        ) {
-            if (draft.trim() == pendingDraft) draft = ""
-            pendingDraft = null
-        }
+    val groupedItems = remember(messages) {
+        buildParentThreadItems(messages)
     }
 
-    LaunchedEffect(threadId, messageCount, thread?.isMessagingBackendEnabled, thread?.isThreadOpen) {
-        if (messageCount > 0) {
+    LaunchedEffect(threadId, groupedItems.size, thread?.isMessagingBackendEnabled, thread?.isThreadOpen) {
+        if (groupedItems.isNotEmpty()) {
             val noticeCount = (if (thread?.isMessagingBackendEnabled == false) 1 else 0) +
                 (if (thread?.isThreadOpen == false) 1 else 0)
-            listState.animateScrollToItem(messageCount - 1 + noticeCount)
+            val targetIdx = (groupedItems.size + noticeCount - 1).coerceAtLeast(0)
+            listState.animateScrollToItem(targetIdx)
         }
     }
 
@@ -310,141 +307,180 @@ fun MessageThreadScreen(
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            MadarChatTopBar(
-                title = thread?.teacherName ?: "محادثة المدرس",
-                subtitle = thread?.let { "${it.subjectName} • ${it.studentName}" } ?: "قناة تواصل مستقلة",
-                accentIndex = thread?.accentIndex ?: 0,
-                isBackendEnabled = thread?.isMessagingBackendEnabled == true,
-                isThreadOpen = thread?.isThreadOpen == true,
-                onBack = onBack,
-            )
-        },
-        bottomBar = {
-            MadarChatComposer(
-                draft = draft,
-                onDraftChange = { draft = it },
-                attachmentName = uiState.selectedMessageAttachment?.fileName,
-                attachmentSizeLabel = uiState.selectedMessageAttachment?.let { "${(it.byteSize + 1023) / 1024} ك.ب" },
-                onPickAttachment = {
-                    picker.launch(arrayOf("image/jpeg", "image/png", "image/webp", "application/pdf", "audio/*", "video/mp4", "video/webm"))
-                },
-                onClearAttachment = { onAttachmentSelected(null) },
-                onSend = {
-                    val messageText = draft.trim().ifBlank {
-                        if (uiState.selectedMessageAttachment?.isAudio == true) "رسالة صوتية" else "مرفق"
-                    }
-                    if (draft.isNotBlank() || uiState.selectedMessageAttachment != null) {
-                        pendingDraft = messageText
-                        messageCountAtSubmit = messageCount
-                        onAttemptSend(messageText, uiState.selectedMessageAttachment)
-                    }
-                },
-                isThreadWritable = thread?.let { it.isMessagingBackendEnabled && it.isThreadOpen } == true,
-                isSending = uiState.isSendingMessage,
-                placeholder = when {
-                    thread?.isThreadOpen == false -> "المحادثة مغلقة"
-                    thread?.isMessagingBackendEnabled == true -> "اكتب رسالتك هنا..."
-                    else -> "المراسلة غير مفعلة حاليًا"
-                },
-                inputTag = "message_draft_input",
-                attachmentTag = "message_attachment_btn",
-                sendTag = "message_send_btn",
-                onRecordVoice = toggleVoiceRecording,
-                isRecording = isRecording,
-            )
-        },
-        modifier = Modifier.testTag("message_thread_screen"),
-    ) { padding ->
-        if (thread == null) {
-            MadarEmptyState(
-                title = "المحادثة غير مفعلة بعد",
-                description = "هذه القناة مخصصة للتواصل المستقل مع المدرس عند تفعيل خدمة الرسائل من الخادم.",
-                modifier = Modifier.padding(padding),
-            )
-        } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (thread.isMessagingBackendEnabled.not()) {
-                    item(key = "thread_notice") {
-                        MadarEditorialBand {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                MadarBadge(text = "خدمة غير مفعلة", tone = MadarBadgeTone.WARNING)
-                                Text(
-                                    text = "محادثة مستقلة بين ولي الأمر و${thread.teacherName} (${thread.studentName})",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = ext.navyHeading,
-                                )
-                            }
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                MadarChatTopBar(
+                    title = thread?.teacherName ?: "محادثة المدرس",
+                    subtitle = thread?.let { "${it.subjectName} • ${it.studentName}" } ?: "قناة تواصل مستقلة",
+                    accentIndex = thread?.accentIndex ?: 0,
+                    isBackendEnabled = thread?.isMessagingBackendEnabled == true,
+                    isThreadOpen = thread?.isThreadOpen == true,
+                    onBack = onBack,
+                )
+            },
+            bottomBar = {
+                MadarChatComposer(
+                    draft = draft,
+                    onDraftChange = { draft = it },
+                    attachmentName = uiState.selectedMessageAttachment?.fileName,
+                    attachmentSizeLabel = uiState.selectedMessageAttachment?.let { "${(it.byteSize + 1023) / 1024} ك.ب" },
+                    onPickAttachment = {
+                        picker.launch(arrayOf("image/jpeg", "image/png", "image/webp", "application/pdf", "audio/*", "video/mp4", "video/webm"))
+                    },
+                    onClearAttachment = { onAttachmentSelected(null) },
+                    onSend = {
+                        val cleanText = draft.trim()
+                        val attachment = uiState.selectedMessageAttachment
+                        if (cleanText.isNotEmpty() || attachment != null) {
+                            draft = ""
+                            onAttemptSend(cleanText, attachment)
                         }
-                    }
+                    },
+                    isThreadWritable = thread?.let { it.isMessagingBackendEnabled && it.isThreadOpen } == true,
+                    isSending = uiState.isSendingMessage,
+                    placeholder = when {
+                        thread == null && uiState.messageThreads is ScreenUiState.Loading -> "جارٍ تحميل المحادثة..."
+                        thread == null -> "المحادثة غير متاحة حاليًا"
+                        !thread.isThreadOpen -> "المحادثة مغلقة"
+                        thread.isMessagingBackendEnabled -> "اكتب رسالتك هنا..."
+                        else -> "المراسلة غير مفعلة حاليًا"
+                    },
+                    inputTag = "message_draft_input",
+                    attachmentTag = "message_attachment_btn",
+                    sendTag = "message_send_btn",
+                    onRecordVoice = toggleVoiceRecording,
+                    isRecording = isRecording,
+                )
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding()
+                .testTag("message_thread_screen"),
+        ) { padding ->
+            if (thread == null) {
+                if (uiState.messageThreads is ScreenUiState.Success) {
+                    MadarEmptyState(
+                        title = "المحادثة غير متاحة",
+                        description = "تعذر العثور على هذه القناة أو لم يتم تفعيلها بعد.",
+                        actionLabel = "إعادة المحاولة",
+                        onActionClick = onRetry,
+                        modifier = Modifier.padding(padding),
+                    )
+                } else {
+                    MadarScreenStateView(
+                        state = uiState.messageThreads,
+                        onRetry = onRetry,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding),
+                    ) {}
                 }
-
-                if (!thread.isThreadOpen) {
-                    item(key = "closed_thread_notice") {
-                        MadarEditorialBand(
-                            containerColor = ext.amberContainer,
-                            shape = MadarThemeTokens.shapes.hairlineBlock,
-                        ) {
-                            MadarBadge(text = "المحادثة مغلقة", tone = MadarBadgeTone.WARNING)
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                "يمكنك قراءة الرسائل السابقة، لكن لا يمكن إرسال رد جديد في هذه المحادثة.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ext.onAmberContainer,
-                            )
-                        }
-                    }
-                }
-
-                if (thread.messages.isEmpty()) {
-                    item(key = "empty_message_thread") {
-                        MadarEditorialBand(
-                            containerColor = ext.infoContainer,
-                            shape = MadarThemeTokens.shapes.asymmetricHero,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Madar3DIcon(
-                                    imageVector = Icons.Rounded.AttachFile,
-                                    size = 42.dp,
-                                    tone = MadarBadgeTone.INFO,
-                                    contentDescription = "بداية المحادثة",
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("ابدأ تواصلك مع المدرس", style = MaterialTheme.typography.titleSmall, color = ext.navyHeading)
-                                    Text("اكتب رسالتك الأولى من الأسفل، وستظهر الردود هنا.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .testTag("chat_messages_list"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.Top,
+                ) {
+                    if (thread.isMessagingBackendEnabled.not()) {
+                        item(key = "thread_notice") {
+                            MadarEditorialBand {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    MadarBadge(text = "خدمة غير مفعلة", tone = MadarBadgeTone.WARNING)
+                                    Text(
+                                        text = "محادثة مستقلة بين ولي الأمر و${thread.teacherName} (${thread.studentName})",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = ext.navyHeading,
+                                    )
                                 }
                             }
                         }
                     }
-                } else {
-                    items(thread.messages, key = { it.id }) { msg ->
-                        MadarChatMessageBubble(
-                            message = msg,
-                            ownBubbleColor = MaterialTheme.colorScheme.primary,
-                            ownContentColor = MaterialTheme.colorScheme.onPrimary,
-                            onOpenAttachment = onOpenAttachment,
-                            onResolveAttachmentUrl = onResolveAttachmentUrl,
-                            onToggleReaction = onToggleReaction,
-                        )
+
+                    if (!thread.isThreadOpen) {
+                        item(key = "closed_thread_notice") {
+                            MadarEditorialBand(
+                                containerColor = ext.amberContainer,
+                                shape = MadarThemeTokens.shapes.hairlineBlock,
+                            ) {
+                                MadarBadge(text = "المحادثة مغلقة", tone = MadarBadgeTone.WARNING)
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    "يمكنك قراءة الرسائل السابقة، لكن لا يمكن إرسال رد جديد في هذه المحادثة.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ext.onAmberContainer,
+                                )
+                            }
+                        }
+                    }
+
+                    if (messageCount == 0) {
+                        item(key = "empty_message_thread") {
+                            MadarEditorialBand(
+                                containerColor = ext.infoContainer,
+                                shape = MadarThemeTokens.shapes.asymmetricHero,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Madar3DIcon(
+                                        imageVector = Icons.Rounded.AttachFile,
+                                        size = 42.dp,
+                                        tone = MadarBadgeTone.INFO,
+                                        contentDescription = "بداية المحادثة",
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("ابدأ تواصلك مع المدرس", style = MaterialTheme.typography.titleSmall, color = ext.navyHeading)
+                                        Text("اكتب رسالتك الأولى من الأسفل، وستظهر الردود هنا.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        items(groupedItems, key = { it.key }) { item ->
+                            when (item) {
+                                is ParentThreadListItem.DateHeader -> {
+                                    MadarChatDateHeader(label = item.label)
+                                }
+                                is ParentThreadListItem.Message -> {
+                                    MadarChatMessageBubble(
+                                        message = item.message,
+                                        ownBubbleColor = MaterialTheme.colorScheme.primary,
+                                        ownContentColor = MaterialTheme.colorScheme.onPrimary,
+                                        isFirstInGroup = item.isFirstInGroup,
+                                        onOpenAttachment = onOpenAttachment,
+                                        onResolveAttachmentUrl = onResolveAttachmentUrl,
+                                        onLongPressMessage = { msg, bounds ->
+                                            reactionTargetId = msg.id
+                                            reactionTargetBounds = bounds
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
+
+        MadarChatReactionOverlay(
+            targetMessage = reactionTargetMessage,
+            targetBoundsInRoot = reactionTargetBounds,
+            onSelectReaction = onToggleReaction,
+            onDismiss = {
+                reactionTargetId = null
+                reactionTargetBounds = null
+            },
+        )
     }
 
     uiState.messagingBlockedNotice?.let { notice ->
@@ -454,4 +490,44 @@ fun MessageThreadScreen(
             onDismiss = onDismissBlockedNotice,
         )
     }
+}
+
+private sealed interface ParentThreadListItem {
+    val key: String
+
+    data class DateHeader(
+        override val key: String,
+        val label: String,
+    ) : ParentThreadListItem
+
+    data class Message(
+        val message: ChatMessage,
+        val isFirstInGroup: Boolean,
+    ) : ParentThreadListItem {
+        override val key: String = "msg_${message.id}"
+    }
+}
+
+private fun buildParentThreadItems(messages: List<ChatMessage>): List<ParentThreadListItem> {
+    if (messages.isEmpty()) return emptyList()
+    val result = ArrayList<ParentThreadListItem>(messages.size + 4)
+    var previous: ChatMessage? = null
+    for (msg in messages) {
+        val currentDay = MadarChatTimeFormatter.localDayKey(msg.createdAtMillis)
+        val previousDay = previous?.let { MadarChatTimeFormatter.localDayKey(it.createdAtMillis) } ?: -1
+        val showHeader = msg.createdAtMillis > 0L && (previous == null || previousDay != currentDay)
+        if (showHeader) {
+            val label = MadarChatTimeFormatter.formatDateSeparatorLabel(msg.createdAtMillis)
+            if (label.isNotBlank()) {
+                result += ParentThreadListItem.DateHeader(
+                    key = "date_${currentDay}_${msg.id}",
+                    label = label,
+                )
+            }
+        }
+        val isFirstInGroup = showHeader || !MadarChatTimeFormatter.isGroupedWithPrevious(previous, msg)
+        result += ParentThreadListItem.Message(message = msg, isFirstInGroup = isFirstInGroup)
+        previous = msg
+    }
+    return result
 }
