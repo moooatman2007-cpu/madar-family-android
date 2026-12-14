@@ -6,10 +6,13 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNode
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -179,7 +182,7 @@ class MadarRedesignRegressionTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("parent_bottom_bar").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("الرسائل").performClick()
+        composeRule.onNode(hasText("الرسائل") and hasClickAction()).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("messaging_list_screen").assertIsDisplayed()
     }
