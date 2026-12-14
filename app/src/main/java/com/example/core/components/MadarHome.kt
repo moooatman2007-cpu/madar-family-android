@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,8 +62,8 @@ fun MadarHomeHero(
                     listOf(ext.heroGradientStart, ext.heroGradientMid, ext.heroGradientEnd),
                 ),
             )
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -87,6 +86,25 @@ fun MadarHomeHero(
                 )
                 if (note != null) {
                     Text(text = note, style = MaterialTheme.typography.labelSmall, color = paper)
+                }
+            }
+            Surface(
+                onClick = onContactTeacher,
+                shape = RoundedCornerShape(16.dp),
+                color = paper,
+                modifier = Modifier.padding(end = 8.dp).testTag(contactTag),
+            ) {
+                Row(
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Rounded.ChatBubbleOutline,
+                        contentDescription = "تواصل مع المدرس",
+                        tint = ext.heroGradientMid,
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    Text(text = "تواصل", style = MaterialTheme.typography.titleSmall, color = ext.heroGradientMid)
                 }
             }
             Surface(shape = RoundedCornerShape(16.dp), color = paper.copy(alpha = 0.14f)) {
@@ -117,13 +135,12 @@ fun MadarHomeHero(
                 border = BorderStroke(1.dp, paper.copy(alpha = 0.18f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Text(
                         text = if (nextItem.isExam) "الاختبار القادم" else "الحصة القادمة",
                         style = MaterialTheme.typography.labelMedium,
                         color = ext.heroGoldAccent,
                     )
-                    Spacer(Modifier.height(4.dp))
                     Text(text = nextItem.title, style = MaterialTheme.typography.titleMedium, color = paper)
                     Text(
                         text = "${nextItem.teacherName} • ${nextItem.timeLabel}",
@@ -134,26 +151,6 @@ fun MadarHomeHero(
             }
         }
 
-        Surface(
-            onClick = onContactTeacher,
-            shape = RoundedCornerShape(16.dp),
-            color = paper,
-            modifier = Modifier.fillMaxWidth().testTag(contactTag),
-        ) {
-            Row(
-                modifier = Modifier.defaultMinSize(minHeight = 52.dp).padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = null, tint = ext.heroGradientMid)
-                Spacer(Modifier.size(8.dp))
-                Text(
-                    text = "تواصل مع المدرس",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = ext.heroGradientMid,
-                )
-            }
-        }
     }
 }
 
