@@ -607,15 +607,26 @@ class StudentDataViewModel(
                 val serverId = result.getOrNull()
                 when {
                     result.isSuccess && serverId.orEmpty().startsWith("queued:") -> {
+                        val queuedId = "local-" + serverId!!.removePrefix("queued:")
                         updateMessageThread(threadId) { thread ->
-                            thread.copy(messages = thread.messages.filterNot { it.id == localId })
+                            thread.copy(
+                                messages = thread.messages.map { message ->
+                                    if (message.id == localId) {
+                                        message.copy(
+                                            id = queuedId,
+                                            deliveryStatusLabel = "محفوظ على الجهاز • بانتظار الإرسال",
+                                        )
+                                    } else message
+                                },
+                            )
                         }
                         _uiState.update {
                             it.copy(
                                 selectedMessageAttachment = null,
-                                messagingBlockedNotice = "تم حفظ الرسالة ومرفقها مشفّرين على هذا الجهاز. سيتم إرسالهما تلقائيًا عند عودة الإنترنت.",
+                                messagingBlockedNotice = "تم حفظ الرسالة ومرفقها مشفّرين على هذا الجهاز. ستظهر في المحادثة وتُرسل تلقائيًا عند عودة الإنترنت.",
                             )
                         }
+                        refreshMessageThread(threadId)
                     }
                     result.isSuccess && !serverId.isNullOrBlank() -> {
                         updateMessageThread(threadId) { thread ->
@@ -655,7 +666,7 @@ class StudentDataViewModel(
         if (attachment == null || attachment.isAllowed()) {
             _uiState.update { it.copy(selectedMessageAttachment = attachment, messagingBlockedNotice = null) }
         } else {
-            _uiState.update { it.copy(messagingBlockedNotice = "نوع الملف أو حجمه غير مسموح. الحد الأقصى 15 ميجابايت.") }
+            _uiState.update { it.copy(messagingBlockedNotice = "نوع الملف أو حجمه غير مسموح. الحد الأقصى 25 ميجابايت.") }
         }
     }
 
