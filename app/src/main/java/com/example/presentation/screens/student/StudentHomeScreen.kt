@@ -47,6 +47,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.components.MadarHomeHero
+import com.example.core.components.MadarHomeTile
 import com.example.core.components.MadarAvatar
 import com.example.core.components.MadarBadge
 import com.example.core.components.MadarBadgeTone
@@ -91,6 +93,7 @@ fun StudentHomeScreen(
     onOpenJoinTeacher: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenMessaging: () -> Unit = {},
 ) {
     val ext = MadarThemeTokens.colors
     val profile = (uiState.profile as? ScreenUiState.Success)?.data
@@ -106,91 +109,77 @@ fun StudentHomeScreen(
     ) {
         // 1. Editorial Student Workspace Masthead (Distinct Mineral Identity, Single-Student Scope)
         item(key = "student_header") {
+            MadarHomeHero(
+                overline = profile?.let { "${it.gradeLevel} • ${it.schoolName}" } ?: "مساحة الطالب الدراسية",
+                title = "أهلًا، $studentName",
+                note = if (isPreviewMode) "معاينة طالب" else null,
+                unreadCount = uiState.unreadNotificationsCount,
+                notificationsTag = "student_home_notifications_btn",
+                onOpenNotifications = onOpenNotifications,
+                nextItem = (uiState.upcomingItems as? ScreenUiState.Success)?.data?.firstOrNull(),
+                onOpenNext = { next ->
+                    if (next.isExam) onOpenExams() else onOpenTeacherDetails(next.teacherId)
+                },
+                contactTag = "student_home_contact_teacher",
+                onContactTeacher = onOpenMessaging,
+            )
+        }
+
+        item(key = "student_quick_actions") {
+) {
+            val actions = listOf(
+            StudentQuickActionItem("مدرسوني", Icons.Rounded.School, "student_qa_teachers", onOpenTeachers),
+            StudentQuickActionItem("جدولي", Icons.Rounded.CalendarMonth, "student_qa_schedule", onOpenSchedule),
+            StudentQuickActionItem("واجباتي", Icons.Rounded.Assignment, "student_qa_homework", onOpenHomework),
+            StudentQuickActionItem("اختباراتي", Icons.Rounded.Grading, "student_qa_exams", onOpenExams),
+            StudentQuickActionItem("تقاريري", Icons.Rounded.Assignment, "student_qa_reports", onOpenReports),
+            StudentQuickActionItem("حضوري", Icons.Rounded.CheckCircle, "student_qa_attendance", onOpenAttendance),
+            StudentQuickActionItem("انضمام لمعلم", Icons.Rounded.AddLink, "student_qa_join_teacher", onOpenJoinTeacher),
+            )
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface),
+            modifier = Modifier.padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
+            MadarSectionHeader(
+                title = "أدواتي الدراسية",
+                actionLabel = "الإعلانات",
+                onActionClick = onOpenAnnouncements,
+                showRule = true,
+            )
+            val tones = listOf(
+                ext.mintContainer to ext.onMintContainer,
+                ext.infoContainer to ext.onInfoContainer,
+                ext.citrusContainer to ext.onCitrusContainer,
+                ext.coralContainer to ext.onCoralContainer,
+            )
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                MadarSectionHeader(
+                    title = "أدواتي الدراسية",
+                    actionLabel = "الإعلانات",
+                    onActionClick = onOpenAnnouncements,
+                )
+                actions.chunked(2).forEachIndexed { row, rowItems ->
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f),
                     ) {
-                        MadarAvatar(
-                            name = studentName,
-                            accentIndex = profile?.avatarColorIndex ?: 1,
-                            size = 50.dp,
-                            showOnlineIndicator = true,
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = profile?.let { "مساحة الطالب • ${it.studentCode}" } ?: "مساحة الطالب الدراسية",
-                                style = MadarEditorialText.editorialIndex,
-                                color = MaterialTheme.colorScheme.secondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                        rowItems.forEachIndexed { column, action ->
+                            val (container, content) = tones[(row * 2 + column) % tones.size]
+                            MadarHomeTile(
+                                title = action.title,
+                                icon = action.icon,
+                                container = container,
+                                content = content,
+                                onClick = action.onClick,
+                                modifier = Modifier.weight(1f).testTag(action.tag),
                             )
-                            Text(
-                                text = "أهلًا، $studentName",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = ext.navyHeading,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    text = profile?.let { "${it.gradeLevel} • ${it.schoolName}" }
-                                        ?: "حساب الطالب المستقل",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                if (isPreviewMode) {
-                                    MadarBadge(text = "معاينة طالب", tone = MadarBadgeTone.POSITIVE, showDot = true)
-                                }
-                            }
                         }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = ext.linenSurface,
-                        border = BorderStroke(1.dp, ext.hairline),
-                    ) {
-                        IconButton(
-                            onClick = onOpenNotifications,
-                            modifier = Modifier.testTag("student_home_notifications_btn"),
-                        ) {
-                            BadgedBox(
-                                badge = {
-                                    if (uiState.unreadNotificationsCount > 0) {
-                                        Badge(containerColor = MaterialTheme.colorScheme.error) {
-                                            Text(uiState.unreadNotificationsCount.toString())
-                                        }
-                                    }
-                                },
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Notifications,
-                                    contentDescription = "إشعاراتي",
-                                    tint = ext.navyHeading,
-                                )
-                            }
-                        }
+                        if (rowItems.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
-                HorizontalDivider(color = ext.hairline)
             }
         }
 
@@ -308,84 +297,6 @@ fun StudentHomeScreen(
         }
 
         // 3. Quick Actions (Student-Only — No Payments, No Children)
-        item(key = "student_quick_actions") {
-            val actions = listOf(
-                StudentQuickActionItem("مدرسوني", Icons.Rounded.School, "student_qa_teachers", onOpenTeachers),
-                StudentQuickActionItem("جدولي", Icons.Rounded.CalendarMonth, "student_qa_schedule", onOpenSchedule),
-                StudentQuickActionItem("واجباتي", Icons.Rounded.Assignment, "student_qa_homework", onOpenHomework),
-                StudentQuickActionItem("اختباراتي", Icons.Rounded.Grading, "student_qa_exams", onOpenExams),
-                StudentQuickActionItem("تقاريري", Icons.Rounded.Assignment, "student_qa_reports", onOpenReports),
-                StudentQuickActionItem("حضوري", Icons.Rounded.CheckCircle, "student_qa_attendance", onOpenAttendance),
-                StudentQuickActionItem("انضمام لمعلم", Icons.Rounded.AddLink, "student_qa_join_teacher", onOpenJoinTeacher),
-            )
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                MadarSectionHeader(
-                    title = "أدواتي الدراسية",
-                    actionLabel = "الإعلانات",
-                    onActionClick = onOpenAnnouncements,
-                    showRule = true,
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    actions.chunked(3).forEach { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            rowItems.forEach { action ->
-                                val interactionSource = remember { MutableInteractionSource() }
-                                Surface(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 86.dp)
-                                        .madarPressScale(interactionSource)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .clickable(
-                                            interactionSource = interactionSource,
-                                            indication = ripple(),
-                                            onClick = action.onClick,
-                                        )
-                                        .testTag(action.tag),
-                                    color = MaterialTheme.colorScheme.surface,
-                                    shape = RoundedCornerShape(14.dp),
-                                    border = BorderStroke(1.dp, ext.hairline),
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(38.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(ext.mintContainer),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                imageVector = action.icon,
-                                                contentDescription = action.title,
-                                                tint = MaterialTheme.colorScheme.secondary,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
-                                        Text(
-                                            text = action.title,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = ext.navyHeading,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
 
         // 4. Student's Linked Teachers (Isolated per Teacher)
         item(key = "student_teachers_section") {

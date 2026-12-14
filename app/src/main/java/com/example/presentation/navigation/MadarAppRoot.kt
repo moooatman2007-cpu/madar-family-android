@@ -742,6 +742,7 @@ fun MadarAppRoot(
                                 onOpenPayments = { navController.navigate(MadarRoutes.PAYMENTS) },
                                 onOpenAnnouncements = { navController.navigate(MadarRoutes.ANNOUNCEMENTS) },
                                 onOpenLinkChild = { dataViewModel.prepareNewChildLink(); navController.navigate(MadarRoutes.LINK_CHILD) },
+                                onOpenMessaging = { navController.navigate(MadarRoutes.MESSAGING) },
                                 onRetry = { dataViewModel.refresh(sessionState.selectedChildId) },
                             )
                         }
@@ -1151,6 +1152,7 @@ fun MadarAppRoot(
                                 onOpenAttendance = { navController.navigate(MadarRoutes.STUDENT_ATTENDANCE) },
                                 onOpenAnnouncements = { navController.navigate(MadarRoutes.STUDENT_ANNOUNCEMENTS) },
                                 onOpenJoinTeacher = { navController.navigate(MadarRoutes.STUDENT_JOIN_TEACHER) },
+                                onOpenMessaging = { navController.navigate(MadarRoutes.STUDENT_MESSAGING) },
                                 onRetry = { studentDataViewModel.refresh() },
                             )
                         }
