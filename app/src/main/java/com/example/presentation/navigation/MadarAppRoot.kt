@@ -386,6 +386,7 @@ fun MadarAppRoot(
                                     NavigationRailItem(
                                         selected = selected,
                                         onClick = { navigateToRouteTab(navController, tab.route) },
+                                        modifier = Modifier.testTag(tab.testTag),
                                         colors = NavigationRailItemDefaults.colors(
                                             selectedIconColor = MaterialTheme.colorScheme.primary,
                                             selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -452,6 +453,7 @@ fun MadarAppRoot(
                                     NavigationRailItem(
                                         selected = selected,
                                         onClick = { navigateToRouteTab(navController, tab.route) },
+                                        modifier = Modifier.testTag(tab.testTag),
                                         colors = NavigationRailItemDefaults.colors(
                                             selectedIconColor = MaterialTheme.colorScheme.secondary,
                                             selectedTextColor = MaterialTheme.colorScheme.secondary,
