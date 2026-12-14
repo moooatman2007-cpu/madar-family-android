@@ -254,7 +254,10 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  // Validate student invitation before creating an Auth identity.
+  // Accept both invitation sources without mixing their database identities:
+  // teacher-issued codes connect directly to the teacher's student record;
+  // existing parent-issued codes remain supported for backward compatibility.
+  let studentInviteSource: "TEACHER" | "PARENT" = "TEACHER";
   if (accountType === "STUDENT") {
     const inviteHash = await sha256Hex(body.studentInviteCode ?? "");
     if (!inviteHash) {
@@ -264,28 +267,63 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const { data: invitation, error: invitationError } = await adminClient
-      .from("student_account_invitations")
-      .select("id, family_student_id, status, expires_at")
+    let invitationStatus: string | null = null;
+    let invitationExpiresAt: string | null = null;
+
+    const { data: teacherInvitation, error: teacherInvitationError } = await adminClient
+      .from("student_teacher_signup_invitations")
+      .select("id, teacher_student_id, status, expires_at")
       .eq("code_hash", inviteHash)
       .maybeSingle();
 
-    if (invitationError || !invitation) {
-      return jsonResponse(400, {
-        error_code: "INVALID_INVITATION",
-        message: "Student invitation code is invalid",
+    if (teacherInvitationError) {
+      console.error("Student teacher-invitation lookup failed:", teacherInvitationError.message);
+      return jsonResponse(503, {
+        error_code: "INVITATION_LOOKUP_FAILED",
+        message: "تعذر التحقق من كود التسجيل الآن. حاول مرة أخرى.",
       });
     }
-    if (invitation.status !== "active") {
+
+    if (teacherInvitation) {
+      invitationStatus = teacherInvitation.status;
+      invitationExpiresAt = teacherInvitation.expires_at;
+      studentInviteSource = "TEACHER";
+    } else {
+      const { data: parentInvitation, error: parentInvitationError } = await adminClient
+        .from("student_account_invitations")
+        .select("id, family_student_id, status, expires_at")
+        .eq("code_hash", inviteHash)
+        .maybeSingle();
+
+      if (parentInvitationError) {
+        console.error("Student parent-invitation lookup failed:", parentInvitationError.message);
+        return jsonResponse(503, {
+          error_code: "INVITATION_LOOKUP_FAILED",
+          message: "تعذر التحقق من كود التسجيل الآن. حاول مرة أخرى.",
+        });
+      }
+
+      if (!parentInvitation) {
+        return jsonResponse(400, {
+          error_code: "INVALID_INVITATION",
+          message: "Student registration code is invalid",
+        });
+      }
+      invitationStatus = parentInvitation.status;
+      invitationExpiresAt = parentInvitation.expires_at;
+      studentInviteSource = "PARENT";
+    }
+
+    if (invitationStatus !== "active") {
       return jsonResponse(409, {
         error_code: "INVITATION_USED",
-        message: "Student invitation is no longer active",
+        message: "Student registration code is no longer active",
       });
     }
-    if (new Date(invitation.expires_at).getTime() <= Date.now()) {
+    if (!invitationExpiresAt || new Date(invitationExpiresAt).getTime() <= Date.now()) {
       return jsonResponse(410, {
         error_code: "INVITATION_EXPIRED",
-        message: "Student invitation has expired",
+        message: "Student registration code has expired",
       });
     }
   }
@@ -357,7 +395,7 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  // Student accounts are confirmed only after a valid parent invitation was checked.
+  // Student accounts are confirmed only after a teacher- or parent-issued student code was checked.
   const { data: signInData, error: studentSignInError } =
     await userClient.auth.signInWithPassword({ email, password });
 
@@ -374,7 +412,9 @@ Deno.serve(async (req: Request) => {
   }
 
   const { data: redeemData, error: redeemError } = await userClient.rpc(
-    "redeem_student_account_invitation",
+    studentInviteSource === "TEACHER"
+      ? "redeem_student_teacher_signup_invitation"
+      : "redeem_student_account_invitation",
     { p_code: body.studentInviteCode },
   );
 
