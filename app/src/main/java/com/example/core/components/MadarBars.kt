@@ -162,7 +162,7 @@ fun MadarBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val ext = MadarThemeTokens.colors
-    Column(modifier = modifier) {
+    Column(modifier = modifier.testTag("parent_bottom_bar")) {
         HorizontalDivider(thickness = 1.dp, color = ext.hairline)
         NavigationBar(
             modifier = Modifier
@@ -201,12 +201,13 @@ fun MadarBottomBar(
                                         size = 30.dp,
                                         tone = MadarBadgeTone.NAVY,
                                         contentDescription = tab.label,
+                                        modifier = Modifier.testTag(tab.testTag),
                                     )
                                 } else {
                                     Icon(
                                         imageVector = iconVec,
                                         contentDescription = tab.label,
-                                        modifier = Modifier.size(23.dp),
+                                        modifier = Modifier.size(23.dp).testTag(tab.testTag),
                                     )
                                 }
                             }
@@ -295,6 +296,7 @@ fun StudentBottomBar(
                                         size = 30.dp,
                                         tone = MadarBadgeTone.POSITIVE,
                                         contentDescription = tab.label,
+                                        modifier = Modifier.testTag(tab.testTag),
                                     )
                                 } else {
                                     Icon(
