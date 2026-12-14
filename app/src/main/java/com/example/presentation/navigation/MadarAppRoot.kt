@@ -325,10 +325,12 @@ fun MadarAppRoot(
 
         val activeParentTab = if (sessionState.activeRole == AccountRole.PARENT) {
             MadarBottomTab.entries.firstOrNull { it.route == currentRoute }
+                ?: if (currentRoute == null) MadarBottomTab.HOME else null
         } else null
 
         val activeStudentTab = if (sessionState.activeRole == AccountRole.STUDENT) {
             StudentBottomTab.entries.firstOrNull { it.route == currentRoute }
+                ?: if (currentRoute == null) StudentBottomTab.HOME else null
         } else null
 
         val showPrimaryNav = activeParentTab != null || activeStudentTab != null
@@ -365,6 +367,7 @@ fun MadarAppRoot(
                         val ext = MadarThemeTokens.colors
                         if (activeParentTab != null) {
                             NavigationRail(
+                                modifier = Modifier.testTag("parent_navigation_rail"),
                                 containerColor = MaterialTheme.colorScheme.surface,
                                 header = {
                                     Surface(
@@ -432,6 +435,7 @@ fun MadarAppRoot(
                             VerticalDivider(color = ext.hairline, modifier = Modifier.fillMaxHeight())
                         } else if (activeStudentTab != null) {
                             NavigationRail(
+                                modifier = Modifier.testTag("student_navigation_rail"),
                                 containerColor = MaterialTheme.colorScheme.surface,
                                 header = {
                                     Surface(
