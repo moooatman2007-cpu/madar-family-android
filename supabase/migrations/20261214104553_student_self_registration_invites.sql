@@ -327,13 +327,17 @@ BEGIN
         VALUES (
             v_uid, v_family_student_id, p_relationship, true, true, true, 'active'
         )
-        ON CONFLICT (parent_id, family_student_id) DO UPDATE
-        SET relationship = EXCLUDED.relationship,
+        ON CONFLICT DO NOTHING;
+
+        UPDATE public.parent_student_links psl
+        SET relationship = p_relationship,
             is_primary = true,
             can_manage_links = true,
             can_view_payments = true,
             status = 'active',
-            updated_at = now();
+            updated_at = now()
+        WHERE psl.parent_id = v_uid
+          AND psl.family_student_id = v_family_student_id;
 
         IF v_link_status = 'pending' THEN
             UPDATE public.student_teacher_links
@@ -409,13 +413,17 @@ BEGIN
         VALUES (
             v_uid, v_family_student_id, p_relationship, true, true, true, 'active'
         )
-        ON CONFLICT (parent_id, family_student_id) DO UPDATE
-        SET relationship = EXCLUDED.relationship,
+        ON CONFLICT DO NOTHING;
+
+        UPDATE public.parent_student_links psl
+        SET relationship = p_relationship,
             is_primary = true,
             can_manage_links = true,
             can_view_payments = true,
             status = 'active',
-            updated_at = now();
+            updated_at = now()
+        WHERE psl.parent_id = v_uid
+          AND psl.family_student_id = v_family_student_id;
     END IF;
 
     UPDATE public.link_invitations
