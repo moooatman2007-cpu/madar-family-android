@@ -1080,7 +1080,7 @@ fun StudentRegisterScreen(
                     color = ext.navyHeading,
                 )
                 Text(
-                    text = "أدخل كود الدعوة الذي أصدره ولي الأمر لهذا الابن. سيُربط الحساب بهذا الملف فقط، ولن يتيح بيانات الأسرة أو المدفوعات.",
+                    text = "أدخل كود تسجيل الطالب الذي أصدره المدرس من ملفك في مدار Teacher. سيُربط حسابك مباشرة بسجلك الدراسي، ولا تحتاج إلى إنشاء حساب ولي أمر أولًا.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1089,8 +1089,8 @@ fun StudentRegisterScreen(
                 MadarTextField(
                     value = inviteCode,
                     onValueChange = { inviteCode = it.filter { ch -> ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '-' }.uppercase() },
-                    label = "كود دعوة حساب الطالب",
-                    placeholder = "أدخل الكود الذي أرسله ولي الأمر",
+                    label = "كود تسجيل الطالب",
+                    placeholder = "أدخل الكود الذي أرسله المدرس",
                     leadingIcon = Icons.Rounded.Pin,
                     tag = "student_register_invite_code",
                 )
@@ -1136,7 +1136,7 @@ fun StudentRegisterScreen(
                 )
             }
             MadarPrimaryButton(
-                text = "إنشاء الحساب وربطه بالابن",
+                text = "إنشاء الحساب وربطه بسجل الطالب",
                 onClick = {
                     val cleanEmail = email.trim().lowercase()
                     formError = when {
