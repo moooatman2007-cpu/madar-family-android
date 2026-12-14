@@ -218,12 +218,13 @@ fun MadarBottomBar(
                                         size = 30.dp,
                                         tone = MadarBadgeTone.NAVY,
                                         contentDescription = tab.label,
+                                        modifier = Modifier.testTag(tab.testTag),
                                     )
                                 } else {
                                     Icon(
                                         imageVector = iconVec,
                                         contentDescription = tab.label,
-                                        modifier = Modifier.size(23.dp),
+                                        modifier = Modifier.size(23.dp).testTag(tab.testTag),
                                     )
                                 }
                         }
@@ -302,7 +303,7 @@ fun StudentBottomBar(
                                     Icon(
                                         imageVector = iconVec,
                                         contentDescription = tab.label,
-                                        modifier = Modifier.size(23.dp),
+                                        modifier = Modifier.size(23.dp).testTag(tab.testTag),
                                     )
                                 }
                             }
@@ -313,6 +314,7 @@ fun StudentBottomBar(
                                         size = 30.dp,
                                         tone = MadarBadgeTone.POSITIVE,
                                         contentDescription = tab.label,
+                                        modifier = Modifier.testTag(tab.testTag),
                                     )
                                 } else {
                                     Icon(
