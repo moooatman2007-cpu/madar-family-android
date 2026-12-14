@@ -5,9 +5,8 @@ import com.example.data.MadarOfflineOutbox
 import com.example.data.OfflineMutationPayload
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.MessageThread
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 /**
@@ -42,9 +41,7 @@ internal suspend fun appendPendingOfflineChatMessages(
 
 private fun OfflineMutationPayload.toPendingChatMessage(role: String): ChatMessage {
     val timeLabel = runCatching {
-        DateTimeFormatter.ofPattern("hh:mm a", Locale("ar"))
-            .withZone(ZoneId.systemDefault())
-            .format(Instant.ofEpochMilli(createdAtMillis))
+        SimpleDateFormat("hh:mm a", Locale("ar")).format(Date(createdAtMillis))
     }.getOrDefault("الآن")
     return ChatMessage(
         id = "local-$id",
