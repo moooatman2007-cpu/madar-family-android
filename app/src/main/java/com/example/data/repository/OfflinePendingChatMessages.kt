@@ -45,7 +45,7 @@ private fun OfflineMutationPayload.toPendingChatMessage(role: String): ChatMessa
     }.getOrDefault("الآن")
     return ChatMessage(
         id = "local-$id",
-        senderIsParent = true,
+        senderIsParent = role.equals("PARENT", ignoreCase = true),
         text = body.orEmpty(),
         timestampLabel = timeLabel,
         attachmentName = fileName,
