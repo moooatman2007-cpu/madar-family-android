@@ -178,7 +178,7 @@ class MadarRedesignRegressionTest {
             )
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription("الرسائل").performClick()
+        composeRule.onNodeWithTag("nav_tab_messages", useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("messaging_list_screen").assertIsDisplayed()
     }
@@ -196,7 +196,7 @@ class MadarRedesignRegressionTest {
             )
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("الرسائل").performClick()
+        composeRule.onNodeWithTag("student_nav_messages", useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_messaging_list_screen").assertIsDisplayed()
     }
