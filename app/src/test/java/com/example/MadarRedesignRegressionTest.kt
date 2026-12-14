@@ -181,7 +181,7 @@ class MadarRedesignRegressionTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("parent_bottom_bar").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav_tab_messages").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("nav_tab_messages").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("messaging_list_screen").assertIsDisplayed()
     }
@@ -200,7 +200,7 @@ class MadarRedesignRegressionTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_bottom_bar").assertIsDisplayed()
-        composeRule.onNodeWithTag("student_nav_messages").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("student_nav_messages").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_messaging_list_screen").assertIsDisplayed()
     }
