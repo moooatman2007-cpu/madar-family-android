@@ -126,7 +126,6 @@ fun StudentHomeScreen(
         }
 
         item(key = "student_quick_actions") {
-) {
             val actions = listOf(
             StudentQuickActionItem("مدرسوني", Icons.Rounded.School, "student_qa_teachers", onOpenTeachers),
             StudentQuickActionItem("جدولي", Icons.Rounded.CalendarMonth, "student_qa_schedule", onOpenSchedule),
