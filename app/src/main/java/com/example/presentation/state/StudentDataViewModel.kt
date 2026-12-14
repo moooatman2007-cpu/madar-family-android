@@ -670,6 +670,11 @@ class StudentDataViewModel(
         }
     }
 
+    suspend fun resolveMessageAttachmentUrl(storagePath: String): String? {
+        val repo = repository as? SupabaseStudentRepository ?: return null
+        return repo.createSignedAttachmentUrl(storagePath).getOrNull()
+    }
+
     fun clearAttachmentUrl() {
         _uiState.update { it.copy(attachmentUrlToOpen = null) }
     }

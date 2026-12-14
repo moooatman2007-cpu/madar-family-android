@@ -431,13 +431,14 @@ data class MessageAttachment(
             content.size == byteSize
 
     companion object {
-        const val MAX_BYTES = 15_728_640
+        const val MAX_BYTES = 26_214_400
         const val HOMEWORK_MAX_BYTES = 5_242_880
         val HOMEWORK_ALLOWED_MIME_TYPES = setOf("image/jpeg", "image/png", "image/webp", "application/pdf")
         val ALLOWED_MIME_TYPES = setOf(
             "image/jpeg", "image/png", "image/webp", "application/pdf",
             "audio/mp4", "audio/aac", "audio/ogg", "audio/webm",
             "audio/mpeg", "audio/3gpp", "audio/amr",
+            "video/mp4", "video/webm",
         )
     }
 }

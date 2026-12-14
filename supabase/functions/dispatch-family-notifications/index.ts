@@ -147,6 +147,10 @@ function buildNotificationDeepLink(data: Record<string, unknown> | undefined): s
     }
   }
 
+  if (role === "TEACHER" && destination === "TEACHER_MESSAGES") {
+    return isUuid(threadId) ? `madar://teacher/messages/${threadId}` : "madar://teacher/messages";
+  }
+
   return null;
 }
 

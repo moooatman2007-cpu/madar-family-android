@@ -883,6 +883,11 @@ class ParentDataViewModel(
         }
     }
 
+    suspend fun resolveMessageAttachmentUrl(storagePath: String): String? {
+        val repo = repository as? SupabaseParentRepository ?: return null
+        return repo.createSignedAttachmentUrl(storagePath).getOrNull()
+    }
+
     fun clearAttachmentUrl() {
         _uiState.update { it.copy(attachmentUrlToOpen = null) }
     }

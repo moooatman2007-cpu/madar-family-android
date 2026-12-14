@@ -113,6 +113,7 @@ fun MadarChatMessageBubble(
     ownBubbleColor: Color,
     ownContentColor: Color,
     onOpenAttachment: (String) -> Unit,
+    onResolveAttachmentUrl: suspend (String) -> String? = { null },
     onToggleReaction: ((String, String) -> Unit)? = null,
 ) {
     val isOwn = message.senderIsParent
@@ -168,54 +169,13 @@ fun MadarChatMessageBubble(
                 )
             }
             if (!message.attachmentName.isNullOrBlank()) {
-                val isVoice = message.attachmentMimeType?.startsWith("audio/") == true
-                val isImage = message.attachmentMimeType?.startsWith("image/") == true
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            if (isOwn) Color.White.copy(alpha = 0.12f)
-                            else ext.linenSurface,
-                        )
-                        .clickable(enabled = !message.attachmentPath.isNullOrBlank()) {
-                            message.attachmentPath?.let(onOpenAttachment)
-                        }
-                        .padding(9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = if (isVoice) Icons.Rounded.PlayCircle else Icons.Rounded.AttachFile,
-                        contentDescription = if (isVoice) "تشغيل التسجيل الصوتي" else if (isImage) "فتح الصورة" else "فتح المرفق",
-                        tint = if (isOwn) ownContentColor else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(34.dp),
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = when {
-                                isVoice -> "رسالة صوتية"
-                                isImage -> "صورة"
-                                else -> message.attachmentName
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (isOwn) ownContentColor else ext.navyHeading,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = if (message.attachmentPath.isNullOrBlank()) {
-                                message.deliveryStatusLabel?.takeIf { it.contains("إرسال") || it.contains("الحفظ") } ?: "المرفق غير متاح"
-                            } else if (isVoice) "اضغط للاستماع" else "اضغط لفتح المرفق",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isOwn) ownContentColor.copy(alpha = 0.72f)
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (isVoice) {
-                        Text("▶", color = if (isOwn) ownContentColor else MaterialTheme.colorScheme.primary)
-                    }
-                }
+                MadarChatAttachmentPreview(
+                    message = message,
+                    isOwn = isOwn,
+                    ownContentColor = ownContentColor,
+                    onOpenAttachment = onOpenAttachment,
+                    onResolveAttachmentUrl = onResolveAttachmentUrl,
+                )
             }
             if (onToggleReaction != null) {
                 Row(

@@ -7,15 +7,18 @@ import org.junit.Test
 
 class MessageAttachmentUnitTest {
     @Test
-    fun acceptsAllowedImageAndPdfTypesWithinFiveMegabytes() {
+    fun acceptsImagesPdfAudioAndVideoWithinTheMessageLimit() {
         assertTrue(MessageAttachment("photo.jpg", "image/jpeg", 1024, ByteArray(1024)).isAllowed())
         assertTrue(MessageAttachment("photo.png", "image/png", 1024, ByteArray(1024)).isAllowed())
         assertTrue(MessageAttachment("photo.webp", "image/webp", 1024, ByteArray(1024)).isAllowed())
         assertTrue(MessageAttachment("document.pdf", "application/pdf", 1024, ByteArray(1024)).isAllowed())
+        assertTrue(MessageAttachment("lesson.mp4", "video/mp4", 1024, ByteArray(1024)).isAllowed())
+        assertTrue(MessageAttachment("lesson.webm", "video/webm", 1024, ByteArray(1024)).isAllowed())
+        assertTrue(MessageAttachment("voice.m4a", "audio/mp4", 1024, ByteArray(1024)).isAllowed())
         assertTrue(
             MessageAttachment(
-                "boundary.pdf",
-                "application/pdf",
+                "boundary.mp4",
+                "video/mp4",
                 MessageAttachment.MAX_BYTES,
                 ByteArray(MessageAttachment.MAX_BYTES),
             ).isAllowed(),
@@ -25,6 +28,7 @@ class MessageAttachmentUnitTest {
     @Test
     fun rejectsUnsupportedMimeTypesAndOversizedFiles() {
         assertFalse(MessageAttachment("script.js", "text/javascript", 1024, ByteArray(1024)).isAllowed())
+        assertFalse(MessageAttachment("archive.zip", "application/zip", 1024, ByteArray(1024)).isAllowed())
         assertFalse(
             MessageAttachment(
                 "large.pdf",
