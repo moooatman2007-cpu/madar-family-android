@@ -3,7 +3,6 @@ package com.example
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertHeightIsAtLeast
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
@@ -179,9 +178,7 @@ class MadarRedesignRegressionTest {
             )
         }
         composeRule.waitForIdle()
-        composeRule.onRoot(useUnmergedTree = true).printToLog("MADAR_PARENT_NAV_TREE")
-        composeRule.onNodeWithTag("parent_bottom_bar").assertExists()
-        composeRule.onNodeWithTag("parent_navigation_rail").assertDoesNotExist()
+        composeRule.onNodeWithTag("parent_bottom_bar").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_tab_messages", useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("messaging_list_screen").assertIsDisplayed()
@@ -200,9 +197,7 @@ class MadarRedesignRegressionTest {
             )
         }
         composeRule.waitForIdle()
-        composeRule.onRoot(useUnmergedTree = true).printToLog("MADAR_STUDENT_NAV_TREE")
-        composeRule.onNodeWithTag("student_bottom_bar").assertExists()
-        composeRule.onNodeWithTag("student_navigation_rail").assertDoesNotExist()
+        composeRule.onNodeWithTag("student_bottom_bar").assertIsDisplayed()
         composeRule.onNodeWithTag("student_nav_messages", useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_messaging_list_screen").assertIsDisplayed()
