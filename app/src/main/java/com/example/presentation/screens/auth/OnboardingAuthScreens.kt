@@ -1080,7 +1080,7 @@ fun StudentRegisterScreen(
                     color = ext.navyHeading,
                 )
                 Text(
-                    text = "أدخل كود تسجيل الطالب الذي أصدره المدرس من ملفك في مدار Teacher. سيُربط حسابك مباشرة بسجلك الدراسي، ولا تحتاج إلى إنشاء حساب ولي أمر أولًا.",
+                    text = "أدخل كود تسجيل الطالب الذي أصدره المدرس من ملفك في مدار Teacher، أو الكود الذي أرسله ولي الأمر من حساب الأسرة. سيُربط حسابك بسجلك الدراسي مباشرة.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1090,7 +1090,7 @@ fun StudentRegisterScreen(
                     value = inviteCode,
                     onValueChange = { inviteCode = it.filter { ch -> ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '-' }.uppercase() },
                     label = "كود تسجيل الطالب",
-                    placeholder = "أدخل الكود الذي أرسله المدرس",
+                    placeholder = "أدخل الكود من المدرس أو ولي الأمر",
                     leadingIcon = Icons.Rounded.Pin,
                     tag = "student_register_invite_code",
                 )
