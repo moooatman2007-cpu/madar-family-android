@@ -177,7 +177,7 @@ class MadarRedesignRegressionTest {
             )
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("nav_tab_messages").performClick()
+        composeRule.onNodeWithText("الرسائل").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("messaging_list_screen").assertIsDisplayed()
     }
@@ -195,7 +195,7 @@ class MadarRedesignRegressionTest {
             )
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("student_nav_messages").performClick()
+        composeRule.onNodeWithText("الرسائل").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_messaging_list_screen").assertIsDisplayed()
     }
