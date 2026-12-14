@@ -337,3 +337,19 @@ object MadarOfflineSyncScheduler {
         )
     }
 }
+
+private fun isAlreadyUploadedObject(error: Throwable): Boolean {
+    var current: Throwable? = error
+    while (current != null) {
+        val message = current.message.orEmpty().lowercase()
+        if (
+            message.contains("already exists") ||
+            message.contains("resource already exists") ||
+            message.contains("object already exists")
+        ) {
+            return true
+        }
+        current = current.cause
+    }
+    return false
+}
