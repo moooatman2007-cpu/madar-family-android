@@ -399,7 +399,7 @@ class SupabaseStudentRepository(
     suspend fun getMessageThread(threadId: String): Result<MessageThread?> {
         if (!SupabaseClientProvider.isConfigured || threadId.isBlank()) return Result.success(null)
         return runCatching {
-            try {
+            val loadedThread = try {
                 val (threadSnapshot, reactionSnapshot) = coroutineScope {
                     val threadRequest = async {
                         cachedRemoteSnapshot(
@@ -467,6 +467,13 @@ class SupabaseStudentRepository(
                 // Older releases cached full history in the encrypted inbox snapshot.
                 val cached = getMessageThreads()
                 (cached as? ScreenUiState.Success)?.data?.firstOrNull { it.id == threadId }
+            }
+            loadedThread?.let {
+                appendPendingOfflineChatMessages(
+                    thread = it,
+                    role = "STUDENT",
+                    accountId = client.auth.currentUserOrNull()?.id,
+                )
             }
         }
     }
