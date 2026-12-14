@@ -200,7 +200,7 @@ class MadarRedesignRegressionTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_bottom_bar").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("الرسائل").performClick()
+        composeRule.onNode(hasText("الرسائل") and hasClickAction()).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_messaging_list_screen").assertIsDisplayed()
     }
