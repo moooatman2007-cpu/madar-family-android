@@ -2,16 +2,6 @@ package com.example.core.components
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
-import androidx.compose.ui.semantics.testTag
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
@@ -185,25 +175,10 @@ fun MadarBottomBar(
         ) {
             MadarBottomTab.entries.forEach { tab ->
                 val selected = tab == currentTab
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics(mergeDescendants = true) {
-                            testTag = tab.testTag
-                            contentDescription = tab.label
-                            role = Role.Tab
-                            this.selected = selected
-                            onClick(label = tab.label) {
-                                onTabSelected(tab)
-                                true
-                            }
-                        },
-                ) {
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        NavigationBarItem(
+                NavigationBarItem(
                     selected = selected,
                     onClick = { onTabSelected(tab) },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.testTag(tab.testTag),
                     icon = {
                         val iconVec = if (selected) tab.selectedIcon else tab.unselectedIcon
                         if (tab == MadarBottomTab.NOTIFICATIONS && unreadNotificationsCount > 0) {
@@ -268,8 +243,6 @@ fun MadarBottomBar(
                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
                 )
-                    }
-                }
             }
         }
     }
@@ -296,25 +269,10 @@ fun StudentBottomBar(
         ) {
             StudentBottomTab.entries.forEach { tab ->
                 val selected = tab == currentTab
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics(mergeDescendants = true) {
-                            testTag = tab.testTag
-                            contentDescription = tab.label
-                            role = Role.Tab
-                            this.selected = selected
-                            onClick(label = tab.label) {
-                                onTabSelected(tab)
-                                true
-                            }
-                        },
-                ) {
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        NavigationBarItem(
+                NavigationBarItem(
                     selected = selected,
                     onClick = { onTabSelected(tab) },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.testTag(tab.testTag),
                     icon = {
                         val iconVec = if (selected) tab.selectedIcon else tab.unselectedIcon
                         if (tab == StudentBottomTab.NOTIFICATIONS && unreadNotificationsCount > 0) {
@@ -379,8 +337,6 @@ fun StudentBottomBar(
                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
                 )
-                    }
-                }
             }
         }
     }
