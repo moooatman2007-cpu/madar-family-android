@@ -45,6 +45,8 @@ data class AuthUiState(
     val phone: String = "",
     val otpCode: String = "",
     val pendingVerificationEmail: String = "",
+    val pendingStudentInviteCode: String = "",
+    val pendingStudentRegistration: Boolean = false,
     val requiresPasswordSetup: Boolean = false,
     val otpVerified: Boolean = false,
     val isSubmitting: Boolean = false,
@@ -493,10 +495,17 @@ class ParentSessionViewModel(
                     _authState.update {
                         it.copy(
                             identifier = cleanEmail,
+                            email = cleanEmail,
                             password = "",
+                            otpCode = "",
+                            pendingVerificationEmail = cleanEmail,
+                            pendingStudentInviteCode = cleanCode,
+                            pendingStudentRegistration = true,
+                            requiresPasswordSetup = false,
+                            otpVerified = false,
                             isSubmitting = false,
-                            feedbackTitle = "تم إنشاء حساب الطالب",
-                            feedbackMessage = "تم إنشاء الحساب وربطه بالابن بنجاح. سجّل الدخول الآن بالبريد الإلكتروني وكلمة المرور التي أنشأتها.",
+                            feedbackTitle = "الحساب بانتظار تأكيد البريد",
+                            feedbackMessage = "أرسلنا رمز تحقق إلى بريد الطالب. لن يتم ربط الابن أو استهلاك كود الدعوة قبل إدخال الرمز الصحيح.",
                         )
                     }
                     onRegistrationComplete()
@@ -626,7 +635,7 @@ class ParentSessionViewModel(
         }
     }
 
-    fun submitVerifyCode() {
+    fun submitVerifyCode(onStudentRegistrationComplete: () -> Unit = {}) {
         val current = _authState.value
         val targetEmail = current.pendingVerificationEmail.ifBlank {
             current.email.trim().ifBlank { current.identifier.trim() }.lowercase()
@@ -657,49 +666,99 @@ class ParentSessionViewModel(
 
             when (verification) {
                 is ScreenUiState.Success -> {
-                    val passwordResult = if (current.password.length >= 8) {
-                        authContract.setPasswordForCurrentUser(current.password)
-                    } else ScreenUiState.Success(Unit)
-
-                    when (passwordResult) {
-                        is ScreenUiState.Success -> {
-                            _authState.update {
+                    if (current.pendingStudentRegistration) {
+                        when (
+                            val completion = authContract.completeStudentRegistrationWithInvite(
+                                targetEmail,
+                                current.pendingStudentInviteCode,
+                            )
+                        ) {
+                            is ScreenUiState.Success -> {
+                                _sessionState.update {
+                                    it.copy(
+                                        isPreviewMode = false,
+                                        isAuthenticatedOrPreview = true,
+                                        selectedChildId = null,
+                                        verifiedSession = completion.data,
+                                        availableRoles = listOf(AccountRole.STUDENT),
+                                    )
+                                }
+                                _authState.update {
+                                    it.copy(
+                                        isSubmitting = false,
+                                        pendingStudentRegistration = false,
+                                        pendingStudentInviteCode = "",
+                                        pendingVerificationEmail = "",
+                                        otpVerified = false,
+                                        feedbackTitle = "تم التحقق وربط حساب الطالب",
+                                        feedbackMessage = "تم تأكيد البريد وربط الحساب بالابن بنجاح.",
+                                    )
+                                }
+                                (authContract as? SupabaseAuthRepository)?.let { repo ->
+                                    launch { repo.registerCurrentFcmToken() }
+                                }
+                                onStudentRegistrationComplete()
+                            }
+                            is ScreenUiState.DataUnavailable -> _authState.update {
+                                it.copy(isSubmitting = false, otpVerified = true, feedbackTitle = completion.title, feedbackMessage = completion.description)
+                            }
+                            is ScreenUiState.Error -> _authState.update {
+                                it.copy(isSubmitting = false, otpVerified = true, feedbackTitle = completion.title, feedbackMessage = completion.description)
+                            }
+                            else -> _authState.update {
                                 it.copy(
                                     isSubmitting = false,
-                                    otpVerified = false,
-                                    requiresPasswordSetup = false,
-                                    feedbackTitle = "تم التحقق بنجاح",
-                                    feedbackMessage = "تم تأكيد البريد وحفظ كلمة المرور. جارٍ فتح حسابك.",
+                                    otpVerified = true,
+                                    feedbackTitle = "تم تأكيد البريد",
+                                    feedbackMessage = "تعذر إكمال ربط الطالب الآن. أعد المحاولة دون طلب رمز جديد.",
                                 )
                             }
-                            restoreSessionIfAvailable()
                         }
-                        is ScreenUiState.DataUnavailable -> _authState.update {
-                            it.copy(
-                                isSubmitting = false,
-                                otpVerified = true,
-                                requiresPasswordSetup = true,
-                                feedbackTitle = passwordResult.title,
-                                feedbackMessage = passwordResult.description,
-                            )
-                        }
-                        is ScreenUiState.Error -> _authState.update {
-                            it.copy(
-                                isSubmitting = false,
-                                otpVerified = true,
-                                requiresPasswordSetup = true,
-                                feedbackTitle = passwordResult.title,
-                                feedbackMessage = passwordResult.description,
-                            )
-                        }
-                        else -> _authState.update {
-                            it.copy(
-                                isSubmitting = false,
-                                otpVerified = true,
-                                requiresPasswordSetup = true,
-                                feedbackTitle = "تم التحقق من البريد",
-                                feedbackMessage = "أدخل كلمة مرور جديدة ثم اضغط حفظ كلمة المرور.",
-                            )
+                    } else {
+                        val passwordResult = if (current.password.length >= 8) {
+                            authContract.setPasswordForCurrentUser(current.password)
+                        } else ScreenUiState.Success(Unit)
+
+                        when (passwordResult) {
+                            is ScreenUiState.Success -> {
+                                _authState.update {
+                                    it.copy(
+                                        isSubmitting = false,
+                                        otpVerified = false,
+                                        requiresPasswordSetup = false,
+                                        feedbackTitle = "تم التحقق بنجاح",
+                                        feedbackMessage = "تم تأكيد البريد وحفظ كلمة المرور. جارٍ فتح حسابك.",
+                                    )
+                                }
+                                restoreSessionIfAvailable()
+                            }
+                            is ScreenUiState.DataUnavailable -> _authState.update {
+                                it.copy(
+                                    isSubmitting = false,
+                                    otpVerified = true,
+                                    requiresPasswordSetup = true,
+                                    feedbackTitle = passwordResult.title,
+                                    feedbackMessage = passwordResult.description,
+                                )
+                            }
+                            is ScreenUiState.Error -> _authState.update {
+                                it.copy(
+                                    isSubmitting = false,
+                                    otpVerified = true,
+                                    requiresPasswordSetup = true,
+                                    feedbackTitle = passwordResult.title,
+                                    feedbackMessage = passwordResult.description,
+                                )
+                            }
+                            else -> _authState.update {
+                                it.copy(
+                                    isSubmitting = false,
+                                    otpVerified = true,
+                                    requiresPasswordSetup = true,
+                                    feedbackTitle = "تم التحقق من البريد",
+                                    feedbackMessage = "أدخل كلمة مرور جديدة ثم اضغط حفظ كلمة المرور.",
+                                )
+                            }
                         }
                     }
                 }
@@ -722,7 +781,11 @@ class ParentSessionViewModel(
         if (targetEmail.isBlank() || current.isSubmitting) return
         viewModelScope.launch {
             _authState.update { it.copy(isSubmitting = true) }
-            val result = authContract.resendOtpCode(targetEmail)
+            val result = if (current.pendingStudentRegistration) {
+                authContract.resendStudentSignupOtpCode(targetEmail)
+            } else {
+                authContract.resendOtpCode(targetEmail)
+            }
             val msg = when (result) {
                 is ScreenUiState.Success -> "تمت محاولة إعادة الإرسال" to result.data
                 is ScreenUiState.DataUnavailable -> result.title to result.description

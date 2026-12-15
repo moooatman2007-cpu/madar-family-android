@@ -21,6 +21,14 @@ interface AuthContract {
             title = "تسجيل الطالب غير متصل",
             description = "يلزم الاتصال بالخادم لتفعيل كود دعوة الطالب وإنشاء حسابه.",
         )
+    suspend fun resendStudentSignupOtpCode(email: String): ScreenUiState<String> = resendOtpCode(email)
+    suspend fun completeStudentRegistrationWithInvite(
+        email: String,
+        inviteCode: String,
+    ): ScreenUiState<VerifiedAccountSession> = ScreenUiState.DataUnavailable(
+        title = "إكمال تسجيل الطالب غير متاح",
+        description = "يلزم تأكيد البريد الإلكتروني للطالب أولاً.",
+    )
 }
 
 interface ParentDataRepository {

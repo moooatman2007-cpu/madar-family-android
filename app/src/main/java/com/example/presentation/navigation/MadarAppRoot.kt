@@ -626,7 +626,13 @@ fun MadarAppRoot(
                                 authState = authState,
                                 onUpdateCode = { sessionViewModel.updateAuthField(otpCode = it) },
                                 onUpdatePassword = { sessionViewModel.updateAuthField(password = it) },
-                                onSubmit = { sessionViewModel.submitVerifyCode() },
+                                onSubmit = {
+                                    sessionViewModel.submitVerifyCode {
+                                        navController.navigate(MadarRoutes.STUDENT_HOME) {
+                                            popUpTo(MadarRoutes.WELCOME) { inclusive = true }
+                                        }
+                                    }
+                                },
                                 onResendClick = { sessionViewModel.resendOtpCode() },
                                 onBack = { navController.popBackStack() },
                             )
@@ -660,7 +666,7 @@ fun MadarAppRoot(
                                 authState = authState,
                                 onSubmit = { email, password, inviteCode ->
                                     sessionViewModel.submitStudentRegistration(email, password, inviteCode) {
-                                        navController.navigate(MadarRoutes.STUDENT_LOGIN_INFO) {
+                                        navController.navigate(MadarRoutes.VERIFY_CODE) {
                                             popUpTo(MadarRoutes.REGISTER_STUDENT) { inclusive = true }
                                             launchSingleTop = true
                                         }
