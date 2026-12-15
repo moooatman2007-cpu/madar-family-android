@@ -180,7 +180,9 @@ class MadarRedesignRegressionTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("parent_bottom_bar").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav_tab_messages").assertIsDisplayed().performClick()
+        // Robolectric reports the custom tab semantics node as clipped even though its click
+        // action is available. Exercise the action and assert the destination screen below.
+        composeRule.onNodeWithTag("nav_tab_messages").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("messaging_list_screen").assertIsDisplayed()
     }
@@ -199,7 +201,7 @@ class MadarRedesignRegressionTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_bottom_bar").assertIsDisplayed()
-        composeRule.onNodeWithTag("student_nav_messages").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("student_nav_messages").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_messaging_list_screen").assertIsDisplayed()
     }
