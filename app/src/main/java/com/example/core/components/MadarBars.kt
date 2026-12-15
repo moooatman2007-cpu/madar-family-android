@@ -4,7 +4,6 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -256,7 +256,7 @@ private fun RowScope.MadarNavigationItem(
     Column(
         modifier = Modifier
             .weight(1f)
-            .fillMaxHeight()
+            .heightIn(min = 64.dp)
             .clip(RoundedCornerShape(18.dp))
             .clickable(role = Role.Tab, onClick = onClick)
             .testTag(testTag)
