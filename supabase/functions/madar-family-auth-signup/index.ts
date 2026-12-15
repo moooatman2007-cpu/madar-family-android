@@ -204,7 +204,7 @@ Deno.serve(async (req: Request) => {
 
   if (body.action === "COMPLETE_STUDENT_SIGNUP") {
     const authorization = req.headers.get("Authorization") ?? "";
-    if (!/^Bearer\\s+\\S+$/i.test(authorization)) {
+    if (!/^Bearer\s+\S+$/i.test(authorization)) {
       return jsonResponse(401, { error_code: "AUTH_REQUIRED", message: "تحقق من البريد ثم سجّل الدخول لإكمال الربط." });
     }
     const verifiedClient = createClient(supabaseUrl, anonKey, {
