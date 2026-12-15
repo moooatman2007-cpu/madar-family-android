@@ -1,0 +1,8 @@
+[functions.madar-family-auth-signup]
+verify_jwt = false
+
+[functions.dispatch-family-notifications]
+verify_jwt = false
+
+[functions.delete-madar-family-account]
+verify_jwt = true
