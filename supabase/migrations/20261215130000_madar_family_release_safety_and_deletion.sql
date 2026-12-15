@@ -23,6 +23,17 @@ DROP TRIGGER IF EXISTS family_student_requires_verified_email ON public.family_s
 CREATE TRIGGER family_student_requires_verified_email
 BEFORE INSERT OR UPDATE OF student_user_id ON public.family_students
 FOR EACH ROW EXECUTE FUNCTION public.require_verified_email_for_family_student_binding();
+REVOKE ALL ON FUNCTION public.require_verified_email_for_family_student_binding() FROM PUBLIC, anon, authenticated;
+
+-- Fail closed for any legacy opt-in flag that predates auditable guardian consent.
+UPDATE public.family_message_threads
+   SET allow_student_participation = false,
+       student_participant_id = NULL,
+       student_participation_consent_at = NULL,
+       student_participation_consented_by = NULL,
+       student_participation_consent_version = NULL,
+       updated_at = now()
+ WHERE allow_student_participation = true;
 
 ALTER TABLE public.family_message_threads
     ADD COLUMN IF NOT EXISTS student_participation_consent_at timestamptz,
@@ -58,8 +69,11 @@ CREATE TABLE IF NOT EXISTS public.family_message_safety_reports (
     status text NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'IN_REVIEW', 'RESOLVED', 'DISMISSED')),
     created_at timestamptz NOT NULL DEFAULT now(),
     reviewed_at timestamptz,
+    reviewed_by_user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
     reviewer_note text
 );
+ALTER TABLE public.family_message_safety_reports
+    ADD COLUMN IF NOT EXISTS reviewed_by_user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS idx_family_message_safety_reports_open
     ON public.family_message_safety_reports(status, created_at DESC);
 
@@ -179,6 +193,86 @@ BEGIN
            v_thread.student_participant_id, 'REVOKED', 'madar-family-chat-safety-v1'
      WHERE public.is_parent_of_family_student(v_thread.family_student_id);
     RETURN true;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.list_family_message_safety_reports(
+    p_status text DEFAULT 'OPEN',
+    p_limit integer DEFAULT 50
+)
+RETURNS TABLE (
+    report_id uuid,
+    thread_id uuid,
+    message_id uuid,
+    reporter_user_id uuid,
+    reported_user_id uuid,
+    reason text,
+    details text,
+    report_status text,
+    created_at timestamptz,
+    reviewed_at timestamptz,
+    reviewed_by_user_id uuid,
+    reviewer_note text,
+    message_body text
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $function$
+BEGIN
+    IF auth.uid() IS NULL OR NOT EXISTS (
+        SELECT 1 FROM public.admin_users a
+         WHERE a.user_id = auth.uid() AND a.is_active = true
+    ) THEN
+        RAISE EXCEPTION 'ADMIN_REQUIRED' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    IF upper(COALESCE(p_status, 'OPEN')) NOT IN ('OPEN','IN_REVIEW','RESOLVED','DISMISSED','ALL') THEN
+        RAISE EXCEPTION 'INVALID_REPORT_STATUS' USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    RETURN QUERY
+    SELECT r.id, r.thread_id, r.message_id, r.reporter_user_id, r.reported_user_id,
+           r.reason, r.details, r.status, r.created_at, r.reviewed_at,
+           r.reviewed_by_user_id, r.reviewer_note, fm.body
+      FROM public.family_message_safety_reports r
+      LEFT JOIN public.family_messages fm ON fm.id = r.message_id
+     WHERE upper(COALESCE(p_status, 'OPEN')) = 'ALL'
+        OR r.status = upper(COALESCE(p_status, 'OPEN'))
+     ORDER BY r.created_at DESC
+     LIMIT GREATEST(1, LEAST(COALESCE(p_limit, 50), 100));
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.review_family_message_safety_report(
+    p_report_id uuid,
+    p_status text,
+    p_note text DEFAULT NULL
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $function$
+DECLARE
+    v_status text := upper(trim(COALESCE(p_status, '')));
+    v_updated integer;
+BEGIN
+    IF auth.uid() IS NULL OR NOT EXISTS (
+        SELECT 1 FROM public.admin_users a
+         WHERE a.user_id = auth.uid() AND a.is_active = true
+    ) THEN
+        RAISE EXCEPTION 'ADMIN_REQUIRED' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    IF v_status NOT IN ('IN_REVIEW','RESOLVED','DISMISSED') THEN
+        RAISE EXCEPTION 'INVALID_REVIEW_STATUS' USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    UPDATE public.family_message_safety_reports r
+       SET status = v_status,
+           reviewed_at = now(),
+           reviewed_by_user_id = auth.uid(),
+           reviewer_note = left(regexp_replace(COALESCE(p_note, ''), '[[:cntrl:]]', ' ', 'g'), 2000)
+     WHERE r.id = p_report_id;
+    GET DIAGNOSTICS v_updated = ROW_COUNT;
+    RETURN v_updated = 1;
 END;
 $function$;
 
@@ -434,8 +528,12 @@ $function$;
 
 REVOKE ALL ON FUNCTION public.report_family_message_safety_concern(uuid, text, uuid, text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.block_family_message_thread(uuid, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.list_family_message_safety_reports(text, integer) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.review_family_message_safety_report(uuid, text, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.report_family_message_safety_concern(uuid, text, uuid, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.block_family_message_thread(uuid, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.list_family_message_safety_reports(text, integer) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.review_family_message_safety_report(uuid, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.create_family_message_thread(uuid, uuid, boolean) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.send_family_message_idempotent(uuid, text, uuid, text) TO authenticated;
 
@@ -575,7 +673,15 @@ BEGIN
                'REVOKED', 'madar-family-chat-consent-v1'
           FROM public.family_message_threads fmt
          WHERE fmt.family_student_id = ANY(v_family_student_ids)
-           AND fmt.allow_student_participation;
+           AND fmt.allow_student_participation
+           AND (v_role = 'STUDENT'
+                OR fmt.student_participation_consented_by = p_user_id
+                OR NOT EXISTS (
+                    SELECT 1 FROM public.parent_student_links psl
+                     WHERE psl.family_student_id = fmt.family_student_id
+                       AND psl.status = 'active'
+                       AND psl.parent_id <> p_user_id
+                ));
 
         UPDATE public.family_message_threads fmt
            SET allow_student_participation = false,
@@ -593,7 +699,15 @@ BEGIN
                      )
                    THEN 'closed' ELSE fmt.status END,
                updated_at = now()
-         WHERE fmt.family_student_id = ANY(v_family_student_ids);
+         WHERE fmt.family_student_id = ANY(v_family_student_ids)
+           AND (v_role = 'STUDENT'
+                OR fmt.student_participation_consented_by = p_user_id
+                OR NOT EXISTS (
+                    SELECT 1 FROM public.parent_student_links psl
+                     WHERE psl.family_student_id = fmt.family_student_id
+                       AND psl.status = 'active'
+                       AND psl.parent_id <> p_user_id
+                ));
     END IF;
 
     IF v_role = 'PARENT' THEN
