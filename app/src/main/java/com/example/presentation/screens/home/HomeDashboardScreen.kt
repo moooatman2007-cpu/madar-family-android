@@ -50,6 +50,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.components.MadarHomeHero
+import com.example.core.components.MadarNextSessionCard
+import com.example.core.components.MadarHomeTile
 import com.example.core.components.MadarAvatar
 import com.example.core.components.MadarBadge
 import com.example.core.components.MadarBadgeTone
@@ -99,6 +102,7 @@ fun HomeDashboardScreen(
     onOpenLinkChild: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenMessaging: () -> Unit = {},
 ) {
     val ext = MadarThemeTokens.colors
     val parentName = (uiState.parentAccount as? ScreenUiState.Success)?.data?.fullName ?: "ولي الأمر"
@@ -142,74 +146,18 @@ fun HomeDashboardScreen(
     ) {
         // 1. Editorial Parent Masthead
         item(key = "header") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        MadarAvatar(name = parentName, accentIndex = 0, size = 48.dp)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (childrenCount > 0) "متابعة $childrenCount أبناء • حساب موحد" else "متابعة عائلية شاملة",
-                                style = MadarEditorialText.editorialIndex,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "مرحبًا، $parentName",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = ext.navyHeading,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (isPreviewMode) {
-                                Spacer(Modifier.height(4.dp))
-                                MadarBadge(text = "وضع المعاينة", tone = MadarBadgeTone.INFO, showDot = true)
-                            }
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = ext.linenSurface,
-                        border = BorderStroke(1.dp, ext.hairline),
-                    ) {
-                        IconButton(
-                            onClick = onOpenNotifications,
-                            modifier = Modifier.testTag("home_notifications_button"),
-                        ) {
-                            BadgedBox(
-                                badge = {
-                                    if (uiState.unreadNotificationsCount > 0) {
-                                        Badge(containerColor = MaterialTheme.colorScheme.error) {
-                                            Text(uiState.unreadNotificationsCount.toString())
-                                        }
-                                    }
-                                },
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Notifications,
-                                    contentDescription = "مركز الإشعارات",
-                                    tint = ext.navyHeading,
-                                )
-                            }
-                        }
-                    }
-                }
-                HorizontalDivider(color = ext.hairline)
-            }
+            MadarHomeHero(
+                overline = if (childrenCount > 0) "متابعة $childrenCount أبناء • حساب موحد" else "متابعة عائلية شاملة",
+                title = "مرحبًا، $parentName",
+                note = if (isPreviewMode) "وضع المعاينة" else null,
+                unreadCount = uiState.unreadNotificationsCount,
+                notificationsTag = "home_notifications_button",
+                onOpenNotifications = onOpenNotifications,
+                nextItem = null,
+                onOpenNext = {},
+                contactTag = "home_contact_teacher",
+                onContactTeacher = onOpenMessaging,
+            )
         }
 
         // 2. Signature Children Switcher
@@ -288,6 +236,70 @@ fun HomeDashboardScreen(
                 }
             }
         }
+
+        val nextItem = (uiState.upcomingItems as? ScreenUiState.Success)?.data?.firstOrNull()
+        if (selectedChild != null && nextItem != null) {
+            item(key = "next_session") {
+                MadarNextSessionCard(
+                    item = nextItem,
+                    standalone = true,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    onClick = {
+                        if (nextItem.isExam) onOpenExams(selectedChild.id)
+                        else onOpenTeacherDetails(selectedChild.id, nextItem.teacherId)
+                    },
+                )
+            }
+        }
+
+        if (selectedChild != null) {
+        item(key = "quick_actions") {
+            val actions = listOf(
+                QuickActionItem("ملف الأبناء", Icons.Rounded.FamilyRestroom, "qa_children", onOpenChildren),
+                QuickActionItem("جدول الحصص", Icons.Rounded.CalendarMonth, "qa_schedule", onOpenSchedule),
+                QuickActionItem("الواجبات", Icons.Rounded.Assignment, "qa_homework", onOpenHomework),
+                QuickActionItem("النتائج", Icons.Rounded.Grading, "qa_exams") { onOpenExams(selectedChild.id) },
+                QuickActionItem("المدفوعات", Icons.Rounded.Payments, "qa_payments", onOpenPayments),
+                QuickActionItem("المدرسون", Icons.Rounded.School, "qa_teachers", onOpenAllTeachers),
+            )
+            val tones = listOf(
+                ext.mintContainer to ext.onMintContainer,
+                ext.infoContainer to ext.onInfoContainer,
+                ext.citrusContainer to ext.onCitrusContainer,
+                ext.coralContainer to ext.onCoralContainer,
+            )
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                MadarSectionHeader(
+                    title = "إجراءات سريعة",
+                    actionLabel = "الإعلانات",
+                    onActionClick = onOpenAnnouncements,
+                )
+                actions.chunked(2).forEachIndexed { row, rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        rowItems.forEachIndexed { column, action ->
+                            val (container, content) = tones[(row * 2 + column) % tones.size]
+                            MadarHomeTile(
+                                title = action.title,
+                                icon = action.icon,
+                                container = container,
+                                content = content,
+                                onClick = action.onClick,
+                                modifier = Modifier.weight(1f).testTag(action.tag),
+                            )
+                        }
+                        if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        }
+
 
         if (familyChildren.isNotEmpty()) {
             // Family-wide signal across every linked child and teacher, not only the selected child.
@@ -700,66 +712,6 @@ fun HomeDashboardScreen(
             }
 
             // 4. Quick Actions Strip
-            item(key = "quick_actions") {
-                val actions = listOf(
-                    QuickActionItem("ملف الأبناء", Icons.Rounded.FamilyRestroom, "qa_children", onOpenChildren),
-                    QuickActionItem("جدول الحصص", Icons.Rounded.CalendarMonth, "qa_schedule", onOpenSchedule),
-                    QuickActionItem("الواجبات", Icons.Rounded.Assignment, "qa_homework", onOpenHomework),
-                    QuickActionItem("النتائج", Icons.Rounded.Grading, "qa_exams") { onOpenExams(selectedChild.id) },
-                    QuickActionItem("المدفوعات", Icons.Rounded.Payments, "qa_payments", onOpenPayments),
-                    QuickActionItem("المدرسون", Icons.Rounded.School, "qa_teachers", onOpenAllTeachers),
-                )
-                Column(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    MadarSectionHeader(
-                        title = "إجراءات سريعة",
-                        actionLabel = "الإعلانات",
-                        onActionClick = onOpenAnnouncements,
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        actions.chunked(3).forEach { rowItems ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                rowItems.forEach { action ->
-                                    Surface(
-                                        onClick = action.onClick,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag(action.tag),
-                                        color = MaterialTheme.colorScheme.surface,
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, ext.hairline),
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(7.dp),
-                                        ) {
-                                            Madar3DIcon(
-                                                imageVector = action.icon,
-                                                size = 38.dp,
-                                                tone = MadarBadgeTone.INFO,
-                                                contentDescription = action.title,
-                                            )
-                                            Text(
-                                                text = action.title,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = ext.navyHeading,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
 
             // 5. Independent Teachers of Selected Child
             item(key = "selected_child_teachers") {
