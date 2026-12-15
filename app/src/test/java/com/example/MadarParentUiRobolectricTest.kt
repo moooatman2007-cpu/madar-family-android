@@ -96,9 +96,12 @@ class MadarParentUiRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Multiple children visible in horizontal selector
+        // The selector is horizontally scrollable: verify the first child, then scroll
+        // the second card into view instead of assuming two 214dp cards fit on a phone.
         composeRule.onNodeWithTag("student_card_child_ahmed").assertIsDisplayed()
-        composeRule.onNodeWithTag("student_card_child_mohammed").assertIsDisplayed()
+        composeRule.onNodeWithTag("student_card_child_mohammed")
+            .performScrollTo()
+            .assertIsDisplayed()
 
         // Scroll LazyColumn to default child's (Ahmed) teacher
         composeRule.onNodeWithTag("home_dashboard_screen")

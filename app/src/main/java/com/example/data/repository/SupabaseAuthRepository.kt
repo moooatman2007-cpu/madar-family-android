@@ -24,6 +24,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.net.HttpURLConnection
 import java.net.URL
+import org.json.JSONObject
 
 class SupabaseAuthRepository : AuthContract {
 
@@ -134,6 +135,47 @@ class SupabaseAuthRepository : AuthContract {
             }
         } catch (_: Exception) {
             if (continuation.isActive) continuation.resume(null)
+        }
+    }
+
+    /** Permanently deletes the authenticated Family account through the server-side deletion endpoint. */
+    suspend fun deleteCurrentAccount(): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            check(SupabaseClientProvider.isConfigured) { "خدمة الحذف غير متاحة دون اتصال بالخادم." }
+            val client = SupabaseClientProvider.client
+            client.auth.awaitInitialization()
+            val user = client.auth.currentUserOrNull()
+                ?: throw IllegalStateException("سجّل الدخول مرة أخرى قبل حذف الحساب.")
+            val accessToken = client.auth.currentSessionOrNull()?.accessToken
+                ?: throw IllegalStateException("جلسة الدخول غير متاحة. سجّل الدخول مرة أخرى.")
+
+            // Deactivate the device token before the account is deleted.
+            deactivateCurrentFcmToken()
+            val connection = (URL(SupabaseClientProvider.edgeFunctionUrl("delete-madar-family-account")).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("apikey", SupabaseClientProvider.anonKey)
+                setRequestProperty("Authorization", "Bearer $accessToken")
+            }
+            connection.outputStream.use { it.write(JSONObject().put("confirmDeletion", true).toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val responseText = (if (status in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            connection.disconnect()
+            val response = runCatching { JSONObject(responseText) }.getOrNull()
+            if (status !in 200..299 || response?.optBoolean("success", false) != true) {
+                throw IllegalStateException(response?.optString("message")?.takeIf { it.isNotBlank() }
+                    ?: "تعذر إكمال حذف الحساب. حاول مرة أخرى.")
+            }
+
+            // Server-side data deletion succeeded. Clear local session/cache and the Firebase device token.
+            runCatching { client.auth.signOut() }
+            runCatching { com.example.data.MadarOfflineCache.clearAccount(user.id) }
+            runCatching { FirebaseMessaging.getInstance().deleteToken() }
+            Unit
         }
     }
 
@@ -282,24 +324,90 @@ class SupabaseAuthRepository : AuthContract {
                 put("studentInviteCode", inviteCode.trim())
             }
             val resp = callSignupEdgeFunction(payload.toString())
-            if (resp.userId.isNullOrBlank() || resp.accountType != "STUDENT" || resp.boundStudentId.isNullOrBlank()) {
+            if (
+                resp.userId.isNullOrBlank() ||
+                resp.accountType != "STUDENT" ||
+                !resp.requiresEmailVerification ||
+                !resp.otpDeliveryStatus.equals("REQUESTED", ignoreCase = true)
+            ) {
                 return ScreenUiState.Error(
-                    title = "تعذر تفعيل حساب الطالب",
+                    title = "تعذر إرسال تحقق حساب الطالب",
                     description = signupErrorMessage(
                         errorCode = resp.errorCode,
                         serverMessage = resp.message,
-                        fallback = MadarErrorMapper.mapCodeErrorMessage(resp.errorCode),
+                        fallback = resp.message ?: "لم يؤكد الخادم إرسال رمز تأكيد البريد.",
                     ),
                 )
             }
             ScreenUiState.Success(
-                if (resp.requiresEmailVerification) {
-                    "تم إنشاء حساب الطالب. يرجى تأكيد البريد الإلكتروني ثم تسجيل الدخول."
-                } else {
-                    "تم إنشاء حساب الطالب وربطه بالابن بنجاح. سجّل الدخول باستخدام بريد الطالب وكلمة المرور."
-                },
+                resp.message ?: "تم إنشاء حساب الطالب غير المفعّل. أدخل رمز البريد لإكمال ربطه بالابن.",
             )
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر إنشاء حساب الطالب") }
+    }
+
+    override suspend fun resendStudentSignupOtpCode(email: String): ScreenUiState<String> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            val cleanEmail = email.trim().lowercase()
+            if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+                return ScreenUiState.Error("بيانات غير صالحة", "يرجى إدخال بريد إلكتروني صحيح.")
+            }
+            val payload = buildJsonObject {
+                put("action", "RESEND_STUDENT_SIGNUP_OTP")
+                put("email", cleanEmail)
+            }
+            val resp = callSignupEdgeFunction(payload.toString())
+            if (resp.otpDeliveryStatus.equals("REQUESTED", ignoreCase = true)) {
+                ScreenUiState.Success(resp.message ?: "تم طلب رمز تأكيد البريد مرة أخرى.")
+            } else {
+                ScreenUiState.Error("تعذر إرسال رمز الطالب", resp.message ?: "حاول مرة أخرى بعد قليل.")
+            }
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر إعادة إرسال رمز بريد الطالب") }
+    }
+
+    override suspend fun completeStudentRegistrationWithInvite(
+        email: String,
+        inviteCode: String,
+    ): ScreenUiState<VerifiedAccountSession> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            val client = SupabaseClientProvider.client
+            val accessToken = client.auth.currentSessionOrNull()?.accessToken
+                ?: return ScreenUiState.Error(
+                    "جلسة التحقق غير متاحة",
+                    "أكد البريد من جديد ثم أعد إكمال تسجيل الطالب.",
+                )
+            val payload = buildJsonObject {
+                put("action", "COMPLETE_STUDENT_SIGNUP")
+                put("email", email.trim().lowercase())
+                put("studentInviteCode", inviteCode)
+            }
+            val resp = callSignupEdgeFunction(payload.toString(), accessToken)
+            if (
+                resp.accountType != "STUDENT" ||
+                resp.userId.isNullOrBlank() ||
+                resp.boundStudentId.isNullOrBlank()
+            ) {
+                return ScreenUiState.Error(
+                    title = "تعذر ربط حساب الطالب",
+                    description = resp.message ?: signupErrorMessage(
+                        resp.errorCode,
+                        resp.message,
+                        "تعذر تأكيد ملكية البريد وربط سجل الطالب.",
+                    ),
+                )
+            }
+            ScreenUiState.Success(
+                VerifiedAccountSession(
+                    userId = resp.userId,
+                    role = AccountRole.STUDENT,
+                    fullName = "طالب مدار",
+                    identifier = email.trim().lowercase(),
+                    boundStudentId = resp.boundStudentId,
+                    isPreviewMode = false,
+                ),
+            )
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر إكمال تسجيل الطالب بعد التحقق") }
     }
 
     override suspend fun requestPasswordReset(identifier: String): ScreenUiState<String> {
@@ -418,7 +526,10 @@ class SupabaseAuthRepository : AuthContract {
         else -> serverMessage?.takeIf { it.isNotBlank() && it.none { ch -> ch.code < 0x20 } } ?: fallback
     }
 
-    private suspend fun callSignupEdgeFunction(jsonBody: String): SignupResponseDto = withContext(Dispatchers.IO) {
+    private suspend fun callSignupEdgeFunction(
+        jsonBody: String,
+        accessToken: String? = null,
+    ): SignupResponseDto = withContext(Dispatchers.IO) {
         check(SupabaseClientProvider.isConfigured) { "Supabase configuration is missing or invalid." }
         val url = URL(SupabaseClientProvider.edgeFunctionUrl("madar-family-auth-signup"))
         val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -428,6 +539,9 @@ class SupabaseAuthRepository : AuthContract {
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("apikey", SupabaseClientProvider.anonKey)
+            if (!accessToken.isNullOrBlank()) {
+                setRequestProperty("Authorization", "Bearer $accessToken")
+            }
         }
         conn.outputStream.use { it.write(jsonBody.toByteArray(Charsets.UTF_8)) }
         val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream

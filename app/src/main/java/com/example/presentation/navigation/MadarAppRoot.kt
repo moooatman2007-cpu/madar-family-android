@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -345,10 +346,12 @@ fun MadarAppRoot(
 
         val activeParentTab = if (sessionState.activeRole == AccountRole.PARENT) {
             MadarBottomTab.entries.firstOrNull { it.route == currentRoute }
+                ?: if (currentRoute == null) MadarBottomTab.HOME else null
         } else null
 
         val activeStudentTab = if (sessionState.activeRole == AccountRole.STUDENT) {
             StudentBottomTab.entries.firstOrNull { it.route == currentRoute }
+                ?: if (currentRoute == null) StudentBottomTab.HOME else null
         } else null
 
         val showPrimaryNav = activeParentTab != null || activeStudentTab != null
@@ -385,6 +388,7 @@ fun MadarAppRoot(
                         val ext = MadarThemeTokens.colors
                         if (activeParentTab != null) {
                             NavigationRail(
+                                modifier = Modifier.testTag("parent_navigation_rail"),
                                 containerColor = MaterialTheme.colorScheme.surface,
                                 header = {
                                     Surface(
@@ -407,6 +411,7 @@ fun MadarAppRoot(
                                     NavigationRailItem(
                                         selected = selected,
                                         onClick = { navigateToRouteTab(navController, tab.route) },
+                                        modifier = Modifier.testTag(tab.testTag),
                                         colors = NavigationRailItemDefaults.colors(
                                             selectedIconColor = MaterialTheme.colorScheme.primary,
                                             selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -451,6 +456,7 @@ fun MadarAppRoot(
                             VerticalDivider(color = ext.hairline, modifier = Modifier.fillMaxHeight())
                         } else if (activeStudentTab != null) {
                             NavigationRail(
+                                modifier = Modifier.testTag("student_navigation_rail"),
                                 containerColor = MaterialTheme.colorScheme.surface,
                                 header = {
                                     Surface(
@@ -473,6 +479,7 @@ fun MadarAppRoot(
                                     NavigationRailItem(
                                         selected = selected,
                                         onClick = { navigateToRouteTab(navController, tab.route) },
+                                        modifier = Modifier.testTag(tab.testTag),
                                         colors = NavigationRailItemDefaults.colors(
                                             selectedIconColor = MaterialTheme.colorScheme.secondary,
                                             selectedTextColor = MaterialTheme.colorScheme.secondary,
@@ -654,7 +661,13 @@ fun MadarAppRoot(
                                 authState = authState,
                                 onUpdateCode = { sessionViewModel.updateAuthField(otpCode = it) },
                                 onUpdatePassword = { sessionViewModel.updateAuthField(password = it) },
-                                onSubmit = { sessionViewModel.submitVerifyCode() },
+                                onSubmit = {
+                                    sessionViewModel.submitVerifyCode {
+                                        navController.navigate(MadarRoutes.STUDENT_HOME) {
+                                            popUpTo(MadarRoutes.WELCOME) { inclusive = true }
+                                        }
+                                    }
+                                },
                                 onResendClick = { sessionViewModel.resendOtpCode() },
                                 onBack = { sessionViewModel.clearFeedback(); navController.popBackStack() },
                             )
@@ -697,7 +710,7 @@ fun MadarAppRoot(
                                 authState = authState,
                                 onSubmit = { email, password, inviteCode ->
                                     sessionViewModel.submitStudentRegistration(email, password, inviteCode) {
-                                        navController.navigate(MadarRoutes.STUDENT_LOGIN_INFO) {
+                                        navController.navigate(MadarRoutes.VERIFY_CODE) {
                                             popUpTo(MadarRoutes.REGISTER_STUDENT) { inclusive = true }
                                             launchSingleTop = true
                                         }
@@ -855,6 +868,7 @@ fun MadarAppRoot(
                                 onOpenMessaging = { navController.navigate(MadarRoutes.MESSAGING) },
                                 onOpenPayments = { navController.navigate(MadarRoutes.PAYMENTS) },
                                 onOpenFamilyRelations = { navController.navigate(MadarRoutes.FAMILY_RELATIONS) },
+                                onDeleteAccount = { onResult -> sessionViewModel.deleteAccount(onResult) },
                                 onSignOut = {
                                     sessionViewModel.signOutToWelcome()
                                     navController.navigate(MadarRoutes.WELCOME) {
@@ -1086,6 +1100,8 @@ fun MadarAppRoot(
                                 onClearAttachmentUrl = { dataViewModel.clearAttachmentUrl() },
                                 onDismissBlockedNotice = { dataViewModel.dismissMessagingNotice() },
                                 onToggleReaction = { messageId, emoji -> dataViewModel.toggleMessageReaction(threadId, messageId, emoji) },
+                                onReportThread = { dataViewModel.reportMessageThread(threadId) },
+                                onBlockThread = { dataViewModel.blockMessageThread(threadId) },
                                 onStartRealtime = { dataViewModel.startMessageRealtime(it) },
                                 onStopRealtime = { dataViewModel.stopMessageRealtime(it) },
                                 onBack = { navController.popBackStack() },
@@ -1396,6 +1412,8 @@ fun MadarAppRoot(
                                 onClearAttachmentUrl = { studentDataViewModel.clearAttachmentUrl() },
                                 onDismissBlockedNotice = { studentDataViewModel.dismissMessagingNotice() },
                                 onToggleReaction = { messageId, emoji -> studentDataViewModel.toggleMessageReaction(threadId, messageId, emoji) },
+                                onReportThread = { studentDataViewModel.reportMessageThread(threadId) },
+                                onBlockThread = { studentDataViewModel.blockMessageThread(threadId) },
                                 onStartRealtime = { studentDataViewModel.startMessageRealtime(it) },
                                 onStopRealtime = { studentDataViewModel.stopMessageRealtime(it) },
                                 onBack = { navController.popBackStack() },
@@ -1426,6 +1444,7 @@ fun MadarAppRoot(
                                 onOpenJoinTeacher = { navController.navigate(MadarRoutes.STUDENT_JOIN_TEACHER) },
                                 onOpenMessaging = { navController.navigate(MadarRoutes.STUDENT_MESSAGING) },
                                 onOpenNotificationsSettings = { navController.navigate(MadarRoutes.STUDENT_NOTIFICATION_SETTINGS) },
+                                onDeleteAccount = { onResult -> sessionViewModel.deleteAccount(onResult) },
                                 onSignOut = {
                                     sessionViewModel.signOutToWelcome()
                                     studentDataViewModel.clearSessionData()

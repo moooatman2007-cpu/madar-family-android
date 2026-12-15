@@ -1,0 +1,11 @@
+[functions.madar-family-auth-signup]
+verify_jwt = false
+
+[functions.dispatch-family-notifications]
+verify_jwt = false
+
+[functions.delete-madar-family-account]
+verify_jwt = false
+
+[functions.madar-family-privacy]
+verify_jwt = false

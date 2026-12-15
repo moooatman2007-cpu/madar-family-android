@@ -26,6 +26,15 @@ class MessageAttachmentUnitTest {
     }
 
     @Test
+    fun messageLimitIsLargerThanHomeworkLimitAndAcceptsFilesAboveFiveMib() {
+        val size = MessageAttachment.HOMEWORK_MAX_BYTES + 1
+        val attachment = MessageAttachment("long-voice.m4a", "audio/mp4", size, ByteArray(size))
+
+        assertTrue(attachment.isAllowed())
+        assertFalse(attachment.isAllowedForHomework())
+    }
+
+    @Test
     fun rejectsUnsupportedMimeTypesAndOversizedFiles() {
         assertFalse(MessageAttachment("script.js", "text/javascript", 1024, ByteArray(1024)).isAllowed())
         assertFalse(MessageAttachment("archive.zip", "application/zip", 1024, ByteArray(1024)).isAllowed())

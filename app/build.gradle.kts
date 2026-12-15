@@ -99,8 +99,13 @@ android {
     applicationId = "com.aistudio.madarfamily.xqrmkp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    // Play upload codes are supplied by the release workflow; local builds keep a safe fallback.
+    versionCode = providers.gradleProperty("VERSION_CODE").orNull?.toIntOrNull()
+      ?: providers.environmentVariable("VERSION_CODE").orNull?.toIntOrNull()
+      ?: 1
+    versionName = providers.gradleProperty("VERSION_NAME").orNull
+      ?: providers.environmentVariable("VERSION_NAME").orNull
+      ?: "1.0"
 
     // BuildConfig carries only the public Supabase URL and publishable client key.
     // Local overrides are resolved first; safe TeacherHub production defaults are used otherwise.
@@ -126,8 +131,8 @@ android {
       val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
       storeFile = file(keystorePath)
       storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      keyAlias = System.getenv("KEY_ALIAS") ?: "upload"
+      keyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: System.getenv("STORE_PASSWORD")
     }
   }
 
@@ -158,6 +163,17 @@ android {
     unitTests {
       isIncludeAndroidResources = true
       all {
+        // Keep Robolectric UI tests isolated: Compose semantics state must not leak across classes.
+        it.maxHeapSize = "2g"
+        it.forkEvery = 1
+        it.maxParallelForks = 1
+        // Compose + Robolectric retain framework trace/message state between test classes.
+        // Fork each test class into a fresh worker to prevent that state from accumulating
+        // until the test JVM runs out of heap. Keep workers serial on hosted CI.
+        it.forkEvery = 1
+        it.maxHeapSize = "1g"
+        it.maxParallelForks = 1
+
         // Keep local development offline when the pre-cached Android SDK jar exists.
         // GitHub-hosted runners do not have that local Maven cache, so use Maven
         // Central's canonical hostname for Robolectric's runtime SDK downloads.

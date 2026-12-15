@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.example.core.components.MadarAvatar
 import com.example.core.components.MadarBadge
@@ -239,13 +240,16 @@ fun StudentAccountSettingsScreen(
     onOpenJoinTeacher: () -> Unit,
     onOpenMessaging: () -> Unit,
     onOpenNotificationsSettings: () -> Unit,
+    onDeleteAccount: (onResult: (String?) -> Unit) -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ext = MadarThemeTokens.colors
+    val uriHandler = LocalUriHandler.current
     val profile = (uiState.profile as? ScreenUiState.Success)?.data
     var infoDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var confirmSignOut by remember { mutableStateOf(false) }
+    var confirmDeleteAccount by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier.testTag("student_account_screen"),
@@ -446,6 +450,21 @@ fun StudentAccountSettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     StudentSettingsTile(
                         icon = Icons.Rounded.PrivacyTip,
+                        title = "سياسة الخصوصية",
+                        subtitle = "معلومات البيانات والحقوق وطرق التواصل",
+                        onClick = { runCatching { uriHandler.openUri("https://oknpfsvmopdsgsfbbdcs.supabase.co/functions/v1/madar-family-privacy") } },
+                        tag = "student_settings_privacy_policy",
+                    )
+                    StudentSettingsTile(
+                        icon = Icons.Rounded.PrivacyTip,
+                        title = "حذف الحساب وبياناته",
+                        subtitle = "طلب حذف مستقل للحساب والبيانات الخاصة",
+                        onClick = { confirmDeleteAccount = true },
+                        tag = "student_settings_delete_account",
+                        isDanger = true,
+                    )
+                    StudentSettingsTile(
+                        icon = Icons.Rounded.PrivacyTip,
                         title = "نطاق صلاحية الطالب والخصوصية",
                         subtitle = "يعرض بياناتك ومدرسيك فقط",
                         onClick = {
@@ -475,6 +494,23 @@ fun StudentAccountSettingsScreen(
 
     infoDialog?.let { (title, msg) ->
         MadarInfoDialog(title = title, message = msg, onDismiss = { infoDialog = null })
+    }
+
+
+    if (confirmDeleteAccount) {
+        MadarConfirmDialog(
+            title = "حذف حساب الطالب وبياناته نهائيًا",
+            message = "سيتم حذف حساب الطالب وبياناته الخاصة وملفاته، مع الاحتفاظ فقط بالسجلات التعليمية التي تخص مدرسًا أو ولي أمر آخر بعد فصلها عن الحساب. لا يمكن التراجع عن هذا الإجراء.",
+            confirmLabel = "تأكيد الحذف النهائي",
+            onConfirm = {
+                confirmDeleteAccount = false
+                onDeleteAccount { error ->
+                    if (error == null) onSignOut()
+                    else infoDialog = "تعذر حذف الحساب" to error
+                }
+            },
+            onDismiss = { confirmDeleteAccount = false },
+        )
     }
 
     if (confirmSignOut) {

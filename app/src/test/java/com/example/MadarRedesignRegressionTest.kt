@@ -6,6 +6,8 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -177,6 +179,9 @@ class MadarRedesignRegressionTest {
             )
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parent_bottom_bar").assertIsDisplayed()
+        // Robolectric reports the custom tab semantics node as clipped even though its click
+        // action is available. Exercise the action and assert the destination screen below.
         composeRule.onNodeWithTag("nav_tab_messages").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("messaging_list_screen").assertIsDisplayed()
@@ -195,6 +200,7 @@ class MadarRedesignRegressionTest {
             )
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_bottom_bar").assertIsDisplayed()
         composeRule.onNodeWithTag("student_nav_messages").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_messaging_list_screen").assertIsDisplayed()

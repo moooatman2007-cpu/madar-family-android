@@ -68,6 +68,7 @@ import com.example.core.components.MadarChatComposer
 import com.example.core.components.MadarChatDateHeader
 import com.example.core.components.MadarChatMessageBubble
 import com.example.core.components.MadarChatReactionOverlay
+import com.example.presentation.screens.messaging.MadarChatSafetyActions
 import com.example.core.components.MadarChatTopBar
 import com.example.core.components.MadarVoiceRecorder
 import com.example.core.components.Madar3DIcon
@@ -608,6 +609,8 @@ fun StudentMessageThreadScreen(
     onClearAttachmentUrl: () -> Unit,
     onDismissBlockedNotice: () -> Unit,
     onToggleReaction: (String, String) -> Unit,
+    onReportThread: () -> Unit = {},
+    onBlockThread: () -> Unit = {},
     onStartRealtime: (String) -> Unit,
     onStopRealtime: (String) -> Unit,
     onBack: () -> Unit,
@@ -619,6 +622,8 @@ fun StudentMessageThreadScreen(
     val threads = (uiState.messageThreads as? ScreenUiState.Success)?.data.orEmpty()
     val thread = threads.firstOrNull { it.id == threadId }
     var draft by remember(threadId) { mutableStateOf("") }
+    var pendingDraft by remember { mutableStateOf<String?>(null) }
+    var messageCountAtSubmit by remember { mutableStateOf(0) }
     val listState = rememberLazyListState()
     val messages = thread?.messages.orEmpty()
     val messageCount = messages.size
@@ -630,6 +635,26 @@ fun StudentMessageThreadScreen(
 
     val groupedItems = remember(messages) {
         buildStudentThreadItems(messages)
+    }
+
+    LaunchedEffect(messageCount, thread?.messages?.lastOrNull()?.id, pendingDraft) {
+        val pending = pendingDraft ?: return@LaunchedEffect
+        val delivered = thread?.messages
+            ?.drop(messageCountAtSubmit)
+            ?.any { it.senderIsParent && it.text == pending && !it.id.startsWith("local-") } == true
+        if (delivered) {
+            if (draft.trim() == pending) draft = ""
+            pendingDraft = null
+        }
+    }
+
+    LaunchedEffect(uiState.isSendingMessage, uiState.messagingBlockedNotice) {
+        if (!uiState.isSendingMessage &&
+            uiState.messagingBlockedNotice?.startsWith("تم حفظ الرسالة") == true
+        ) {
+            if (draft.trim() == pendingDraft) draft = ""
+            pendingDraft = null
+        }
     }
 
     LaunchedEffect(threadId, groupedItems.size, thread?.isMessagingBackendEnabled, thread?.isThreadOpen) {
@@ -716,11 +741,13 @@ fun StudentMessageThreadScreen(
                     },
                     onClearAttachment = { onAttachmentSelected(null) },
                     onSend = {
-                        val cleanText = draft.trim()
-                        val attachment = uiState.selectedMessageAttachment
-                        if (cleanText.isNotEmpty() || attachment != null) {
-                            draft = ""
-                            onAttemptSend(cleanText, attachment)
+                        val messageText = draft.trim().ifBlank {
+                            if (uiState.selectedMessageAttachment?.isAudio == true) "رسالة صوتية" else "مرفق"
+                        }
+                        if (draft.isNotBlank() || uiState.selectedMessageAttachment != null) {
+                            pendingDraft = messageText
+                            messageCountAtSubmit = messageCount
+                            onAttemptSend(messageText, uiState.selectedMessageAttachment)
                         }
                     },
                     isThreadWritable = thread?.let { it.isMessagingBackendEnabled && it.isThreadOpen } == true,
@@ -772,6 +799,12 @@ fun StudentMessageThreadScreen(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.Top,
                 ) {
+                    item(key = "student_thread_safety_actions") {
+                        MadarChatSafetyActions(
+                            onReportThread = onReportThread,
+                            onBlockThread = onBlockThread,
+                        )
+                    }
                     if (!thread.isMessagingBackendEnabled) {
                         item(key = "student_chat_service_notice") {
                             MadarEditorialBand(
