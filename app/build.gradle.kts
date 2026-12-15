@@ -152,6 +152,13 @@ android {
     unitTests {
       isIncludeAndroidResources = true
       all {
+        // Compose + Robolectric retain framework trace/message state between test classes.
+        // Fork each test class into a fresh worker to prevent that state from accumulating
+        // until the test JVM runs out of heap. Keep workers serial on hosted CI.
+        it.forkEvery = 1
+        it.maxHeapSize = "1g"
+        it.maxParallelForks = 1
+
         // Keep local development offline when the pre-cached Android SDK jar exists.
         // GitHub-hosted runners do not have that local Maven cache, so use Maven
         // Central's canonical hostname for Robolectric's runtime SDK downloads.
