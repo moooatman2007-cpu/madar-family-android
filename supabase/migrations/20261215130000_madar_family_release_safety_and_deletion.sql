@@ -25,6 +25,12 @@ BEFORE INSERT OR UPDATE OF student_user_id ON public.family_students
 FOR EACH ROW EXECUTE FUNCTION public.require_verified_email_for_family_student_binding();
 REVOKE ALL ON FUNCTION public.require_verified_email_for_family_student_binding() FROM PUBLIC, anon, authenticated;
 
+
+ALTER TABLE public.family_message_threads
+    ADD COLUMN IF NOT EXISTS student_participation_consent_at timestamptz,
+    ADD COLUMN IF NOT EXISTS student_participation_consented_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS student_participation_consent_version text;
+
 -- Fail closed for any legacy opt-in flag that predates auditable guardian consent.
 UPDATE public.family_message_threads
    SET allow_student_participation = false,
@@ -35,10 +41,6 @@ UPDATE public.family_message_threads
        updated_at = now()
  WHERE allow_student_participation = true;
 
-ALTER TABLE public.family_message_threads
-    ADD COLUMN IF NOT EXISTS student_participation_consent_at timestamptz,
-    ADD COLUMN IF NOT EXISTS student_participation_consented_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
-    ADD COLUMN IF NOT EXISTS student_participation_consent_version text;
 
 CREATE TABLE IF NOT EXISTS public.family_message_parent_consents (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
