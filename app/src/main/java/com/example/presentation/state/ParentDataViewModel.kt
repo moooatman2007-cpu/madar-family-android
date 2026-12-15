@@ -891,15 +891,26 @@ class ParentDataViewModel(
                 val serverId = result.getOrNull()
                 when {
                     result.isSuccess && serverId.orEmpty().startsWith("queued:") -> {
+                        val queuedId = "local-" + serverId!!.removePrefix("queued:")
                         updateMessageThread(threadId) { thread ->
-                            thread.copy(messages = thread.messages.filterNot { it.id == localId })
+                            thread.copy(
+                                messages = thread.messages.map { message ->
+                                    if (message.id == localId) {
+                                        message.copy(
+                                            id = queuedId,
+                                            deliveryStatusLabel = "محفوظ على الجهاز • بانتظار الإرسال",
+                                        )
+                                    } else message
+                                },
+                            )
                         }
                         _uiState.update {
                             it.copy(
                                 selectedMessageAttachment = null,
-                                messagingBlockedNotice = "تم حفظ الرسالة ومرفقها مشفّرين على هذا الجهاز. سيتم إرسالهما تلقائيًا عند عودة الإنترنت.",
+                                messagingBlockedNotice = "تم حفظ الرسالة ومرفقها مشفّرين على هذا الجهاز. ستظهر في المحادثة وتُرسل تلقائيًا عند عودة الإنترنت.",
                             )
                         }
+                        refreshMessageThread(threadId)
                     }
                     result.isSuccess && !serverId.isNullOrBlank() -> {
                         resolvedServerIdsByClientId[clientId] = serverId
@@ -934,7 +945,7 @@ class ParentDataViewModel(
         if (attachment == null || attachment.isAllowed()) {
             _uiState.update { it.copy(selectedMessageAttachment = attachment, messagingBlockedNotice = null) }
         } else {
-            _uiState.update { it.copy(messagingBlockedNotice = "نوع الملف أو حجمه غير مسموح. الحد الأقصى 15 ميجابايت.") }
+            _uiState.update { it.copy(messagingBlockedNotice = "نوع الملف أو حجمه غير مسموح. الحد الأقصى 25 ميجابايت.") }
         }
     }
 
@@ -983,6 +994,49 @@ class ParentDataViewModel(
                     it.copy(messagingBlockedNotice = "تعذر فتح قناة المحادثة مع هذا المعلم.")
                 }
             }
+        }
+    }
+
+    fun reportMessageThread(threadId: String) {
+        val repo = repository as? SupabaseParentRepository
+        if (repo == null) {
+            _uiState.update { it.copy(messagingBlockedNotice = "الإبلاغ يحتاج حسابًا حقيقيًا متصلًا بالخادم.") }
+            return
+        }
+        viewModelScope.launch {
+            repo.reportMessageThread(threadId)
+                .onSuccess {
+                    _uiState.update { state ->
+                        state.copy(messagingBlockedNotice = "تم إرسال بلاغ السلامة إلى فريق المراجعة. لن يظهر البلاغ للطرف الآخر.")
+                    }
+                }
+                .onFailure {
+                    _uiState.update { state ->
+                        state.copy(messagingBlockedNotice = "تعذر إرسال البلاغ الآن. تحقق من الاتصال وحاول مرة أخرى.")
+                    }
+                }
+        }
+    }
+
+    fun blockMessageThread(threadId: String) {
+        val repo = repository as? SupabaseParentRepository
+        if (repo == null) {
+            _uiState.update { it.copy(messagingBlockedNotice = "الحظر يحتاج حسابًا حقيقيًا متصلًا بالخادم.") }
+            return
+        }
+        viewModelScope.launch {
+            repo.blockMessageThread(threadId)
+                .onSuccess {
+                    refreshMessageThread(threadId)
+                    _uiState.update { state ->
+                        state.copy(messagingBlockedNotice = "تم حظر المحادثة وإغلاق الإرسال والمرفقات من الخادم.")
+                    }
+                }
+                .onFailure {
+                    _uiState.update { state ->
+                        state.copy(messagingBlockedNotice = "تعذر حظر المحادثة الآن. تحقق من الاتصال وحاول مرة أخرى.")
+                    }
+                }
         }
     }
 

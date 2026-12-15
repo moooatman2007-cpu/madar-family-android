@@ -399,7 +399,7 @@ class SupabaseStudentRepository(
     suspend fun getMessageThread(threadId: String): Result<MessageThread?> {
         if (!SupabaseClientProvider.isConfigured || threadId.isBlank()) return Result.success(null)
         return runCatching {
-            try {
+            val loadedThread = try {
                 val (threadSnapshot, reactionSnapshot) = coroutineScope {
                     val threadRequest = async {
                         cachedRemoteSnapshot(
@@ -467,6 +467,13 @@ class SupabaseStudentRepository(
                 // Older releases cached full history in the encrypted inbox snapshot.
                 val cached = getMessageThreads()
                 (cached as? ScreenUiState.Success)?.data?.firstOrNull { it.id == threadId }
+            }
+            loadedThread?.let {
+                appendPendingOfflineChatMessages(
+                    thread = it,
+                    role = "STUDENT",
+                    accountId = client.auth.currentUserOrNull()?.id,
+                )
             }
         }
     }
@@ -629,6 +636,28 @@ class SupabaseStudentRepository(
                 expiresIn = 5.minutes,
             )
         }
+    }
+
+    suspend fun reportMessageThread(threadId: String): Result<String> = runCatching {
+        require(threadId.isNotBlank()) { "معرف المحادثة غير صالح." }
+        client.postgrest.rpc(
+            function = "report_family_message_safety_concern",
+            parameters = buildJsonObject {
+                put("p_thread_id", threadId)
+                put("p_reason", "OTHER")
+            },
+        ).decodeAs<String>()
+    }
+
+    suspend fun blockMessageThread(threadId: String): Result<Boolean> = runCatching {
+        require(threadId.isNotBlank()) { "معرف المحادثة غير صالح." }
+        client.postgrest.rpc(
+            function = "block_family_message_thread",
+            parameters = buildJsonObject {
+                put("p_thread_id", threadId)
+                put("p_reason", "SAFETY_CONCERN")
+            },
+        ).decodeAs<Boolean>()
     }
 
     suspend fun sendMessage(

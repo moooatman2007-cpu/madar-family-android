@@ -29,6 +29,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -210,6 +212,66 @@ fun MessagingListScreen(
 }
 
 @Composable
+fun MadarChatSafetyActions(
+    onReportThread: () -> Unit,
+    onBlockThread: () -> Unit,
+) {
+    var showReportConfirmation by remember { mutableStateOf(false) }
+    var showBlockConfirmation by remember { mutableStateOf(false) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            "أدوات السلامة والخصوصية",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TextButton(onClick = { showReportConfirmation = true }) {
+                Text("الإبلاغ عن المحادثة")
+            }
+            TextButton(onClick = { showBlockConfirmation = true }) {
+                Text("حظر المحادثة")
+            }
+        }
+    }
+
+    if (showReportConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showReportConfirmation = false },
+            title = { Text("إرسال بلاغ سلامة") },
+            text = { Text("سيصل البلاغ إلى فريق المراجعة مع ربطه بالمحادثة. لن يظهر البلاغ للطرف الآخر.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showReportConfirmation = false
+                    onReportThread()
+                }) { Text("إرسال البلاغ") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReportConfirmation = false }) { Text("إلغاء") }
+            },
+        )
+    }
+
+    if (showBlockConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showBlockConfirmation = false },
+            title = { Text("حظر وإغلاق المحادثة") },
+            text = { Text("سيتم إغلاق المحادثة ومنع إرسال الرسائل ورفع مرفقات جديدة من أطراف الأسرة حتى مراجعة البلاغ من المسؤول المختص.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showBlockConfirmation = false
+                    onBlockThread()
+                }) { Text("حظر المحادثة") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBlockConfirmation = false }) { Text("رجوع") }
+            },
+        )
+    }
+}
+
+
+@Composable
 fun MessageThreadScreen(
     threadId: String,
     uiState: ParentDashboardUiState,
@@ -221,6 +283,8 @@ fun MessageThreadScreen(
     onClearAttachmentUrl: () -> Unit,
     onDismissBlockedNotice: () -> Unit,
     onToggleReaction: (String, String) -> Unit,
+    onReportThread: () -> Unit = {},
+    onBlockThread: () -> Unit = {},
     onStartRealtime: (String) -> Unit,
     onStopRealtime: (String) -> Unit,
     onBack: () -> Unit,
@@ -232,6 +296,8 @@ fun MessageThreadScreen(
     val threads = (uiState.messageThreads as? ScreenUiState.Success)?.data.orEmpty()
     val thread = threads.firstOrNull { it.id == threadId }
     var draft by remember(threadId) { mutableStateOf("") }
+    var pendingDraft by remember { mutableStateOf<String?>(null) }
+    var messageCountAtSubmit by remember { mutableStateOf(0) }
     val listState = rememberLazyListState()
     val messages = thread?.messages.orEmpty()
     val messageCount = messages.size
@@ -243,6 +309,26 @@ fun MessageThreadScreen(
 
     val groupedItems = remember(messages) {
         buildParentThreadItems(messages)
+    }
+
+    LaunchedEffect(messageCount, thread?.messages?.lastOrNull()?.id, pendingDraft) {
+        val pending = pendingDraft ?: return@LaunchedEffect
+        val delivered = thread?.messages
+            ?.drop(messageCountAtSubmit)
+            ?.any { it.senderIsParent && it.text == pending && !it.id.startsWith("local-") } == true
+        if (delivered) {
+            if (draft.trim() == pending) draft = ""
+            pendingDraft = null
+        }
+    }
+
+    LaunchedEffect(uiState.isSendingMessage, uiState.messagingBlockedNotice) {
+        if (!uiState.isSendingMessage &&
+            uiState.messagingBlockedNotice?.startsWith("تم حفظ الرسالة") == true
+        ) {
+            if (draft.trim() == pendingDraft) draft = ""
+            pendingDraft = null
+        }
     }
 
     LaunchedEffect(threadId, groupedItems.size, thread?.isMessagingBackendEnabled, thread?.isThreadOpen) {
@@ -331,11 +417,13 @@ fun MessageThreadScreen(
                     },
                     onClearAttachment = { onAttachmentSelected(null) },
                     onSend = {
-                        val cleanText = draft.trim()
-                        val attachment = uiState.selectedMessageAttachment
-                        if (cleanText.isNotEmpty() || attachment != null) {
-                            draft = ""
-                            onAttemptSend(cleanText, attachment)
+                        val messageText = draft.trim().ifBlank {
+                            if (uiState.selectedMessageAttachment?.isAudio == true) "رسالة صوتية" else "مرفق"
+                        }
+                        if (draft.isNotBlank() || uiState.selectedMessageAttachment != null) {
+                            pendingDraft = messageText
+                            messageCountAtSubmit = messageCount
+                            onAttemptSend(messageText, uiState.selectedMessageAttachment)
                         }
                     },
                     isThreadWritable = thread?.let { it.isMessagingBackendEnabled && it.isThreadOpen } == true,
@@ -387,6 +475,12 @@ fun MessageThreadScreen(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.Top,
                 ) {
+                    item(key = "thread_safety_actions") {
+                        MadarChatSafetyActions(
+                            onReportThread = onReportThread,
+                            onBlockThread = onBlockThread,
+                        )
+                    }
                     if (thread.isMessagingBackendEnabled.not()) {
                         item(key = "thread_notice") {
                             MadarEditorialBand {

@@ -16,6 +16,7 @@ import com.example.data.repository.SupabaseAuthRepository
 import com.example.data.repository.SupabaseParentRepository
 import com.example.data.repository.SupabaseStudentRepository
 import com.example.domain.model.AccountRole
+import com.example.domain.model.MessageAttachment
 import com.example.domain.model.ScreenUiState
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.storage.storage
@@ -95,15 +96,21 @@ class MadarOfflineSyncWorker(
                         val body = payload.body?.takeIf { it.isNotBlank() }
                             ?: error("Missing message body.")
                         val bytes = payload.fileContentBase64?.let { encoded ->
+                            // Reject oversized queued data before Base64 decoding allocates the byte array.
+                            val maxEncodedLength = ((MessageAttachment.MAX_BYTES + 2) / 3) * 4
+                            require(encoded.length in 4..maxEncodedLength) {
+                                "Invalid queued message attachment size."
+                            }
                             Base64.decode(encoded, Base64.DEFAULT)
                         }
                         if (bytes != null && (payload.fileName.isNullOrBlank() || payload.mimeType.isNullOrBlank())) {
                             error("Incomplete message attachment payload.")
                         }
 
-                        var uploadError: Throwable? = null
                         val path = if (bytes != null) {
-                            require(bytes.size in 1..5_242_880) { "Invalid queued attachment size." }
+                            require(bytes.size in 1..MessageAttachment.MAX_BYTES) {
+                                "Invalid queued message attachment size."
+                            }
                             val safeName = payload.fileName.orEmpty()
                                 .replace(Regex("[^A-Za-z0-9._-]"), "_")
                                 .ifBlank { "attachment" }
@@ -111,15 +118,18 @@ class MadarOfflineSyncWorker(
                             try {
                                 client.storage.from("family-message-attachments").upload(storagePath, bytes)
                             } catch (error: Throwable) {
-                                uploadError = error
+                                // A retry can encounter the same deterministic object path after a
+                                // previous upload succeeded but the message RPC timed out.
+                                // Only that duplicate-object response is safe to continue past;
+                                // other upload errors must stop before creating a dangling message.
+                                if (!isAlreadyUploadedObject(error)) throw error
                             }
                             storagePath
                         } else {
                             null
                         }
 
-                        try {
-                            val messageId = client.postgrest.rpc(
+                        val messageId = client.postgrest.rpc(
                                 function = "send_family_message_idempotent",
                                 parameters = buildJsonObject {
                                     put("p_thread_id", threadId)
@@ -129,8 +139,8 @@ class MadarOfflineSyncWorker(
                                 },
                             ).decodeAs<String>()
 
-                            if (path != null) {
-                                client.postgrest.rpc(
+                        if (path != null) {
+                            client.postgrest.rpc(
                                     function = "register_family_message_attachment",
                                     parameters = buildJsonObject {
                                         put("p_message_id", messageId)
@@ -139,14 +149,7 @@ class MadarOfflineSyncWorker(
                                         put("p_mime_type", payload.mimeType.orEmpty())
                                         put("p_byte_size", bytes!!.size)
                                     },
-                                )
-                            }
-                        } catch (error: Throwable) {
-                            val failedUpload = uploadError
-                            if (failedUpload != null && MadarOfflineCache.isConnectivityFailure(failedUpload)) {
-                                throw failedUpload
-                            }
-                            throw error
+                            )
                         }
                     }
 
@@ -333,4 +336,20 @@ object MadarOfflineSyncScheduler {
             request,
         )
     }
+}
+
+private fun isAlreadyUploadedObject(error: Throwable): Boolean {
+    var current: Throwable? = error
+    while (current != null) {
+        val message = current.message.orEmpty().lowercase()
+        if (
+            message.contains("already exists") ||
+            message.contains("resource already exists") ||
+            message.contains("object already exists")
+        ) {
+            return true
+        }
+        current = current.cause
+    }
+    return false
 }

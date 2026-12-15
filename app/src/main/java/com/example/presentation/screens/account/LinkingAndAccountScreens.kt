@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.example.core.components.MadarAvatar
 import com.example.core.components.MadarBadge
@@ -378,14 +379,17 @@ fun AccountSettingsScreen(
     onOpenMessaging: () -> Unit,
     onOpenPayments: () -> Unit,
     onOpenFamilyRelations: () -> Unit,
+    onDeleteAccount: (onResult: (String?) -> Unit) -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ext = MadarThemeTokens.colors
+    val uriHandler = LocalUriHandler.current
     val account = (uiState.parentAccount as? ScreenUiState.Success)?.data
     val children = (uiState.children as? ScreenUiState.Success)?.data.orEmpty()
     var infoDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var confirmSignOut by remember { mutableStateOf(false) }
+    var confirmDeleteAccount by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier.testTag("account_settings_screen"),
@@ -563,6 +567,21 @@ fun AccountSettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SettingsTile(
                         Icons.Rounded.PrivacyTip,
+                        "سياسة الخصوصية",
+                        "البيانات التي يعالجها مدار فاملي وحقوقك",
+                        onClick = { runCatching { uriHandler.openUri("https://oknpfsvmopdsgsfbbdcs.supabase.co/functions/v1/madar-family-privacy") } },
+                        tag = "settings_privacy_policy",
+                    )
+                    SettingsTile(
+                        Icons.Rounded.PrivacyTip,
+                        "حذف الحساب وبياناته",
+                        "طلب حذف مستقل مع إعادة التحقق من ملكية الحساب",
+                        onClick = { confirmDeleteAccount = true },
+                        tag = "settings_delete_account",
+                        isDanger = true,
+                    )
+                    SettingsTile(
+                        Icons.Rounded.PrivacyTip,
                         "الخصوصية وفصل البيانات",
                         "كيف يحمي مدار بيانات كل مدرس وطالب",
                         onClick = {
@@ -592,6 +611,23 @@ fun AccountSettingsScreen(
 
     infoDialog?.let { (title, msg) ->
         MadarInfoDialog(title = title, message = msg, onDismiss = { infoDialog = null })
+    }
+
+
+    if (confirmDeleteAccount) {
+        MadarConfirmDialog(
+            title = "حذف الحساب وبياناته نهائيًا",
+            message = "سيتم حذف حسابك وبياناته الخاصة وملفاته، وفصل سجلاتك عن أي مدرس أو ولي أمر آخر. لا يمكن التراجع عن هذا الإجراء. تابع فقط إذا كنت متأكدًا.",
+            confirmLabel = "تأكيد الحذف النهائي",
+            onConfirm = {
+                confirmDeleteAccount = false
+                onDeleteAccount { error ->
+                    if (error == null) onSignOut()
+                    else infoDialog = "تعذر حذف الحساب" to error
+                }
+            },
+            onDismiss = { confirmDeleteAccount = false },
+        )
     }
 
     if (confirmSignOut) {
