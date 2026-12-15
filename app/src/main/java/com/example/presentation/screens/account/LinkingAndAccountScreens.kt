@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.example.core.components.MadarAvatar
 import com.example.core.components.MadarBadge
@@ -382,6 +383,7 @@ fun AccountSettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val ext = MadarThemeTokens.colors
+    val uriHandler = LocalUriHandler.current
     val account = (uiState.parentAccount as? ScreenUiState.Success)?.data
     val children = (uiState.children as? ScreenUiState.Success)?.data.orEmpty()
     var infoDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -561,6 +563,21 @@ fun AccountSettingsScreen(
 
             item(key = "acc_privacy_help") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SettingsTile(
+                        Icons.Rounded.PrivacyTip,
+                        "سياسة الخصوصية",
+                        "البيانات التي يعالجها مدار فاملي وحقوقك",
+                        onClick = { runCatching { uriHandler.openUri("https://moooatman2007-cpu.github.io/madar-family-android/privacy/") } },
+                        tag = "settings_privacy_policy",
+                    )
+                    SettingsTile(
+                        Icons.Rounded.PrivacyTip,
+                        "حذف الحساب وبياناته",
+                        "طلب حذف مستقل مع إعادة التحقق من ملكية الحساب",
+                        onClick = { runCatching { uriHandler.openUri("https://moooatman2007-cpu.github.io/madar-family-android/delete-account/") } },
+                        tag = "settings_delete_account",
+                        isDanger = true,
+                    )
                     SettingsTile(
                         Icons.Rounded.PrivacyTip,
                         "الخصوصية وفصل البيانات",

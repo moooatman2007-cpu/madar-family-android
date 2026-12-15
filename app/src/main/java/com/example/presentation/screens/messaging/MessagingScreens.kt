@@ -30,6 +30,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -203,6 +205,65 @@ fun MessagingListScreen(
 }
 
 @Composable
+@Composable
+fun MadarChatSafetyActions(
+    onReportThread: () -> Unit,
+    onBlockThread: () -> Unit,
+) {
+    var showReportConfirmation by remember { mutableStateOf(false) }
+    var showBlockConfirmation by remember { mutableStateOf(false) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            "أدوات السلامة والخصوصية",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TextButton(onClick = { showReportConfirmation = true }) {
+                Text("الإبلاغ عن المحادثة")
+            }
+            TextButton(onClick = { showBlockConfirmation = true }) {
+                Text("حظر المحادثة")
+            }
+        }
+    }
+
+    if (showReportConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showReportConfirmation = false },
+            title = { Text("إرسال بلاغ سلامة") },
+            text = { Text("سيصل البلاغ إلى فريق المراجعة مع ربطه بالمحادثة. لن يظهر البلاغ للطرف الآخر.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showReportConfirmation = false
+                    onReportThread()
+                }) { Text("إرسال البلاغ") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReportConfirmation = false }) { Text("إلغاء") }
+            },
+        )
+    }
+
+    if (showBlockConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showBlockConfirmation = false },
+            title = { Text("حظر وإغلاق المحادثة") },
+            text = { Text("سيتم إغلاق المحادثة ومنع إرسال الرسائل ورفع مرفقات جديدة من أطراف الأسرة حتى مراجعة البلاغ من المسؤول المختص.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showBlockConfirmation = false
+                    onBlockThread()
+                }) { Text("حظر المحادثة") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBlockConfirmation = false }) { Text("رجوع") }
+            },
+        )
+    }
+}
+
 fun MessageThreadScreen(
     threadId: String,
     uiState: ParentDashboardUiState,
@@ -214,6 +275,8 @@ fun MessageThreadScreen(
     onClearAttachmentUrl: () -> Unit,
     onDismissBlockedNotice: () -> Unit,
     onToggleReaction: (String, String) -> Unit,
+    onReportThread: () -> Unit = {},
+    onBlockThread: () -> Unit = {},
     onStartRealtime: (String) -> Unit,
     onStopRealtime: (String) -> Unit,
     onBack: () -> Unit,
@@ -373,6 +436,12 @@ fun MessageThreadScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                item(key = "thread_safety_actions") {
+                    MadarChatSafetyActions(
+                        onReportThread = onReportThread,
+                        onBlockThread = onBlockThread,
+                    )
+                }
                 if (thread.isMessagingBackendEnabled.not()) {
                     item(key = "thread_notice") {
                         MadarEditorialBand {

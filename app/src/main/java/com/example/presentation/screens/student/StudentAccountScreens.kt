@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.example.core.components.MadarAvatar
 import com.example.core.components.MadarBadge
@@ -243,6 +244,7 @@ fun StudentAccountSettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val ext = MadarThemeTokens.colors
+    val uriHandler = LocalUriHandler.current
     val profile = (uiState.profile as? ScreenUiState.Success)?.data
     var infoDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var confirmSignOut by remember { mutableStateOf(false) }
@@ -444,6 +446,21 @@ fun StudentAccountSettingsScreen(
 
             item(key = "st_acc_footer") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StudentSettingsTile(
+                        icon = Icons.Rounded.PrivacyTip,
+                        title = "سياسة الخصوصية",
+                        subtitle = "معلومات البيانات والحقوق وطرق التواصل",
+                        onClick = { runCatching { uriHandler.openUri("https://moooatman2007-cpu.github.io/madar-family-android/privacy/") } },
+                        tag = "student_settings_privacy_policy",
+                    )
+                    StudentSettingsTile(
+                        icon = Icons.Rounded.PrivacyTip,
+                        title = "حذف الحساب وبياناته",
+                        subtitle = "طلب حذف مستقل للحساب والبيانات الخاصة",
+                        onClick = { runCatching { uriHandler.openUri("https://moooatman2007-cpu.github.io/madar-family-android/delete-account/") } },
+                        tag = "student_settings_delete_account",
+                        isDanger = true,
+                    )
                     StudentSettingsTile(
                         icon = Icons.Rounded.PrivacyTip,
                         title = "نطاق صلاحية الطالب والخصوصية",

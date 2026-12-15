@@ -63,6 +63,7 @@ import com.example.core.components.MadarBadgeTone
 import com.example.core.components.MadarCard
 import com.example.core.components.MadarChatComposer
 import com.example.core.components.MadarChatMessageBubble
+import com.example.presentation.screens.messaging.MadarChatSafetyActions
 import com.example.core.components.MadarChatTopBar
 import com.example.core.components.MadarVoiceRecorder
 import com.example.core.components.Madar3DIcon
@@ -601,6 +602,8 @@ fun StudentMessageThreadScreen(
     onClearAttachmentUrl: () -> Unit,
     onDismissBlockedNotice: () -> Unit,
     onToggleReaction: (String, String) -> Unit,
+    onReportThread: () -> Unit = {},
+    onBlockThread: () -> Unit = {},
     onStartRealtime: (String) -> Unit,
     onStopRealtime: (String) -> Unit,
     onBack: () -> Unit,
@@ -757,6 +760,12 @@ fun StudentMessageThreadScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                item(key = "student_thread_safety_actions") {
+                    MadarChatSafetyActions(
+                        onReportThread = onReportThread,
+                        onBlockThread = onBlockThread,
+                    )
+                }
                 if (!thread.isMessagingBackendEnabled) {
                     item(key = "student_chat_service_notice") {
                         MadarEditorialBand(

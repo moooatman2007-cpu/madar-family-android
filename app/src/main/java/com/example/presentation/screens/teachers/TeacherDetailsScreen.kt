@@ -370,7 +370,7 @@ fun TeacherDetailsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "ستكون هذه محادثة مشتركة بين ولي الأمر والمدرس. ويمكن للطالب المشاركة من حسابه إذا سمحت بذلك.",
+                        "هذه قناة مشتركة بين ولي الأمر والمدرس المرتبط بالابن. عند تفعيل مشاركة الطالب، سيتمكن الطالب من قراءة الرسائل السابقة والجديدة وإرسال رسائل ومرفقات. لا توافق إلا إذا كنت ولي الأمر أو الوصي المخوّل، ويمكنك سحب الموافقة لاحقًا بإغلاق مشاركة الطالب.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Row(
@@ -386,7 +386,7 @@ fun TeacherDetailsScreen(
                             modifier = Modifier.testTag("parent_student_chat_consent_checkbox"),
                         )
                         Text(
-                            "أسمح للطالب ${studentName} بالمشاركة في هذه المحادثة",
+                            "أوافق بصفتي ولي الأمر/الوصي المخوّل على مشاركة ${studentName} في قراءة وإرسال الرسائل والمرفقات بهذه القناة.",
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
