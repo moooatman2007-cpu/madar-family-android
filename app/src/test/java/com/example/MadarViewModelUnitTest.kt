@@ -350,9 +350,12 @@ class MadarViewModelUnitTest {
     }
 
     @Test
-    fun `student registration redeems invitation and returns to email sign in only after backend success`() = runTest {
+    fun `student registration verifies email before redeeming invitation`() = runTest {
         var requested: Triple<String, String, String>? = null
-        var completed = 0
+        var verified: Pair<String, String>? = null
+        var completedInvite: Pair<String, String>? = null
+        var registrationReady = 0
+        var registrationCompleted = 0
         val fakeAuth = object : AuthContract {
             override suspend fun signIn(identifier: String, password: String): ScreenUiState<ParentAccount> =
                 ScreenUiState.DataUnavailable("unused", "unused")
@@ -362,23 +365,76 @@ class MadarViewModelUnitTest {
                 ScreenUiState.DataUnavailable("unused", "unused")
             override suspend fun requestPasswordReset(identifier: String): ScreenUiState<String> =
                 ScreenUiState.DataUnavailable("unused", "unused")
-            override suspend fun resendOtpCode(email: String): ScreenUiState<String> = ScreenUiState.Success("unused")
-            override suspend fun verifyOtpCode(email: String, code: String): ScreenUiState<Boolean> = ScreenUiState.Success(true)
-            override suspend fun registerStudentWithInvite(email: String, password: String, inviteCode: String): ScreenUiState<String> {
+            override suspend fun resendOtpCode(email: String): ScreenUiState<String> =
+                ScreenUiState.Success("unused")
+            override suspend fun verifyOtpCode(email: String, code: String): ScreenUiState<Boolean> {
+                verified = email to code
+                return ScreenUiState.Success(true)
+            }
+            override suspend fun registerStudentWithInvite(
+                email: String,
+                password: String,
+                inviteCode: String,
+            ): ScreenUiState<String> {
                 requested = Triple(email, password, inviteCode)
-                return ScreenUiState.Success("student linked")
+                // A successful response here means OTP was requested, not that the invitation was redeemed.
+                return ScreenUiState.Success("OTP requested")
+            }
+            override suspend fun completeStudentRegistrationWithInvite(
+                email: String,
+                inviteCode: String,
+            ): ScreenUiState<VerifiedAccountSession> {
+                completedInvite = email to inviteCode
+                return ScreenUiState.Success(
+                    VerifiedAccountSession(
+                        userId = "qa-student-user",
+                        role = com.example.domain.model.AccountRole.STUDENT,
+                        fullName = "طالب اختبار",
+                        identifier = email,
+                        boundStudentId = "qa-family-student",
+                    ),
+                )
             }
         }
 
         val vm = ParentSessionViewModel(authContract = fakeAuth)
-        vm.submitStudentRegistration("  STUDENT@EXAMPLE.COM ", "student-fixture-value-not-a-credential", "abcd-efgh") { completed++ }
+        vm.submitStudentRegistration(
+            "  STUDENT@EXAMPLE.COM ",
+            "student-fixture-value-not-a-credential",
+            "abcd-efgh",
+        ) { registrationReady++ }
         advanceUntilIdle()
 
-        assertEquals(Triple("student@example.com", "student-fixture-value-not-a-credential", "ABCD-EFGH"), requested)
-        assertEquals(1, completed)
-        assertEquals("student@example.com", vm.authState.value.identifier)
+        assertEquals(
+            Triple("student@example.com", "student-fixture-value-not-a-credential", "ABCD-EFGH"),
+            requested,
+        )
+        assertEquals(1, registrationReady)
+        assertEquals(null, verified)
+        assertEquals(null, completedInvite)
+        assertEquals("student@example.com", vm.authState.value.pendingVerificationEmail)
+        assertEquals("ABCD-EFGH", vm.authState.value.pendingStudentInviteCode)
+        assertTrue(vm.authState.value.pendingStudentRegistration)
+        assertEquals("الحساب بانتظار تأكيد البريد", vm.authState.value.feedbackTitle)
         assertEquals("", vm.authState.value.password)
-        assertEquals("تم إنشاء حساب الطالب", vm.authState.value.feedbackTitle)
+        assertFalse(vm.authState.value.isSubmitting)
+        assertFalse(vm.sessionState.value.isAuthenticatedOrPreview)
+
+        vm.updateAuthField(otpCode = "123456")
+        vm.submitVerifyCode { registrationCompleted++ }
+        advanceUntilIdle()
+
+        assertEquals("student@example.com" to "123456", verified)
+        assertEquals("student@example.com" to "ABCD-EFGH", completedInvite)
+        assertEquals(1, registrationCompleted)
+        assertFalse(vm.authState.value.pendingStudentRegistration)
+        assertEquals("", vm.authState.value.pendingStudentInviteCode)
+        assertEquals("", vm.authState.value.pendingVerificationEmail)
+        assertEquals("تم التحقق وربط حساب الطالب", vm.authState.value.feedbackTitle)
+        assertEquals("qa-student-user", vm.sessionState.value.verifiedSession?.userId)
+        assertEquals("qa-family-student", vm.sessionState.value.verifiedSession?.boundStudentId)
+        assertEquals(com.example.domain.model.AccountRole.STUDENT, vm.sessionState.value.activeRole)
+        assertTrue(vm.sessionState.value.isAuthenticatedOrPreview)
         assertFalse(vm.authState.value.isSubmitting)
     }
 
