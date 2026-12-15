@@ -931,6 +931,49 @@ class ParentDataViewModel(
         }
     }
 
+    fun reportMessageThread(threadId: String) {
+        val repo = repository as? SupabaseParentRepository
+        if (repo == null) {
+            _uiState.update { it.copy(messagingBlockedNotice = "الإبلاغ يحتاج حسابًا حقيقيًا متصلًا بالخادم.") }
+            return
+        }
+        viewModelScope.launch {
+            repo.reportMessageThread(threadId)
+                .onSuccess {
+                    _uiState.update { state ->
+                        state.copy(messagingBlockedNotice = "تم إرسال بلاغ السلامة إلى فريق المراجعة. لن يظهر البلاغ للطرف الآخر.")
+                    }
+                }
+                .onFailure {
+                    _uiState.update { state ->
+                        state.copy(messagingBlockedNotice = "تعذر إرسال البلاغ الآن. تحقق من الاتصال وحاول مرة أخرى.")
+                    }
+                }
+        }
+    }
+
+    fun blockMessageThread(threadId: String) {
+        val repo = repository as? SupabaseParentRepository
+        if (repo == null) {
+            _uiState.update { it.copy(messagingBlockedNotice = "الحظر يحتاج حسابًا حقيقيًا متصلًا بالخادم.") }
+            return
+        }
+        viewModelScope.launch {
+            repo.blockMessageThread(threadId)
+                .onSuccess {
+                    refreshMessageThread(threadId)
+                    _uiState.update { state ->
+                        state.copy(messagingBlockedNotice = "تم حظر المحادثة وإغلاق الإرسال والمرفقات من الخادم.")
+                    }
+                }
+                .onFailure {
+                    _uiState.update { state ->
+                        state.copy(messagingBlockedNotice = "تعذر حظر المحادثة الآن. تحقق من الاتصال وحاول مرة أخرى.")
+                    }
+                }
+        }
+    }
+
     fun attemptSendMessage(draft: String) {
         if (draft.isBlank()) return
         _uiState.update {

@@ -782,6 +782,28 @@ class SupabaseParentRepository : ParentDataRepository {
         }
     }
 
+    suspend fun reportMessageThread(threadId: String): Result<String> = runCatching {
+        require(threadId.isNotBlank()) { "معرف المحادثة غير صالح." }
+        client.postgrest.rpc(
+            function = "report_family_message_safety_concern",
+            parameters = buildJsonObject {
+                put("p_thread_id", threadId)
+                put("p_reason", "OTHER")
+            },
+        ).decodeAs<String>()
+    }
+
+    suspend fun blockMessageThread(threadId: String): Result<Boolean> = runCatching {
+        require(threadId.isNotBlank()) { "معرف المحادثة غير صالح." }
+        client.postgrest.rpc(
+            function = "block_family_message_thread",
+            parameters = buildJsonObject {
+                put("p_thread_id", threadId)
+                put("p_reason", "SAFETY_CONCERN")
+            },
+        ).decodeAs<Boolean>()
+    }
+
     suspend fun sendMessage(
         threadId: String,
         body: String,
