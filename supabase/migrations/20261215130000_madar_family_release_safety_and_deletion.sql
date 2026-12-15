@@ -542,6 +542,10 @@ BEGIN
           JOIN pg_namespace n ON n.oid = c.connamespace
          WHERE c.contype = 'f' AND c.confrelid = 'auth.users'::regclass
            AND c.confdeltype IN ('a', 'r') AND n.nspname = 'public'
+           AND c.conrelid NOT IN (
+               'public.family_messages'::regclass,
+               'public.family_message_attachments'::regclass
+           )
            AND array_length(c.conkey, 1) = 1
     LOOP
         EXECUTE format('SELECT EXISTS (SELECT 1 FROM %s WHERE %I = $1)', v_ref.relation_name, v_ref.column_name)
