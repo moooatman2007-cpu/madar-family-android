@@ -379,6 +379,7 @@ fun AccountSettingsScreen(
     onOpenMessaging: () -> Unit,
     onOpenPayments: () -> Unit,
     onOpenFamilyRelations: () -> Unit,
+    onDeleteAccount: (onResult: (String?) -> Unit) -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -388,6 +389,7 @@ fun AccountSettingsScreen(
     val children = (uiState.children as? ScreenUiState.Success)?.data.orEmpty()
     var infoDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var confirmSignOut by remember { mutableStateOf(false) }
+    var confirmDeleteAccount by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier.testTag("account_settings_screen"),
@@ -574,7 +576,7 @@ fun AccountSettingsScreen(
                         Icons.Rounded.PrivacyTip,
                         "حذف الحساب وبياناته",
                         "طلب حذف مستقل مع إعادة التحقق من ملكية الحساب",
-                        onClick = { runCatching { uriHandler.openUri("https://oknpfsvmopdsgsfbbdcs.supabase.co/functions/v1/delete-madar-family-account") } },
+                        onClick = { confirmDeleteAccount = true },
                         tag = "settings_delete_account",
                         isDanger = true,
                     )
@@ -609,6 +611,23 @@ fun AccountSettingsScreen(
 
     infoDialog?.let { (title, msg) ->
         MadarInfoDialog(title = title, message = msg, onDismiss = { infoDialog = null })
+    }
+
+
+    if (confirmDeleteAccount) {
+        MadarConfirmDialog(
+            title = "حذف الحساب وبياناته نهائيًا",
+            message = "سيتم حذف حسابك وبياناته الخاصة وملفاته، وفصل سجلاتك عن أي مدرس أو ولي أمر آخر. لا يمكن التراجع عن هذا الإجراء. تابع فقط إذا كنت متأكدًا.",
+            confirmLabel = "تأكيد الحذف النهائي",
+            onConfirm = {
+                confirmDeleteAccount = false
+                onDeleteAccount { error ->
+                    if (error == null) onSignOut()
+                    else infoDialog = "تعذر حذف الحساب" to error
+                }
+            },
+            onDismiss = { confirmDeleteAccount = false },
+        )
     }
 
     if (confirmSignOut) {
