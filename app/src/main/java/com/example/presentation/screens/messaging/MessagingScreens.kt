@@ -263,6 +263,7 @@ fun MadarChatSafetyActions(
     }
 }
 
+@Composable
 fun MessageThreadScreen(
     threadId: String,
     uiState: ParentDashboardUiState,
