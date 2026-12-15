@@ -128,29 +128,41 @@ fun MadarHomeHero(
         }
 
         if (nextItem != null) {
-            Surface(
-                onClick = { onOpenNext(nextItem) },
-                shape = RoundedCornerShape(22.dp),
-                color = paper.copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, paper.copy(alpha = 0.18f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    Text(
-                        text = if (nextItem.isExam) "الاختبار القادم" else "الحصة القادمة",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = ext.heroGoldAccent,
-                    )
-                    Text(text = nextItem.title, style = MaterialTheme.typography.titleMedium, color = paper)
-                    Text(
-                        text = "${nextItem.teacherName} • ${nextItem.timeLabel}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = paper.copy(alpha = 0.85f),
-                    )
-                }
-            }
+            MadarNextSessionCard(item = nextItem, onClick = { onOpenNext(nextItem) })
         }
+    }
+}
 
+/** "Next session" card; sits inside the hero or on its own gradient surface. */
+@Composable
+fun MadarNextSessionCard(
+    item: UpcomingScheduleItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    standalone: Boolean = false,
+) {
+    val ext = MadarThemeTokens.colors
+    val paper = MadarPalette.EditorialPaper
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(22.dp),
+        color = if (standalone) ext.heroGradientMid else paper.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, paper.copy(alpha = 0.18f)),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(
+                text = if (item.isExam) "الاختبار القادم" else "الحصة القادمة",
+                style = MaterialTheme.typography.labelMedium,
+                color = ext.heroGoldAccent,
+            )
+            Text(text = item.title, style = MaterialTheme.typography.titleMedium, color = paper)
+            Text(
+                text = "${item.teacherName} • ${item.timeLabel}",
+                style = MaterialTheme.typography.bodySmall,
+                color = paper.copy(alpha = 0.85f),
+            )
+        }
     }
 }
 

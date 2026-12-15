@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.components.MadarHomeHero
+import com.example.core.components.MadarNextSessionCard
 import com.example.core.components.MadarHomeTile
 import com.example.core.components.MadarAvatar
 import com.example.core.components.MadarBadge
@@ -152,12 +153,8 @@ fun HomeDashboardScreen(
                 unreadCount = uiState.unreadNotificationsCount,
                 notificationsTag = "home_notifications_button",
                 onOpenNotifications = onOpenNotifications,
-                nextItem = (uiState.upcomingItems as? ScreenUiState.Success)?.data?.firstOrNull(),
-                onOpenNext = { next ->
-                    selectedChild?.let { child ->
-                        if (next.isExam) onOpenExams(child.id) else onOpenTeacherDetails(child.id, next.teacherId)
-                    }
-                },
+                nextItem = null,
+                onOpenNext = {},
                 contactTag = "home_contact_teacher",
                 onContactTeacher = onOpenMessaging,
             )
@@ -237,6 +234,21 @@ fun HomeDashboardScreen(
                         }
                     }
                 }
+            }
+        }
+
+        val nextItem = (uiState.upcomingItems as? ScreenUiState.Success)?.data?.firstOrNull()
+        if (selectedChild != null && nextItem != null) {
+            item(key = "next_session") {
+                MadarNextSessionCard(
+                    item = nextItem,
+                    standalone = true,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    onClick = {
+                        if (nextItem.isExam) onOpenExams(selectedChild.id)
+                        else onOpenTeacherDetails(selectedChild.id, nextItem.teacherId)
+                    },
+                )
             }
         }
 
