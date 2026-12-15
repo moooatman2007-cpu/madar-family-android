@@ -567,14 +567,14 @@ fun AccountSettingsScreen(
                         Icons.Rounded.PrivacyTip,
                         "سياسة الخصوصية",
                         "البيانات التي يعالجها مدار فاملي وحقوقك",
-                        onClick = { runCatching { uriHandler.openUri("https://moooatman2007-cpu.github.io/madar-family-android/privacy/") } },
+                        onClick = { runCatching { uriHandler.openUri("https://oknpfsvmopdsgsfbbdcs.supabase.co/functions/v1/madar-family-privacy") } },
                         tag = "settings_privacy_policy",
                     )
                     SettingsTile(
                         Icons.Rounded.PrivacyTip,
                         "حذف الحساب وبياناته",
                         "طلب حذف مستقل مع إعادة التحقق من ملكية الحساب",
-                        onClick = { runCatching { uriHandler.openUri("https://moooatman2007-cpu.github.io/madar-family-android/delete-account/") } },
+                        onClick = { runCatching { uriHandler.openUri("https://oknpfsvmopdsgsfbbdcs.supabase.co/functions/v1/delete-madar-family-account") } },
                         tag = "settings_delete_account",
                         isDanger = true,
                     )
