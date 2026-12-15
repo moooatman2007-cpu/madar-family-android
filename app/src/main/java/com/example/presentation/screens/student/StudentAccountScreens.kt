@@ -240,6 +240,7 @@ fun StudentAccountSettingsScreen(
     onOpenJoinTeacher: () -> Unit,
     onOpenMessaging: () -> Unit,
     onOpenNotificationsSettings: () -> Unit,
+    onDeleteAccount: (onResult: (String?) -> Unit) -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -248,6 +249,7 @@ fun StudentAccountSettingsScreen(
     val profile = (uiState.profile as? ScreenUiState.Success)?.data
     var infoDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var confirmSignOut by remember { mutableStateOf(false) }
+    var confirmDeleteAccount by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier.testTag("student_account_screen"),
@@ -457,7 +459,7 @@ fun StudentAccountSettingsScreen(
                         icon = Icons.Rounded.PrivacyTip,
                         title = "حذف الحساب وبياناته",
                         subtitle = "طلب حذف مستقل للحساب والبيانات الخاصة",
-                        onClick = { runCatching { uriHandler.openUri("https://oknpfsvmopdsgsfbbdcs.supabase.co/functions/v1/delete-madar-family-account") } },
+                        onClick = { confirmDeleteAccount = true },
                         tag = "student_settings_delete_account",
                         isDanger = true,
                     )
@@ -492,6 +494,23 @@ fun StudentAccountSettingsScreen(
 
     infoDialog?.let { (title, msg) ->
         MadarInfoDialog(title = title, message = msg, onDismiss = { infoDialog = null })
+    }
+
+
+    if (confirmDeleteAccount) {
+        MadarConfirmDialog(
+            title = "حذف حساب الطالب وبياناته نهائيًا",
+            message = "سيتم حذف حساب الطالب وبياناته الخاصة وملفاته، مع الاحتفاظ فقط بالسجلات التعليمية التي تخص مدرسًا أو ولي أمر آخر بعد فصلها عن الحساب. لا يمكن التراجع عن هذا الإجراء.",
+            confirmLabel = "تأكيد الحذف النهائي",
+            onConfirm = {
+                confirmDeleteAccount = false
+                onDeleteAccount { error ->
+                    if (error == null) onSignOut()
+                    else infoDialog = "تعذر حذف الحساب" to error
+                }
+            },
+            onDismiss = { confirmDeleteAccount = false },
+        )
     }
 
     if (confirmSignOut) {
