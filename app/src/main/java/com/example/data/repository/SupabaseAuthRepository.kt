@@ -24,6 +24,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.net.HttpURLConnection
 import java.net.URL
+import org.json.JSONObject
 
 class SupabaseAuthRepository : AuthContract {
 
@@ -137,6 +138,45 @@ class SupabaseAuthRepository : AuthContract {
         }
     }
 
+    /** Permanently deletes the authenticated Family account through the server-side deletion endpoint. */
+    suspend fun deleteCurrentAccount(): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            check(SupabaseClientProvider.isConfigured) { "خدمة الحذف غير متاحة دون اتصال بالخادم." }
+            val client = SupabaseClientProvider.client
+            client.auth.awaitInitialization()
+            val user = client.auth.currentUserOrNull()
+                ?: throw IllegalStateException("سجّل الدخول مرة أخرى قبل حذف الحساب.")
+            val accessToken = client.auth.currentSessionOrNull()?.accessToken
+                ?: throw IllegalStateException("جلسة الدخول غير متاحة. سجّل الدخول مرة أخرى.")
+
+            // Deactivate the device token before the account is deleted.
+            deactivateCurrentFcmToken()
+            val connection = (URL(SupabaseClientProvider.edgeFunctionUrl("delete-madar-family-account")).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("apikey", SupabaseClientProvider.anonKey)
+                setRequestProperty("Authorization", "Bearer $accessToken")
+            }
+            connection.outputStream.use { it.write(JSONObject().put("confirmDeletion", true).toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val responseText = (if (status in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            connection.disconnect()
+            val response = runCatching { JSONObject(responseText) }.getOrNull()
+            if (status !in 200..299 || response?.optBoolean("success", false) != true) {
+                throw IllegalStateException(response?.optString("message")?.takeIf { it.isNotBlank() }
+                    ?: "تعذر إكمال حذف الحساب. حاول مرة أخرى.")
+            }
+
+            // Server-side data deletion succeeded. Clear local session/cache and the Firebase device token.
+            runCatching { client.auth.signOut() }
+            runCatching { com.example.data.MadarOfflineCache.clearAccount(user.id) }
+            runCatching { FirebaseMessaging.getInstance().deleteToken() }
+        }
+    }
     suspend fun signOut() {
         if (!SupabaseClientProvider.isConfigured) return
         val accountId = runCatching {
