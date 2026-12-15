@@ -265,6 +265,22 @@ class ParentSessionViewModel(
         }
     }
 
+    fun deleteAccount(onResult: (String?) -> Unit) {
+        if (_sessionState.value.isPreviewMode) {
+            onResult("لا يمكن حذف حساب من وضع المعاينة التجريبية.")
+            return
+        }
+        val repo = authContract as? SupabaseAuthRepository
+        if (repo == null) {
+            onResult("خدمة حذف الحساب غير متاحة في هذا الوضع.")
+            return
+        }
+        viewModelScope.launch {
+            repo.deleteCurrentAccount()
+                .onSuccess { onResult(null) }
+                .onFailure { error -> onResult(error.message ?: "تعذر حذف الحساب الآن. حاول مرة أخرى.") }
+        }
+    }
     fun signOutToWelcome() {
         val repo = authContract as? SupabaseAuthRepository
         if (repo != null) {
