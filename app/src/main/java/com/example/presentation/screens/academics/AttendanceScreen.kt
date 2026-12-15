@@ -191,8 +191,8 @@ fun AttendanceScreen(
                 if (filtered.isEmpty()) {
                     item(key = "att_empty") {
                         MadarEmptyState(
-                            title = "لا توجد سجلات مطابقة",
-                            description = "جرّب تغيير المدرس أو الشهر لعرض سجلات الحضور.",
+                            title = "مفيش سجلات حضور مطابقة",
+                            description = "تقدر تغير المدرس أو الشهر، أو تسحب لتحت للتحديث.",
                         )
                     }
                 } else {

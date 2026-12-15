@@ -8,59 +8,96 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+/**
+ * Single Source of Truth for spacing, radii, and elevation across Madar Family.
+ * Strict 4dp spacing scale: 4, 8, 12, 16, 24, 32 dp ONLY.
+ */
+object MadarRadius {
+    val card: Dp = 12.dp
+    val chip: Dp = 999.dp
+    val bottomSheet: Dp = 20.dp
+}
+
+object MadarElevation {
+    val none: Dp = 0.dp
+    val card: Dp = 0.dp
+    val bottomBar: Dp = 8.dp
+    val fab: Dp = 6.dp
+    val bottomSheet: Dp = 8.dp
+}
+
 @Immutable
 data class MadarSpacingTokens(
+    val space4: Dp = 4.dp,
+    val space8: Dp = 8.dp,
+    val space12: Dp = 12.dp,
+    val space16: Dp = 16.dp,
+    val space24: Dp = 24.dp,
+    val space32: Dp = 32.dp,
+    // Semantic spacing slots mapped strictly to the 4dp scale
+    val screenHorizontal: Dp = 16.dp,
+    val sectionGap: Dp = 24.dp,
+    val cardPadding: Dp = 16.dp,
+    val itemGap: Dp = 12.dp,
+    val compactGap: Dp = 8.dp,
+    val minTouchTarget: Dp = 48.dp,
+    val hairlineThickness: Dp = 1.dp,
+    // Legacy aliases mapped strictly to the 4dp scale
     val xxs: Dp = 4.dp,
     val xs: Dp = 8.dp,
     val sm: Dp = 12.dp,
     val md: Dp = 16.dp,
-    val lg: Dp = 20.dp,
+    val lg: Dp = 16.dp,
     val xl: Dp = 24.dp,
     val xxl: Dp = 32.dp,
-    val screenHorizontal: Dp = 16.dp,
-    val sectionGap: Dp = 22.dp,
-    val cardPadding: Dp = 16.dp,
-    val minTouchTarget: Dp = 48.dp,
-    val hairlineThickness: Dp = 1.dp,
 )
 
 @Immutable
 data class MadarEditorialShapes(
-    val hairlineBlock: Shape = RoundedCornerShape(18.dp),
-    val editorialCard: Shape = RoundedCornerShape(22.dp),
-    val asymmetricHero: Shape = RoundedCornerShape(
-        topStart = 30.dp,
-        topEnd = 14.dp,
-        bottomStart = 14.dp,
-        bottomEnd = 30.dp,
+    val card: Shape = RoundedCornerShape(MadarRadius.card),
+    val chip: Shape = RoundedCornerShape(MadarRadius.chip),
+    val bottomSheet: Shape = RoundedCornerShape(
+        topStart = MadarRadius.bottomSheet,
+        topEnd = MadarRadius.bottomSheet,
     ),
-    val ledgerContainer: Shape = RoundedCornerShape(16.dp),
-    val modalSheet: Shape = RoundedCornerShape(30.dp),
-    val pill: Shape = RoundedCornerShape(50),
+    // Unified aliases so existing components adhere strictly to 12 / 999 / 20 dp radii
+    val hairlineBlock: Shape = RoundedCornerShape(MadarRadius.card),
+    val editorialCard: Shape = RoundedCornerShape(MadarRadius.card),
+    val asymmetricHero: Shape = RoundedCornerShape(MadarRadius.card),
+    val ledgerContainer: Shape = RoundedCornerShape(MadarRadius.card),
+    val modalSheet: Shape = RoundedCornerShape(MadarRadius.bottomSheet),
+    val pill: Shape = RoundedCornerShape(MadarRadius.chip),
 )
 
 val LocalMadarSpacing = staticCompositionLocalOf { MadarSpacingTokens() }
 val LocalMadarShapes = staticCompositionLocalOf { MadarEditorialShapes() }
 
 object MadarSpacing {
-    val xxs = 4.dp
-    val xs = 8.dp
-    val sm = 12.dp
-    val md = 16.dp
-    val lg = 20.dp
-    val xl = 24.dp
-    val xxl = 32.dp
-    val screenHorizontal = 16.dp
-    val sectionGap = 22.dp
-    val cardPadding = 16.dp
-    val minTouchTarget = 48.dp
-    val hairlineThickness = 1.dp
+    val space4: Dp = 4.dp
+    val space8: Dp = 8.dp
+    val space12: Dp = 12.dp
+    val space16: Dp = 16.dp
+    val space24: Dp = 24.dp
+    val space32: Dp = 32.dp
+
+    val xxs: Dp = 4.dp
+    val xs: Dp = 8.dp
+    val sm: Dp = 12.dp
+    val md: Dp = 16.dp
+    val lg: Dp = 16.dp
+    val xl: Dp = 24.dp
+    val xxl: Dp = 32.dp
+    val screenHorizontal: Dp = 16.dp
+    val sectionGap: Dp = 24.dp
+    val cardPadding: Dp = 16.dp
+    val minTouchTarget: Dp = 48.dp
+    val hairlineThickness: Dp = 1.dp
 }
 
 val MadarShapes = Shapes(
-    extraSmall = RoundedCornerShape(10.dp),
-    small = RoundedCornerShape(16.dp),
-    medium = RoundedCornerShape(22.dp),
-    large = RoundedCornerShape(28.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+    extraSmall = RoundedCornerShape(MadarRadius.card),
+    small = RoundedCornerShape(MadarRadius.card),
+    medium = RoundedCornerShape(MadarRadius.card),
+    large = RoundedCornerShape(MadarRadius.bottomSheet),
+    extraLarge = RoundedCornerShape(MadarRadius.bottomSheet),
 )

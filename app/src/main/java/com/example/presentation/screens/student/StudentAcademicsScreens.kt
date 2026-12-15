@@ -59,6 +59,7 @@ import com.example.core.components.MadarEmptyState
 import com.example.core.components.MadarFilterChips
 import com.example.core.components.MadarInfoDialog
 import com.example.core.components.MadarOutlinedButton
+import com.example.core.components.MadarProgressIndicator
 import com.example.core.components.MadarScreenStateView
 import com.example.core.components.MadarSearchBar
 import com.example.core.components.MadarSectionHeader
@@ -956,6 +957,12 @@ fun StudentReportsScreen(
             onRetry = onRetry,
             modifier = Modifier.fillMaxSize().padding(padding),
         ) { reports ->
+            val examsList = (uiState.exams as? ScreenUiState.Success)?.data.orEmpty()
+            val gradedCount = examsList.count { it.status == ExamStatus.GRADED }
+            val homeworkList = (uiState.homework as? ScreenUiState.Success)?.data.orEmpty()
+            val completedHw = homeworkList.count { it.status == HomeworkStatus.COMPLETED }
+            val totalHw = homeworkList.size
+
             LazyColumn(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -974,6 +981,50 @@ fun StudentReportsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                }
+                item(key = "st_reports_academic_overview") {
+                    MadarCard(modifier = Modifier.testTag("student_reports_academic_overview")) {
+                        Text(
+                            text = "إنجازك الدراسي",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = ext.navyHeading,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        if (totalHw == 0 && gradedCount == 0) {
+                            Text(
+                                text = "لم تُرصد واجبات أو نتائج اختبارات كافية بعد لعرض ملخص التقدم.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            if (totalHw > 0) {
+                                MadarProgressIndicator(
+                                    progress = completedHw.toFloat() / totalHw.toFloat(),
+                                    label = "الواجبات المكتملة",
+                                    valueLabel = "$completedHw من $totalHw",
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                HorizontalDivider(color = ext.hairline)
+                                Spacer(Modifier.height(10.dp))
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "الاختبارات المرصودة",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                MadarBadge(
+                                    text = if (gradedCount > 0) "$gradedCount اختبارات مرصودة" else "بانتظار الرصد",
+                                    tone = MadarBadgeTone.INFO,
+                                    showDot = true,
+                                )
+                            }
+                        }
                     }
                 }
                 items(reports, key = { it.id }) { report ->

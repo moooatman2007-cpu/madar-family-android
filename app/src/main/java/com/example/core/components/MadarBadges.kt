@@ -88,22 +88,22 @@ fun MadarBadge(
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(11.dp),
+        shape = MadarThemeTokens.shapes.chip,
         color = bg,
-        shadowElevation = 1.dp,
+        shadowElevation = 0.dp,
         border = BorderStroke(1.dp, border),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (leadingIcon != null) {
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
                     tint = fg,
-                    modifier = Modifier.size(13.dp),
+                    modifier = Modifier.size(14.dp),
                 )
             } else if (showDot) {
                 Box(
@@ -132,76 +132,13 @@ fun MadarAvatar(
     modifier: Modifier = Modifier,
     showOnlineIndicator: Boolean = false,
 ) {
-    val ext = MadarThemeTokens.colors
-    val accent = ext.teacherAccentAt(accentIndex)
-    val isDark = ext.isDark
-    val initials = name
-        .trim()
-        .split(" ")
-        .filter { it.isNotBlank() }
-        .take(2)
-        .joinToString(" ") { it.first().toString() }
-        .ifBlank { "م" }
-    val avatarShape = RoundedCornerShape(if (size >= 52.dp) 18.dp else 14.dp)
-
-    Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
-        Box(
-            modifier = Modifier
-                .size(size)
-                .offset(y = 3.dp)
-                .clip(avatarShape)
-                .background(accent.copy(alpha = if (isDark) 0.28f else 0.72f)),
-        )
-        Box(
-            modifier = Modifier
-                .size(size)
-                .shadow(7.dp, avatarShape)
-                .clip(avatarShape)
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            accent.copy(alpha = if (isDark) 0.34f else 1f),
-                            accent.copy(alpha = if (isDark) 0.18f else 0.78f),
-                        ),
-                    ),
-                )
-                .border(1.dp, accent.copy(alpha = if (isDark) 0.62f else 0.45f), avatarShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(size)
-                    .padding(1.dp)
-                    .clip(avatarShape)
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = if (isDark) 0.14f else 0.24f),
-                                Color.Transparent,
-                                Color.Black.copy(alpha = if (isDark) 0.03f else 0.08f),
-                            ),
-                        ),
-                    ),
-            )
-            Text(
-                text = initials,
-                style = if (size >= 52.dp) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
-                color = if (isDark) accent else Color.White,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
-        }
-        if (showOnlineIndicator) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(12.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondary)
-                    .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape),
-            )
-        }
-    }
+    Avatar(
+        name = name,
+        accentIndex = accentIndex,
+        size = size,
+        modifier = modifier,
+        showOnlineIndicator = showOnlineIndicator,
+    )
 }
 
 @Composable
@@ -324,7 +261,7 @@ fun <T> MadarFilterChips(
                         )
                     }
                 } else null,
-                shape = RoundedCornerShape(10.dp),
+                shape = MadarThemeTokens.shapes.chip,
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = MaterialTheme.colorScheme.primary,
                     selectedLabelColor = MaterialTheme.colorScheme.onPrimary,

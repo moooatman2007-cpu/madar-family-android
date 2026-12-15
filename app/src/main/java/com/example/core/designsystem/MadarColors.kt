@@ -7,73 +7,136 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * MADAR FAMILY — "Luminous Orbit" Signature Palette
+ * MADAR FAMILY — Semantic Color System (Light & Dark)
  *
- * Light Mode: Soft Lavender Chalk (#F7F7FC), Midnight Ink (#10172A), Electric Indigo (#4F46E5),
- * Lagoon Teal (#0D766E), Warm Gold (#92600A / #F5C344), Soft Coral (#B5423E).
- *
- * Dark Mode: Layered Midnight (#0B1120 / #131B2E / #1C2740) with pearl ink (#F4F7FF)
- * and calibrated semantic accents (all text/icon pairs >= 4.5:1 WCAG AA contrast).
+ * Meaningful colors ONLY (WCAG AA >= 4.5:1 on every foreground/background pair):
+ *  - Primary (Indigo): brand & active selection only
+ *  - Success (Teal/Green): present / paid / all clear
+ *  - Warning (Amber): upcoming deadline / needs attention
+ *  - Error (Red): absent / overdue / problem
+ *  - Neutral (Slate): surfaces, borders, text, non-alert metadata
  */
+enum class MadarSemanticTone {
+    PRIMARY,
+    SUCCESS,
+    WARNING,
+    ERROR,
+    NEUTRAL,
+}
+
 object MadarPalette {
-    // Editorial Light Surfaces & Ink
-    val WarmChalk = Color(0xFFF7F7FC)
-    val EditorialPaper = Color(0xFFFFFFFF)
-    val WarmLinen = Color(0xFFEEEFF7)
-    val HairlineLight = Color(0xFFE5E7F2)
-    val HairlineStrongLight = Color(0xFFC9D0E5)
-    val DeepInk = Color(0xFF10172A)
-    val MutedInk = Color(0xFF525D73)
+    // Neutral Slate — Light
+    val SlateBgLight = Color(0xFFF8FAFC)         // App background
+    val SlateSurfaceLight = Color(0xFFFFFFFF)    // Card / bar surface
+    val SlateTonalLight = Color(0xFFF1F5F9)      // Tonal container / subtle fill
+    val SlateBorderLight = Color(0xFFE2E8F0)     // Hairline divider
+    val SlateBorderStrongLight = Color(0xFFCBD5E1) // Outline variant (1dp card border)
+    val SlateInkLight = Color(0xFF0F172A)        // 17.8:1 on white
+    val SlateMutedLight = Color(0xFF475569)      // 7.4:1 on white, 7.0:1 on #F8FAFC
 
-    // Editorial Graphite Dark Surfaces & Ink
-    val GraphiteBase = Color(0xFF0B1120)
-    val GraphiteSurface = Color(0xFF131B2E)
-    val GraphiteRaised = Color(0xFF1C2740)
-    val GraphiteHairline = Color(0xFF293754)
-    val GraphiteHairlineStrong = Color(0xFF3A4C72)
-    val ChalkInk = Color(0xFFF4F7FF)
-    val SlateMist = Color(0xFFB2BDD4)
+    // Neutral Slate — Dark
+    val SlateBgDark = Color(0xFF0B1120)          // App background
+    val SlateSurfaceDark = Color(0xFF111827)     // Card / bar surface
+    val SlateTonalDark = Color(0xFF1E293B)       // Tonal container / subtle fill
+    val SlateBorderDark = Color(0xFF1F2937)      // Hairline divider
+    val SlateBorderStrongDark = Color(0xFF334155) // Outline variant (1dp card border)
+    val SlateInkDark = Color(0xFFF8FAFC)         // 16.4:1 on #111827
+    val SlateMutedDark = Color(0xFF94A3B8)       // 6.3:1 on #111827
 
-    // Brand Core — Signature Violet-Indigo & Lagoon Teal
-    val Cobalt = Color(0xFF4F46E5)
-    val CobaltDeep = Color(0xFF3730A3)
-    val CobaltInteractive = Color(0xFF5B52EE)
-    val CobaltSoftBg = Color(0xFFEEECFF)
-    val CobaltSoftText = Color(0xFF312E81)
-    val CobaltDarkGlow = Color(0xFFA5B4FC)
-    val CobaltDarkBg = Color(0xFF25245E)
+    // Primary (Indigo) — brand & active state ONLY
+    val IndigoPrimaryLight = Color(0xFF4338CA)   // 8.1:1 with white
+    val IndigoContainerLight = Color(0xFFEEF2FF)
+    val IndigoOnContainerLight = Color(0xFF312E81) // 10.6:1 on IndigoContainerLight
+    val IndigoPrimaryDark = Color(0xFF818CF8)    // 6.3:1 on dark surface
+    val IndigoOnPrimaryDark = Color(0xFF0F172A)  // 6.3:1 on IndigoPrimaryDark
+    val IndigoContainerDark = Color(0xFF1E1B4B)
+    val IndigoOnContainerDark = Color(0xFFE0E7FF) // 12.1:1 on IndigoContainerDark
 
-    val Mineral = Color(0xFF0D766E)
-    val MineralDark = Color(0xFF095852)
-    val MineralSoftBg = Color(0xFFE6F7F5)
-    val MineralBorder = Color(0xFF99E2DA)
-    val MineralSoftText = Color(0xFF0F544E)
-    val MineralGlow = Color(0xFF5EEAD4)
+    // Success (Teal/Green) — present / paid / all clear
+    val SuccessLight = Color(0xFF0F766E)         // 5.4:1 with white
+    val SuccessContainerLight = Color(0xFFECFDF5)
+    val SuccessOnContainerLight = Color(0xFF065F46) // 7.4:1 on SuccessContainerLight
+    val SuccessBorderLight = Color(0xFFA7F3D0)
+    val SuccessDark = Color(0xFF2DD4BF)          // 10.1:1 on dark surface
+    val SuccessOnDark = Color(0xFF042F2E)
+    val SuccessContainerDark = Color(0xFF042F2E)
+    val SuccessOnContainerDark = Color(0xFFCCFBF1) // 12.4:1 on SuccessContainerDark
+    val SuccessBorderDark = Color(0xFF0F766E)
 
-    // Hero Gradient Stops (Light & Dark)
-    val HeroStartLight = Color(0xFF5446E6)
-    val HeroMidLight = Color(0xFF3B31B8)
-    val HeroEndLight = Color(0xFF0D766E)
+    // Warning (Amber) — upcoming deadline / needs attention
+    val WarningLight = Color(0xFFB45309)         // 5.02:1 with white
+    val WarningContainerLight = Color(0xFFFFFBEB)
+    val WarningOnContainerLight = Color(0xFF92400E) // 6.7:1 on WarningContainerLight
+    val WarningBorderLight = Color(0xFFFDE68A)
+    val WarningDark = Color(0xFFFBBF24)          // 11.4:1 on dark surface
+    val WarningOnDark = Color(0xFF281502)
+    val WarningContainerDark = Color(0xFF3B1D04)
+    val WarningOnContainerDark = Color(0xFFFEF3C7) // 12.7:1 on WarningContainerDark
+    val WarningBorderDark = Color(0xFFB45309)
 
-    val HeroStartDark = Color(0xFF2E278E)
-    val HeroMidDark = Color(0xFF201C63)
-    val HeroEndDark = Color(0xFF084B46)
+    // Error (Red) — absent / overdue / problem
+    val ErrorLight = Color(0xFFDC2626)           // 4.83:1 with white
+    val ErrorContainerLight = Color(0xFFFEF2F2)
+    val ErrorOnContainerLight = Color(0xFF991B1B) // 7.8:1 on ErrorContainerLight
+    val ErrorBorderLight = Color(0xFFFECACA)
+    val ErrorDark = Color(0xFFF87171)            // 7.0:1 on dark surface
+    val ErrorOnDark = Color(0xFF2D0A0A)
+    val ErrorContainerDark = Color(0xFF450A0A)
+    val ErrorOnContainerDark = Color(0xFFFEE2E2) // 11.9:1 on ErrorContainerDark
+    val ErrorBorderDark = Color(0xFFB91C1C)
 
-    // Soft Gold Highlight (Focus / Urgent Priority / Accent Wash)
-    val Citrus = Color(0xFF92600A)
-    val CitrusWash = Color(0xFFFDF4DC)
-    val CitrusBorder = Color(0xFFF1D28A)
-    val CitrusText = Color(0xFF6D4707)
-    val CitrusGlow = Color(0xFFF5C344)
+    // Legacy / Compatibility aliases preserved for Auth & existing screens
+    val WarmChalk = SlateBgLight
+    val EditorialPaper = SlateSurfaceLight
+    val WarmLinen = SlateTonalLight
+    val HairlineLight = SlateBorderLight
+    val HairlineStrongLight = SlateBorderStrongLight
+    val DeepInk = SlateInkLight
+    val MutedInk = SlateMutedLight
 
-    // Muted Terracotta (Alerts / Overdue / Absences)
-    val Terracotta = Color(0xFFB5423E)
-    val TerracottaSoftBg = Color(0xFFFFEFEE)
-    val TerracottaBorder = Color(0xFFF6B0AB)
-    val TerracottaText = Color(0xFF8C2E2B)
-    val TerracottaGlow = Color(0xFFFB9A92)
+    val GraphiteBase = SlateBgDark
+    val GraphiteSurface = SlateSurfaceDark
+    val GraphiteRaised = SlateTonalDark
+    val GraphiteHairline = SlateBorderDark
+    val GraphiteHairlineStrong = SlateBorderStrongDark
+    val ChalkInk = SlateInkDark
+    val SlateMist = SlateMutedDark
 
-    // Legacy Aliases preserved for seamless internal & test compatibility
+    val Cobalt = IndigoPrimaryLight
+    val CobaltDeep = IndigoOnContainerLight
+    val CobaltInteractive = IndigoPrimaryLight
+    val CobaltSoftBg = IndigoContainerLight
+    val CobaltSoftText = IndigoOnContainerLight
+    val CobaltDarkGlow = IndigoPrimaryDark
+    val CobaltDarkBg = IndigoContainerDark
+
+    val Mineral = SuccessLight
+    val MineralDark = SuccessOnContainerLight
+    val MineralSoftBg = SuccessContainerLight
+    val MineralBorder = SuccessBorderLight
+    val MineralSoftText = SuccessOnContainerLight
+    val MineralGlow = SuccessDark
+
+    val HeroStartLight = IndigoPrimaryLight
+    val HeroMidLight = Color(0xFF3730A3)
+    val HeroEndLight = SuccessLight
+
+    val HeroStartDark = Color(0xFF28246E)
+    val HeroMidDark = Color(0xFF1E1B4B)
+    val HeroEndDark = Color(0xFF064E48)
+
+    val Citrus = WarningLight
+    val CitrusWash = WarningContainerLight
+    val CitrusBorder = WarningBorderLight
+    val CitrusText = WarningOnContainerLight
+    val CitrusGlow = WarningDark
+
+    val Terracotta = ErrorLight
+    val TerracottaSoftBg = ErrorContainerLight
+    val TerracottaBorder = ErrorBorderLight
+    val TerracottaText = ErrorOnContainerLight
+    val TerracottaGlow = ErrorDark
+
     val DeepNavy = Cobalt
     val DeepNavyLight = CobaltInteractive
     val DeepNavyContainer = CobaltSoftBg
@@ -83,62 +146,83 @@ object MadarPalette {
     val TealBright = MineralGlow
     val NavyBright = CobaltDarkGlow
 
-    val SoftMintBg = MineralSoftBg
-    val SoftMintBorder = MineralBorder
-    val SoftMintText = MineralSoftText
+    val SoftMintBg = SuccessContainerLight
+    val SoftMintBorder = SuccessBorderLight
+    val SoftMintText = SuccessOnContainerLight
 
-    val WarmAmber = Citrus
-    val WarmAmberBg = CitrusWash
-    val WarmAmberBorder = CitrusBorder
-    val WarmAmberText = CitrusText
+    val WarmAmber = WarningLight
+    val WarmAmberBg = WarningContainerLight
+    val WarmAmberBorder = WarningBorderLight
+    val WarmAmberText = WarningOnContainerLight
 
-    val SoftCoral = Terracotta
-    val SoftCoralBg = TerracottaSoftBg
-    val SoftCoralBorder = TerracottaBorder
-    val SoftCoralText = TerracottaText
+    val SoftCoral = ErrorLight
+    val SoftCoralBg = ErrorContainerLight
+    val SoftCoralBorder = ErrorBorderLight
+    val SoftCoralText = ErrorOnContainerLight
 
-    val InfoBlue = CobaltInteractive
-    val InfoBlueBg = CobaltSoftBg
-    val InfoBlueText = CobaltSoftText
+    val InfoBlue = IndigoPrimaryLight
+    val InfoBlueBg = IndigoContainerLight
+    val InfoBlueText = IndigoOnContainerLight
 
-    val OffWhite = WarmChalk
-    val PureWhite = EditorialPaper
-    val SurfaceVariantLight = WarmLinen
-    val NeutralGray = MutedInk
-    val TextPrimary = DeepInk
-    val TextSecondary = MutedInk
-    val OutlineSoft = HairlineLight
+    val OffWhite = SlateBgLight
+    val PureWhite = SlateSurfaceLight
+    val SurfaceVariantLight = SlateTonalLight
+    val NeutralGray = SlateMutedLight
+    val TextPrimary = SlateInkLight
+    val TextSecondary = SlateMutedLight
+    val OutlineSoft = SlateBorderLight
 
-    val DarkBackground = GraphiteBase
-    val DarkSurface = GraphiteSurface
-    val DarkSurfaceVariant = GraphiteRaised
-    val DarkOutline = GraphiteHairline
-    val DarkTextPrimary = ChalkInk
-    val DarkTextSecondary = SlateMist
+    val DarkBackground = SlateBgDark
+    val DarkSurface = SlateSurfaceDark
+    val DarkSurfaceVariant = SlateTonalDark
+    val DarkOutline = SlateBorderDark
+    val DarkTextPrimary = SlateInkDark
+    val DarkTextSecondary = SlateMutedDark
 
-    // Teacher & Subject Accents (Calibrated Editorial Ink Palette)
+    // Calibrated Subject/Teacher Accents anchored on semantic + slate tones
     val TeacherAccents = listOf(
-        Color(0xFF4F46E5), // Indigo / Mathematics
-        Color(0xFF0D766E), // Lagoon / Science
-        Color(0xFFB5423E), // Coral / Arabic
-        Color(0xFF5E54D6), // Iris / Languages
-        Color(0xFF095852), // Deep Teal / Quran
-        Color(0xFF9E4176), // Rose / Arts
+        IndigoPrimaryLight,
+        SuccessLight,
+        SlateMutedLight,
+        WarningLight,
+        Color(0xFF3730A3),
+        ErrorLight,
     )
 
     val TeacherAccentsDark = listOf(
-        Color(0xFFA5B4FC), // Indigo Glow
-        Color(0xFF5EEAD4), // Lagoon Glow
-        Color(0xFFFB9A92), // Coral Glow
-        Color(0xFFC4BFFF), // Iris Glow
-        Color(0xFF73E4DA), // Deep Teal Glow
-        Color(0xFFF0A2C7), // Rose Glow
+        IndigoPrimaryDark,
+        SuccessDark,
+        SlateMutedDark,
+        WarningDark,
+        Color(0xFFA5B4FC),
+        ErrorDark,
     )
 }
 
 @Immutable
 data class MadarExtendedColors(
     val isDark: Boolean,
+    val primary: Color,
+    val primaryContainer: Color,
+    val onPrimaryContainer: Color,
+    val success: Color,
+    val onSuccess: Color,
+    val successContainer: Color,
+    val onSuccessContainer: Color,
+    val successBorder: Color,
+    val warning: Color,
+    val onWarning: Color,
+    val warningContainer: Color,
+    val onWarningContainer: Color,
+    val warningBorder: Color,
+    val error: Color,
+    val onError: Color,
+    val errorContainer: Color,
+    val onErrorContainer: Color,
+    val errorBorder: Color,
+    val neutralContainer: Color,
+    val onNeutralContainer: Color,
+    val neutralBorder: Color,
     val editorialPaper: Color,
     val linenSurface: Color,
     val hairline: Color,
@@ -171,122 +255,172 @@ data class MadarExtendedColors(
         val list = teacherAccents
         return list[((index % list.size) + list.size) % list.size]
     }
+
+    fun semanticColors(tone: MadarSemanticTone): Triple<Color, Color, Color> = when (tone) {
+        MadarSemanticTone.PRIMARY -> Triple(primaryContainer, onPrimaryContainer, primary.copy(alpha = 0.25f))
+        MadarSemanticTone.SUCCESS -> Triple(successContainer, onSuccessContainer, successBorder)
+        MadarSemanticTone.WARNING -> Triple(warningContainer, onWarningContainer, warningBorder)
+        MadarSemanticTone.ERROR -> Triple(errorContainer, onErrorContainer, errorBorder)
+        MadarSemanticTone.NEUTRAL -> Triple(neutralContainer, onNeutralContainer, neutralBorder)
+    }
 }
 
 val LightExtendedColors = MadarExtendedColors(
     isDark = false,
-    editorialPaper = MadarPalette.EditorialPaper,
-    linenSurface = MadarPalette.WarmLinen,
-    hairline = MadarPalette.HairlineLight,
-    hairlineStrong = MadarPalette.HairlineStrongLight,
-    cobaltAccent = MadarPalette.Cobalt,
+    primary = MadarPalette.IndigoPrimaryLight,
+    primaryContainer = MadarPalette.IndigoContainerLight,
+    onPrimaryContainer = MadarPalette.IndigoOnContainerLight,
+    success = MadarPalette.SuccessLight,
+    onSuccess = MadarPalette.SlateSurfaceLight,
+    successContainer = MadarPalette.SuccessContainerLight,
+    onSuccessContainer = MadarPalette.SuccessOnContainerLight,
+    successBorder = MadarPalette.SuccessBorderLight,
+    warning = MadarPalette.WarningLight,
+    onWarning = MadarPalette.SlateSurfaceLight,
+    warningContainer = MadarPalette.WarningContainerLight,
+    onWarningContainer = MadarPalette.WarningOnContainerLight,
+    warningBorder = MadarPalette.WarningBorderLight,
+    error = MadarPalette.ErrorLight,
+    onError = MadarPalette.SlateSurfaceLight,
+    errorContainer = MadarPalette.ErrorContainerLight,
+    onErrorContainer = MadarPalette.ErrorOnContainerLight,
+    errorBorder = MadarPalette.ErrorBorderLight,
+    neutralContainer = MadarPalette.SlateTonalLight,
+    onNeutralContainer = MadarPalette.SlateMutedLight,
+    neutralBorder = MadarPalette.SlateBorderStrongLight,
+    editorialPaper = MadarPalette.SlateSurfaceLight,
+    linenSurface = MadarPalette.SlateTonalLight,
+    hairline = MadarPalette.SlateBorderLight,
+    hairlineStrong = MadarPalette.SlateBorderStrongLight,
+    cobaltAccent = MadarPalette.IndigoPrimaryLight,
     heroGradientStart = MadarPalette.HeroStartLight,
     heroGradientMid = MadarPalette.HeroMidLight,
     heroGradientEnd = MadarPalette.HeroEndLight,
-    heroGoldAccent = MadarPalette.CitrusGlow,
-    citrusContainer = MadarPalette.CitrusWash,
-    onCitrusContainer = MadarPalette.CitrusText,
-    citrusBorder = MadarPalette.CitrusBorder,
-    mintContainer = MadarPalette.MineralSoftBg,
-    onMintContainer = MadarPalette.MineralSoftText,
-    mintBorder = MadarPalette.MineralBorder,
-    amberContainer = MadarPalette.CitrusWash,
-    onAmberContainer = MadarPalette.CitrusText,
-    amberBorder = MadarPalette.CitrusBorder,
-    coralContainer = MadarPalette.TerracottaSoftBg,
-    onCoralContainer = MadarPalette.TerracottaText,
-    coralBorder = MadarPalette.TerracottaBorder,
-    infoContainer = MadarPalette.CobaltSoftBg,
-    onInfoContainer = MadarPalette.CobaltSoftText,
-    navyHeading = MadarPalette.DeepInk,
-    subtleBorder = MadarPalette.HairlineLight,
-    cardElevated = MadarPalette.EditorialPaper,
+    heroGoldAccent = MadarPalette.WarningContainerLight,
+    citrusContainer = MadarPalette.WarningContainerLight,
+    onCitrusContainer = MadarPalette.WarningOnContainerLight,
+    citrusBorder = MadarPalette.WarningBorderLight,
+    mintContainer = MadarPalette.SuccessContainerLight,
+    onMintContainer = MadarPalette.SuccessOnContainerLight,
+    mintBorder = MadarPalette.SuccessBorderLight,
+    amberContainer = MadarPalette.WarningContainerLight,
+    onAmberContainer = MadarPalette.WarningOnContainerLight,
+    amberBorder = MadarPalette.WarningBorderLight,
+    coralContainer = MadarPalette.ErrorContainerLight,
+    onCoralContainer = MadarPalette.ErrorOnContainerLight,
+    coralBorder = MadarPalette.ErrorBorderLight,
+    infoContainer = MadarPalette.IndigoContainerLight,
+    onInfoContainer = MadarPalette.IndigoOnContainerLight,
+    navyHeading = MadarPalette.SlateInkLight,
+    subtleBorder = MadarPalette.SlateBorderLight,
+    cardElevated = MadarPalette.SlateSurfaceLight,
     teacherAccents = MadarPalette.TeacherAccents,
 )
 
 val DarkExtendedColors = MadarExtendedColors(
     isDark = true,
-    editorialPaper = MadarPalette.GraphiteSurface,
-    linenSurface = MadarPalette.GraphiteRaised,
-    hairline = MadarPalette.GraphiteHairline,
-    hairlineStrong = MadarPalette.GraphiteHairlineStrong,
-    cobaltAccent = MadarPalette.CobaltDarkGlow,
+    primary = MadarPalette.IndigoPrimaryDark,
+    primaryContainer = MadarPalette.IndigoContainerDark,
+    onPrimaryContainer = MadarPalette.IndigoOnContainerDark,
+    success = MadarPalette.SuccessDark,
+    onSuccess = MadarPalette.SuccessOnDark,
+    successContainer = MadarPalette.SuccessContainerDark,
+    onSuccessContainer = MadarPalette.SuccessOnContainerDark,
+    successBorder = MadarPalette.SuccessBorderDark,
+    warning = MadarPalette.WarningDark,
+    onWarning = MadarPalette.WarningOnDark,
+    warningContainer = MadarPalette.WarningContainerDark,
+    onWarningContainer = MadarPalette.WarningOnContainerDark,
+    warningBorder = MadarPalette.WarningBorderDark,
+    error = MadarPalette.ErrorDark,
+    onError = MadarPalette.ErrorOnDark,
+    errorContainer = MadarPalette.ErrorContainerDark,
+    onErrorContainer = MadarPalette.ErrorOnContainerDark,
+    errorBorder = MadarPalette.ErrorBorderDark,
+    neutralContainer = MadarPalette.SlateTonalDark,
+    onNeutralContainer = MadarPalette.SlateMutedDark,
+    neutralBorder = MadarPalette.SlateBorderStrongDark,
+    editorialPaper = MadarPalette.SlateSurfaceDark,
+    linenSurface = MadarPalette.SlateTonalDark,
+    hairline = MadarPalette.SlateBorderDark,
+    hairlineStrong = MadarPalette.SlateBorderStrongDark,
+    cobaltAccent = MadarPalette.IndigoPrimaryDark,
     heroGradientStart = MadarPalette.HeroStartDark,
     heroGradientMid = MadarPalette.HeroMidDark,
     heroGradientEnd = MadarPalette.HeroEndDark,
-    heroGoldAccent = MadarPalette.CitrusGlow,
-    citrusContainer = Color(0xFF332607),
-    onCitrusContainer = Color(0xFFFEF08A),
-    citrusBorder = Color(0xFF85580E),
-    mintContainer = Color(0xFF0A2E2B),
-    onMintContainer = Color(0xFF7CEEE0),
-    mintBorder = Color(0xFF0D766E),
-    amberContainer = Color(0xFF332607),
-    onAmberContainer = Color(0xFFFEF08A),
-    amberBorder = Color(0xFF85580E),
-    coralContainer = Color(0xFF381615),
-    onCoralContainer = Color(0xFFFBB4AF),
-    coralBorder = Color(0xFF9E3733),
-    infoContainer = Color(0xFF1D2552),
-    onInfoContainer = Color(0xFFD0D8FF),
-    navyHeading = MadarPalette.ChalkInk,
-    subtleBorder = MadarPalette.GraphiteHairline,
-    cardElevated = MadarPalette.GraphiteSurface,
+    heroGoldAccent = MadarPalette.WarningDark,
+    citrusContainer = MadarPalette.WarningContainerDark,
+    onCitrusContainer = MadarPalette.WarningOnContainerDark,
+    citrusBorder = MadarPalette.WarningBorderDark,
+    mintContainer = MadarPalette.SuccessContainerDark,
+    onMintContainer = MadarPalette.SuccessOnContainerDark,
+    mintBorder = MadarPalette.SuccessBorderDark,
+    amberContainer = MadarPalette.WarningContainerDark,
+    onAmberContainer = MadarPalette.WarningOnContainerDark,
+    amberBorder = MadarPalette.WarningBorderDark,
+    coralContainer = MadarPalette.ErrorContainerDark,
+    onCoralContainer = MadarPalette.ErrorOnContainerDark,
+    coralBorder = MadarPalette.ErrorBorderDark,
+    infoContainer = MadarPalette.IndigoContainerDark,
+    onInfoContainer = MadarPalette.IndigoOnContainerDark,
+    navyHeading = MadarPalette.SlateInkDark,
+    subtleBorder = MadarPalette.SlateBorderDark,
+    cardElevated = MadarPalette.SlateSurfaceDark,
     teacherAccents = MadarPalette.TeacherAccentsDark,
 )
 
 val LocalMadarColors = staticCompositionLocalOf { LightExtendedColors }
 
 val MadarLightColorScheme = lightColorScheme(
-    primary = MadarPalette.Cobalt,
-    onPrimary = MadarPalette.EditorialPaper,
-    primaryContainer = MadarPalette.CobaltSoftBg,
-    onPrimaryContainer = MadarPalette.CobaltSoftText,
-    secondary = MadarPalette.Mineral,
-    onSecondary = MadarPalette.EditorialPaper,
-    secondaryContainer = MadarPalette.MineralSoftBg,
-    onSecondaryContainer = MadarPalette.MineralSoftText,
-    tertiary = MadarPalette.Citrus,
-    onTertiary = MadarPalette.EditorialPaper,
-    tertiaryContainer = MadarPalette.CitrusWash,
-    onTertiaryContainer = MadarPalette.CitrusText,
-    error = MadarPalette.Terracotta,
-    onError = MadarPalette.EditorialPaper,
-    errorContainer = MadarPalette.TerracottaSoftBg,
-    onErrorContainer = MadarPalette.TerracottaText,
-    background = MadarPalette.WarmChalk,
-    onBackground = MadarPalette.DeepInk,
-    surface = MadarPalette.EditorialPaper,
-    onSurface = MadarPalette.DeepInk,
-    surfaceVariant = MadarPalette.WarmLinen,
-    onSurfaceVariant = MadarPalette.MutedInk,
-    outline = MadarPalette.HairlineLight,
-    outlineVariant = MadarPalette.HairlineStrongLight,
+    primary = MadarPalette.IndigoPrimaryLight,
+    onPrimary = MadarPalette.SlateSurfaceLight,
+    primaryContainer = MadarPalette.IndigoContainerLight,
+    onPrimaryContainer = MadarPalette.IndigoOnContainerLight,
+    secondary = MadarPalette.SuccessLight,
+    onSecondary = MadarPalette.SlateSurfaceLight,
+    secondaryContainer = MadarPalette.SuccessContainerLight,
+    onSecondaryContainer = MadarPalette.SuccessOnContainerLight,
+    tertiary = MadarPalette.WarningLight,
+    onTertiary = MadarPalette.SlateSurfaceLight,
+    tertiaryContainer = MadarPalette.WarningContainerLight,
+    onTertiaryContainer = MadarPalette.WarningOnContainerLight,
+    error = MadarPalette.ErrorLight,
+    onError = MadarPalette.SlateSurfaceLight,
+    errorContainer = MadarPalette.ErrorContainerLight,
+    onErrorContainer = MadarPalette.ErrorOnContainerLight,
+    background = MadarPalette.SlateBgLight,
+    onBackground = MadarPalette.SlateInkLight,
+    surface = MadarPalette.SlateSurfaceLight,
+    onSurface = MadarPalette.SlateInkLight,
+    surfaceVariant = MadarPalette.SlateTonalLight,
+    onSurfaceVariant = MadarPalette.SlateMutedLight,
+    outline = MadarPalette.SlateBorderLight,
+    outlineVariant = MadarPalette.SlateBorderStrongLight,
 )
 
 val MadarDarkColorScheme = darkColorScheme(
-    primary = MadarPalette.CobaltDarkGlow,
-    onPrimary = Color(0xFF0E1530),
-    primaryContainer = MadarPalette.CobaltDarkBg,
-    onPrimaryContainer = MadarPalette.ChalkInk,
-    secondary = MadarPalette.MineralGlow,
-    onSecondary = Color(0xFF062623),
-    secondaryContainer = Color(0xFF0E4742),
-    onSecondaryContainer = Color(0xFFC7FAF3),
-    tertiary = MadarPalette.CitrusGlow,
-    onTertiary = Color(0xFF281B02),
-    tertiaryContainer = Color(0xFF422C06),
-    onTertiaryContainer = Color(0xFFFEF08A),
-    error = MadarPalette.TerracottaGlow,
-    onError = Color(0xFF2D0D0C),
-    errorContainer = Color(0xFF471816),
-    onErrorContainer = Color(0xFFFFD6D3),
-    background = MadarPalette.GraphiteBase,
-    onBackground = MadarPalette.ChalkInk,
-    surface = MadarPalette.GraphiteSurface,
-    onSurface = MadarPalette.ChalkInk,
-    surfaceVariant = MadarPalette.GraphiteRaised,
-    onSurfaceVariant = MadarPalette.SlateMist,
-    outline = MadarPalette.GraphiteHairline,
-    outlineVariant = MadarPalette.GraphiteHairlineStrong,
+    primary = MadarPalette.IndigoPrimaryDark,
+    onPrimary = MadarPalette.IndigoOnPrimaryDark,
+    primaryContainer = MadarPalette.IndigoContainerDark,
+    onPrimaryContainer = MadarPalette.IndigoOnContainerDark,
+    secondary = MadarPalette.SuccessDark,
+    onSecondary = MadarPalette.SuccessOnDark,
+    secondaryContainer = MadarPalette.SuccessContainerDark,
+    onSecondaryContainer = MadarPalette.SuccessOnContainerDark,
+    tertiary = MadarPalette.WarningDark,
+    onTertiary = MadarPalette.WarningOnDark,
+    tertiaryContainer = MadarPalette.WarningContainerDark,
+    onTertiaryContainer = MadarPalette.WarningOnContainerDark,
+    error = MadarPalette.ErrorDark,
+    onError = MadarPalette.ErrorOnDark,
+    errorContainer = MadarPalette.ErrorContainerDark,
+    onErrorContainer = MadarPalette.ErrorOnContainerDark,
+    background = MadarPalette.SlateBgDark,
+    onBackground = MadarPalette.SlateInkDark,
+    surface = MadarPalette.SlateSurfaceDark,
+    onSurface = MadarPalette.SlateInkDark,
+    surfaceVariant = MadarPalette.SlateTonalDark,
+    onSurfaceVariant = MadarPalette.SlateMutedDark,
+    outline = MadarPalette.SlateBorderDark,
+    outlineVariant = MadarPalette.SlateBorderStrongDark,
 )

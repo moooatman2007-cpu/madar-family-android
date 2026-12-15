@@ -43,6 +43,7 @@ import com.example.core.components.MadarCard
 import com.example.core.components.MadarChipOption
 import com.example.core.components.MadarEditorialBand
 import com.example.core.components.MadarEmptyState
+import com.example.core.components.MadarEmptyVisual
 import com.example.core.components.MadarFilterChips
 import com.example.core.components.MadarInfoDialog
 import com.example.core.components.MadarScreenStateView
@@ -87,6 +88,7 @@ fun HomeworkScreen(
         MadarScreenStateView(
             state = uiState.homework,
             onRetry = onRetry,
+            emptyVisual = MadarEmptyVisual.HOMEWORK,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
@@ -197,8 +199,9 @@ fun HomeworkScreen(
                 if (filtered.isEmpty()) {
                     item(key = "hw_empty") {
                         MadarEmptyState(
-                            title = "لا توجد واجبات مطابقة",
-                            description = "لم يتم العثور على واجبات ضمن التصنيف أو الفلتر المحدد.",
+                            title = "مفيش واجبات دلوقتي، يوم هادي ✨",
+                            description = "أي واجبات جديدة من المدرسين هتظهر هنا تلقائيًا.",
+                            visual = MadarEmptyVisual.HOMEWORK,
                         )
                     }
                 } else {

@@ -33,6 +33,7 @@ import com.example.core.components.MadarCard
 import com.example.core.components.MadarChipOption
 import com.example.core.components.MadarEditorialBand
 import com.example.core.components.MadarEmptyState
+import com.example.core.components.MadarEmptyVisual
 import com.example.core.components.MadarFilterChips
 import com.example.core.components.MadarScreenStateView
 import com.example.core.components.MadarSectionHeader
@@ -69,6 +70,7 @@ fun AnnouncementsScreen(
         MadarScreenStateView(
             state = uiState.announcements,
             onRetry = onRetry,
+            emptyVisual = MadarEmptyVisual.ANNOUNCEMENTS,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
@@ -156,8 +158,9 @@ fun AnnouncementsScreen(
                 if (filtered.isEmpty()) {
                     item {
                         MadarEmptyState(
-                            title = "لا توجد إعلانات مطابقة",
-                            description = "ستظهر هنا إعلانات وتنبيهات المدرسين الموجهة لأبنائك.",
+                            title = "مفيش إعلانات جديدة دلوقتي",
+                            description = "إعلانات وتنبيهات المدرسين الموجهة لأبنائك هتظهر هنا.",
+                            visual = MadarEmptyVisual.ANNOUNCEMENTS,
                         )
                     }
                 } else {

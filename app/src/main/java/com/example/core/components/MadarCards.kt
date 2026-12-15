@@ -66,7 +66,7 @@ fun MadarCard(
     onClick: (() -> Unit)? = null,
     isSelected: Boolean = false,
     accentStripColor: Color? = null,
-    shape: Shape = MadarThemeTokens.shapes.editorialCard,
+    shape: Shape = MadarThemeTokens.shapes.card,
     containerColor: Color? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -74,10 +74,10 @@ fun MadarCard(
     val interactionSource = remember { MutableInteractionSource() }
     val borderColor = when {
         isSelected -> MaterialTheme.colorScheme.primary
-        else -> ext.hairline
+        else -> MaterialTheme.colorScheme.outlineVariant
     }
     val resolvedContainer = containerColor ?: when {
-        isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (ext.isDark) 0.28f else 0.45f)
+        isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (ext.isDark) 0.35f else 0.55f)
         else -> MaterialTheme.colorScheme.surface
     }
 
@@ -99,7 +99,12 @@ fun MadarCard(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = resolvedContainer),
         border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp, pressedElevation = 1.dp, focusedElevation = 2.dp, hoveredElevation = 3.dp),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 0.dp,
+            pressedElevation = 0.dp,
+            focusedElevation = 0.dp,
+            hoveredElevation = 0.dp,
+        ),
     ) {
         if (accentStripColor != null) {
             Row(
@@ -112,7 +117,7 @@ fun MadarCard(
                         .width(4.dp)
                         .fillMaxHeight()
                         .padding(vertical = 12.dp)
-                        .background(accentStripColor, RoundedCornerShape(50)),
+                        .background(accentStripColor, RoundedCornerShape(999.dp)),
                 )
                 Column(
                     modifier = Modifier
@@ -131,24 +136,22 @@ fun MadarCard(
 }
 
 /**
- * Editorial ruled band — breaks uniform "card-on-everything" layouts using
- * warm linen / graphite raised surfaces with clean hairline rules.
+ * Tonal surface band with zero shadow and 1dp hairline border.
  */
 @Composable
 fun MadarEditorialBand(
     modifier: Modifier = Modifier,
-    containerColor: Color = MadarThemeTokens.colors.linenSurface,
-    shape: Shape = MadarThemeTokens.shapes.hairlineBlock,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    shape: Shape = MadarThemeTokens.shapes.card,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .shadow(1.dp, shape),
+        modifier = modifier.fillMaxWidth(),
         color = containerColor,
         shape = shape,
-        border = BorderStroke(1.dp, MadarThemeTokens.colors.hairline),
-        tonalElevation = 1.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -235,29 +238,29 @@ fun MadarStudentCard(
         Surface(
             modifier = modifier
                 .madarPressScale(interactionSource)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(MadarThemeTokens.shapes.card)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = androidx.compose.material3.ripple(),
                     onClick = onClick,
                 )
                 .testTag("student_card_${student.id}"),
-            shape = RoundedCornerShape(16.dp),
+            shape = MadarThemeTokens.shapes.card,
             color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
             border = BorderStroke(
                 width = if (isSelected) 1.5.dp else 1.dp,
-                color = if (isSelected) MaterialTheme.colorScheme.primary else ext.hairlineStrong,
+                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
             ),
         ) {
-            Column(modifier = Modifier.padding(14.dp)) {
+            Column(modifier = Modifier.padding(16.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     MadarAvatar(
                         name = student.fullName,
                         accentIndex = student.avatarColorIndex,
-                        size = 42.dp,
+                        size = 40.dp,
                         showOnlineIndicator = isSelected,
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -278,7 +281,7 @@ fun MadarStudentCard(
                         )
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 HorizontalDivider(
                     color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f) else ext.hairline,
                 )
@@ -295,13 +298,13 @@ fun MadarStudentCard(
                     )
                     Surface(
                         color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f) else ext.linenSurface,
-                        shape = RoundedCornerShape(6.dp),
+                        shape = MadarThemeTokens.shapes.chip,
                     ) {
                         Text(
                             text = student.trackingStatus.labelAr,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             maxLines = 1,
                         )
                     }

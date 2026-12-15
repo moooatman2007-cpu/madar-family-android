@@ -35,9 +35,11 @@ import com.example.core.components.MadarCard
 import com.example.core.components.MadarChipOption
 import com.example.core.components.MadarEditorialBand
 import com.example.core.components.MadarEmptyState
+import com.example.core.components.MadarEmptyVisual
 import com.example.core.components.MadarFilterChips
 import com.example.core.components.MadarInfoDialog
 import com.example.core.components.MadarOutlinedButton
+import com.example.core.components.MadarProgressIndicator
 import com.example.core.components.MadarScreenStateView
 import com.example.core.components.MadarSectionHeader
 import com.example.core.components.MadarSubjectProgressChart
@@ -47,6 +49,7 @@ import com.example.core.designsystem.MadarThemeTokens
 import com.example.domain.model.AcademicReport
 import com.example.domain.model.ExamResult
 import com.example.domain.model.ExamStatus
+import com.example.domain.model.HomeworkStatus
 import com.example.domain.model.ReportCategory
 import com.example.domain.model.ScreenUiState
 import com.example.presentation.state.ParentDashboardUiState
@@ -80,6 +83,7 @@ fun ExamsAndResultsScreen(
         MadarScreenStateView(
             state = uiState.exams,
             onRetry = onRetry,
+            emptyVisual = MadarEmptyVisual.REPORTS,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
@@ -322,6 +326,7 @@ fun ReportsScreen(
         MadarScreenStateView(
             state = uiState.reports,
             onRetry = onRetry,
+            emptyVisual = MadarEmptyVisual.REPORTS,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
@@ -334,10 +339,82 @@ fun ReportsScreen(
                 uiState.reportCategoryFilter == null || it.category == uiState.reportCategoryFilter
             }
 
+            val examsList = (uiState.exams as? ScreenUiState.Success)?.data.orEmpty()
+                .filter { it.studentId == studentId }
+            val gradedCount = examsList.count { it.status == ExamStatus.GRADED }
+            val homeworkList = (uiState.homework as? ScreenUiState.Success)?.data.orEmpty()
+                .filter { it.studentId == studentId }
+            val completedHw = homeworkList.count { it.status == HomeworkStatus.COMPLETED }
+            val totalHw = homeworkList.size
+            val studentWeeklyInsight = (uiState.weeklyInsights as? ScreenUiState.Success)?.data
+                ?.firstOrNull { it.studentId == studentId }
+
             LazyColumn(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                item(key = "rep_academic_overview") {
+                    MadarEditorialBand(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.testTag("reports_academic_overview"),
+                    ) {
+                        Text(
+                            text = "النظرة الأكاديمية المتاحة",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = ext.navyHeading,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        if (totalHw == 0 && gradedCount == 0 && studentWeeklyInsight == null) {
+                            Text(
+                                text = "لم تُرصد واجبات أو نتائج اختبارات كافية بعد لعرض ملخص التقدم.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            if (totalHw > 0) {
+                                MadarProgressIndicator(
+                                    progress = completedHw.toFloat() / totalHw.toFloat(),
+                                    label = "إنجاز الواجبات المسجلة",
+                                    valueLabel = "$completedHw من $totalHw",
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                HorizontalDivider(color = ext.hairline)
+                                Spacer(Modifier.height(10.dp))
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "الاختبارات المرصودة",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                MadarBadge(
+                                    text = if (gradedCount > 0) "$gradedCount اختبارات مرصودة" else "بانتظار الرصد",
+                                    tone = MadarBadgeTone.INFO,
+                                    showDot = true,
+                                )
+                            }
+                            studentWeeklyInsight?.let { insight ->
+                                Spacer(Modifier.height(10.dp))
+                                HorizontalDivider(color = ext.hairline)
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = if (insight.hasEnoughData) {
+                                        "آخر 7 أيام: ${insight.presentSessions} حضور من ${insight.attendanceSessions} حصص • واجبات منجزة ${insight.homeworkCompleted}/${insight.homeworkAssigned}"
+                                    } else {
+                                        "لا توجد سجلات كافية خلال آخر 7 أيام بعد."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+
                 item(key = "rep_filters") {
                     MadarFilterChips(
                         options = options,
@@ -350,8 +427,9 @@ fun ReportsScreen(
                 if (filtered.isEmpty()) {
                     item {
                         MadarEmptyState(
-                            title = "لا توجد تقارير في هذا التصنيف",
-                            description = "لم يصدر المعلمون تقارير ضمن هذا التصنيف حتى الآن.",
+                            title = "التقرير الشهري هيظهر هنا أول ما المدرس يصدره",
+                            description = "التقارير الدراسية والشهرية هتظهر هنا تلقائيًا أول ما تتنشر.",
+                            visual = MadarEmptyVisual.REPORTS,
                         )
                     }
                 } else {

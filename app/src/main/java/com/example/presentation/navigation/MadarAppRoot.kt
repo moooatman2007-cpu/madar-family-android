@@ -6,8 +6,10 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,6 +37,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -57,8 +61,6 @@ import com.example.data.MadarNetworkMonitor
 import com.example.data.MadarOfflineSyncScheduler
 import com.example.core.components.MadarBottomBar
 import com.example.core.components.MadarBottomTab
-import com.example.core.components.Madar3DIcon
-import com.example.core.components.MadarBadgeTone
 import com.example.core.components.MadarEmptyState
 import com.example.core.components.StudentBottomBar
 import com.example.core.components.StudentBottomTab
@@ -75,6 +77,7 @@ import com.example.presentation.screens.academics.ReportsScreen
 import com.example.presentation.screens.account.AccountSettingsScreen
 import com.example.presentation.screens.account.FamilyRelationsScreen
 import com.example.presentation.screens.account.LinkChildScreen
+import com.example.presentation.screens.account.MadarThemeMode
 import com.example.presentation.screens.announcements.AnnouncementsScreen
 import com.example.presentation.screens.auth.OnboardingScreen
 import com.example.presentation.screens.auth.RecoverAccountScreen
@@ -265,8 +268,22 @@ fun MadarAppRoot(
         }
     }
 
+    val systemIsDark = isSystemInDarkTheme()
+    var useAutoTheme by rememberSaveable { mutableStateOf(false) }
+    val currentThemeMode = when {
+        useAutoTheme -> MadarThemeMode.AUTO
+        sessionState.isDarkTheme -> MadarThemeMode.DARK
+        else -> MadarThemeMode.LIGHT
+    }
+    val effectiveDarkTheme = if (useAutoTheme) systemIsDark else sessionState.isDarkTheme
+    LaunchedEffect(useAutoTheme, systemIsDark) {
+        if (useAutoTheme && sessionState.isDarkTheme != systemIsDark) {
+            sessionViewModel.toggleDarkTheme(systemIsDark)
+        }
+    }
+
     MadarTheme(
-        darkTheme = sessionState.isDarkTheme,
+        darkTheme = effectiveDarkTheme,
         isRtl = sessionState.isRtl,
     ) {
         val navController = rememberNavController()
@@ -425,28 +442,10 @@ fun MadarAppRoot(
                                                 BadgedBox(
                                                     badge = { Badge(containerColor = MaterialTheme.colorScheme.error) { Text(uiState.unreadNotificationsCount.toString()) } },
                                                 ) {
-                                                    if (selected) {
-                                                        Madar3DIcon(
-                                                            imageVector = iconVec,
-                                                            size = 30.dp,
-                                                            tone = MadarBadgeTone.POSITIVE,
-                                                            contentDescription = tab.label,
-                                                        )
-                                                    } else {
-                                                        Icon(iconVec, contentDescription = tab.label)
-                                                    }
+                                                    Icon(iconVec, contentDescription = tab.label)
                                                 }
                                             } else {
-                                                if (selected) {
-                                                        Madar3DIcon(
-                                                            imageVector = iconVec,
-                                                            size = 30.dp,
-                                                            tone = MadarBadgeTone.NAVY,
-                                                            contentDescription = tab.label,
-                                                        )
-                                                    } else {
-                                                        Icon(iconVec, contentDescription = tab.label)
-                                                    }
+                                                Icon(iconVec, contentDescription = tab.label)
                                             }
                                         },
                                         label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
@@ -493,28 +492,10 @@ fun MadarAppRoot(
                                                 BadgedBox(
                                                     badge = { Badge(containerColor = MaterialTheme.colorScheme.error) { Text(studentUiState.unreadNotificationsCount.toString()) } },
                                                 ) {
-                                                    if (selected) {
-                                                        Madar3DIcon(
-                                                            imageVector = iconVec,
-                                                            size = 30.dp,
-                                                            tone = MadarBadgeTone.POSITIVE,
-                                                            contentDescription = tab.label,
-                                                        )
-                                                    } else {
-                                                        Icon(iconVec, contentDescription = tab.label)
-                                                    }
+                                                    Icon(iconVec, contentDescription = tab.label)
                                                 }
                                             } else {
-                                                if (selected) {
-                                                        Madar3DIcon(
-                                                            imageVector = iconVec,
-                                                            size = 30.dp,
-                                                            tone = MadarBadgeTone.POSITIVE,
-                                                            contentDescription = tab.label,
-                                                        )
-                                                    } else {
-                                                        Icon(iconVec, contentDescription = tab.label)
-                                                    }
+                                                Icon(iconVec, contentDescription = tab.label)
                                             }
                                         },
                                         label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
@@ -526,27 +507,42 @@ fun MadarAppRoot(
                     }
 
                     val reduceMotion = MadarThemeTokens.reduceMotion
+                    val parentTabRoutes = remember { MadarBottomTab.entries.map { it.route }.toSet() }
+                    val studentTabRoutes = remember { StudentBottomTab.entries.map { it.route }.toSet() }
                     NavHost(
                         navController = navController,
                         startDestination = startDestination,
                         modifier = Modifier.weight(1f),
                         enterTransition = {
-                            if (reduceMotion) EnterTransition.None
-                            else fadeIn(tween(MadarMotionDefaults.StandardDurationMs)) +
-                                slideInHorizontally(tween(MadarMotionDefaults.StandardDurationMs)) { it / 16 }
+                            if (reduceMotion) {
+                                EnterTransition.None
+                            } else {
+                                val target = targetState.destination.route
+                                val isTopTab = target in parentTabRoutes || target in studentTabRoutes
+                                if (isTopTab) {
+                                    fadeIn(MadarMotionDefaults.normalTween()) +
+                                        scaleIn(
+                                            initialScale = 0.96f,
+                                            animationSpec = MadarMotionDefaults.normalTween(),
+                                        )
+                                } else {
+                                    fadeIn(MadarMotionDefaults.normalTween()) +
+                                        slideInHorizontally(MadarMotionDefaults.normalTween()) { it / 14 }
+                                }
+                            }
                         },
                         exitTransition = {
                             if (reduceMotion) ExitTransition.None
-                            else fadeOut(tween(MadarMotionDefaults.FastDurationMs))
+                            else fadeOut(MadarMotionDefaults.fastTween())
                         },
                         popEnterTransition = {
                             if (reduceMotion) EnterTransition.None
-                            else fadeIn(tween(MadarMotionDefaults.StandardDurationMs))
+                            else fadeIn(MadarMotionDefaults.normalTween())
                         },
                         popExitTransition = {
                             if (reduceMotion) ExitTransition.None
-                            else fadeOut(tween(MadarMotionDefaults.FastDurationMs)) +
-                                slideOutHorizontally(tween(MadarMotionDefaults.FastDurationMs)) { it / 16 }
+                            else fadeOut(MadarMotionDefaults.fastTween()) +
+                                slideOutHorizontally(MadarMotionDefaults.fastTween()) { it / 14 }
                         },
                     ) {
                         // ==================== AUTH & ONBOARDING ====================
@@ -755,7 +751,8 @@ fun MadarAppRoot(
                                 onOpenPayments = { navController.navigate(MadarRoutes.PAYMENTS) },
                                 onOpenAnnouncements = { navController.navigate(MadarRoutes.ANNOUNCEMENTS) },
                                 onOpenLinkChild = { dataViewModel.prepareNewChildLink(); navController.navigate(MadarRoutes.LINK_CHILD) },
-                                onOpenMessaging = { navController.navigate(MadarRoutes.MESSAGING) },
+                                onOpenAccount = { navController.navigate(MadarRoutes.ACCOUNT) },
+                                onOpenMessaging = { navigateToRouteTab(navController, MadarBottomTab.MESSAGING.route) },
                                 onRetry = { dataViewModel.refresh(sessionState.selectedChildId) },
                             )
                         }
@@ -862,10 +859,27 @@ fun MadarAppRoot(
                                 },
                                 onToggleDarkTheme = { sessionViewModel.toggleDarkTheme(it) },
                                 onToggleRtl = { sessionViewModel.toggleRtl(it) },
+                                themeMode = currentThemeMode,
+                                onSelectThemeMode = { mode ->
+                                    when (mode) {
+                                        MadarThemeMode.AUTO -> {
+                                            useAutoTheme = true
+                                            sessionViewModel.toggleDarkTheme(systemIsDark)
+                                        }
+                                        MadarThemeMode.LIGHT -> {
+                                            useAutoTheme = false
+                                            sessionViewModel.toggleDarkTheme(false)
+                                        }
+                                        MadarThemeMode.DARK -> {
+                                            useAutoTheme = false
+                                            sessionViewModel.toggleDarkTheme(true)
+                                        }
+                                    }
+                                },
                                 onSelectSimulation = { sessionViewModel.setStateSimulation(it) },
                                 onOpenLinkChild = { dataViewModel.prepareNewChildLink(); navController.navigate(MadarRoutes.LINK_CHILD) },
                                 onOpenNotificationsSettings = { navController.navigate(MadarRoutes.NOTIFICATION_SETTINGS) },
-                                onOpenMessaging = { navController.navigate(MadarRoutes.MESSAGING) },
+                                onOpenMessaging = { navigateToRouteTab(navController, MadarBottomTab.MESSAGING.route) },
                                 onOpenPayments = { navController.navigate(MadarRoutes.PAYMENTS) },
                                 onOpenFamilyRelations = { navController.navigate(MadarRoutes.FAMILY_RELATIONS) },
                                 onDeleteAccount = { onResult -> sessionViewModel.deleteAccount(onResult) },
@@ -875,6 +889,8 @@ fun MadarAppRoot(
                                         popUpTo(0) { inclusive = true }
                                     }
                                 },
+                                showBack = navController.previousBackStackEntry != null,
+                                onBack = { navController.popBackStack() },
                             )
                         }
 
@@ -1076,6 +1092,7 @@ fun MadarAppRoot(
                                 onOpenThread = { navController.navigate(MadarRoutes.messageThread(it)) },
                                 onRetry = { dataViewModel.refresh(sessionState.selectedChildId) },
                                 onBack = { navController.popBackStack() },
+                                showBack = false,
                             )
                         }
 

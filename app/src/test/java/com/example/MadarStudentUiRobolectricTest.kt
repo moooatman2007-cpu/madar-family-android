@@ -23,7 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [36])
 class MadarStudentUiRobolectricTest {
 
     @get:Rule
@@ -236,7 +236,7 @@ class MadarStudentUiRobolectricTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "w840dp-h600dp")
+    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
     fun `tablet configuration renders student home and navigation rail cleanly`() {
         composeRule.setContent {
             MadarAppRoot(
@@ -250,5 +250,36 @@ class MadarStudentUiRobolectricTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_home_screen").assertIsDisplayed()
+    }
+
+    @Test
+    fun `student notifications activity tab displays relocated academic overview and recent activity`() {
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = ParentSessionViewModel(
+                    initialPreviewMode = true,
+                    initialPreviewRole = AccountRole.STUDENT,
+                    initialPreviewStudentId = "child_ahmed",
+                ),
+                startDestination = MadarRoutes.STUDENT_HOME,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("student_today_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("student_home_screen")
+            .performScrollToNode(hasTestTag("student_qa_attendance"))
+        composeRule.onNodeWithTag("student_qa_attendance").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("student_academic_overview").fetchSemanticsNodes().size)
+
+        composeRule.onNodeWithTag("student_nav_notifications").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("st_notif_tab_activity").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("student_academic_overview").assertIsDisplayed()
+        composeRule.onNodeWithTag("student_notifications_activity_list")
+            .performScrollToNode(hasTestTag("student_recent_activity_section"))
+        composeRule.onNodeWithTag("student_recent_activity_section").assertIsDisplayed()
     }
 }

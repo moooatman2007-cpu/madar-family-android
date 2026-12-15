@@ -90,8 +90,9 @@ fun MessagingListScreen(
     onOpenThread: (String) -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
+    showBack: Boolean = false,
 ) {
-    BackHandler(onBack = onBack)
+    BackHandler(enabled = showBack, onBack = onBack)
     val ext = MadarThemeTokens.colors
     var search by remember { mutableStateOf("") }
 
@@ -101,7 +102,7 @@ fun MessagingListScreen(
             MadarTopBar(
                 title = "التواصل مع المدرسين",
                 subtitle = "محادثة مستقلة مع كل مدرس حسب الطالب",
-                showBack = true,
+                showBack = showBack,
                 onBackClick = onBack,
             )
         },
@@ -122,7 +123,7 @@ fun MessagingListScreen(
                     thread.lastMessagePreview.contains(search, ignoreCase = true)
             }
             LazyColumn(
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(key = "parent_chat_search") {

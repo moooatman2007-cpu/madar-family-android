@@ -39,6 +39,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -46,8 +49,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
@@ -80,14 +85,19 @@ import com.example.core.components.MadarEmptyState
 import com.example.core.components.MadarFilterChips
 import com.example.core.components.MadarInfoDialog
 import com.example.core.components.MadarNotificationItem
+import com.example.core.components.MadarProgressIndicator
 import com.example.core.components.MadarScreenStateView
 import com.example.core.components.MadarSectionHeader
+import com.example.core.components.MadarTextButton
 import com.example.core.components.MadarTopBar
 import com.example.core.designsystem.MadarEditorialText
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.core.util.MadarChatTimeFormatter
+import com.example.domain.model.ActivityEvent
 import com.example.domain.model.AnnouncementCategory
 import com.example.domain.model.ChatMessage
+import com.example.domain.model.ExamStatus
+import com.example.domain.model.HomeworkStatus
 import com.example.domain.model.MessageAttachment
 import com.example.domain.model.NotificationItem
 import com.example.domain.model.NotificationType
@@ -235,6 +245,8 @@ fun StudentNotificationsScreen(
 ) {
     val ext = MadarThemeTokens.colors
     val teachers = (uiState.teachers as? ScreenUiState.Success)?.data.orEmpty()
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var selectedActivity by remember { mutableStateOf<ActivityEvent?>(null) }
 
     Scaffold(
         modifier = modifier.testTag("student_notifications_screen"),
@@ -262,123 +274,296 @@ fun StudentNotificationsScreen(
             )
         },
     ) { padding ->
-        MadarScreenStateView(
-            state = uiState.notifications,
-            onRetry = onRetry,
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-        ) { itemsList ->
-            val visible = itemsList.filter { n ->
-                !n.isArchived &&
-                    n.type != NotificationType.PAYMENT &&
-                    (!uiState.notificationOnlyUnread || !n.isRead) &&
-                    (uiState.notificationTypeFilter == null || n.type == uiState.notificationTypeFilter) &&
-                    (uiState.notificationTeacherFilterId == null || n.teacherId == uiState.notificationTeacherFilterId)
-            }
-            val readOptions = listOf(
-                MadarChipOption(false, "الكل"),
-                MadarChipOption(true, "غير المقروءة", badgeCount = uiState.unreadNotificationsCount),
-            )
-            val teacherOptions = buildList {
-                add(MadarChipOption<String?>(null, "كل المدرسين"))
-                teachers.forEach { add(MadarChipOption(it.id, "${it.subjectName} • ${it.teacherName}")) }
-            }
-            val typeOptions = buildList {
-                add(MadarChipOption<NotificationType?>(null, "كل الأنواع"))
-                NotificationType.entries
-                    .filter { it != NotificationType.PAYMENT }
-                    .forEach { add(MadarChipOption(it, it.labelAr)) }
+        ) {
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                SegmentedButton(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = MaterialTheme.colorScheme.secondary,
+                        activeContentColor = MaterialTheme.colorScheme.onSecondary,
+                    ),
+                    modifier = Modifier.testTag("st_notif_tab_alerts"),
+                ) {
+                    Text("التنبيهات", style = MaterialTheme.typography.labelLarge)
+                }
+                SegmentedButton(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = MaterialTheme.colorScheme.secondary,
+                        activeContentColor = MaterialTheme.colorScheme.onSecondary,
+                    ),
+                    modifier = Modifier.testTag("st_notif_tab_activity"),
+                ) {
+                    Text("المستوى والنشاط", style = MaterialTheme.typography.labelLarge)
+                }
             }
 
-            LazyColumn(
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item(key = "st_notif_banner") {
-                    MadarEditorialBand(
-                        containerColor = if (uiState.unreadNotificationsCount > 0) ext.mintContainer else ext.linenSurface,
-                        shape = MadarThemeTokens.shapes.asymmetricHero,
+            if (selectedTab == 0) {
+                MadarScreenStateView(
+                    state = uiState.notifications,
+                    onRetry = onRetry,
+                    modifier = Modifier.fillMaxSize(),
+                ) { itemsList ->
+                    val visible = itemsList.filter { n ->
+                        !n.isArchived &&
+                            n.type != NotificationType.PAYMENT &&
+                            (!uiState.notificationOnlyUnread || !n.isRead) &&
+                            (uiState.notificationTypeFilter == null || n.type == uiState.notificationTypeFilter) &&
+                            (uiState.notificationTeacherFilterId == null || n.teacherId == uiState.notificationTeacherFilterId)
+                    }
+                    val readOptions = listOf(
+                        MadarChipOption(false, "الكل"),
+                        MadarChipOption(true, "غير المقروءة", badgeCount = uiState.unreadNotificationsCount),
+                    )
+                    val teacherOptions = buildList {
+                        add(MadarChipOption<String?>(null, "كل المدرسين"))
+                        teachers.forEach { add(MadarChipOption(it.id, "${it.subjectName} • ${it.teacherName}")) }
+                    }
+                    val typeOptions = buildList {
+                        add(MadarChipOption<NotificationType?>(null, "كل الأنواع"))
+                        NotificationType.entries
+                            .filter { it != NotificationType.PAYMENT }
+                            .forEach { add(MadarChipOption(it, it.labelAr)) }
+                    }
+
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "تنبيهات حساب الطالب",
-                                    style = MadarEditorialText.editorialIndex,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = if (uiState.unreadNotificationsCount > 0) {
-                                        "لديك ${uiState.unreadNotificationsCount} تنبيهات جديدة"
-                                    } else {
-                                        "جميع تنبيهاتك مقروءة"
-                                    },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = ext.navyHeading,
+                        item(key = "st_notif_banner") {
+                            MadarEditorialBand(
+                                containerColor = if (uiState.unreadNotificationsCount > 0) ext.mintContainer else ext.linenSurface,
+                                shape = MadarThemeTokens.shapes.asymmetricHero,
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "تنبيهات حساب الطالب",
+                                            style = MadarEditorialText.editorialIndex,
+                                            color = MaterialTheme.colorScheme.secondary,
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = if (uiState.unreadNotificationsCount > 0) {
+                                                "لديك ${uiState.unreadNotificationsCount} تنبيهات جديدة"
+                                            } else {
+                                                "جميع تنبيهاتك مقروءة"
+                                            },
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = ext.navyHeading,
+                                        )
+                                    }
+                                    Text(
+                                        text = "${uiState.unreadNotificationsCount}",
+                                        style = MadarEditorialText.kpiHeroNumber,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                    )
+                                }
+                            }
+                        }
+                        item(key = "st_notif_read") {
+                            MadarFilterChips(
+                                options = readOptions,
+                                selected = uiState.notificationOnlyUnread,
+                                onSelect = {
+                                    onSelectFilters(uiState.notificationTypeFilter, uiState.notificationTeacherFilterId, it)
+                                },
+                                tagPrefix = "st_notif_read",
+                            )
+                        }
+                        item(key = "st_notif_teacher") {
+                            MadarFilterChips(
+                                options = teacherOptions,
+                                selected = uiState.notificationTeacherFilterId,
+                                onSelect = {
+                                    onSelectFilters(uiState.notificationTypeFilter, it, uiState.notificationOnlyUnread)
+                                },
+                                tagPrefix = "st_notif_teacher",
+                            )
+                        }
+                        item(key = "st_notif_type") {
+                            MadarFilterChips(
+                                options = typeOptions,
+                                selected = uiState.notificationTypeFilter,
+                                onSelect = {
+                                    onSelectFilters(it, uiState.notificationTeacherFilterId, uiState.notificationOnlyUnread)
+                                },
+                                tagPrefix = "st_notif_type",
+                            )
+                        }
+
+                        if (visible.isEmpty()) {
+                            item {
+                                MadarEmptyState(
+                                    title = "لا توجد إشعارات مطابقة",
+                                    description = "ستظهر هنا تنبيهات الحصص والواجبات والاختبارات الخاصة بك فقط.",
                                 )
                             }
-                            Text(
-                                text = "${uiState.unreadNotificationsCount}",
-                                style = MadarEditorialText.kpiHeroNumber,
-                                color = MaterialTheme.colorScheme.secondary,
-                            )
+                        } else {
+                            items(visible, key = { it.id }) { notif ->
+                                MadarNotificationItem(
+                                    notification = notif,
+                                    onClick = { onNotificationClick(notif) },
+                                    onArchive = { onArchiveNotification(notif.id) },
+                                )
+                            }
                         }
                     }
                 }
-                item(key = "st_notif_read") {
-                    MadarFilterChips(
-                        options = readOptions,
-                        selected = uiState.notificationOnlyUnread,
-                        onSelect = {
-                            onSelectFilters(uiState.notificationTypeFilter, uiState.notificationTeacherFilterId, it)
-                        },
-                        tagPrefix = "st_notif_read",
-                    )
-                }
-                item(key = "st_notif_teacher") {
-                    MadarFilterChips(
-                        options = teacherOptions,
-                        selected = uiState.notificationTeacherFilterId,
-                        onSelect = {
-                            onSelectFilters(uiState.notificationTypeFilter, it, uiState.notificationOnlyUnread)
-                        },
-                        tagPrefix = "st_notif_teacher",
-                    )
-                }
-                item(key = "st_notif_type") {
-                    MadarFilterChips(
-                        options = typeOptions,
-                        selected = uiState.notificationTypeFilter,
-                        onSelect = {
-                            onSelectFilters(it, uiState.notificationTeacherFilterId, uiState.notificationOnlyUnread)
-                        },
-                        tagPrefix = "st_notif_type",
-                    )
-                }
+            } else {
+                val examsList = (uiState.exams as? ScreenUiState.Success)?.data.orEmpty()
+                val gradedCount = examsList.count { it.status == ExamStatus.GRADED }
+                val homeworkList = (uiState.homework as? ScreenUiState.Success)?.data.orEmpty()
+                val completedHw = homeworkList.count { it.status == HomeworkStatus.COMPLETED }
+                val totalHw = homeworkList.size
 
-                if (visible.isEmpty()) {
-                    item {
-                        MadarEmptyState(
-                            title = "لا توجد إشعارات مطابقة",
-                            description = "ستظهر هنا تنبيهات الحصص والواجبات والاختبارات الخاصة بك فقط.",
-                        )
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("student_notifications_activity_list"),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    item(key = "student_progress_overview") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            MadarSectionHeader(
+                                title = "إنجازك الدراسي",
+                                subtitle = "ملخص من سجلاتك المرصودة فعليًا",
+                            )
+                            MadarCard(modifier = Modifier.testTag("student_academic_overview")) {
+                                if (totalHw == 0 && gradedCount == 0) {
+                                    Text(
+                                        text = "لم تُرصد واجبات أو نتائج اختبارات كافية بعد لعرض ملخص التقدم.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                } else {
+                                    if (totalHw > 0) {
+                                        MadarProgressIndicator(
+                                            progress = completedHw.toFloat() / totalHw.toFloat(),
+                                            label = "الواجبات المكتملة",
+                                            valueLabel = "$completedHw من $totalHw",
+                                        )
+                                        Spacer(Modifier.height(12.dp))
+                                        HorizontalDivider(color = ext.hairline)
+                                        Spacer(Modifier.height(12.dp))
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "الاختبارات المرصودة",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        MadarBadge(
+                                            text = if (gradedCount > 0) "$gradedCount اختبارات مرصودة" else "بانتظار الرصد",
+                                            tone = MadarBadgeTone.INFO,
+                                            showDot = true,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
-                } else {
-                    items(visible, key = { it.id }) { notif ->
-                        MadarNotificationItem(
-                            notification = notif,
-                            onClick = { onNotificationClick(notif) },
-                            onArchive = { onArchiveNotification(notif.id) },
-                        )
+
+                    item(key = "student_recent_activity") {
+                        Column(
+                            modifier = Modifier.testTag("student_recent_activity_section"),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            MadarSectionHeader(
+                                title = "آخر التحديثات",
+                                showRule = true,
+                            )
+                            MadarScreenStateView(
+                                state = uiState.recentActivities,
+                                onRetry = onRetry,
+                            ) { events ->
+                                if (events.isEmpty()) {
+                                    MadarEmptyState(
+                                        title = "لا توجد تحديثات جديدة",
+                                        description = "ستظهر هنا تحديثات الواجبات والحصص والاختبارات الخاصة بك.",
+                                        showIllustration = false,
+                                    )
+                                } else {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        events.forEach { event ->
+                                            MadarCard {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    MadarBadge(text = event.eventTypeLabel, tone = MadarBadgeTone.NAVY)
+                                                    Text(
+                                                        text = event.timestampLabel,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                                Spacer(Modifier.height(8.dp))
+                                                Text(
+                                                    text = event.title,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = ext.navyHeading,
+                                                )
+                                                Spacer(Modifier.height(4.dp))
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Text(
+                                                        text = event.teacherName,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.weight(1f),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    MadarTextButton(
+                                                        text = "عرض",
+                                                        onClick = { selectedActivity = event },
+                                                        tag = "student_activity_${event.id}",
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    selectedActivity?.let { ev ->
+        MadarInfoDialog(
+            title = ev.title,
+            message = "${ev.eventTypeLabel}\n${ev.teacherName}\n${ev.timestampLabel}",
+            onDismiss = { selectedActivity = null },
+        )
     }
 }
 
