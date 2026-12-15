@@ -175,8 +175,10 @@ class SupabaseAuthRepository : AuthContract {
             runCatching { client.auth.signOut() }
             runCatching { com.example.data.MadarOfflineCache.clearAccount(user.id) }
             runCatching { FirebaseMessaging.getInstance().deleteToken() }
+            Unit
         }
     }
+
     suspend fun signOut() {
         if (!SupabaseClientProvider.isConfigured) return
         val accountId = runCatching {
