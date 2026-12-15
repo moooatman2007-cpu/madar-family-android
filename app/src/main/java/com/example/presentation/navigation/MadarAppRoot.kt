@@ -813,6 +813,7 @@ fun MadarAppRoot(
                                 onOpenMessaging = { navController.navigate(MadarRoutes.MESSAGING) },
                                 onOpenPayments = { navController.navigate(MadarRoutes.PAYMENTS) },
                                 onOpenFamilyRelations = { navController.navigate(MadarRoutes.FAMILY_RELATIONS) },
+                                onDeleteAccount = { onResult -> sessionViewModel.deleteAccount(onResult) },
                                 onSignOut = {
                                     sessionViewModel.signOutToWelcome()
                                     navController.navigate(MadarRoutes.WELCOME) {
@@ -1377,6 +1378,7 @@ fun MadarAppRoot(
                                 onOpenJoinTeacher = { navController.navigate(MadarRoutes.STUDENT_JOIN_TEACHER) },
                                 onOpenMessaging = { navController.navigate(MadarRoutes.STUDENT_MESSAGING) },
                                 onOpenNotificationsSettings = { navController.navigate(MadarRoutes.STUDENT_NOTIFICATION_SETTINGS) },
+                                onDeleteAccount = { onResult -> sessionViewModel.deleteAccount(onResult) },
                                 onSignOut = {
                                     sessionViewModel.signOutToWelcome()
                                     studentDataViewModel.clearSessionData()
