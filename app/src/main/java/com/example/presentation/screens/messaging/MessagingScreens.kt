@@ -205,7 +205,6 @@ fun MessagingListScreen(
 }
 
 @Composable
-@Composable
 fun MadarChatSafetyActions(
     onReportThread: () -> Unit,
     onBlockThread: () -> Unit,
