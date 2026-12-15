@@ -450,14 +450,14 @@ fun StudentAccountSettingsScreen(
                         icon = Icons.Rounded.PrivacyTip,
                         title = "سياسة الخصوصية",
                         subtitle = "معلومات البيانات والحقوق وطرق التواصل",
-                        onClick = { runCatching { uriHandler.openUri("https://moooatman2007-cpu.github.io/madar-family-android/privacy/") } },
+                        onClick = { runCatching { uriHandler.openUri("https://oknpfsvmopdsgsfbbdcs.supabase.co/functions/v1/madar-family-privacy") } },
                         tag = "student_settings_privacy_policy",
                     )
                     StudentSettingsTile(
                         icon = Icons.Rounded.PrivacyTip,
                         title = "حذف الحساب وبياناته",
                         subtitle = "طلب حذف مستقل للحساب والبيانات الخاصة",
-                        onClick = { runCatching { uriHandler.openUri("https://moooatman2007-cpu.github.io/madar-family-android/delete-account/") } },
+                        onClick = { runCatching { uriHandler.openUri("https://oknpfsvmopdsgsfbbdcs.supabase.co/functions/v1/delete-madar-family-account") } },
                         tag = "student_settings_delete_account",
                         isDanger = true,
                     )
