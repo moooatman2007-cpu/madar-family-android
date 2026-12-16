@@ -60,13 +60,21 @@ class FamilyWeeklyInsightsCalculatorTest {
             status = status,
         )
 
-    private fun exam(id: String, studentId: String, date: String, score: Double, max: Double) =
-        ExamResult(
+    private fun exam(
+        id: String,
+        studentId: String,
+        date: String,
+        score: Double,
+        max: Double,
+        teacherId: String = "teacher-$studentId",
+        teacherName: String = "مدرس",
+        subjectName: String = "رياضيات",
+    ) = ExamResult(
             id = id,
             studentId = studentId,
-            teacherId = "teacher-$studentId",
-            teacherName = "مدرس",
-            subjectName = "رياضيات",
+            teacherId = teacherId,
+            teacherName = teacherName,
+            subjectName = subjectName,
             accentIndex = 0,
             title = "اختبار $id",
             dateLabel = date,
@@ -158,4 +166,41 @@ class FamilyWeeklyInsightsCalculatorTest {
         assertEquals(1, saraReport.homeworkCompleted)
         assertFalse(saraReport.priorityMessage != null)
     }
+
+    @Test
+    fun `weekly report keeps the same subject separate across teachers and compares real periods`() {
+        val student = child("student-a", "أحمد")
+        val result = FamilyWeeklyInsightsCalculator.calculate(
+            child = student,
+            attendance = emptyList(),
+            homework = emptyList(),
+            exams = listOf(
+                exam("math-a-current", student.id, "2026-12-10", 40.0, 50.0, "teacher-a", "أ. سارة"),
+                exam("math-a-previous", student.id, "2026-12-03", 45.0, 50.0, "teacher-a", "أ. سارة"),
+                exam("math-b-current", student.id, "2026-12-11", 18.0, 20.0, "teacher-b", "أ. محمود"),
+                exam("math-b-previous", student.id, "2026-12-04", 16.0, 20.0, "teacher-b", "أ. محمود"),
+                exam("sibling-current", "sibling", "2026-12-12", 1.0, 10.0, "teacher-a", "أ. سارة"),
+            ),
+            referenceDate = referenceDate,
+        )
+
+        assertEquals(2, result.subjectInsights.size)
+        val sara = result.subjectInsights.first { it.teacherId == "teacher-a" }
+        val mahmoud = result.subjectInsights.first { it.teacherId == "teacher-b" }
+
+        assertEquals("رياضيات", sara.subjectName)
+        assertEquals("أ. سارة", sara.teacherName)
+        assertEquals(1, sara.gradedExams)
+        assertEquals(80.0, sara.averageScorePercent!!, 0.001)
+        assertEquals(90.0, sara.previousAverageScorePercent!!, 0.001)
+        assertEquals(-10.0, sara.progressDeltaPercent!!, 0.001)
+
+        assertEquals("رياضيات", mahmoud.subjectName)
+        assertEquals("أ. محمود", mahmoud.teacherName)
+        assertEquals(1, mahmoud.gradedExams)
+        assertEquals(90.0, mahmoud.averageScorePercent!!, 0.001)
+        assertEquals(80.0, mahmoud.previousAverageScorePercent!!, 0.001)
+        assertEquals(10.0, mahmoud.progressDeltaPercent!!, 0.001)
+    }
+
 }
