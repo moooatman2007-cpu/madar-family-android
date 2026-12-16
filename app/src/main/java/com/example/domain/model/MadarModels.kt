@@ -157,6 +157,16 @@ data class ParentAccount(
     val isPreviewMode: Boolean,
 )
 
+data class FamilySubjectInsight(
+    val teacherId: String,
+    val teacherName: String,
+    val subjectName: String,
+    val gradedExams: Int,
+    val averageScorePercent: Double?,
+    val previousAverageScorePercent: Double?,
+    val progressDeltaPercent: Double?,
+)
+
 data class FamilyWeeklyInsight(
     val studentId: String,
     val studentName: String,
@@ -173,6 +183,7 @@ data class FamilyWeeklyInsight(
     val progressDeltaPercent: Double?,
     val priorityMessage: String?,
     val hasEnoughData: Boolean,
+    val subjectInsights: List<FamilySubjectInsight> = emptyList(),
 )
 
 data class ChildStudent(

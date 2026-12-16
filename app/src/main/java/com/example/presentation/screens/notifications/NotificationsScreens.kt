@@ -537,6 +537,10 @@ fun NotificationsCenterScreen(
                                                 } ?: "—",
                                                 label = "متوسط الاختبارات",
                                             )
+                                            CompactStatItem(
+                                                value = insight.subjectInsights.size.toString(),
+                                                label = "مواد لدى المدرسين",
+                                            )
                                         }
                                         val trendLabel = when {
                                             insight.progressDeltaPercent == null -> "لا توجد درجات كافية للمقارنة بالأسبوع السابق"
@@ -669,6 +673,24 @@ fun NotificationsCenterScreen(
                 appendLine("الواجبات: ${insight.homeworkCompleted} من ${insight.homeworkAssigned} (متأخرة: ${insight.overdueHomework})")
                 insight.averageScorePercent?.let {
                     appendLine("متوسط الاختبارات: ${String.format(java.util.Locale.US, "%.1f", it)}%")
+                }
+                if (insight.subjectInsights.isNotEmpty()) {
+                    appendLine()
+                    appendLine("تفصيل المواد والمدرسين:")
+                    insight.subjectInsights.forEach { subject ->
+                        appendLine("${subject.subjectName} — ${subject.teacherName}")
+                        appendLine(
+                            "اختبارات هذا الأسبوع: ${subject.gradedExams} • المتوسط: " +
+                                (subject.averageScorePercent?.let { "${String.format(java.util.Locale.US, "%.1f", it)}%" } ?: "لا توجد درجة جديدة")
+                        )
+                        val subjectTrend = when {
+                            subject.progressDeltaPercent == null -> "لا توجد مقارنة سابقة كافية"
+                            subject.progressDeltaPercent >= 0.5 -> "تحسن +${String.format(java.util.Locale.US, "%.1f", subject.progressDeltaPercent)} نقطة مئوية"
+                            subject.progressDeltaPercent <= -0.5 -> "يحتاج متابعة: تراجع ${String.format(java.util.Locale.US, "%.1f", -subject.progressDeltaPercent)} نقطة مئوية"
+                            else -> "المستوى مستقر"
+                        }
+                        appendLine(subjectTrend)
+                    }
                 }
                 insight.priorityMessage?.let { appendLine("ملاحظة: $it") }
             }.trim(),
