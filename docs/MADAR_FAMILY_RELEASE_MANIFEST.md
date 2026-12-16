@@ -1,8 +1,8 @@
 # MADAR FAMILY — Production Release Manifest & Gate Evidence
 
 - **Project Ref:** `oknpfsvmopdsgsfbbdcs` (`https://oknpfsvmopdsgsfbbdcs.supabase.co`)
-- **Audit / Gate Date:** `2026-12-10`
-- **Production Deployment Status:** `BLOCKED — SECRET / PERMISSION / EXECUTION ISSUE` (Migrations 004–016 and both Family Edge Functions deployed; Family Cron secret provisioning, live FCM, and live app/device verification remain pending)
+- **Audit / Gate Date:** `2026-12-16`
+- **Current Production Status (2026-12-16):** `BACKEND DEPLOYED / PUBLIC RELEASE CONDITIONAL` — current database migrations, Family Edge Functions, private storage buckets, and the minute dispatcher schedule are present. Public release still requires final developer/contact and retention disclosures, Play Console declarations, and fresh real-account/device end-to-end evidence.
 - **Execution Record:** `2026-12-10 15:12:44 +02:00` via Supabase MCP. Connection identity verified as `current_user=postgres`, `session_user=postgres`, `current_database=postgres`.
 - **Safety Decision:** No backup/PITR was enabled per user decision. No `DROP`, `TRUNCATE`, `supabase db push --linked`, or migration repair was used. Existing TeacherHub/WAHA jobs and functions were preserved.
 - **Backup Check (`supabase backups list --project-ref oknpfsvmopdsgsfbbdcs`):**
@@ -136,3 +136,45 @@ This addendum supersedes only the earlier Cron / Android-FCM pending notes above
 - Confirm the device's FCM token is attached to that authenticated parent.
 - Trigger one legitimate, controlled Family notification; verify Firebase accepts it and confirm it appears on the device.
 - Do not claim production push delivery complete until the last two checks pass.
+
+
+---
+
+## 7. Current Production Verification — 2026-12-16
+
+This section supersedes any earlier status statements above that describe the Family Cron, Family Edge Functions, or Family storage buckets as missing. It records a read-only inspection of the live TeacherHub project on 2026-12-16. No production rows, secrets, functions, migrations, or Storage objects were changed during this check.
+
+### Live backend inventory
+
+- Supabase project `oknpfsvmopdsgsfbbdcs` (TeacherHub, `eu-west-2`) reported `ACTIVE_HEALTHY`.
+- The production migration history includes the Family identity, invitations, RLS/RPCs, notifications, student-learning workflows, homework submissions, offline idempotency, chat media/reactions, student self-registration, release safety/deletion, and retry migrations through `20261215201734 family_account_deletion_retry`. The Teacher chat idempotency migration `20261214221153` is also present.
+- The following Family Edge Functions were active at inspection time:
+  - `madar-family-auth-signup` — version 10.
+  - `dispatch-family-notifications` — version 6.
+  - `delete-madar-family-account` — version 2.
+  - `madar-family-privacy` — version 1.
+- Cron job `madar-family-fcm-dispatch` (job ID `5`) was active with schedule `* * * * *` (every minute).
+- Storage buckets were present and private:
+  - `family-message-attachments`: 25 MiB limit.
+  - `family-homework-submissions`: 5 MiB limit.
+- Read-only privilege checks confirmed that the Family RPCs inspected for parent-child listing, academic reports, homework, upcoming exams, and student-teacher invite preview/redeem were not executable by `anon`.
+- The main-branch Android CI run `49683421748` completed successfully, including the verification and Keystore instrumentation jobs. This is CI evidence, not proof of a real production parent/student workflow.
+
+### Product capability evidence
+
+- The weekly family report is implemented and surfaced under **الإشعارات ← نبض الأسرة والنشاط**, not on the home dashboard. It reports the latest seven-day attendance/homework/exam picture and compares graded exam averages with the previous seven days only when both periods contain real graded exams.
+- Automated tests cover child-level record isolation, real previous/current exam-average comparisons, and the case where no trend should be invented because previous-week grades are unavailable.
+- The Family account deletion source includes both an in-app authenticated path and a separate HTTPS web page using email OTP before final deletion. The deployed deletion function is active; no live deletion was executed during this audit.
+
+### Remaining public-release gates
+
+1. **Legal and store disclosures:** the deployed privacy page still contains explicit instructions to supply the developer's legal/trade name and a working support/privacy contact. Confirm actual retention periods, backup retention, target age groups, Families/Content Rating, Data Safety, app access, and support details before publishing.
+2. **Real identities and child safety:** perform controlled tests with a real parent account and verified email, redeem a teacher-issued invitation, validate student-email ownership and guardian consent, then exercise report/block/review flows on two devices. Do not use invitation codes alone as proof of email ownership.
+3. **Push delivery:** the cron and dispatcher being active prove scheduling/handler availability only. Keep parent-device FCM delivery evidence separate from student-role delivery, notification tap/deep-link behavior, and delivery acknowledgement checks.
+4. **Deletion:** execute a controlled test-account deletion through both the in-app route and the independent web OTP route, verify retry behavior and related file removal, and document what third-party/teacher records remain under the published retention policy. Never test by deleting a real family account.
+5. **Backup and restore:** the 2026-12-10 inspection recorded PITR disabled and no listed physical backup at that time. Backup/PITR state was not re-queried on 2026-12-16; verify current backup availability and complete a restore drill before public release.
+6. **Security review:** the current Supabase checks still report leaked-password protection disabled and a broad warning set for authenticated-executable `SECURITY DEFINER` functions. These findings require function-by-function authorization review and enabling compromised-password protection; do not blanket-revoke intentionally authorized RPCs.
+
+### Gate decision
+
+**Conditional — backend deployment evidence is present, but public launch is not yet signed off.** No production data or configuration was modified by this verification. A successful CI run and active backend components do not replace real-account, two-device, deletion, restore, legal, and Play Console release evidence.

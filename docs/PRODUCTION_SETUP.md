@@ -42,7 +42,7 @@ Both Family Edge Functions are deployed and ACTIVE in production. Do not run `su
 
 ## Storage
 
-The private bucket `family-message-attachments` is configured with a 5 MiB limit and JPEG/PNG/WEBP/PDF allowlist. Access is controlled by authenticated Storage policies.
+The Family message attachments bucket `family-message-attachments` is private with a 25 MiB limit. The separate homework submissions bucket `family-homework-submissions` is private with a 5 MiB limit. Access is controlled by authenticated Storage policies and the server-side ownership checks in the storage RPCs.
 
 ## Cron, FCM, and secrets
 
