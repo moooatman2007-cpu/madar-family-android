@@ -14,21 +14,26 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -57,6 +62,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -67,7 +73,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.MadarMotionDefaults
+import com.example.core.designsystem.MadarRadius
 import com.example.core.designsystem.MadarSemanticTone
+import com.example.core.designsystem.MadarSizes
 import com.example.core.designsystem.MadarTextScale
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.core.designsystem.madarPressScale
@@ -118,6 +126,7 @@ fun StatusChip(
                 style = MadarTextScale.CaptionStrong,
                 color = fg,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -134,46 +143,56 @@ fun SectionHeader(
     actionLabel: String = "عرض الكل",
     onActionClick: (() -> Unit)? = null,
     actionTag: String? = null,
+    showArrow: Boolean = false,
 ) {
+    val spacing = MadarThemeTokens.spacing
+    val actionColor = MadarThemeTokens.colors.goldLink
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(spacing.space8, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = title,
             style = MadarTextScale.Title,
             color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         if (onActionClick != null) {
             Box(
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp, minWidth = 48.dp)
+                    .defaultMinSize(
+                        minHeight = MadarSizes.minTouchTarget,
+                        minWidth = MadarSizes.minTouchTarget,
+                    )
                     .clip(MadarThemeTokens.shapes.chip)
                     .clickable(onClick = onActionClick)
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = spacing.space8)
                     .let { if (actionTag != null) it.testTag(actionTag) else it },
                 contentAlignment = Alignment.Center,
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.space4),
                 ) {
                     Text(
                         text = actionLabel,
                         style = MadarTextScale.BodyStrong,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = actionColor,
                         maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    if (showArrow) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                            contentDescription = null,
+                            tint = actionColor,
+                            modifier = Modifier.size(MadarSizes.iconSm),
+                        )
+                    }
                 }
             }
         }
@@ -221,9 +240,10 @@ fun StatTile(
         value
     }
 
+    val spacing = MadarThemeTokens.spacing
     Surface(
         modifier = modifier
-            .height(96.dp)
+            .heightIn(min = MadarSizes.statTileMinHeight)
             .madarPressScale(interactionSource)
             .clip(MadarThemeTokens.shapes.card)
             .clickable(
@@ -234,11 +254,11 @@ fun StatTile(
             .let { if (tag != null) it.testTag(tag) else it },
         shape = MadarThemeTokens.shapes.card,
         color = bg,
-        border = BorderStroke(1.dp, border),
+        border = BorderStroke(spacing.hairlineThickness, border),
         shadowElevation = 0.dp,
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(spacing.space12),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
@@ -254,16 +274,16 @@ fun StatTile(
                     } else {
                         fg
                     },
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(spacing.space4))
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
                     tint = iconColor,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(MadarSizes.iconMd),
                 )
             }
             Column {
@@ -283,7 +303,7 @@ fun StatTile(
                         } else {
                             fg.copy(alpha = 0.85f)
                         },
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -311,72 +331,118 @@ fun AppSegmentedTabs(
     tagPrefix: String = "segmented_tab",
 ) {
     if (tabs.isEmpty()) return
+    val spacing = MadarThemeTokens.spacing
     val safeIndex = selectedIndex.coerceIn(0, tabs.lastIndex)
     val reduceMotion = MadarThemeTokens.reduceMotion
+    val density = LocalDensity.current
+    val fontScale = density.fontScale.coerceAtLeast(1f)
+    val trackShape = RoundedCornerShape(MadarRadius.segmentedTrack)
+    val pillShape = RoundedCornerShape(MadarRadius.segmentedPill)
+    val scrollState = rememberScrollState()
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = MadarThemeTokens.shapes.card,
+        shape = trackShape,
         color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         shadowElevation = 0.dp,
     ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(4.dp),
+                .padding(spacing.space4),
         ) {
-            val tabWidth = maxWidth / tabs.size
+            val maxLabelLen = remember(tabs) { tabs.maxOf { it.label.length } }
+            val baseMinWidth = if (maxLabelLen >= 12) {
+                MadarSizes.segmentedTabWideMinWidth
+            } else {
+                64.dp
+            }
+            val minTabWidth = (baseMinWidth * fontScale).coerceAtMost(MadarSizes.segmentedTabMaxWidth)
+            val equalTabWidth = maxWidth / tabs.size
+            val isScrollable = equalTabWidth < minTabWidth
+            val tabWidth = if (isScrollable) minTabWidth else equalTabWidth
+            val totalTrackWidth = tabWidth * tabs.size
+
+            LaunchedEffect(safeIndex, isScrollable, tabWidth, maxWidth) {
+                if (isScrollable) {
+                    val tabStartPx = with(density) { (tabWidth * safeIndex).toPx() }
+                    val tabCenterPx = tabStartPx + with(density) { (tabWidth / 2).toPx() }
+                    val viewportPx = with(density) { maxWidth.toPx() }
+                    val targetScroll = (tabCenterPx - viewportPx / 2f).toInt().coerceAtLeast(0)
+                    if (reduceMotion) {
+                        scrollState.scrollTo(targetScroll)
+                    } else {
+                        scrollState.animateScrollTo(targetScroll)
+                    }
+                }
+            }
+
             val indicatorOffset by animateDpAsState(
                 targetValue = tabWidth * safeIndex,
                 animationSpec = if (reduceMotion) tween(0) else MadarMotionDefaults.interactionSpring(),
                 label = "segmented_tab_indicator",
             )
 
-            // Sliding active pill
             Box(
                 modifier = Modifier
-                    .offset(x = indicatorOffset)
-                    .width(tabWidth)
-                    .height(48.dp)
-                    .clip(MadarThemeTokens.shapes.card)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MadarThemeTokens.shapes.card),
-            )
-
-            Row(modifier = Modifier.fillMaxWidth()) {
-                tabs.forEachIndexed { index, item ->
-                    val isSelected = index == safeIndex
-                    val fg = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    Column(
+                    .fillMaxWidth()
+                    .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(totalTrackWidth)
+                        .height(IntrinsicSize.Min),
+                ) {
+                    // Sliding active Evergreen pill stretches to tallest tab height
+                    Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clip(MadarThemeTokens.shapes.card)
-                            .semantics { selected = isSelected }
-                            .clickable(role = Role.Tab) { onTabSelected(index) }
-                            .testTag(item.testTag ?: "${tagPrefix}_$index")
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        if (item.icon != null) {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = null,
-                                tint = fg,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.height(2.dp))
+                            .offset(x = indicatorOffset)
+                            .width(tabWidth)
+                            .fillMaxHeight()
+                            .clip(pillShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                    )
+
+                    Row(modifier = Modifier.width(totalTrackWidth)) {
+                        tabs.forEachIndexed { index, item ->
+                            val isSelected = index == safeIndex
+                            val fg = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .width(tabWidth)
+                                    .defaultMinSize(minHeight = MadarSizes.segmentedTabMinHeight)
+                                    .clip(pillShape)
+                                    .semantics { selected = isSelected }
+                                    .clickable(role = Role.Tab) { onTabSelected(index) }
+                                    .testTag(item.testTag ?: "${tagPrefix}_$index")
+                                    .padding(horizontal = spacing.space4, vertical = spacing.space4),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                if (item.icon != null) {
+                                    Icon(
+                                        imageVector = item.icon,
+                                        contentDescription = null,
+                                        tint = fg,
+                                        modifier = Modifier.size(MadarSizes.iconMd),
+                                    )
+                                    Spacer(Modifier.height(spacing.space4 / 2))
+                                }
+                                Text(
+                                    text = item.label,
+                                    style = if (isSelected) MadarTextScale.CaptionStrong else MadarTextScale.Caption,
+                                    color = fg,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
                         }
-                        Text(
-                            text = item.label,
-                            style = if (isSelected) MadarTextScale.CaptionStrong else MadarTextScale.Caption,
-                            color = fg,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                        )
                     }
                 }
             }
@@ -807,7 +873,7 @@ fun ListRow(
                 text = title,
                 style = MadarTextScale.BodyStrong,
                 color = if (isDestructive) ext.error else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!subtitle.isNullOrBlank()) {
@@ -826,6 +892,9 @@ fun ListRow(
                 style = MadarTextScale.CaptionStrong,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 128.dp),
             )
         }
         if (trailingContent != null) {
@@ -855,6 +924,10 @@ fun Avatar(
     onClick: (() -> Unit)? = null,
     contentDescription: String? = null,
     tag: String? = null,
+    containerColor: Color? = null,
+    contentColor: Color? = null,
+    borderColor: Color? = null,
+    borderWidth: Dp = 1.dp,
 ) {
     val ext = MadarThemeTokens.colors
     val accent = ext.teacherAccentAt(accentIndex)
@@ -867,8 +940,9 @@ fun Avatar(
             .ifBlank { "م" }
     }
 
-    val containerBg = accent.copy(alpha = if (ext.isDark) 0.22f else 0.14f)
-    val borderColor = accent.copy(alpha = if (ext.isDark) 0.48f else 0.30f)
+    val containerBg = containerColor ?: accent.copy(alpha = if (ext.isDark) 0.22f else 0.14f)
+    val resolvedBorderColor = borderColor ?: accent.copy(alpha = if (ext.isDark) 0.48f else 0.30f)
+    val resolvedFg = contentColor ?: accent
 
     val boxContent: @Composable () -> Unit = {
         Box(
@@ -876,15 +950,17 @@ fun Avatar(
                 .size(size)
                 .clip(CircleShape)
                 .background(containerBg)
-                .border(1.dp, borderColor, CircleShape),
+                .border(borderWidth, resolvedBorderColor, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = initials,
                 style = if (size >= 48.dp) MadarTextScale.BodyStrong else MadarTextScale.CaptionStrong,
-                color = accent,
+                color = resolvedFg,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip,
             )
             if (showOnlineIndicator) {
                 Box(

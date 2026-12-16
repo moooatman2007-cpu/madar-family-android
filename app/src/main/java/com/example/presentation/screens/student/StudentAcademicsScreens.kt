@@ -12,13 +12,16 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -66,6 +69,7 @@ import com.example.core.components.MadarSectionHeader
 import com.example.core.components.MadarSubjectProgressChart
 import com.example.core.components.MadarTopBar
 import com.example.core.designsystem.MadarEditorialText
+import com.example.core.designsystem.MadarSizes
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.domain.model.AttendanceRecord
 import com.example.domain.model.AttendanceStatus
@@ -334,7 +338,9 @@ fun StudentHomeworkScreen(
             onRetry = onRetry,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding(),
         ) { tasks ->
             val pendingCount = tasks.count { it.status != HomeworkStatus.COMPLETED }
             val completedCount = tasks.count { it.status == HomeworkStatus.COMPLETED }
@@ -777,7 +783,13 @@ fun StudentScheduleScreen(
                             ),
                             modifier = Modifier.testTag("student_schedule_weekly"),
                         ) {
-                            Text("عرض أسبوعي", style = MaterialTheme.typography.labelLarge)
+                            Text(
+                                text = "عرض أسبوعي",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                         SegmentedButton(
                             selected = !uiState.scheduleWeeklyMode,
@@ -789,7 +801,13 @@ fun StudentScheduleScreen(
                             ),
                             modifier = Modifier.testTag("student_schedule_daily"),
                         ) {
-                            Text("عرض يومي", style = MaterialTheme.typography.labelLarge)
+                            Text(
+                                text = "عرض يومي",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
@@ -857,7 +875,10 @@ private fun StudentScheduleCard(
     ) {
         Column(
             modifier = Modifier
-                .width(74.dp)
+                .widthIn(
+                    min = MadarSizes.scheduleTimeColumnMinWidth,
+                    max = MadarSizes.scheduleTimeColumnMaxWidth,
+                )
                 .fillMaxHeight()
                 .padding(top = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -870,12 +891,16 @@ private fun StudentScheduleCard(
                 color = accent,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = session.endTime,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(6.dp))
             Box(
@@ -904,7 +929,7 @@ private fun StudentScheduleCard(
                 text = session.teacherName,
                 style = MaterialTheme.typography.titleMedium,
                 color = ext.navyHeading,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(6.dp))
@@ -922,7 +947,7 @@ private fun StudentScheduleCard(
                     text = session.locationOrLink,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

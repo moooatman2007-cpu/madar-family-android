@@ -6,15 +6,18 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -46,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
@@ -59,8 +63,11 @@ import com.example.core.components.MadarInfoDialog
 import com.example.core.components.MadarOutlinedButton
 import com.example.core.components.MadarPrimaryButton
 import com.example.core.components.MadarSectionHeader
-import com.example.core.components.MadarTextField
 import com.example.core.components.MadarTopBar
+import com.example.core.components.OtpInput
+import com.example.core.components.OtpInputMode
+import com.example.core.components.formatGroupedCode
+import com.example.core.config.MadarCodeConfig
 import com.example.core.designsystem.MadarEditorialText
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.domain.model.LinkCodeValidationState
@@ -99,7 +106,11 @@ fun StudentJoinTeacherScreen(
         modifier = Modifier.testTag("student_join_teacher_screen"),
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -123,58 +134,101 @@ fun StudentJoinTeacherScreen(
                 MadarCard {
                     Text("كود دعوة المعلم", style = MaterialTheme.typography.titleSmall, color = ext.navyHeading)
                     Spacer(Modifier.height(10.dp))
-                    MadarTextField(
+                    OtpInput(
+                        length = uiState.joinCodeLength,
                         value = uiState.joinCodeInput,
-                        onValueChange = onCodeChange,
+                        onValueChange = { clean -> onCodeChange(formatGroupedCode(clean)) },
+                        onComplete = {},
+                        mode = OtpInputMode.ALPHANUMERIC,
+                        groupSize = MadarCodeConfig.INVITE_CODE_GROUP_SIZE,
+                        autoSubmit = false,
+                        showConfirmButton = false,
+                        showResend = false,
                         label = "أدخل كود الدعوة",
-                        placeholder = "اكتب الكود الموجود لدى المعلم",
-                        tag = "student_join_code_input",
+                        helperText = "اكتب الكود الموجود لدى المعلم",
+                        isError = result?.validationState in setOf(
+                            LinkCodeValidationState.INVALID,
+                            LinkCodeValidationState.EXPIRED,
+                        ),
+                        errorMessage = null,
+                        inputTag = "student_join_code_input",
+                        boxTagPrefix = "student_join_code_box",
+                        containerTag = "student_join_code_container",
                     )
                     Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        MadarPrimaryButton(
-                            text = if (uiState.isEvaluatingJoinCode) "جارٍ التحقق..." else "تحقق من الكود",
-                            onClick = { if (!uiState.isEvaluatingJoinCode && !uiState.isJoiningTeacher) onEvaluateCode(null) },
-                            modifier = Modifier.weight(1f),
-                            tag = "student_join_verify_btn",
-                        )
-                        MadarOutlinedButton(
-                            text = "مسح QR",
-                            onClick = {
-                                // Create the Google Play scanner only on demand. This keeps
-                                // screen composition independent from Google Play Services,
-                                // including Robolectric UI tests and devices before first use.
-                                GmsBarcodeScanning.getClient(
-                                    context,
-                                    GmsBarcodeScannerOptions.Builder()
-                                        .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                                        .build(),
-                                ).startScan()
-                                    .addOnSuccessListener { barcode ->
-                                        val raw = barcode.rawValue.orEmpty().trim()
-                                        val uri = runCatching { Uri.parse(raw) }.getOrNull()
-                                        val candidate = uri?.getQueryParameter("inviteCode")
-                                            ?: uri?.getQueryParameter("code")
-                                            ?: raw.takeUnless { it.startsWith("http://") || it.startsWith("https://") }
-                                        if (!candidate.isNullOrBlank() && Regex("^[A-Za-z0-9-]{8,80}$").matches(candidate)) {
-                                            onCodeChange(candidate)
-                                            onEvaluateCode(candidate)
-                                            scannerNotice = null
-                                        } else {
-                                            scannerNotice = "رمز QR لا يحتوي على كود دعوة مدار صالح."
-                                        }
-                                    }
-                                    .addOnFailureListener {
-                                        scannerNotice = "تعذر قراءة رمز QR. تحقق من خدمات Google Play وحاول مرة أخرى."
-                                    }
-                            },
-                            leadingIcon = Icons.Rounded.QrCodeScanner,
-                            modifier = Modifier.weight(0.75f),
-                            tag = "student_join_qr_btn",
-                        )
+                    val onScanQrClick: () -> Unit = {
+                        // Create the Google Play scanner only on demand. This keeps
+                        // screen composition independent from Google Play Services,
+                        // including Robolectric UI tests and devices before first use.
+                        GmsBarcodeScanning.getClient(
+                            context,
+                            GmsBarcodeScannerOptions.Builder()
+                                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                                .build(),
+                        ).startScan()
+                            .addOnSuccessListener { barcode ->
+                                val raw = barcode.rawValue.orEmpty().trim()
+                                val uri = runCatching { Uri.parse(raw) }.getOrNull()
+                                val candidate = uri?.getQueryParameter("inviteCode")
+                                    ?: uri?.getQueryParameter("code")
+                                    ?: raw.takeUnless { it.startsWith("http://") || it.startsWith("https://") }
+                                if (!candidate.isNullOrBlank() && Regex("^[A-Za-z0-9-]{8,80}$").matches(candidate)) {
+                                    onCodeChange(candidate)
+                                    onEvaluateCode(candidate)
+                                    scannerNotice = null
+                                } else {
+                                    scannerNotice = "رمز QR لا يحتوي على كود دعوة مدار صالح."
+                                }
+                            }
+                            .addOnFailureListener {
+                                scannerNotice = "تعذر قراءة رمز QR. تحقق من خدمات Google Play وحاول مرة أخرى."
+                            }
+                    }
+                    val verifyLabel = if (uiState.isEvaluatingJoinCode) "جارٍ التحقق..." else "تحقق من الكود"
+                    val onVerifyClick: () -> Unit = {
+                        if (!uiState.isEvaluatingJoinCode && !uiState.isJoiningTeacher) onEvaluateCode(null)
+                    }
+                    val fontScale = LocalDensity.current.fontScale
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        if (maxWidth < 290.dp && fontScale >= 1.3f) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                MadarPrimaryButton(
+                                    text = verifyLabel,
+                                    onClick = onVerifyClick,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    tag = "student_join_verify_btn",
+                                )
+                                MadarOutlinedButton(
+                                    text = "مسح QR",
+                                    onClick = onScanQrClick,
+                                    leadingIcon = Icons.Rounded.QrCodeScanner,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    tag = "student_join_qr_btn",
+                                )
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                MadarPrimaryButton(
+                                    text = verifyLabel,
+                                    onClick = onVerifyClick,
+                                    modifier = Modifier.weight(1f),
+                                    tag = "student_join_verify_btn",
+                                )
+                                MadarOutlinedButton(
+                                    text = "مسح QR",
+                                    onClick = onScanQrClick,
+                                    leadingIcon = Icons.Rounded.QrCodeScanner,
+                                    modifier = Modifier.weight(0.75f),
+                                    tag = "student_join_qr_btn",
+                                )
+                            }
+                        }
                     }
                     if (uiState.isEvaluatingJoinCode) {
                         Spacer(Modifier.height(12.dp))

@@ -7,10 +7,13 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,7 +21,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -49,6 +54,7 @@ import com.example.core.components.MadarAvatar
 import com.example.core.components.MadarHomeHero
 import com.example.core.components.MadarScreenStateView
 import com.example.core.designsystem.MadarEditorialText
+import com.example.core.designsystem.MadarSizes
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.core.designsystem.madarPressScale
 import com.example.domain.model.AttendanceStatus
@@ -58,6 +64,7 @@ import com.example.domain.model.ScreenUiState
 import com.example.domain.model.TeacherLink
 import com.example.presentation.state.StudentDashboardUiState
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StudentHomeScreen(
     uiState: StudentDashboardUiState,
@@ -84,6 +91,7 @@ fun StudentHomeScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.systemBars)
             .testTag("student_home_screen"),
         contentPadding = PaddingValues(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
@@ -312,21 +320,25 @@ fun StudentHomeScreen(
             // 4. Compact Horizontal Teachers Strip + Join Teacher Action
             item(key = "student_teachers_row") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
                             text = "مدرسوك",
                             style = MaterialTheme.typography.titleLarge,
                             color = ext.navyHeading,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .align(Alignment.CenterVertically)
+                                .padding(end = 8.dp),
                         )
                         Row(
+                            modifier = Modifier.align(Alignment.CenterVertically),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -335,7 +347,7 @@ fun StudentHomeScreen(
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.secondaryContainer,
                                 modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
+                                    .defaultMinSize(minHeight = MadarSizes.minTouchTarget)
                                     .testTag("student_qa_join_teacher"),
                             ) {
                                 Row(
@@ -354,12 +366,14 @@ fun StudentHomeScreen(
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                                         maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
                             Box(
                                 modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
+                                    .defaultMinSize(minHeight = MadarSizes.minTouchTarget)
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable(onClick = onOpenTeachers)
                                     .padding(horizontal = 8.dp),
@@ -370,6 +384,8 @@ fun StudentHomeScreen(
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -417,6 +433,7 @@ private fun buildStudentFollowUpSentence(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StudentBlockHeader(
     title: String,
@@ -426,26 +443,30 @@ private fun StudentBlockHeader(
     onSecondaryAction: (() -> Unit)? = null,
 ) {
     val ext = MadarThemeTokens.colors
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             color = ext.navyHeading,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.CenterVertically)
+                .padding(end = 8.dp),
         )
         Row(
+            modifier = Modifier.align(Alignment.CenterVertically),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (secondaryActionLabel != null && onSecondaryAction != null) {
                 Box(
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minHeight = MadarSizes.minTouchTarget)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable(onClick = onSecondaryAction)
                         .padding(horizontal = 8.dp),
@@ -456,12 +477,14 @@ private fun StudentBlockHeader(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.secondary,
                         maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
             Box(
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
+                    .defaultMinSize(minHeight = MadarSizes.minTouchTarget)
                     .clip(RoundedCornerShape(10.dp))
                     .clickable(onClick = onPrimaryAction)
                     .padding(horizontal = 8.dp),
@@ -472,6 +495,8 @@ private fun StudentBlockHeader(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -523,7 +548,7 @@ private fun StudentBentoTile(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
                     color = contentColor.copy(alpha = 0.85f),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -536,7 +561,7 @@ private fun StudentBentoTile(
                     MadarEditorialText.kpiMediumNumber
                 },
                 color = contentColor,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -552,8 +577,8 @@ private fun CompactStudentTeacherTile(
     val interactionSource = remember { MutableInteractionSource() }
     Surface(
         modifier = Modifier
-            .width(212.dp)
-            .defaultMinSize(minHeight = 96.dp)
+            .widthIn(min = MadarSizes.compactCardMinWidth, max = MadarSizes.compactCardMaxWidth)
+            .defaultMinSize(minHeight = MadarSizes.statTileMinHeight)
             .madarPressScale(interactionSource)
             .clip(RoundedCornerShape(18.dp))
             .clickable(
@@ -584,14 +609,14 @@ private fun CompactStudentTeacherTile(
                         text = teacher.subjectName,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = teacher.teacherName,
                         style = MaterialTheme.typography.titleSmall,
                         color = ext.navyHeading,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -600,7 +625,7 @@ private fun CompactStudentTeacherTile(
                 text = teacher.nextSessionLabel,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }

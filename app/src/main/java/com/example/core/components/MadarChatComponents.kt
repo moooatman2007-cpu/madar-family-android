@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,11 +26,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -75,6 +79,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.core.designsystem.MadarRadius
+import com.example.core.designsystem.MadarSizes
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.MessageAttachment
@@ -92,52 +98,79 @@ fun MadarChatTopBar(
     isBackendEnabled: Boolean,
     isThreadOpen: Boolean,
     onBack: () -> Unit,
+    actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
 ) {
     val ext = MadarThemeTokens.colors
+    val spacing = MadarThemeTokens.spacing
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp,
-        border = BorderStroke(1.dp, ext.hairline),
+        tonalElevation = 0.dp,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            IconButton(onClick = onBack, modifier = Modifier.testTag("chat_back_button")) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "رجوع")
-            }
-            MadarAvatar(name = title, accentIndex = accentIndex, size = 46.dp)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = ext.navyHeading,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        Column(modifier = Modifier.statusBarsPadding()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.space12, vertical = spacing.space8),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.space8),
+            ) {
+                Surface(
+                    onClick = onBack,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.background,
+                    border = BorderStroke(spacing.hairlineThickness, ext.hairline),
+                    modifier = Modifier
+                        .size(MadarSizes.minTouchTarget)
+                        .testTag("chat_back_button"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "رجوع",
+                            tint = ext.navyHeading,
+                            modifier = Modifier.size(MadarSizes.iconLg),
+                        )
+                    }
+                }
+                Avatar(
+                    name = title,
+                    accentIndex = accentIndex,
+                    size = MadarSizes.avatarMd,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    borderColor = Color.Transparent,
                 )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ext.navyHeading,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                MadarBadge(
+                    text = when {
+                        !isBackendEnabled -> "قيد التفعيل"
+                        !isThreadOpen -> "مغلقة"
+                        else -> "مفتوحة"
+                    },
+                    tone = when {
+                        !isBackendEnabled || !isThreadOpen -> MadarBadgeTone.WARNING
+                        else -> MadarBadgeTone.POSITIVE
+                    },
+                    showDot = false,
                 )
+                actions()
             }
-            MadarBadge(
-                text = when {
-                    !isBackendEnabled -> "قيد التفعيل"
-                    !isThreadOpen -> "مغلقة"
-                    else -> "مفتوحة"
-                },
-                tone = when {
-                    !isBackendEnabled || !isThreadOpen -> MadarBadgeTone.WARNING
-                    else -> MadarBadgeTone.POSITIVE
-                },
-                showDot = true,
-            )
+            androidx.compose.material3.HorizontalDivider(thickness = spacing.hairlineThickness, color = ext.hairline)
         }
     }
 }
@@ -462,6 +495,8 @@ private fun BubbleTimestampAndStatus(
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
             color = timeColor,
             maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
         if (isOwn) {
             val isPending = message.id.startsWith("local-") ||
@@ -554,10 +589,11 @@ fun MadarChatReactionOverlay(
                     enter = scaleIn(initialScale = 0.85f, animationSpec = tween(160)) + fadeIn(tween(140)),
                     exit = scaleOut(targetScale = 0.85f, animationSpec = tween(110)) + fadeOut(tween(110)),
                 ) {
+                    val spacing = MadarThemeTokens.spacing
                     Surface(
-                        shape = RoundedCornerShape(28.dp),
+                        shape = RoundedCornerShape(MadarRadius.reactionBar),
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, ext.hairlineStrong),
+                        border = BorderStroke(spacing.hairlineThickness, ext.hairlineStrong),
                         shadowElevation = 10.dp,
                         modifier = Modifier
                             .clickable(
@@ -568,15 +604,17 @@ fun MadarChatReactionOverlay(
                             .testTag("chat_reaction_bar"),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = spacing.space8, vertical = spacing.space4),
+                            horizontalArrangement = Arrangement.spacedBy(spacing.space4),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             PHASE_A_CHAT_REACTIONS.forEach { emoji ->
                                 val selected = message.reactions.any { it.emoji == emoji && it.reactedByMe }
                                 Box(
                                     modifier = Modifier
-                                        .size(42.dp)
+                                        .size(MadarSizes.reactionEmojiSize)
                                         .clip(CircleShape)
                                         .background(
                                             if (selected) MaterialTheme.colorScheme.primaryContainer
@@ -621,161 +659,187 @@ fun MadarChatComposer(
     onRecordVoice: (() -> Unit)? = null,
     isRecording: Boolean = false,
     voiceTag: String = "chat_voice_btn",
+    modifier: Modifier = Modifier,
 ) {
     val ext = MadarThemeTokens.colors
+    val spacing = MadarThemeTokens.spacing
     val canEdit = isThreadWritable && !isSending
     val canSend = canEdit && !isRecording && (draft.isNotBlank() || !attachmentName.isNullOrBlank())
     Surface(
+        modifier = modifier.testTag("madar_chat_composer"),
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        border = BorderStroke(1.dp, ext.hairline),
-        tonalElevation = 3.dp,
+        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .navigationBarsPadding(),
         ) {
-            if (!attachmentName.isNullOrBlank()) {
-                Surface(
-                    color = ext.linenSurface,
-                    shape = RoundedCornerShape(15.dp),
-                    border = BorderStroke(1.dp, ext.hairline),
+            androidx.compose.material3.HorizontalDivider(thickness = spacing.hairlineThickness, color = ext.hairline)
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val isCompact = maxWidth < MadarSizes.compactWidthBreakpoint
+                val composerGap = if (isCompact) spacing.space4 else spacing.space8
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = if (isCompact) spacing.space8 else spacing.space12,
+                            vertical = spacing.space8,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(spacing.space8),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                if (!attachmentName.isNullOrBlank()) {
+                    Surface(
+                        color = ext.linenSurface,
+                        shape = RoundedCornerShape(15.dp),
+                        border = BorderStroke(1.dp, ext.hairline),
                     ) {
-                        Madar3DIcon(
-                            imageVector = Icons.Rounded.AttachFile,
-                            size = 32.dp,
-                            tone = MadarBadgeTone.INFO,
-                            animated = false,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Madar3DIcon(
+                                imageVector = Icons.Rounded.AttachFile,
+                                size = 32.dp,
+                                tone = MadarBadgeTone.INFO,
+                                animated = false,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = attachmentName,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = ext.navyHeading,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = attachmentSizeLabel.orEmpty(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            IconButton(onClick = onClearAttachment, enabled = canEdit) {
+                                Icon(Icons.Rounded.Close, contentDescription = "إزالة المرفق")
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(composerGap),
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, ext.hairline),
+                    ) {
+                        IconButton(
+                            onClick = onPickAttachment,
+                            enabled = canEdit,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag(attachmentTag),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AttachFile,
+                                contentDescription = "إرفاق صورة أو ملف",
+                                tint = ext.navyHeading,
+                            )
+                        }
+                    }
+                    if (onRecordVoice != null) {
+                        Surface(
+                            color = if (isRecording) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, if (isRecording) MaterialTheme.colorScheme.error else ext.hairline),
+                        ) {
+                            IconButton(
+                                onClick = onRecordVoice,
+                                enabled = isThreadWritable && (!isSending || isRecording),
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag(voiceTag),
+                            ) {
+                                Icon(
+                                    imageVector = if (isRecording) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                                    contentDescription = if (isRecording) "إنهاء التسجيل الصوتي" else "تسجيل رسالة صوتية",
+                                    tint = if (isRecording) MaterialTheme.colorScheme.error else ext.navyHeading,
+                                )
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = onDraftChange,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag(inputTag),
+                        placeholder = {
                             Text(
-                                text = attachmentName,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = ext.navyHeading,
+                                text = placeholder,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
-                                text = attachmentSizeLabel.orEmpty(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        IconButton(onClick = onClearAttachment, enabled = canEdit) {
-                            Icon(Icons.Rounded.Close, contentDescription = "إزالة المرفق")
-                        }
-                    }
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Surface(
-                    color = ext.linenSurface,
-                    shape = RoundedCornerShape(17.dp),
-                    border = BorderStroke(1.dp, ext.hairline),
-                ) {
-                    IconButton(
-                        onClick = onPickAttachment,
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = ext.hairline,
+                            focusedContainerColor = MaterialTheme.colorScheme.background,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.background,
+                        ),
+                        minLines = 1,
+                        maxLines = 4,
                         enabled = canEdit,
-                        modifier = Modifier
-                            .size(50.dp)
-                            .testTag(attachmentTag),
-                    ) {
-                        Icon(Icons.Rounded.AttachFile, contentDescription = "إرفاق صورة أو ملف")
-                    }
-                }
-                if (onRecordVoice != null) {
+                    )
                     Surface(
-                        color = if (isRecording) MaterialTheme.colorScheme.errorContainer else ext.linenSurface,
-                        shape = RoundedCornerShape(17.dp),
-                        border = BorderStroke(1.dp, if (isRecording) MaterialTheme.colorScheme.error else ext.hairline),
+                        color = if (canSend) ext.goldFab else ext.goldFab.copy(alpha = 0.65f),
+                        shape = CircleShape,
                     ) {
                         IconButton(
-                            onClick = onRecordVoice,
-                            enabled = isThreadWritable && (!isSending || isRecording),
-                            modifier = Modifier.size(50.dp).testTag(voiceTag),
+                            onClick = onSend,
+                            enabled = canSend,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag(sendTag),
                         ) {
-                            Icon(
-                                imageVector = if (isRecording) Icons.Rounded.MicOff else Icons.Rounded.Mic,
-                                contentDescription = if (isRecording) "إنهاء التسجيل الصوتي" else "تسجيل رسالة صوتية",
-                                tint = if (isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                            )
+                            if (isSending) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = ext.onGoldFab,
+                                )
+                            } else {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.Send,
+                                    contentDescription = "إرسال الرسالة",
+                                    tint = if (canSend) ext.onGoldFab else ext.onGoldFab.copy(alpha = 0.45f),
+                                )
+                            }
                         }
                     }
                 }
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = onDraftChange,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag(inputTag),
-                    placeholder = { Text(placeholder) },
-                    shape = RoundedCornerShape(20.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = ext.hairlineStrong,
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                    ),
-                    minLines = 1,
-                    maxLines = 4,
-                    enabled = canEdit,
-                )
-                Surface(
-                    color = if (canSend) MaterialTheme.colorScheme.primary else ext.hairlineStrong,
-                    shape = RoundedCornerShape(17.dp),
-                ) {
-                    IconButton(
-                        onClick = onSend,
-                        enabled = canSend,
-                        modifier = Modifier
-                            .size(50.dp)
-                            .testTag(sendTag),
-                    ) {
-                        if (isSending) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(21.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        } else {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.Send,
-                                contentDescription = "إرسال الرسالة",
-                                tint = if (canSend) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                if (isRecording) {
+                    Text(
+                        text = "جارٍ تسجيل الرسالة الصوتية… اضغط زر الميكروفون لإنهاء التسجيل",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
                 }
-            }
-            if (isRecording) {
-                Text(
-                    text = "جارٍ تسجيل الرسالة الصوتية… اضغط زر الميكروفون لإنهاء التسجيل",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                )
-            }
-            if (!isThreadWritable) {
-                Text(
-                    text = "هذه المحادثة للقراءة فقط حاليًا.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                )
+                if (!isThreadWritable) {
+                    Text(
+                        text = "هذه المحادثة للقراءة فقط حاليًا.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
+                }
+                }
             }
         }
     }

@@ -13,9 +13,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,10 +28,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -51,6 +59,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
@@ -59,6 +68,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.geometry.Rect
+import com.example.core.components.Avatar
+import com.example.core.components.KeepChatScrolledToBottom
 import com.example.core.components.MadarAvatar
 import com.example.core.components.MadarBadge
 import com.example.core.components.MadarBadgeTone
@@ -77,6 +88,8 @@ import com.example.core.components.MadarEmptyState
 import com.example.core.components.MadarInfoDialog
 import com.example.core.components.MadarScreenStateView
 import com.example.core.components.MadarTopBar
+import com.example.core.designsystem.MadarSizes
+import com.example.core.designsystem.MadarTextScale
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.core.util.MadarChatTimeFormatter
 import com.example.domain.model.ChatMessage
@@ -84,6 +97,7 @@ import com.example.domain.model.MessageAttachment
 import com.example.domain.model.ScreenUiState
 import com.example.presentation.state.ParentDashboardUiState
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MessagingListScreen(
     uiState: ParentDashboardUiState,
@@ -98,110 +112,164 @@ fun MessagingListScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            MadarTopBar(
-                title = "التواصل مع المدرسين",
-                subtitle = "محادثة مستقلة مع كل مدرس حسب الطالب",
-                showBack = showBack,
-                onBackClick = onBack,
-            )
-        },
         modifier = Modifier.testTag("messaging_list_screen"),
     ) { padding ->
-        MadarScreenStateView(
-            state = uiState.messageThreads,
-            onRetry = onRetry,
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
-        ) { threads ->
-            val visibleThreads = threads.filter { thread ->
-                search.isBlank() ||
-                    thread.teacherName.contains(search, ignoreCase = true) ||
-                    thread.subjectName.contains(search, ignoreCase = true) ||
-                    thread.studentName.contains(search, ignoreCase = true) ||
-                    thread.lastMessagePreview.contains(search, ignoreCase = true)
-            }
-            LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item(key = "parent_chat_search") {
-                    MadarSearchBar(
-                        query = search,
-                        onQueryChange = { search = it },
-                        placeholder = "ابحث باسم المدرس أو الطالب أو الرسالة...",
-                        tag = "parent_chat_search",
+                if (showBack) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, ext.hairlineStrong),
+                        shadowElevation = 0.dp,
+                    ) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier
+                                .size(MadarSizes.minTouchTarget)
+                                .testTag("top_bar_back"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "رجوع",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "التواصل مع المدرسين",
+                        style = MadarTextScale.Display,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "محادثة مستقلة مع كل مدرس حسب الطالب",
+                        style = MadarTextScale.Caption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (threads.isEmpty()) {
-                    item {
-                        MadarEmptyState(
-                            title = "لا توجد محادثات",
-                            description = "ستظهر هنا قنوات التواصل المستقلة مع مدرسي أبنائك.",
+            }
+
+            MadarScreenStateView(
+                state = uiState.messageThreads,
+                onRetry = onRetry,
+                modifier = Modifier.fillMaxSize(),
+            ) { threads ->
+                val visibleThreads = threads.filter { thread ->
+                    search.isBlank() ||
+                        thread.teacherName.contains(search, ignoreCase = true) ||
+                        thread.subjectName.contains(search, ignoreCase = true) ||
+                        thread.studentName.contains(search, ignoreCase = true) ||
+                        thread.lastMessagePreview.contains(search, ignoreCase = true)
+                }
+                LazyColumn(
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item(key = "parent_chat_search") {
+                        MadarSearchBar(
+                            query = search,
+                            onQueryChange = { search = it },
+                            placeholder = "ابحث باسم المدرس أو الطالب أو الرسالة...",
+                            tag = "parent_chat_search",
                         )
                     }
-                } else if (visibleThreads.isEmpty()) {
-                    item {
-                        MadarEmptyState(
-                            title = "لا توجد نتائج مطابقة",
-                            description = "جرّب البحث باسم المدرس أو الطالب أو المادة.",
-                            showIllustration = false,
-                        )
-                    }
-                } else {
-                    items(visibleThreads, key = { it.id }) { thread ->
-                        val accent = ext.teacherAccentAt(thread.accentIndex)
-                        MadarCard(
-                            onClick = { onOpenThread(thread.id) },
-                            accentStripColor = accent,
-                            modifier = Modifier.testTag("thread_card_${thread.id}"),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    if (threads.isEmpty()) {
+                        item {
+                            MadarEmptyState(
+                                title = "لا توجد محادثات",
+                                description = "ستظهر هنا قنوات التواصل المستقلة مع مدرسي أبنائك.",
+                            )
+                        }
+                    } else if (visibleThreads.isEmpty()) {
+                        item {
+                            MadarEmptyState(
+                                title = "لا توجد نتائج مطابقة",
+                                description = "جرّب البحث باسم المدرس أو الطالب أو المادة.",
+                                showIllustration = false,
+                            )
+                        }
+                    } else {
+                        items(visibleThreads, key = { it.id }) { thread ->
+                            MadarCard(
+                                onClick = { onOpenThread(thread.id) },
+                                shape = RoundedCornerShape(22.dp),
+                                accentStripColor = null,
+                                modifier = Modifier.testTag("thread_card_${thread.id}"),
                             ) {
-                                MadarAvatar(name = thread.teacherName, accentIndex = thread.accentIndex, size = 48.dp)
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = thread.teacherName,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = ext.navyHeading,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Text(
-                                            text = thread.lastTimestampLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    Spacer(Modifier.height(4.dp))
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        MadarBadge(text = thread.subjectName, tone = MadarBadgeTone.NAVY)
-                                        MadarBadge(text = thread.studentName, tone = MadarBadgeTone.NEUTRAL)
-                                        MadarBadge(
-                                            text = if (!thread.isMessagingBackendEnabled) "قيد التفعيل" else if (thread.isThreadOpen) "مفتوحة" else "مغلقة",
-                                            tone = if (thread.isMessagingBackendEnabled && thread.isThreadOpen) MadarBadgeTone.POSITIVE else MadarBadgeTone.WARNING,
-                                        )
-                                    }
-                                    Spacer(Modifier.height(7.dp))
-                                    Text(
-                                        text = thread.lastMessagePreview.ifBlank { "ابدأ المحادثة مع المدرس" },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Avatar(
+                                        name = thread.teacherName,
+                                        accentIndex = thread.accentIndex,
+                                        size = 48.dp,
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        borderColor = Color.Transparent,
                                     )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = thread.teacherName,
+                                                style = MadarTextScale.Title,
+                                                color = ext.navyHeading,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Text(
+                                                text = thread.lastTimestampLabel,
+                                                style = MadarTextScale.Caption,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            MadarBadge(text = thread.subjectName, tone = MadarBadgeTone.NEUTRAL)
+                                            MadarBadge(text = thread.studentName, tone = MadarBadgeTone.NEUTRAL)
+                                            MadarBadge(
+                                                text = if (!thread.isMessagingBackendEnabled) "قيد التفعيل" else if (thread.isThreadOpen) "مفتوحة" else "مغلقة",
+                                                tone = if (thread.isMessagingBackendEnabled && thread.isThreadOpen) MadarBadgeTone.POSITIVE else MadarBadgeTone.WARNING,
+                                            )
+                                        }
+                                        Spacer(Modifier.height(7.dp))
+                                        Text(
+                                            text = thread.lastMessagePreview.ifBlank { "ابدأ المحادثة مع المدرس" },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -332,14 +400,14 @@ fun MessageThreadScreen(
         }
     }
 
-    LaunchedEffect(threadId, groupedItems.size, thread?.isMessagingBackendEnabled, thread?.isThreadOpen) {
-        if (groupedItems.isNotEmpty()) {
-            val noticeCount = (if (thread?.isMessagingBackendEnabled == false) 1 else 0) +
-                (if (thread?.isThreadOpen == false) 1 else 0)
-            val targetIdx = (groupedItems.size + noticeCount - 1).coerceAtLeast(0)
-            listState.animateScrollToItem(targetIdx)
-        }
-    }
+    val noticeCount = (if (thread?.isMessagingBackendEnabled == false) 1 else 0) +
+        (if (thread?.isThreadOpen == false) 1 else 0)
+    val lastItemIndex = if (groupedItems.isNotEmpty()) groupedItems.size + noticeCount - 1 else -1
+    KeepChatScrolledToBottom(
+        listState = listState,
+        threadId = threadId,
+        lastItemIndex = lastItemIndex,
+    )
 
     LaunchedEffect(threadId) {
         onRefreshThread(threadId)
@@ -394,6 +462,10 @@ fun MessageThreadScreen(
         }
     }
 
+    var showSafetyMenu by remember { mutableStateOf(false) }
+    var showReportConfirmation by remember { mutableStateOf(false) }
+    var showBlockConfirmation by remember { mutableStateOf(false) }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -405,6 +477,41 @@ fun MessageThreadScreen(
                     isBackendEnabled = thread?.isMessagingBackendEnabled == true,
                     isThreadOpen = thread?.isThreadOpen == true,
                     onBack = onBack,
+                    actions = {
+                        Box {
+                            IconButton(
+                                onClick = { showSafetyMenu = true },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("chat_safety_menu_btn"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreVert,
+                                    contentDescription = "خيارات المحادثة",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showSafetyMenu,
+                                onDismissRequest = { showSafetyMenu = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("الإبلاغ عن المحادثة") },
+                                    onClick = {
+                                        showSafetyMenu = false
+                                        showReportConfirmation = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("حظر المحادثة", color = ext.error) },
+                                    onClick = {
+                                        showSafetyMenu = false
+                                        showBlockConfirmation = true
+                                    },
+                                )
+                            }
+                        }
+                    },
                 )
             },
             bottomBar = {
@@ -476,12 +583,6 @@ fun MessageThreadScreen(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.Top,
                 ) {
-                    item(key = "thread_safety_actions") {
-                        MadarChatSafetyActions(
-                            onReportThread = onReportThread,
-                            onBlockThread = onBlockThread,
-                        )
-                    }
                     if (thread.isMessagingBackendEnabled.not()) {
                         item(key = "thread_notice") {
                             MadarEditorialBand {
@@ -583,6 +684,40 @@ fun MessageThreadScreen(
             title = "خدمة المراسلة غير مفعلة بعد",
             message = notice,
             onDismiss = onDismissBlockedNotice,
+        )
+    }
+
+    if (showReportConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showReportConfirmation = false },
+            title = { Text("إرسال بلاغ سلامة") },
+            text = { Text("سيصل البلاغ إلى فريق المراجعة مع ربطه بالمحادثة. لن يظهر البلاغ للطرف الآخر.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showReportConfirmation = false
+                    onReportThread()
+                }) { Text("إرسال البلاغ") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReportConfirmation = false }) { Text("إلغاء") }
+            },
+        )
+    }
+
+    if (showBlockConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showBlockConfirmation = false },
+            title = { Text("حظر وإغلاق المحادثة") },
+            text = { Text("سيتم إغلاق المحادثة ومنع إرسال الرسائل ورفع مرفقات جديدة من أطراف الأسرة حتى مراجعة البلاغ من المسؤول المختص.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showBlockConfirmation = false
+                    onBlockThread()
+                }) { Text("حظر المحادثة") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBlockConfirmation = false }) { Text("رجوع") }
+            },
         )
     }
 }

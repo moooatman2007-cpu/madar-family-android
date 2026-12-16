@@ -1,10 +1,12 @@
 package com.example.presentation.screens.auth
 
 import com.example.BuildConfig
+import com.example.core.designsystem.MadarSizes
 import com.example.data.SupabaseClientProvider
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,7 +50,6 @@ import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PeopleOutline
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Pin
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -83,12 +85,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -112,6 +117,11 @@ import com.example.core.components.MadarTextField
 import com.example.core.components.MadarOtpInput
 import com.example.core.components.Madar3DIcon
 import com.example.core.components.MadarTopBar
+import com.example.core.components.OtpInput
+import com.example.core.components.OtpInputMode
+import com.example.core.components.formatGroupedCode
+import com.example.core.components.madarBringIntoViewOnFocus
+import com.example.core.config.MadarCodeConfig
 import com.example.core.designsystem.MadarEditorialText
 import com.example.core.designsystem.MadarPalette
 import com.example.core.designsystem.MadarThemeTokens
@@ -270,10 +280,11 @@ fun OnboardingScreen(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -304,10 +315,14 @@ fun OnboardingScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val heroImageHeight = (maxHeight * 0.42f).coerceIn(
+                        MadarSizes.onboardingImageMinHeight,
+                        MadarSizes.onboardingImageMaxHeight,
+                    )
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .widthIn(max = 520.dp)
+                            .widthIn(max = MadarSizes.maxFormWidth)
                             .verticalScroll(rememberScrollState())
                             .heightIn(min = maxHeight)
                             .padding(vertical = 8.dp),
@@ -320,7 +335,7 @@ fun OnboardingScreen(
                             border = BorderStroke(1.dp, ext.hairlineStrong),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(250.dp),
+                                .height(heroImageHeight),
                         ) {
                             Image(
                                 painter = painterResource(id = page.imageRes),
@@ -715,6 +730,7 @@ fun SignInScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .consumeWindowInsets(padding)
                 .imePadding(),
         ) {
             val minScreenHeight = maxHeight
@@ -725,15 +741,8 @@ fun SignInScreen(
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (reduceMotion) {
+                StableHeroFade(visible = visible, reduceMotion = reduceMotion) {
                     SignInHeroHeader(subtitle = "سجّل دخولك كولي أمر", onBack = onBack)
-                } else {
-                    AnimatedVisibility(
-                        visible = visible,
-                        enter = fadeIn() + slideInVertically { -it / 8 },
-                    ) {
-                        SignInHeroHeader(subtitle = "سجّل دخولك كولي أمر", onBack = onBack)
-                    }
                 }
 
                 Column(
@@ -892,6 +901,27 @@ fun SignInScreen(
 }
 
 @Composable
+private fun StableHeroFade(
+    visible: Boolean,
+    reduceMotion: Boolean,
+    content: @Composable () -> Unit,
+) {
+    // Always compose at full height so inputs/OTP boxes below never jump vertically when the IME opens.
+    val alpha by animateFloatAsState(
+        targetValue = if (visible || reduceMotion) 1f else 0f,
+        animationSpec = tween(durationMillis = if (reduceMotion) 0 else 220),
+        label = "auth_hero_alpha",
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer { this.alpha = if (reduceMotion) 1f else alpha },
+    ) {
+        content()
+    }
+}
+
+@Composable
 private fun SignInHeroHeader(
     subtitle: String,
     onBack: () -> Unit,
@@ -988,12 +1018,17 @@ private fun SignInLabeledField(
     errorText: String? = null,
     keyboardType: KeyboardType = KeyboardType.Text,
     imeAction: ImeAction = ImeAction.Next,
-    onImeAction: () -> Unit = {},
+    onImeAction: (() -> Unit)? = null,
 ) {
     val ext = MadarThemeTokens.colors
+    val focusManager = LocalFocusManager.current
     var passwordVisible by remember { mutableStateOf(false) }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .madarBringIntoViewOnFocus(),
+    ) {
         Text(
             text = label,
             style = MaterialTheme.typography.titleSmall,
@@ -1046,7 +1081,11 @@ private fun SignInLabeledField(
                 keyboardType = keyboardType,
                 imeAction = imeAction,
             ),
-            keyboardActions = KeyboardActions(onAny = { onImeAction() }),
+            keyboardActions = when {
+                onImeAction != null -> KeyboardActions(onAny = { onImeAction() })
+                imeAction == ImeAction.Next -> KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) })
+                else -> KeyboardActions.Default
+            },
             shape = RoundedCornerShape(18.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
@@ -1197,6 +1236,7 @@ fun RegisterParentScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .consumeWindowInsets(padding)
                 .imePadding(),
         ) {
             val minScreenHeight = maxHeight
@@ -1207,23 +1247,12 @@ fun RegisterParentScreen(
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (reduceMotion) {
+                StableHeroFade(visible = visible, reduceMotion = reduceMotion) {
                     SignInHeroHeader(
                         title = "حساب جديد",
                         subtitle = "خطوة واحدة وتبدأ المتابعة",
                         onBack = onBack,
                     )
-                } else {
-                    AnimatedVisibility(
-                        visible = visible,
-                        enter = fadeIn() + slideInVertically { -it / 8 },
-                    ) {
-                        SignInHeroHeader(
-                            title = "حساب جديد",
-                            subtitle = "خطوة واحدة وتبدأ المتابعة",
-                            onBack = onBack,
-                        )
-                    }
                 }
 
                 Column(
@@ -1359,6 +1388,7 @@ fun RecoverAccountScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .consumeWindowInsets(padding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp)
@@ -1428,6 +1458,7 @@ fun VerifyCodeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .consumeWindowInsets(padding)
                 .imePadding(),
         ) {
             val minScreenHeight = maxHeight
@@ -1438,23 +1469,12 @@ fun VerifyCodeScreen(
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (reduceMotion) {
+                StableHeroFade(visible = visible, reduceMotion = reduceMotion) {
                     SignInHeroHeader(
                         title = "رمز التحقق",
                         subtitle = "أرسلنا رمز التحقق إلى ${emailOrPhoneMasked(emailToDisplay)}",
                         onBack = onBack,
                     )
-                } else {
-                    AnimatedVisibility(
-                        visible = visible,
-                        enter = fadeIn() + slideInVertically { -it / 8 },
-                    ) {
-                        SignInHeroHeader(
-                            title = "رمز التحقق",
-                            subtitle = "أرسلنا رمز التحقق إلى ${emailOrPhoneMasked(emailToDisplay)}",
-                            onBack = onBack,
-                        )
-                    }
                 }
 
                 Column(
@@ -1466,14 +1486,25 @@ fun VerifyCodeScreen(
                 ) {
                     Spacer(Modifier.height(16.dp))
 
+                    val feedbackTitle = authState.feedbackTitle.orEmpty()
+                    val isPositiveFeedback = authState.otpVerified ||
+                        feedbackTitle.startsWith("تم ") ||
+                        feedbackTitle.startsWith("تمت ") ||
+                        feedbackTitle.startsWith("الحساب بانتظار")
+                    val otpErrorMessage = authState.feedbackMessage?.takeIf { !isPositiveFeedback }
+                    val otpSuccessMessage = authState.feedbackMessage?.takeIf { isPositiveFeedback }
+
                     MadarOtpInput(
                         otpValue = authState.otpCode,
                         onOtpChange = onUpdateCode,
-                        codeLength = 4,
+                        codeLength = authState.otpLength,
                         emailOrPhone = emailToDisplay,
                         onChangeEmailClick = onBack,
                         isSubmitting = authState.isSubmitting,
-                        errorMessage = authState.feedbackMessage,
+                        errorMessage = otpErrorMessage,
+                        successMessage = otpSuccessMessage,
+                        autoSubmit = authState.otpLength != null && (!authState.requiresPasswordSetup || authState.password.length >= 8),
+                        confirmEnabledOverride = if (authState.otpVerified) true else null,
                         onSubmit = onSubmit,
                         onResendClick = onResendClick,
                     )
@@ -1543,6 +1574,7 @@ fun StudentSignInScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .consumeWindowInsets(padding)
                 .imePadding(),
         ) {
             val minScreenHeight = maxHeight
@@ -1553,15 +1585,8 @@ fun StudentSignInScreen(
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (reduceMotion) {
+                StableHeroFade(visible = visible, reduceMotion = reduceMotion) {
                     SignInHeroHeader(subtitle = "سجّل دخولك كطالب", onBack = onBack)
-                } else {
-                    AnimatedVisibility(
-                        visible = visible,
-                        enter = fadeIn() + slideInVertically { -it / 8 },
-                    ) {
-                        SignInHeroHeader(subtitle = "سجّل دخولك كطالب", onBack = onBack)
-                    }
                 }
 
                 Column(
@@ -1740,7 +1765,7 @@ fun StudentRegisterScreen(
 
     val validateAndSubmit: () -> Unit = {
         val cleanEmail = email.trim().lowercase()
-        val nextInviteErr = if (inviteCode.count { it in 'A'..'Z' || it in '0'..'9' } < 8) {
+        val nextInviteErr = if (inviteCode.count { it in 'A'..'Z' || it in '0'..'9' } < MadarCodeConfig.INVITE_CODE_MIN_LENGTH) {
             "كود الدعوة غير مكتمل."
         } else null
         val nextEmailErr = if (!cleanEmail.contains("@")) {
@@ -1771,6 +1796,7 @@ fun StudentRegisterScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .consumeWindowInsets(padding)
                 .imePadding(),
         ) {
             val minScreenHeight = maxHeight
@@ -1781,23 +1807,12 @@ fun StudentRegisterScreen(
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (reduceMotion) {
+                StableHeroFade(visible = visible, reduceMotion = reduceMotion) {
                     SignInHeroHeader(
                         title = "حساب جديد",
                         subtitle = "خطوة واحدة وتبدأ المتابعة",
                         onBack = onBack,
                     )
-                } else {
-                    AnimatedVisibility(
-                        visible = visible,
-                        enter = fadeIn() + slideInVertically { -it / 8 },
-                    ) {
-                        SignInHeroHeader(
-                            title = "حساب جديد",
-                            subtitle = "خطوة واحدة وتبدأ المتابعة",
-                            onBack = onBack,
-                        )
-                    }
                 }
 
                 Column(
@@ -1816,21 +1831,26 @@ fun StudentRegisterScreen(
 
                     Spacer(Modifier.height(20.dp))
 
-                    SignInLabeledField(
+                    OtpInput(
+                        length = authState.studentActivationCodeLength,
                         value = inviteCode,
-                        onValueChange = { raw ->
+                        onValueChange = { clean ->
                             inviteCodeError = null
-                            inviteCode = raw.filter { ch ->
-                                ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '-'
-                            }.uppercase()
+                            inviteCode = formatGroupedCode(clean)
                         },
+                        onComplete = {},
+                        mode = OtpInputMode.ALPHANUMERIC,
+                        groupSize = MadarCodeConfig.INVITE_CODE_GROUP_SIZE,
+                        autoSubmit = false,
+                        showConfirmButton = false,
+                        showResend = false,
                         label = "كود تسجيل الطالب",
-                        placeholder = "أدخل الكود من المدرس أو ولي الأمر",
-                        leadingIcon = Icons.Outlined.Pin,
+                        helperText = "أدخل الكود من المدرس أو ولي الأمر (مثال: AB12-CD34-EF56)",
                         isError = effectiveInviteError != null,
-                        errorText = effectiveInviteError,
-                        imeAction = ImeAction.Next,
-                        tag = "student_register_invite_code",
+                        errorMessage = effectiveInviteError,
+                        inputTag = "student_register_invite_code",
+                        boxTagPrefix = "student_register_code_box",
+                        containerTag = "student_register_code_container",
                     )
 
                     Spacer(Modifier.height(14.dp))

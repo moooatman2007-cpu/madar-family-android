@@ -2,6 +2,7 @@ package com.example.presentation.state
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.config.MadarCodeConfig
 import com.example.core.util.MadarChatTimeFormatter
 import com.example.data.MadarChatRealtimeObserver
 import com.example.data.SupabaseClientProvider
@@ -68,6 +69,7 @@ data class ParentDashboardUiState(
     val notificationOnlyUnread: Boolean = false,
     val notificationSettings: NotificationSettingsState = NotificationSettingsState(),
     val linkCodeInput: String = "",
+    val inviteCodeLength: Int? = MadarCodeConfig.INVITE_CODE_LENGTH,
     val linkTargetChildId: String? = null,
     val linkStudentDisplayName: String = "",
     val linkRelationship: String = "guardian",

@@ -3,6 +3,7 @@ package com.example.presentation.state
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
+import com.example.core.config.MadarCodeConfig
 import com.example.data.SupabaseClientProvider
 import com.example.data.repository.SupabaseAuthRepository
 import com.example.data.repository.SupabaseParentRepository
@@ -45,6 +46,8 @@ data class AuthUiState(
     val email: String = "",
     val phone: String = "",
     val otpCode: String = "",
+    val otpLength: Int? = MadarCodeConfig.OTP_LENGTH,
+    val studentActivationCodeLength: Int? = MadarCodeConfig.STUDENT_ACTIVATION_CODE_LENGTH,
     val pendingVerificationEmail: String = "",
     val pendingStudentInviteCode: String = "",
     val pendingStudentRegistration: Boolean = false,
@@ -344,6 +347,7 @@ class ParentSessionViewModel(
 
     fun submitSignIn() {
         val current = _authState.value
+        if (current.isSubmitting) return
         if (current.identifier.isBlank() || current.password.isBlank()) {
             _authState.update {
                 it.copy(
@@ -354,9 +358,8 @@ class ParentSessionViewModel(
             return
         }
         viewModelScope.launch {
-            _authState.update { it.copy(isSubmitting = true) }
-            val result = authContract.signIn(current.identifier, current.password)
-            when (result) {
+            _authState.update { it.copy(isSubmitting = true, feedbackTitle = null, feedbackMessage = null) }
+            when (val result = authContract.signIn(current.identifier, current.password)) {
                 is ScreenUiState.Success -> {
                     _sessionState.update {
                         it.copy(
@@ -372,21 +375,73 @@ class ParentSessionViewModel(
                             ),
                         )
                     }
-                    _authState.update { it.copy(isSubmitting = false, feedbackTitle = null, feedbackMessage = null) }
+                    _authState.update {
+                        it.copy(
+                            password = "",
+                            isSubmitting = false,
+                            feedbackTitle = null,
+                            feedbackMessage = null,
+                        )
+                    }
                     if (!result.data.isPreviewMode) {
                         (authContract as? SupabaseAuthRepository)?.let { repo ->
                             launch { repo.registerCurrentFcmToken() }
                         }
                     }
                 }
+                is ScreenUiState.NoInternet -> {
+                    _authState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            feedbackTitle = "لا يوجد اتصال بالإنترنت",
+                            feedbackMessage = result.description,
+                        )
+                    }
+                }
+                is ScreenUiState.NoPermission -> {
+                    _authState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            feedbackTitle = result.permissionName,
+                            feedbackMessage = result.description,
+                        )
+                    }
+                }
+                is ScreenUiState.Empty -> {
+                    _authState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            feedbackTitle = result.title,
+                            feedbackMessage = result.description,
+                        )
+                    }
+                }
                 is ScreenUiState.DataUnavailable -> {
-                    _authState.update { it.copy(isSubmitting = false, feedbackTitle = result.title, feedbackMessage = result.description) }
+                    _authState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            feedbackTitle = result.title,
+                            feedbackMessage = result.description,
+                        )
+                    }
                 }
                 is ScreenUiState.Error -> {
-                    _authState.update { it.copy(isSubmitting = false, feedbackTitle = result.title, feedbackMessage = result.description) }
+                    _authState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            feedbackTitle = result.title,
+                            feedbackMessage = result.description,
+                        )
+                    }
                 }
-                else -> {
-                    _authState.update { it.copy(isSubmitting = false, feedbackTitle = "تمت المحاولة", feedbackMessage = "واجهة تسجيل الدخول جاهزة للربط.") }
+                ScreenUiState.Loading -> {
+                    _authState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            feedbackTitle = "تعذر تسجيل الدخول",
+                            feedbackMessage = "يرجى المحاولة مرة أخرى.",
+                        )
+                    }
                 }
             }
         }
@@ -436,6 +491,7 @@ class ParentSessionViewModel(
 
     fun submitStudentSignIn() {
         val current = _authState.value
+        if (current.isSubmitting) return
         if (current.identifier.isBlank() || current.password.isBlank()) {
             _authState.update {
                 it.copy(
@@ -446,9 +502,8 @@ class ParentSessionViewModel(
             return
         }
         viewModelScope.launch {
-            _authState.update { it.copy(isSubmitting = true) }
-            val result = authContract.signInStudent(current.identifier, current.password)
-            when (result) {
+            _authState.update { it.copy(isSubmitting = true, feedbackTitle = null, feedbackMessage = null) }
+            when (val result = authContract.signInStudent(current.identifier, current.password)) {
                 is ScreenUiState.Success -> {
                     val session = result.data
                     if (session.role == AccountRole.STUDENT && !session.boundStudentId.isNullOrBlank()) {
@@ -460,7 +515,14 @@ class ParentSessionViewModel(
                                 verifiedSession = session,
                             )
                         }
-                        _authState.update { it.copy(isSubmitting = false, feedbackTitle = null, feedbackMessage = null) }
+                        _authState.update {
+                            it.copy(
+                                password = "",
+                                isSubmitting = false,
+                                feedbackTitle = null,
+                                feedbackMessage = null,
+                            )
+                        }
                         if (!session.isPreviewMode) {
                             (authContract as? SupabaseAuthRepository)?.let { repo ->
                                 launch { repo.registerCurrentFcmToken() }
@@ -476,14 +538,59 @@ class ParentSessionViewModel(
                         }
                     }
                 }
+                is ScreenUiState.NoInternet -> {
+                    _authState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            feedbackTitle = "لا يوجد اتصال بالإنترنت",
+                            feedbackMessage = result.description,
+                        )
+                    }
+                }
+                is ScreenUiState.NoPermission -> {
+                    _authState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            feedbackTitle = result.permissionName,
+                            feedbackMessage = result.description,
+                        )
+                    }
+                }
+                is ScreenUiState.Empty -> {
+                    _authState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            feedbackTitle = result.title,
+                            feedbackMessage = result.description,
+                        )
+                    }
+                }
                 is ScreenUiState.DataUnavailable -> {
-                    _authState.update { it.copy(isSubmitting = false, feedbackTitle = result.title, feedbackMessage = result.description) }
+                    _authState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            feedbackTitle = result.title,
+                            feedbackMessage = result.description,
+                        )
+                    }
                 }
                 is ScreenUiState.Error -> {
-                    _authState.update { it.copy(isSubmitting = false, feedbackTitle = result.title, feedbackMessage = result.description) }
+                    _authState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            feedbackTitle = result.title,
+                            feedbackMessage = result.description,
+                        )
+                    }
                 }
-                else -> {
-                    _authState.update { it.copy(isSubmitting = false, feedbackTitle = "بوابة الطالب", feedbackMessage = "واجهة دخول الطالب جاهزة للربط بهوية حساب موثقة.") }
+                ScreenUiState.Loading -> {
+                    _authState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            feedbackTitle = "تعذر تسجيل الدخول",
+                            feedbackMessage = "يرجى المحاولة مرة أخرى.",
+                        )
+                    }
                 }
             }
         }
@@ -497,7 +604,7 @@ class ParentSessionViewModel(
     ) {
         val cleanEmail = email.trim().lowercase()
         val cleanCode = inviteCode.filter { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '-' }.uppercase()
-        if (cleanEmail.isBlank() || !cleanEmail.contains("@") || password.length < 8 || cleanCode.count { it in 'A'..'Z' || it in '0'..'9' } < 8) {
+        if (cleanEmail.isBlank() || !cleanEmail.contains("@") || password.length < 8 || cleanCode.count { it in 'A'..'Z' || it in '0'..'9' } < MadarCodeConfig.INVITE_CODE_MIN_LENGTH) {
             _authState.update {
                 it.copy(
                     feedbackTitle = "تحقق من بيانات الطالب",
@@ -660,10 +767,19 @@ class ParentSessionViewModel(
 
     fun submitVerifyCode(onStudentRegistrationComplete: () -> Unit = {}) {
         val current = _authState.value
+        if (current.isSubmitting) return
         val targetEmail = current.pendingVerificationEmail.ifBlank {
             current.email.trim().ifBlank { current.identifier.trim() }.lowercase()
         }
-        if (targetEmail.isBlank() || (!current.otpVerified && current.otpCode.length < 4)) {
+        val requiredMinLength = current.otpLength?.coerceIn(
+            MadarCodeConfig.OTP_FIXED_MIN_LENGTH,
+            MadarCodeConfig.OTP_MAX_LENGTH,
+        ) ?: MadarCodeConfig.OTP_MIN_LENGTH
+        val maxAllowedLength = current.otpLength?.coerceIn(
+            MadarCodeConfig.OTP_FIXED_MIN_LENGTH,
+            MadarCodeConfig.OTP_MAX_LENGTH,
+        ) ?: MadarCodeConfig.OTP_MAX_LENGTH
+        if (targetEmail.isBlank() || (!current.otpVerified && current.otpCode.length !in requiredMinLength..maxAllowedLength)) {
             _authState.update {
                 it.copy(
                     feedbackTitle = "بيانات غير مكتملة",
@@ -683,7 +799,7 @@ class ParentSessionViewModel(
         }
 
         viewModelScope.launch {
-            _authState.update { it.copy(isSubmitting = true) }
+            _authState.update { it.copy(isSubmitting = true, feedbackTitle = null, feedbackMessage = null) }
             val verification = if (current.otpVerified) ScreenUiState.Success(true)
                 else authContract.verifyOtpCode(targetEmail, current.otpCode)
 
@@ -785,6 +901,13 @@ class ParentSessionViewModel(
                         }
                     }
                 }
+                is ScreenUiState.NoInternet -> _authState.update {
+                    it.copy(
+                        isSubmitting = false,
+                        feedbackTitle = "لا يوجد اتصال بالإنترنت",
+                        feedbackMessage = "تحقق من اتصالك بالشبكة ثم أعد المحاولة.",
+                    )
+                }
                 is ScreenUiState.DataUnavailable -> _authState.update {
                     it.copy(isSubmitting = false, feedbackTitle = verification.title, feedbackMessage = verification.description)
                 }
@@ -792,7 +915,11 @@ class ParentSessionViewModel(
                     it.copy(isSubmitting = false, feedbackTitle = verification.title, feedbackMessage = verification.description)
                 }
                 else -> _authState.update {
-                    it.copy(isSubmitting = false, feedbackTitle = "تعذر التحقق", feedbackMessage = "الرمز غير صحيح أو منتهي الصلاحية. اطلب رمزًا جديدًا وحاول مرة أخرى.")
+                    it.copy(
+                        isSubmitting = false,
+                        feedbackTitle = "تعذر التحقق",
+                        feedbackMessage = MadarCodeConfig.DEFAULT_OTP_ERROR_MESSAGE,
+                    )
                 }
             }
         }

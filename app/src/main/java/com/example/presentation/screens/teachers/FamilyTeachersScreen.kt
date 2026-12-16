@@ -4,18 +4,29 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
@@ -35,14 +46,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.components.MadarAvatar
 import com.example.core.components.MadarCard
 import com.example.core.components.MadarEmptyState
 import com.example.core.components.MadarScreenStateView
+import com.example.core.components.madarBringIntoViewOnFocus
+import com.example.core.components.rememberIsImeVisible
+import com.example.core.designsystem.MadarSizes
 import com.example.domain.model.ScreenUiState
 import com.example.domain.model.TeacherLink
 import com.example.presentation.state.ParentDashboardUiState
@@ -63,6 +79,8 @@ fun FamilyTeachersScreen(
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedChildId by rememberSaveable { mutableStateOf<String?>(null) }
+    val focusManager = LocalFocusManager.current
+    val isImeVisible by rememberIsImeVisible()
 
     val children = (uiState.children as? ScreenUiState.Success)?.data.orEmpty()
     val childrenById = children.associateBy { it.id }
@@ -73,6 +91,8 @@ fun FamilyTeachersScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.systemBars)
+            .imePadding()
             .testTag("family_teachers_screen"),
     ) {
         Row(
@@ -111,39 +131,59 @@ fun FamilyTeachersScreen(
             }
         }
 
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .weight(1f),
         ) {
-            Text(
-                text = "كل المدرسين المرتبطين بأبنائك في مكان واحد",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.SemiBold,
-            )
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("family_teachers_search"),
-                singleLine = true,
-                placeholder = {
-                    Text("ابحث باسم المدرس أو المادة أو الابن")
-                },
-                leadingIcon = {
-                    Icon(Icons.Rounded.Search, contentDescription = null)
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "مسح البحث")
-                        }
-                    }
-                },
-            )
+            val headerMaxHeight = if (isImeVisible) {
+                (maxHeight * 0.72f).coerceIn(minOf(120.dp, maxHeight), maxHeight)
+            } else {
+                maxHeight
+            }
+            Column(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = headerMaxHeight)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "كل المدرسين المرتبطين بأبنائك في مكان واحد",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .madarBringIntoViewOnFocus()
+                            .testTag("family_teachers_search"),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                        placeholder = {
+                            Text(
+                                text = "ابحث باسم المدرس أو المادة أو الابن",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Search, contentDescription = null)
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "مسح البحث")
+                                }
+                            }
+                        },
+                    )
             if (children.size > 1) {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -153,16 +193,34 @@ fun FamilyTeachersScreen(
                         FilterChip(
                             selected = selectedChildId == null,
                             onClick = { selectedChildId = null },
-                            label = { Text("كل الأبناء") },
-                            modifier = Modifier.testTag("family_teacher_filter_all"),
+                            label = {
+                                Text(
+                                    text = "كل الأبناء",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = MadarSizes.chipMinHeight)
+                                .testTag("family_teacher_filter_all"),
                         )
                     }
                     items(children, key = { it.id }) { child ->
                         FilterChip(
                             selected = selectedChildId == child.id,
                             onClick = { selectedChildId = child.id },
-                            label = { Text(child.fullName) },
-                            modifier = Modifier.testTag("family_teacher_filter_${child.id}"),
+                            label = {
+                                Text(
+                                    text = child.fullName,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = MadarSizes.chipMinHeight)
+                                .testTag("family_teacher_filter_${child.id}"),
                         )
                     }
                 }
@@ -247,7 +305,7 @@ fun FamilyTeachersScreen(
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = MaterialTheme.colorScheme.onSurface,
                                                 fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
+                                                maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             Text(
@@ -295,6 +353,8 @@ fun FamilyTeachersScreen(
                         }
                     }
                 }
+            }
+        }
             }
         }
     }

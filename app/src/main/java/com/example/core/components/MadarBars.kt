@@ -1,33 +1,36 @@
 package com.example.core.components
 
-import androidx.compose.foundation.border
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.FamilyRestroom
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
-import androidx.compose.material.icons.rounded.FamilyRestroom
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
@@ -40,18 +43,26 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.designsystem.MadarRadius
+import com.example.core.designsystem.MadarSizes
 import com.example.core.designsystem.MadarThemeTokens
 
 enum class MadarBottomTab(
@@ -62,12 +73,10 @@ enum class MadarBottomTab(
     val testTag: String,
 ) {
     HOME("home", "الرئيسية", Icons.Rounded.Home, Icons.Outlined.Home, "nav_tab_home"),
-    CHILDREN("children", "الأبناء", Icons.Rounded.FamilyRestroom, Icons.Outlined.FamilyRestroom, "nav_tab_children"),
-    SCHEDULE("schedule", "الجدول", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth, "nav_tab_schedule"),
-    NOTIFICATIONS("notifications", "الإشعارات", Icons.Rounded.Notifications, Icons.Outlined.Notifications, "nav_tab_notifications"),
-    // Keep family messaging as a first-class destination in the merged release navigation.
-    MESSAGES("messaging", "الرسائل", Icons.Rounded.ChatBubbleOutline, Icons.Outlined.ChatBubbleOutline, "nav_tab_messages"),
-    ACCOUNT("account", "حسابي", Icons.Rounded.Person, Icons.Outlined.Person, "nav_tab_account"),
+    CHILDREN("children", "الأبناء", Icons.Rounded.Group, Icons.Outlined.Group, "nav_tab_children"),
+    MESSAGING("messaging", "التواصل", Icons.Rounded.ChatBubbleOutline, Icons.Outlined.ChatBubbleOutline, "nav_tab_messages"),
+    SCHEDULE("schedule", "الجدول", Icons.Rounded.CalendarToday, Icons.Outlined.CalendarToday, "nav_tab_schedule"),
+    ACCOUNT("account", "حسابي", Icons.Rounded.Person, Icons.Outlined.PersonOutline, "nav_tab_account"),
 }
 
 enum class StudentBottomTab(
@@ -79,11 +88,10 @@ enum class StudentBottomTab(
 ) {
     HOME("student_home", "الرئيسية", Icons.Rounded.Home, Icons.Outlined.Home, "student_nav_home"),
     TEACHERS("student_teachers", "مدرسوني", Icons.Rounded.School, Icons.Outlined.School, "student_nav_teachers"),
-    SCHEDULE("student_schedule", "الجدول", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth, "student_nav_schedule"),
+    SCHEDULE("student_schedule", "الجدول", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarToday, "student_nav_schedule"),
     NOTIFICATIONS("student_notifications", "الإشعارات", Icons.Rounded.Notifications, Icons.Outlined.Notifications, "student_nav_notifications"),
-    // Students keep their own messaging destination, separate from the parent conversation list.
     MESSAGES("student_messaging", "الرسائل", Icons.Rounded.ChatBubbleOutline, Icons.Outlined.ChatBubbleOutline, "student_nav_messages"),
-    ACCOUNT("student_account", "حسابي", Icons.Rounded.Person, Icons.Outlined.Person, "student_nav_account"),
+    ACCOUNT("student_account", "حسابي", Icons.Rounded.Person, Icons.Outlined.PersonOutline, "student_nav_account"),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -94,9 +102,18 @@ fun MadarTopBar(
     showBack: Boolean = false,
     onBackClick: () -> Unit = {},
     centered: Boolean = false,
+    showDivider: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val ext = MadarThemeTokens.colors
+    val spacing = MadarThemeTokens.spacing
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val hasSubtitle = !subtitle.isNullOrBlank()
+    val expandedHeight = if (hasSubtitle) {
+        maxOf(MadarSizes.topBarMinHeight, 56.dp * fontScale)
+    } else {
+        maxOf(MadarSizes.topBarMinHeight, 48.dp * fontScale)
+    }
     val colors = TopAppBarDefaults.topAppBarColors(
         containerColor = MaterialTheme.colorScheme.background,
         titleContentColor = ext.navyHeading,
@@ -121,11 +138,12 @@ fun MadarTopBar(
     Column {
         if (centered) {
             CenterAlignedTopAppBar(
+                expandedHeight = expandedHeight,
                 title = {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
@@ -135,17 +153,18 @@ fun MadarTopBar(
             )
         } else {
             TopAppBar(
+                expandedHeight = expandedHeight,
                 title = {
                     Column {
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
+                            maxLines = if (hasSubtitle) 1 else 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (!subtitle.isNullOrBlank()) {
+                        if (hasSubtitle) {
                             Text(
-                                text = subtitle,
+                                text = subtitle.orEmpty(),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -159,22 +178,23 @@ fun MadarTopBar(
                 colors = colors,
             )
         }
-        HorizontalDivider(thickness = 1.dp, color = ext.hairline)
+        if (showDivider) {
+            HorizontalDivider(thickness = spacing.hairlineThickness, color = ext.hairline)
+        }
     }
 }
 
 @Composable
 fun MadarBottomBar(
-    currentTab: MadarBottomTab,
-    unreadNotificationsCount: Int,
+    currentTab: MadarBottomTab?,
+    unreadNotificationsCount: Int = 0,
     onTabSelected: (MadarBottomTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val ext = MadarThemeTokens.colors
     NavigationBarContainer(
         modifier = modifier,
         testTag = "parent_bottom_bar",
-    ) {
+    ) { isCompact ->
         MadarBottomTab.entries.forEach { tab ->
             MadarNavigationItem(
                 label = tab.label,
@@ -182,10 +202,12 @@ fun MadarBottomBar(
                 selected = tab == currentTab,
                 selectedIcon = tab.selectedIcon,
                 unselectedIcon = tab.unselectedIcon,
-                unreadCount = if (tab == MadarBottomTab.NOTIFICATIONS) unreadNotificationsCount else 0,
+                unreadCount = 0,
                 selectedColor = MaterialTheme.colorScheme.primary,
                 indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                useLegacy3DIcon = false,
                 iconTone = MadarBadgeTone.NAVY,
+                isCompact = isCompact,
                 onClick = { onTabSelected(tab) },
             )
         }
@@ -202,7 +224,7 @@ fun StudentBottomBar(
     NavigationBarContainer(
         modifier = modifier,
         testTag = "student_bottom_bar",
-    ) {
+    ) { isCompact ->
         StudentBottomTab.entries.forEach { tab ->
             MadarNavigationItem(
                 label = tab.label,
@@ -213,7 +235,9 @@ fun StudentBottomBar(
                 unreadCount = if (tab == StudentBottomTab.NOTIFICATIONS) unreadNotificationsCount else 0,
                 selectedColor = MaterialTheme.colorScheme.secondary,
                 indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                useLegacy3DIcon = true,
                 iconTone = MadarBadgeTone.POSITIVE,
+                isCompact = isCompact || true,
                 onClick = { onTabSelected(tab) },
             )
         }
@@ -224,21 +248,37 @@ fun StudentBottomBar(
 private fun NavigationBarContainer(
     modifier: Modifier,
     testTag: String,
-    content: @Composable RowScope.() -> Unit,
+    content: @Composable RowScope.(isCompact: Boolean) -> Unit,
 ) {
     val ext = MadarThemeTokens.colors
-    Column(modifier = modifier.testTag(testTag)) {
-        HorizontalDivider(thickness = 1.dp, color = ext.hairline)
-        NavigationBar(
-            modifier = Modifier
-                .padding(horizontal = 10.dp, vertical = 6.dp)
-                .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomStart = 18.dp, bottomEnd = 18.dp))
-                .border(1.dp, ext.hairline, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomStart = 18.dp, bottomEnd = 18.dp)),
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 5.dp,
-            windowInsets = WindowInsets.navigationBars,
-            content = content,
-        )
+    val spacing = MadarThemeTokens.spacing
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(testTag),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(thickness = spacing.hairlineThickness, color = ext.hairline)
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars),
+            ) {
+                val isCompact = maxWidth < MadarSizes.compactWidthBreakpoint
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = MadarSizes.bottomBarMinHeight)
+                        .padding(horizontal = spacing.space4, vertical = spacing.space4),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
+                ) {
+                    content(isCompact)
+                }
+            }
+        }
     }
 }
 
@@ -250,17 +290,22 @@ private fun RowScope.MadarNavigationItem(
     selectedIcon: ImageVector,
     unselectedIcon: ImageVector,
     unreadCount: Int,
-    selectedColor: androidx.compose.ui.graphics.Color,
-    indicatorColor: androidx.compose.ui.graphics.Color,
+    selectedColor: Color,
+    indicatorColor: Color,
+    useLegacy3DIcon: Boolean,
     iconTone: MadarBadgeTone,
+    isCompact: Boolean,
     onClick: () -> Unit,
 ) {
+    val spacing = MadarThemeTokens.spacing
+    val pillHorizontalPadding = if (isCompact) spacing.space8 else spacing.space12
     Column(
         modifier = Modifier
             .weight(1f)
-            .heightIn(min = 64.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .heightIn(min = MadarSizes.bottomBarItemMinHeight)
+            .clip(RoundedCornerShape(MadarRadius.navPill))
             .clickable(role = Role.Tab, onClick = onClick)
+            .padding(horizontal = spacing.space4 / 2, vertical = spacing.space4)
             .testTag(testTag)
             .semantics { this.selected = selected },
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -269,23 +314,24 @@ private fun RowScope.MadarNavigationItem(
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
-                .background(if (selected) indicatorColor else androidx.compose.ui.graphics.Color.Transparent)
-                .padding(horizontal = 14.dp, vertical = 4.dp),
+                .background(if (selected) indicatorColor else Color.Transparent)
+                .padding(horizontal = pillHorizontalPadding, vertical = spacing.space4),
             contentAlignment = Alignment.Center,
         ) {
             val icon: @Composable () -> Unit = {
-                if (selected) {
+                if (selected && useLegacy3DIcon) {
                     Madar3DIcon(
                         imageVector = selectedIcon,
-                        size = 30.dp,
+                        size = if (isCompact) MadarSizes.icon2xl else MadarSizes.iconHero,
                         tone = iconTone,
                         contentDescription = label,
                     )
                 } else {
                     Icon(
-                        imageVector = unselectedIcon,
+                        imageVector = if (selected) selectedIcon else unselectedIcon,
                         contentDescription = label,
-                        modifier = Modifier.size(23.dp),
+                        tint = if (selected) selectedColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(MadarSizes.iconXl),
                     )
                 }
             }
@@ -299,6 +345,8 @@ private fun RowScope.MadarNavigationItem(
                             Text(
                                 text = if (unreadCount > 9) "9+" else unreadCount.toString(),
                                 style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     },
@@ -309,11 +357,14 @@ private fun RowScope.MadarNavigationItem(
                 icon()
             }
         }
+        Spacer(Modifier.height(spacing.space4 / 2))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = if (isCompact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) selectedColor else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
         )
     }

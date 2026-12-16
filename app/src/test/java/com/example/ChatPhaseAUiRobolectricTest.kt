@@ -1,8 +1,10 @@
 package com.example
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
@@ -218,7 +220,7 @@ class ChatPhaseAUiRobolectricTest {
         scrollToMessage("msg-file-3")
         composeRule.onNodeWithTag("chat_attachment_msg-file-3").performTouchInput { longClick() }
         composeRule.onNodeWithTag("chat_reaction_bar").assertIsDisplayed()
-        composeRule.onNodeWithTag("chat_reaction_overlay").performClick()
+        composeRule.onNodeWithTag("chat_reaction_overlay").performTouchInput { click(Offset(8f, 8f)) }
         composeRule.onAllNodesWithTag("chat_reaction_bar").assertCountEquals(0)
 
         // 3) Long press directly on Audio player attachment opens bar; system Back dismisses without closing screen.

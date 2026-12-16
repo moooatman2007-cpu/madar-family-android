@@ -475,4 +475,77 @@ class MadarViewModelUnitTest {
         sessionVm.toggleDarkTheme(true)
         assertEquals("child_sara", sessionVm.sessionState.value.selectedChildId)
     }
+
+    @Test
+    fun `parent signIn handles NoInternet, NoPermission, unactivated account, wrong credentials, and Success`() = runTest {
+        var nextResult: ScreenUiState<ParentAccount> = ScreenUiState.NoInternet()
+        val fakeAuth = object : AuthContract {
+            override suspend fun signIn(identifier: String, password: String): ScreenUiState<ParentAccount> = nextResult
+            override suspend fun signInStudent(identifier: String, password: String): ScreenUiState<VerifiedAccountSession> =
+                ScreenUiState.DataUnavailable("unused", "unused")
+            override suspend fun registerParent(fullName: String, email: String, phone: String, password: String): ScreenUiState<ParentAccount> =
+                ScreenUiState.DataUnavailable("unused", "unused")
+            override suspend fun requestPasswordReset(identifier: String): ScreenUiState<String> =
+                ScreenUiState.DataUnavailable("unused", "unused")
+            override suspend fun resendOtpCode(email: String): ScreenUiState<String> =
+                ScreenUiState.Success("unused")
+            override suspend fun verifyOtpCode(email: String, code: String): ScreenUiState<Boolean> =
+                ScreenUiState.Success(true)
+        }
+
+        val vm = ParentSessionViewModel(authContract = fakeAuth)
+        vm.updateAuthField(identifier = "parent@example.com", password = "secret123")
+
+        vm.submitSignIn()
+        advanceUntilIdle()
+        assertEquals("لا يوجد اتصال بالإنترنت", vm.authState.value.feedbackTitle)
+        assertFalse(vm.sessionState.value.isAuthenticatedOrPreview)
+        assertFalse(vm.authState.value.isSubmitting)
+
+        nextResult = ScreenUiState.NoPermission(
+            permissionName = "حساب ولي أمر",
+            description = "هذا الحساب غير مسجل كولي أمر.",
+        )
+        vm.submitSignIn()
+        advanceUntilIdle()
+        assertEquals("حساب ولي أمر", vm.authState.value.feedbackTitle)
+        assertEquals("هذا الحساب غير مسجل كولي أمر.", vm.authState.value.feedbackMessage)
+        assertFalse(vm.sessionState.value.isAuthenticatedOrPreview)
+
+        nextResult = com.example.data.remote.MadarErrorMapper.mapException(
+            RuntimeException("Email not confirmed (email_not_confirmed)"),
+            "تعذر تسجيل الدخول",
+        )
+        vm.submitSignIn()
+        advanceUntilIdle()
+        assertEquals("الحساب غير مفعّل", vm.authState.value.feedbackTitle)
+        assertFalse(vm.sessionState.value.isAuthenticatedOrPreview)
+
+        nextResult = com.example.data.remote.MadarErrorMapper.mapException(
+            RuntimeException("Invalid login credentials"),
+            "تعذر تسجيل الدخول",
+        )
+        vm.submitSignIn()
+        advanceUntilIdle()
+        assertEquals("بيانات الدخول غير صحيحة", vm.authState.value.feedbackTitle)
+        assertFalse(vm.sessionState.value.isAuthenticatedOrPreview)
+
+        nextResult = ScreenUiState.Success(
+            ParentAccount(
+                id = "parent-uuid-1",
+                fullName = "أحمد محمد",
+                email = "parent@example.com",
+                phone = "0500000000",
+                roleLabel = "ولي أمر موثق",
+                isPreviewMode = false,
+            ),
+        )
+        vm.submitSignIn()
+        advanceUntilIdle()
+        assertTrue(vm.sessionState.value.isAuthenticatedOrPreview)
+        assertEquals("parent-uuid-1", vm.sessionState.value.verifiedSession?.userId)
+        assertEquals(com.example.domain.model.AccountRole.PARENT, vm.sessionState.value.activeRole)
+        assertEquals("", vm.authState.value.password)
+        assertEquals(null, vm.authState.value.feedbackMessage)
+    }
 }

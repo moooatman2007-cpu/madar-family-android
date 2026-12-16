@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -52,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.MadarEditorialText
+import com.example.core.designsystem.MadarSizes
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.core.designsystem.madarPressScale
 import com.example.domain.model.ChildStudent
@@ -66,7 +69,7 @@ fun MadarCard(
     onClick: (() -> Unit)? = null,
     isSelected: Boolean = false,
     accentStripColor: Color? = null,
-    shape: Shape = MadarThemeTokens.shapes.card,
+    shape: Shape = MadarThemeTokens.shapes.editorialCard,
     containerColor: Color? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -74,7 +77,7 @@ fun MadarCard(
     val interactionSource = remember { MutableInteractionSource() }
     val borderColor = when {
         isSelected -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.outlineVariant
+        else -> ext.hairline
     }
     val resolvedContainer = containerColor ?: when {
         isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (ext.isDark) 0.35f else 0.55f)
@@ -187,7 +190,7 @@ fun MadarStatCard(
                 text = title,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
@@ -212,12 +215,13 @@ fun MadarStatCard(
             text = subtitle,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MadarStudentCard(
     student: ChildStudent,
@@ -268,7 +272,7 @@ fun MadarStudentCard(
                             text = student.fullName,
                             style = MaterialTheme.typography.titleSmall,
                             color = if (isSelected) MaterialTheme.colorScheme.onPrimary else ext.navyHeading,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
@@ -288,13 +292,16 @@ fun MadarStudentCard(
                 Spacer(Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = "${student.teachersCount} مدرسين",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                     Surface(
                         color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f) else ext.linenSurface,
@@ -306,6 +313,8 @@ fun MadarStudentCard(
                             color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -341,7 +350,7 @@ fun MadarStudentCard(
                         text = student.fullName,
                         style = MaterialTheme.typography.titleMedium,
                         color = ext.navyHeading,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
@@ -352,7 +361,7 @@ fun MadarStudentCard(
                     text = "${student.gradeLevel} • ${student.schoolName}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -365,9 +374,10 @@ fun MadarStudentCard(
 
         Spacer(Modifier.height(12.dp))
 
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             MadarBadge(
                 text = "${student.teachersCount} مدرسين",
@@ -400,37 +410,39 @@ fun MadarTeacherCard(
     modifier: Modifier = Modifier,
 ) {
     val ext = MadarThemeTokens.colors
-    val accent = ext.teacherAccentAt(teacher.accentIndex)
 
     MadarCard(
         modifier = modifier.testTag("teacher_card_${teacher.id}"),
         onClick = onClick,
-        accentStripColor = accent,
+        shape = RoundedCornerShape(22.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            MadarAvatar(
+            Avatar(
                 name = teacher.teacherName,
                 accentIndex = teacher.accentIndex,
-                size = 46.dp,
+                size = 48.dp,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                borderColor = Color.Transparent,
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "${teacher.subjectName} • ${teacher.groupName}",
+                    text = "${teacher.subjectName} · ${teacher.groupName}",
                     style = MaterialTheme.typography.labelMedium,
-                    color = accent,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = teacher.teacherName,
                     style = MaterialTheme.typography.titleMedium,
                     color = ext.navyHeading,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -448,46 +460,45 @@ fun MadarTeacherCard(
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
         Surface(
-            color = ext.linenSurface,
-            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.background,
+            shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Schedule,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(15.dp),
-                    )
+                Icon(
+                    imageVector = Icons.Rounded.Schedule,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = "الحصة القادمة: ${teacher.nextSessionLabel}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "آخر تحديث: ${teacher.lastUpdateLabel}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text(
-                    text = "آخر تحديث: ${teacher.lastUpdateLabel}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MadarNotificationItem(
     notification: NotificationItem,
@@ -519,21 +530,22 @@ fun MadarNotificationItem(
         ) {
             Madar3DIcon(
                 imageVector = icon,
-                size = 40.dp,
+                size = MadarSizes.avatarMd,
                 tone = tone,
                 contentDescription = notification.type.labelAr,
             )
             Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     MadarBadge(text = notification.type.labelAr, tone = tone)
                     MadarBadge(text = notification.studentName, tone = MadarBadgeTone.NEUTRAL)
                     if (!notification.isRead) {
                         Box(
                             modifier = Modifier
-                                .size(7.dp)
+                                .align(Alignment.CenterVertically)
+                                .size(MadarSizes.dotSm)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.primary),
                         )

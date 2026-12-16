@@ -5,12 +5,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,6 +61,7 @@ import com.example.domain.model.HomeworkTask
 import com.example.domain.model.ScreenUiState
 import com.example.presentation.state.ParentDashboardUiState
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeworkScreen(
     uiState: ParentDashboardUiState,
@@ -91,7 +96,9 @@ fun HomeworkScreen(
             emptyVisual = MadarEmptyVisual.HOMEWORK,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding(),
         ) { tasks ->
             val urgentCount = tasks.count { it.status == HomeworkStatus.TODAY || it.status == HomeworkStatus.OVERDUE }
             val completedCount = tasks.count { it.status == HomeworkStatus.COMPLETED }
@@ -137,7 +144,7 @@ fun HomeworkScreen(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
@@ -219,19 +226,15 @@ fun HomeworkScreen(
                             accentStripColor = accent,
                             modifier = Modifier.testTag("homework_card_${task.id}"),
                         ) {
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
+                                MadarBadge(text = task.status.labelAr, tone = tone, showDot = true)
+                                MadarBadge(text = task.studentName, tone = MadarBadgeTone.NEUTRAL)
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    MadarBadge(text = task.status.labelAr, tone = tone, showDot = true)
-                                    MadarBadge(text = task.studentName, tone = MadarBadgeTone.NEUTRAL)
-                                }
-                                Row(
+                                    modifier = Modifier.align(Alignment.CenterVertically),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
@@ -245,6 +248,9 @@ fun HomeworkScreen(
                                         text = task.dueDateLabel,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
@@ -269,7 +275,7 @@ fun HomeworkScreen(
                                     text = "${task.subjectName} • ${task.teacherName}",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = accent,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }

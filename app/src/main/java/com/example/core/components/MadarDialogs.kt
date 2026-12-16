@@ -10,7 +10,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -45,21 +46,26 @@ fun MadarInfoDialog(
                         .height(4.dp)
                         .background(MaterialTheme.colorScheme.primary),
                 )
-                Column(modifier = Modifier.padding(24.dp)) {
+                val spacing = MadarThemeTokens.spacing
+                Column(
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(spacing.space24),
+                ) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleLarge,
                         color = ext.navyHeading,
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(spacing.space8))
                     HorizontalDivider(color = ext.hairline)
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(spacing.space12))
                     Text(
                         text = message,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(spacing.space24))
                     MadarPrimaryButton(
                         text = confirmLabel,
                         onClick = onDismiss,
@@ -96,24 +102,29 @@ fun MadarConfirmDialog(
                         .height(4.dp)
                         .background(MaterialTheme.colorScheme.error),
                 )
-                Column(modifier = Modifier.padding(24.dp)) {
+                val spacing = MadarThemeTokens.spacing
+                Column(
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(spacing.space24),
+                ) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleLarge,
                         color = ext.navyHeading,
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(spacing.space8))
                     HorizontalDivider(color = ext.hairline)
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(spacing.space12))
                     Text(
                         text = message,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(spacing.space24))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.space8),
                     ) {
                         MadarOutlinedButton(
                             text = dismissLabel,

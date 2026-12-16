@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -25,9 +26,6 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +36,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.components.AppSegmentedTabItem
+import com.example.core.components.AppSegmentedTabs
 import com.example.core.components.MadarBadge
 import com.example.core.components.MadarBadgeTone
 import com.example.core.components.MadarCard
@@ -46,8 +46,9 @@ import com.example.core.components.MadarEmptyState
 import com.example.core.components.MadarFilterChips
 import com.example.core.components.MadarScreenStateView
 import com.example.core.components.MadarSectionHeader
-import com.example.core.components.MadarTopBar
 import com.example.core.designsystem.MadarEditorialText
+import com.example.core.designsystem.MadarSizes
+import com.example.core.designsystem.MadarTextScale
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.domain.model.ScheduleSession
 import com.example.domain.model.ScreenUiState
@@ -80,62 +81,66 @@ fun ScheduleScreen(
     Scaffold(
         modifier = modifier.testTag("schedule_screen"),
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            MadarTopBar(
-                title = "الجدول الدراسي",
-                subtitle = "جميع الحصص مع تمييز بصري لكل مدرس",
-            )
-        },
     ) { padding ->
-        MadarScreenStateView(
-            state = uiState.weeklySchedule,
-            onRetry = onRetry,
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-        ) { sessions ->
-            val filtered = sessions.filter { s ->
-                val studentOk = uiState.scheduleStudentFilterId == null || s.studentId == uiState.scheduleStudentFilterId
-                val teacherOk = uiState.scheduleTeacherFilterId == null || s.teacherId == uiState.scheduleTeacherFilterId
-                val dayOk = uiState.scheduleWeeklyMode || s.dayOfWeekIndex == uiState.scheduleDayIndex
-                studentOk && teacherOk && dayOk
-            }
-
-            val studentOptions = buildList {
-                add(MadarChipOption<String?>(null, "كل الأبناء"))
-                children.forEach { add(MadarChipOption(it.id, it.fullName)) }
-            }
-            val teacherOptions = buildList {
-                add(MadarChipOption<String?>(null, "كل المدرسين"))
-                availableTeachers.forEach { t ->
-                    add(MadarChipOption(t.id, "${t.subjectName} • ${t.teacherName}", accentColor = ext.teacherAccentAt(t.accentIndex)))
-                }
-            }
-
-            LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
             ) {
-                item(key = "sch_mode_toggle") {
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        SegmentedButton(
-                            selected = uiState.scheduleWeeklyMode,
-                            onClick = { onSetWeeklyMode(true) },
-                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                            modifier = Modifier.testTag("schedule_mode_weekly"),
-                        ) {
-                            Text("عرض أسبوعي", style = MaterialTheme.typography.labelLarge)
-                        }
-                        SegmentedButton(
-                            selected = !uiState.scheduleWeeklyMode,
-                            onClick = { onSetWeeklyMode(false) },
-                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                            modifier = Modifier.testTag("schedule_mode_daily"),
-                        ) {
-                            Text("عرض يومي", style = MaterialTheme.typography.labelLarge)
-                        }
+                Text(
+                    text = "الجدول الدراسي",
+                    style = MadarTextScale.Display,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = "جميع الحصص الأسبوعية مع تفاصيل المكان والموعد",
+                    style = MadarTextScale.Caption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            MadarScreenStateView(
+                state = uiState.weeklySchedule,
+                onRetry = onRetry,
+                modifier = Modifier.fillMaxSize(),
+            ) { sessions ->
+                val filtered = sessions.filter { s ->
+                    val studentOk = uiState.scheduleStudentFilterId == null || s.studentId == uiState.scheduleStudentFilterId
+                    val teacherOk = uiState.scheduleTeacherFilterId == null || s.teacherId == uiState.scheduleTeacherFilterId
+                    val dayOk = uiState.scheduleWeeklyMode || s.dayOfWeekIndex == uiState.scheduleDayIndex
+                    studentOk && teacherOk && dayOk
+                }
+
+                val studentOptions = buildList {
+                    add(MadarChipOption<String?>(null, "كل الأبناء"))
+                    children.forEach { add(MadarChipOption(it.id, it.fullName)) }
+                }
+                val teacherOptions = buildList {
+                    add(MadarChipOption<String?>(null, "كل المدرسين"))
+                    availableTeachers.forEach { t ->
+                        add(MadarChipOption(t.id, "${t.subjectName} • ${t.teacherName}", accentColor = ext.teacherAccentAt(t.accentIndex)))
                     }
                 }
+
+                LazyColumn(
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item(key = "sch_mode_toggle") {
+                        AppSegmentedTabs(
+                            tabs = listOf(
+                                AppSegmentedTabItem(label = "عرض أسبوعي", testTag = "schedule_mode_weekly"),
+                                AppSegmentedTabItem(label = "عرض يومي", testTag = "schedule_mode_daily"),
+                            ),
+                            selectedIndex = if (uiState.scheduleWeeklyMode) 0 else 1,
+                            onTabSelected = { idx -> onSetWeeklyMode(idx == 0) },
+                        )
+                    }
 
                 if (!uiState.scheduleWeeklyMode) {
                     item(key = "sch_day_picker") {
@@ -194,6 +199,7 @@ fun ScheduleScreen(
         }
     }
 }
+}
 
 @Composable
 private fun ScheduleSessionTimelineRow(
@@ -212,10 +218,13 @@ private fun ScheduleSessionTimelineRow(
         // Editorial Time Column
         Surface(
             color = ext.linenSurface,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(16.dp),
             border = BorderStroke(1.dp, ext.hairline),
             modifier = Modifier
-                .width(78.dp)
+                .widthIn(
+                    min = MadarSizes.scheduleTimeColumnMinWidth,
+                    max = MadarSizes.scheduleTimeColumnMaxWidth,
+                )
                 .fillMaxHeight(),
         ) {
             Column(
@@ -226,22 +235,26 @@ private fun ScheduleSessionTimelineRow(
                 Text(
                     text = session.startTime,
                     style = MadarEditorialText.editorialIndex,
-                    color = accent,
+                    color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Box(
                     modifier = Modifier
                         .padding(vertical = 4.dp)
                         .width(1.dp)
                         .height(14.dp)
-                        .background(accent.copy(alpha = 0.45f)),
+                        .background(ext.goldAccent.copy(alpha = 0.6f)),
                 )
                 Text(
                     text = session.endTime,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -249,15 +262,18 @@ private fun ScheduleSessionTimelineRow(
         // Session Detail Card
         MadarCard(
             onClick = onClick,
-            accentStripColor = accent,
+            shape = RoundedCornerShape(20.dp),
+            accentStripColor = null,
             modifier = Modifier.weight(1f),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MadarBadge(text = session.studentName, tone = MadarBadgeTone.NAVY)
+                Box(modifier = Modifier.weight(1f)) {
+                    MadarBadge(text = session.studentName, tone = MadarBadgeTone.POSITIVE)
+                }
                 Box(
                     modifier = Modifier
                         .size(8.dp)
@@ -270,7 +286,7 @@ private fun ScheduleSessionTimelineRow(
                 text = "${session.subjectName} • ${session.teacherName}",
                 style = MaterialTheme.typography.titleMedium,
                 color = ext.navyHeading,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(4.dp))
@@ -283,7 +299,7 @@ private fun ScheduleSessionTimelineRow(
                     text = session.locationOrLink,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

@@ -81,7 +81,7 @@ class MadarParentUiRobolectricTest {
         assertEquals(0, composeRule.onAllNodesWithTag("family_learning_pulse").fetchSemanticsNodes().size)
         assertEquals(0, composeRule.onAllNodesWithText("01 •", substring = true).fetchSemanticsNodes().size)
 
-        composeRule.onNodeWithTag("nav_tab_notifications").performClick()
+        composeRule.onNodeWithTag("home_notifications_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("notif_tab_family_activity").performClick()
         composeRule.waitForIdle()
@@ -107,7 +107,7 @@ class MadarParentUiRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("nav_tab_notifications").performClick()
+        composeRule.onNodeWithTag("home_notifications_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("notif_tab_family_activity").performClick()
         composeRule.waitForIdle()
@@ -199,16 +199,22 @@ class MadarParentUiRobolectricTest {
                 )
             }
         }
+        composeRule.mainClock.advanceTimeBy(400)
         composeRule.waitForIdle()
 
         assertEquals(0, composeRule.onAllNodesWithTag("home_children_row").fetchSemanticsNodes().size)
         assertEquals(0, composeRule.onAllNodesWithTag("student_card_child_only").fetchSemanticsNodes().size)
         composeRule.onNodeWithTag("home_today_card").assertIsDisplayed()
-        assertEquals(true, composeRule.onAllNodesWithText("كل حاجة تمام").fetchSemanticsNodes().isNotEmpty())
+        assertEquals(
+            true,
+            composeRule.onAllNodesWithText("حضر حصته النهارده", substring = true).fetchSemanticsNodes().isNotEmpty(),
+        )
+        composeRule.onNodeWithTag("home_dashboard_screen")
+            .performScrollToNode(hasTestTag("qa_exams"))
         composeRule.onNodeWithTag("qa_attendance").assertIsDisplayed()
         composeRule.onNodeWithTag("qa_homework").assertIsDisplayed()
         composeRule.onNodeWithTag("qa_exams").assertIsDisplayed()
-        composeRule.onNodeWithTag("qa_payments").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("qa_payments").fetchSemanticsNodes().size)
     }
 
     @Test
@@ -359,7 +365,7 @@ class MadarParentUiRobolectricTest {
     }
 
     @Test
-    fun `bottom navigation switches between home, children, messaging, schedule, notifications, and avatar opens account`() {
+    fun `bottom navigation switches between home, children, messaging, schedule, account, and bell opens notifications`() {
         composeRule.setContent {
             MadarAppRoot(
                 sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
@@ -368,24 +374,24 @@ class MadarParentUiRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Verify all 5 bottom tabs exist and Account is NOT in the bottom bar
+        // Verify all 5 bottom tabs exist and Notifications is NOT in the bottom bar
         composeRule.onNodeWithTag("nav_tab_home").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_tab_children").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_tab_messages").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_tab_schedule").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav_tab_notifications").assertIsDisplayed()
-        assertEquals(0, composeRule.onAllNodesWithTag("nav_tab_account").fetchSemanticsNodes().size)
+        composeRule.onNodeWithTag("nav_tab_account").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("nav_tab_notifications").fetchSemanticsNodes().size)
 
-        // Verify RTL horizontal ordering (HOME is on the right-most / Start edge, NOTIFICATIONS on the left-most / End edge)
+        // Verify RTL horizontal ordering (HOME on right-most Start edge, ACCOUNT on left-most End edge)
         val homeBounds = composeRule.onNodeWithTag("nav_tab_home").getUnclippedBoundsInRoot()
         val childrenBounds = composeRule.onNodeWithTag("nav_tab_children").getUnclippedBoundsInRoot()
         val msgBounds = composeRule.onNodeWithTag("nav_tab_messages").getUnclippedBoundsInRoot()
         val schedBounds = composeRule.onNodeWithTag("nav_tab_schedule").getUnclippedBoundsInRoot()
-        val notifBounds = composeRule.onNodeWithTag("nav_tab_notifications").getUnclippedBoundsInRoot()
+        val accountBounds = composeRule.onNodeWithTag("nav_tab_account").getUnclippedBoundsInRoot()
         assertTrue(homeBounds.left > childrenBounds.left)
         assertTrue(childrenBounds.left > msgBounds.left)
         assertTrue(msgBounds.left > schedBounds.left)
-        assertTrue(schedBounds.left > notifBounds.left)
+        assertTrue(schedBounds.left > accountBounds.left)
 
         composeRule.onNodeWithTag("nav_tab_children").performClick()
         composeRule.waitForIdle()
@@ -399,15 +405,23 @@ class MadarParentUiRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("schedule_screen").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("nav_tab_notifications").performClick()
+        composeRule.onNodeWithTag("nav_tab_account").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("notifications_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("account_settings_screen").assertIsDisplayed()
 
         composeRule.onNodeWithTag("nav_tab_home").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("home_dashboard_screen").assertIsDisplayed()
 
+        // Home bell opens Notifications Center with bottom bar visible
+        composeRule.onNodeWithTag("home_notifications_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("notifications_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("parent_bottom_bar").assertIsDisplayed()
+
         // Parent Avatar opens Account & Settings
+        composeRule.onNodeWithTag("nav_tab_home").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("home_account_avatar").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("account_settings_screen").assertIsDisplayed()
@@ -489,7 +503,7 @@ class MadarParentUiRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("nav_tab_notifications").performClick()
+        composeRule.onNodeWithTag("home_notifications_button").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("notifications_screen").assertIsDisplayed()
@@ -614,15 +628,15 @@ class MadarParentUiRobolectricTest {
         val cardHeight1 = cardBounds.height
         val cardHeight2 = composeRule.onNodeWithTag("notification_item_n_compact_2").getUnclippedBoundsInRoot().height
 
-        assertTrue("Settings button should be 40dp, was $settingsHeight", settingsHeight in 39.dp..41.dp)
-        assertTrue("Segmented tab should fit in 40dp track, was $tabHeight", tabHeight in 31.dp..40.dp)
-        assertTrue("Filter chip height should be 32dp, was $chipHeight", chipHeight in 31.dp..33.dp)
-        assertTrue("Notification card 1 height should be 72..88dp, was $cardHeight1", cardHeight1 in 72.dp..88.dp)
-        assertTrue("Notification card 2 height should be 72..88dp, was $cardHeight2", cardHeight2 in 72.dp..88.dp)
+        assertTrue("Settings button should meet 48dp minimum touch target, was $settingsHeight", settingsHeight >= 48.dp)
+        assertTrue("Segmented tab should meet 48dp minimum touch target, was $tabHeight", tabHeight >= 48.dp)
+        assertTrue("Filter chip height should meet 48dp minimum touch target, was $chipHeight", chipHeight >= 48.dp)
+        assertTrue("Notification card 1 height should be at least 72dp (no clipping cap), was $cardHeight1", cardHeight1 >= 72.dp)
+        assertTrue("Notification card 2 height should be at least 72dp (no clipping cap), was $cardHeight2", cardHeight2 >= 72.dp)
     }
 
     @Test
-    fun `phase 2 home dashboard renders uniform 96dp stat tiles, 160dp teacher tiles, next session card, and announcements timeline`() {
+    fun `phase 2 home dashboard renders evergreen hero card, 3 KPI tiles, next session timeline, and full-width teacher cards`() {
         composeRule.setContent {
             MadarAppRoot(
                 sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
@@ -636,31 +650,28 @@ class MadarParentUiRobolectricTest {
                 composeRule.onAllNodesWithText("مساء الخير", substring = true).fetchSemanticsNodes().isNotEmpty()
         assertTrue("Expected time-aware greeting on home header", hasTimeGreeting)
 
-        composeRule.onNodeWithTag("home_dashboard_screen")
-            .performScrollToNode(hasTestTag("qa_payments"))
-        val attH = composeRule.onNodeWithTag("qa_attendance").getUnclippedBoundsInRoot().height
-        val hwH = composeRule.onNodeWithTag("qa_homework").getUnclippedBoundsInRoot().height
-        val exH = composeRule.onNodeWithTag("qa_exams").getUnclippedBoundsInRoot().height
-        val payH = composeRule.onNodeWithTag("qa_payments").getUnclippedBoundsInRoot().height
-        assertTrue("Expected 96dp stat tile height, got $attH/$hwH/$exH/$payH",
-            attH in 95.dp..97.dp && hwH in 95.dp..97.dp && exH in 95.dp..97.dp && payH in 95.dp..97.dp)
+        composeRule.onNodeWithTag("home_today_card").assertIsDisplayed()
 
         composeRule.onNodeWithTag("home_dashboard_screen")
             .performScrollToNode(hasTestTag("home_next_session_card"))
         composeRule.onNodeWithTag("home_next_session_card").assertIsDisplayed()
 
         composeRule.onNodeWithTag("home_dashboard_screen")
-            .performScrollToNode(hasTestTag("teacher_card_teacher_math_a"))
-        val teacherW = composeRule.onNodeWithTag("teacher_card_teacher_math_a").getUnclippedBoundsInRoot().width
-        assertTrue("Expected 160dp teacher card width, got $teacherW", teacherW in 159.dp..161.dp)
+            .performScrollToNode(hasTestTag("qa_exams"))
+        val attH = composeRule.onNodeWithTag("qa_attendance").getUnclippedBoundsInRoot().height
+        val hwH = composeRule.onNodeWithTag("qa_homework").getUnclippedBoundsInRoot().height
+        val exH = composeRule.onNodeWithTag("qa_exams").getUnclippedBoundsInRoot().height
+        assertTrue("Expected uniform 3-column KPI tile heights, got $attH/$hwH/$exH",
+            attH >= 80.dp && kotlin.math.abs((attH - hwH).value) <= 2f && kotlin.math.abs((hwH - exH).value) <= 2f)
 
         composeRule.onNodeWithTag("home_dashboard_screen")
-            .performScrollToNode(hasTestTag("home_announcements_timeline"))
-        composeRule.onNodeWithTag("home_announcements_timeline").assertIsDisplayed()
+            .performScrollToNode(hasTestTag("teacher_card_teacher_math_a"))
+        val teacherW = composeRule.onNodeWithTag("teacher_card_teacher_math_a").getUnclippedBoundsInRoot().width
+        assertTrue("Expected full-width editorial teacher card (>250dp), got $teacherW", teacherW > 250.dp)
     }
 
     @Test
-    fun `phase 3 child profile uses 5 segmented tabs, full name bottom sheet, weekly strip, progress ring, and payments summary`() {
+    fun `phase 3 child profile uses 5 segmented tabs, full name bottom sheet, 3 followup sub-filters, progress ring, and payments summary`() {
         composeRule.setContent {
             MadarAppRoot(
                 sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
@@ -687,10 +698,12 @@ class MadarParentUiRobolectricTest {
         composeRule.onNodeWithText("إغلاق").performClick()
         composeRule.waitForIdle()
 
-        // Tab 1: المتابعة -> Weekly attendance mini strip
+        // Tab 1: المتابعة -> ONLY 3 sub-filters (الحضور / الواجبات / الاختبارات)
         composeRule.onNodeWithTag("child_tab_1").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("weekly_attendance_strip").assertIsDisplayed()
+        composeRule.onNodeWithTag("followup_filter_attendance").assertIsDisplayed()
+        composeRule.onNodeWithTag("followup_filter_homework").assertIsDisplayed()
+        composeRule.onNodeWithTag("followup_filter_exams").assertIsDisplayed()
 
         // Tab 2: المستوى -> Animated Progress Ring
         composeRule.onNodeWithTag("child_tab_2").performClick()

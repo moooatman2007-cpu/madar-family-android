@@ -33,6 +33,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.MadarPalette
+import com.example.core.designsystem.MadarRadius
+import com.example.core.designsystem.MadarSizes
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.domain.model.UpcomingScheduleItem
 
@@ -51,23 +53,25 @@ fun MadarHomeHero(
     modifier: Modifier = Modifier,
     note: String? = null,
 ) {
+    val spacing = MadarThemeTokens.spacing
     val ext = MadarThemeTokens.colors
     val paper = MadarPalette.EditorialPaper
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
+            .clip(RoundedCornerShape(bottomStart = MadarRadius.heroBottom, bottomEnd = MadarRadius.heroBottom))
             .background(
                 Brush.linearGradient(
                     listOf(ext.heroGradientStart, ext.heroGradientMid, ext.heroGradientEnd),
                 ),
             )
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = spacing.space16, vertical = spacing.space16),
+        verticalArrangement = Arrangement.spacedBy(spacing.space8),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.space8),
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -81,7 +85,7 @@ fun MadarHomeHero(
                     text = title,
                     style = MaterialTheme.typography.headlineSmall,
                     color = paper,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (note != null) {
@@ -90,27 +94,37 @@ fun MadarHomeHero(
             }
             Surface(
                 onClick = onContactTeacher,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(MadarRadius.navPill),
                 color = paper,
-                modifier = Modifier.padding(end = 8.dp).testTag(contactTag),
+                modifier = Modifier.testTag(contactTag),
             ) {
                 Row(
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).padding(horizontal = 12.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = MadarSizes.minTouchTarget)
+                        .padding(horizontal = spacing.space12),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.space4),
                 ) {
                     Icon(
                         Icons.Rounded.ChatBubbleOutline,
                         contentDescription = "تواصل مع المدرس",
                         tint = ext.heroGradientMid,
+                        modifier = Modifier.size(MadarSizes.iconMd),
                     )
-                    Spacer(Modifier.size(6.dp))
-                    Text(text = "تواصل", style = MaterialTheme.typography.titleSmall, color = ext.heroGradientMid)
+                    Text(
+                        text = "تواصل",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = ext.heroGradientMid,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
-            Surface(shape = RoundedCornerShape(16.dp), color = paper.copy(alpha = 0.14f)) {
+            Surface(shape = RoundedCornerShape(MadarRadius.navPill), color = paper.copy(alpha = 0.14f)) {
                 IconButton(
                     onClick = onOpenNotifications,
-                    modifier = Modifier.size(48.dp).testTag(notificationsTag),
+                    modifier = Modifier.size(MadarSizes.minTouchTarget).testTag(notificationsTag),
                 ) {
                     BadgedBox(
                         badge = {
@@ -176,22 +190,23 @@ fun MadarHomeTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val spacing = MadarThemeTokens.spacing
     Surface(
         onClick = onClick,
-        modifier = modifier.defaultMinSize(minHeight = 104.dp),
-        shape = RoundedCornerShape(22.dp),
+        modifier = modifier.defaultMinSize(minHeight = MadarSizes.homeTileMinHeight),
+        shape = RoundedCornerShape(MadarRadius.cardElevated),
         color = container,
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(spacing.space16),
+            verticalArrangement = Arrangement.spacedBy(spacing.space8),
         ) {
-            Box { Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(28.dp)) }
+            Box { Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(MadarSizes.iconHero)) }
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = content,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }

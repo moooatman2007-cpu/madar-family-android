@@ -6,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,11 +14,13 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -46,9 +49,12 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.MadarEditorialText
 import com.example.core.designsystem.MadarMotionDefaults
+import com.example.core.designsystem.MadarRadius
+import com.example.core.designsystem.MadarSizes
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.domain.model.SubjectProgressSeries
 
@@ -335,33 +341,46 @@ fun MadarSubjectProgressChart(
                     )
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            val spacing = MadarThemeTokens.spacing
+            Spacer(Modifier.height(spacing.space12))
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(spacing.space8, Alignment.CenterHorizontally),
             ) {
                 series.points.forEachIndexed { idx, (label, pct) ->
                     val isActive = idx == selectedPointIndex
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .defaultMinSize(
+                                minWidth = MadarSizes.minTouchTarget,
+                                minHeight = MadarSizes.minTouchTarget,
+                            )
+                            .clip(RoundedCornerShape(MadarRadius.small))
                             .clickable { selectedPointIndex = idx }
                             .then(
                                 if (isActive) Modifier.background(accent.copy(alpha = 0.12f)) else Modifier,
                             )
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .padding(horizontal = spacing.space8, vertical = spacing.space4),
                     ) {
                         Text(
                             text = "${pct.toInt()}%",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
                             color = if (isActive) accent else ext.navyHeading,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

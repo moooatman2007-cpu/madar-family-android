@@ -2,6 +2,7 @@ package com.example.presentation.state
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.config.MadarCodeConfig
 import com.example.core.util.MadarChatTimeFormatter
 import com.example.data.MadarChatRealtimeObserver
 import com.example.data.SupabaseClientProvider
@@ -61,6 +62,7 @@ data class StudentDashboardUiState(
     val notificationOnlyUnread: Boolean = false,
     val notificationSettings: StudentNotificationSettingsState = StudentNotificationSettingsState(),
     val joinCodeInput: String = "",
+    val joinCodeLength: Int? = MadarCodeConfig.INVITE_CODE_LENGTH,
     val joinCodeResult: LinkCodePreviewResult? = null,
     val isEvaluatingJoinCode: Boolean = false,
     val isJoiningTeacher: Boolean = false,

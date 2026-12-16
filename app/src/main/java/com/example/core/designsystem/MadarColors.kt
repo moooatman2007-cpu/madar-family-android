@@ -7,14 +7,17 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * MADAR FAMILY — Semantic Color System (Light & Dark)
+ * MADAR FAMILY — Warm Editorial Semantic Color System (Light & Dark)
  *
- * Meaningful colors ONLY (WCAG AA >= 4.5:1 on every foreground/background pair):
- *  - Primary (Indigo): brand & active selection only
- *  - Success (Teal/Green): present / paid / all clear
- *  - Warning (Amber): upcoming deadline / needs attention
- *  - Error (Red): absent / overdue / problem
- *  - Neutral (Slate): surfaces, borders, text, non-alert metadata
+ * Signature Palette:
+ *  - Background: Warm Cream (#F5F1E8)
+ *  - Surface: Crisp White (#FFFFFF)
+ *  - Tonal / Linen: Warm Sand (#EAE4D7)
+ *  - Primary: Deep Evergreen (#113B32) with Soft Mint Container (#DCEBE4)
+ *  - Accent / Highlights: Warm Gold (#B5842A / #9E7020 / #E0BC72)
+ *  - Error: Terracotta Red (#B9382C)
+ *
+ * Every foreground/background pair enforces WCAG AA >= 4.5:1 contrast.
  */
 enum class MadarSemanticTone {
     PRIMARY,
@@ -25,67 +28,82 @@ enum class MadarSemanticTone {
 }
 
 object MadarPalette {
-    // Neutral Slate — Light
-    val SlateBgLight = Color(0xFFF8FAFC)         // App background
-    val SlateSurfaceLight = Color(0xFFFFFFFF)    // Card / bar surface
-    val SlateTonalLight = Color(0xFFF1F5F9)      // Tonal container / subtle fill
-    val SlateBorderLight = Color(0xFFE2E8F0)     // Hairline divider
-    val SlateBorderStrongLight = Color(0xFFCBD5E1) // Outline variant (1dp card border)
-    val SlateInkLight = Color(0xFF0F172A)        // 17.8:1 on white
-    val SlateMutedLight = Color(0xFF475569)      // 7.4:1 on white, 7.0:1 on #F8FAFC
+    // Neutral Warm Editorial — Light
+    val SlateBgLight = Color(0xFFF5F1E8)         // Warm Cream app background
+    val SlateSurfaceLight = Color(0xFFFFFFFF)    // Pure white card / bar surface
+    val SlateTonalLight = Color(0xFFEAE4D7)      // Warm Linen tonal container / track
+    val SlateBorderLight = Color(0xFFE6E0D4)     // Soft hairline divider
+    val SlateBorderStrongLight = Color(0xFFD5CEC0) // Crisp 1dp card / input outline
+    val SlateInkLight = Color(0xFF17221E)        // Deep evergreen ink (>14:1 on cream/white)
+    val SlateMutedLight = Color(0xFF5E594F)      // Warm stone muted text (>6:1 on white/cream)
 
-    // Neutral Slate — Dark
-    val SlateBgDark = Color(0xFF0B1120)          // App background
-    val SlateSurfaceDark = Color(0xFF111827)     // Card / bar surface
-    val SlateTonalDark = Color(0xFF1E293B)       // Tonal container / subtle fill
-    val SlateBorderDark = Color(0xFF1F2937)      // Hairline divider
-    val SlateBorderStrongDark = Color(0xFF334155) // Outline variant (1dp card border)
-    val SlateInkDark = Color(0xFFF8FAFC)         // 16.4:1 on #111827
-    val SlateMutedDark = Color(0xFF94A3B8)       // 6.3:1 on #111827
+    // Neutral Warm Editorial — Dark
+    val SlateBgDark = Color(0xFF0E1412)          // Deep forest charcoal background
+    val SlateSurfaceDark = Color(0xFF16201D)     // Dark evergreen card / bar surface
+    val SlateTonalDark = Color(0xFF1F2C27)       // Elevated dark moss container
+    val SlateBorderDark = Color(0xFF25332E)      // Hairline divider
+    val SlateBorderStrongDark = Color(0xFF33443E) // Outline variant
+    val SlateInkDark = Color(0xFFF3EFE6)         // Warm chalk ink
+    val SlateMutedDark = Color(0xFFAAB4AF)       // Muted sage-stone ink
 
-    // Primary (Indigo) — brand & active state ONLY
-    val IndigoPrimaryLight = Color(0xFF4338CA)   // 8.1:1 with white
-    val IndigoContainerLight = Color(0xFFEEF2FF)
-    val IndigoOnContainerLight = Color(0xFF312E81) // 10.6:1 on IndigoContainerLight
-    val IndigoPrimaryDark = Color(0xFF818CF8)    // 6.3:1 on dark surface
-    val IndigoOnPrimaryDark = Color(0xFF0F172A)  // 6.3:1 on IndigoPrimaryDark
-    val IndigoContainerDark = Color(0xFF1E1B4B)
-    val IndigoOnContainerDark = Color(0xFFE0E7FF) // 12.1:1 on IndigoContainerDark
+    // Primary (Deep Evergreen & Soft Sage Mint)
+    val IndigoPrimaryLight = Color(0xFF113B32)   // Deep Evergreen (12.2:1 with white)
+    val IndigoContainerLight = Color(0xFFDCEBE4) // Soft Sage Mint container
+    val IndigoOnContainerLight = Color(0xFF113B32) // 9.9:1 on Soft Mint
+    val IndigoPrimaryDark = Color(0xFF6ED3B6)    // Luminous mint-emerald on dark
+    val IndigoOnPrimaryDark = Color(0xFF0A231D)
+    val IndigoContainerDark = Color(0xFF19443A)
+    val IndigoOnContainerDark = Color(0xFFD8F3EA)
 
-    // Success (Teal/Green) — present / paid / all clear
-    val SuccessLight = Color(0xFF0F766E)         // 5.4:1 with white
-    val SuccessContainerLight = Color(0xFFECFDF5)
-    val SuccessOnContainerLight = Color(0xFF065F46) // 7.4:1 on SuccessContainerLight
-    val SuccessBorderLight = Color(0xFFA7F3D0)
-    val SuccessDark = Color(0xFF2DD4BF)          // 10.1:1 on dark surface
-    val SuccessOnDark = Color(0xFF042F2E)
-    val SuccessContainerDark = Color(0xFF042F2E)
-    val SuccessOnContainerDark = Color(0xFFCCFBF1) // 12.4:1 on SuccessContainerDark
-    val SuccessBorderDark = Color(0xFF0F766E)
+    // Success (Harmonized Emerald & Mint)
+    val SuccessLight = Color(0xFF14533C)
+    val SuccessContainerLight = Color(0xFFDCEBE4)
+    val SuccessOnContainerLight = Color(0xFF113B32)
+    val SuccessBorderLight = Color(0xFFBDD5CA)
+    val SuccessDark = Color(0xFF56D4A7)
+    val SuccessOnDark = Color(0xFF072419)
+    val SuccessContainerDark = Color(0xFF123B2D)
+    val SuccessOnContainerDark = Color(0xFFD2F5E8)
+    val SuccessBorderDark = Color(0xFF1F5D47)
 
-    // Warning (Amber) — upcoming deadline / needs attention
-    val WarningLight = Color(0xFFB45309)         // 5.02:1 with white
-    val WarningContainerLight = Color(0xFFFFFBEB)
-    val WarningOnContainerLight = Color(0xFF92400E) // 6.7:1 on WarningContainerLight
-    val WarningBorderLight = Color(0xFFFDE68A)
-    val WarningDark = Color(0xFFFBBF24)          // 11.4:1 on dark surface
-    val WarningOnDark = Color(0xFF281502)
-    val WarningContainerDark = Color(0xFF3B1D04)
-    val WarningOnContainerDark = Color(0xFFFEF3C7) // 12.7:1 on WarningContainerDark
-    val WarningBorderDark = Color(0xFFB45309)
+    // Warning & Warm Gold Highlights
+    val WarningLight = Color(0xFF8A5D14)
+    val WarningContainerLight = Color(0xFFF6EBD4)
+    val WarningOnContainerLight = Color(0xFF6E480B)
+    val WarningBorderLight = Color(0xFFDEC692)
+    val WarningDark = Color(0xFFE5B85C)
+    val WarningOnDark = Color(0xFF261802)
+    val WarningContainerDark = Color(0xFF3C2A0B)
+    val WarningOnContainerDark = Color(0xFFFCE7BD)
+    val WarningBorderDark = Color(0xFF7A5618)
 
-    // Error (Red) — absent / overdue / problem
-    val ErrorLight = Color(0xFFDC2626)           // 4.83:1 with white
-    val ErrorContainerLight = Color(0xFFFEF2F2)
-    val ErrorOnContainerLight = Color(0xFF991B1B) // 7.8:1 on ErrorContainerLight
-    val ErrorBorderLight = Color(0xFFFECACA)
-    val ErrorDark = Color(0xFFF87171)            // 7.0:1 on dark surface
-    val ErrorOnDark = Color(0xFF2D0A0A)
-    val ErrorContainerDark = Color(0xFF450A0A)
-    val ErrorOnContainerDark = Color(0xFFFEE2E2) // 11.9:1 on ErrorContainerDark
-    val ErrorBorderDark = Color(0xFFB91C1C)
+    // Editorial Gold Accents (rings, action links, unread dot, send pill)
+    val GoldAccentLight = Color(0xFFB5842A)
+    val GoldLinkLight = Color(0xFF9E7020)
+    val GoldBadgeBgLight = Color(0xFFEFE2C4)
+    val GoldBadgeFgLight = Color(0xFF7A5311)
+    val GoldFabLight = Color(0xFFE0BC72)
+    val OnGoldFabLight = Color(0xFF17221E)
 
-    // Legacy / Compatibility aliases preserved for Auth & existing screens
+    val GoldAccentDark = Color(0xFFE5B85C)
+    val GoldLinkDark = Color(0xFFE5B85C)
+    val GoldBadgeBgDark = Color(0xFF3C2A0B)
+    val GoldBadgeFgDark = Color(0xFFFCE7BD)
+    val GoldFabDark = Color(0xFFD4A84F)
+    val OnGoldFabDark = Color(0xFF17221E)
+
+    // Error (Terracotta Red)
+    val ErrorLight = Color(0xFFB9382C)
+    val ErrorContainerLight = Color(0xFFFDECEC)
+    val ErrorOnContainerLight = Color(0xFF8E2219)
+    val ErrorBorderLight = Color(0xFFDFB4AF)
+    val ErrorDark = Color(0xFFF28B82)
+    val ErrorOnDark = Color(0xFF2E0906)
+    val ErrorContainerDark = Color(0xFF471612)
+    val ErrorOnContainerDark = Color(0xFFFADBD8)
+    val ErrorBorderDark = Color(0xFF8C3129)
+
+    // Legacy / Compatibility aliases preserved for Auth & Student screens
     val WarmChalk = SlateBgLight
     val EditorialPaper = SlateSurfaceLight
     val WarmLinen = SlateTonalLight
@@ -118,12 +136,12 @@ object MadarPalette {
     val MineralGlow = SuccessDark
 
     val HeroStartLight = IndigoPrimaryLight
-    val HeroMidLight = Color(0xFF3730A3)
-    val HeroEndLight = SuccessLight
+    val HeroMidLight = Color(0xFF16473C)
+    val HeroEndLight = Color(0xFF1B5346)
 
-    val HeroStartDark = Color(0xFF28246E)
-    val HeroMidDark = Color(0xFF1E1B4B)
-    val HeroEndDark = Color(0xFF064E48)
+    val HeroStartDark = Color(0xFF113B32)
+    val HeroMidDark = Color(0xFF144237)
+    val HeroEndDark = Color(0xFF194B3F)
 
     val Citrus = WarningLight
     val CitrusWash = WarningContainerLight
@@ -179,23 +197,23 @@ object MadarPalette {
     val DarkTextPrimary = SlateInkDark
     val DarkTextSecondary = SlateMutedDark
 
-    // Calibrated Subject/Teacher Accents anchored on semantic + slate tones
+    // Calibrated Subject/Teacher Accents harmonized with Evergreen + Warm Editorial
     val TeacherAccents = listOf(
-        IndigoPrimaryLight,
-        SuccessLight,
-        SlateMutedLight,
-        WarningLight,
-        Color(0xFF3730A3),
-        ErrorLight,
+        Color(0xFF113B32), // Deep Evergreen
+        Color(0xFF9E7020), // Warm Gold
+        Color(0xFF285E50), // Sage Moss
+        Color(0xFF6B5344), // Warm Umber
+        Color(0xFF3E5664), // Slate Teal
+        Color(0xFFB9382C), // Terracotta
     )
 
     val TeacherAccentsDark = listOf(
-        IndigoPrimaryDark,
-        SuccessDark,
-        SlateMutedDark,
-        WarningDark,
-        Color(0xFFA5B4FC),
-        ErrorDark,
+        Color(0xFF6ED3B6),
+        Color(0xFFE5B85C),
+        Color(0xFF7CC4AE),
+        Color(0xFFD0A98F),
+        Color(0xFF8AB4C8),
+        Color(0xFFF28B82),
     )
 }
 
@@ -250,6 +268,12 @@ data class MadarExtendedColors(
     val subtleBorder: Color,
     val cardElevated: Color,
     val teacherAccents: List<Color>,
+    val goldAccent: Color = MadarPalette.GoldAccentLight,
+    val goldLink: Color = MadarPalette.GoldLinkLight,
+    val goldBadgeBg: Color = MadarPalette.GoldBadgeBgLight,
+    val onGoldBadgeBg: Color = MadarPalette.GoldBadgeFgLight,
+    val goldFab: Color = MadarPalette.GoldFabLight,
+    val onGoldFab: Color = MadarPalette.OnGoldFabLight,
 ) {
     fun teacherAccentAt(index: Int): Color {
         val list = teacherAccents
@@ -296,7 +320,7 @@ val LightExtendedColors = MadarExtendedColors(
     heroGradientStart = MadarPalette.HeroStartLight,
     heroGradientMid = MadarPalette.HeroMidLight,
     heroGradientEnd = MadarPalette.HeroEndLight,
-    heroGoldAccent = MadarPalette.WarningContainerLight,
+    heroGoldAccent = MadarPalette.GoldAccentLight,
     citrusContainer = MadarPalette.WarningContainerLight,
     onCitrusContainer = MadarPalette.WarningOnContainerLight,
     citrusBorder = MadarPalette.WarningBorderLight,
@@ -315,6 +339,12 @@ val LightExtendedColors = MadarExtendedColors(
     subtleBorder = MadarPalette.SlateBorderLight,
     cardElevated = MadarPalette.SlateSurfaceLight,
     teacherAccents = MadarPalette.TeacherAccents,
+    goldAccent = MadarPalette.GoldAccentLight,
+    goldLink = MadarPalette.GoldLinkLight,
+    goldBadgeBg = MadarPalette.GoldBadgeBgLight,
+    onGoldBadgeBg = MadarPalette.GoldBadgeFgLight,
+    goldFab = MadarPalette.GoldFabLight,
+    onGoldFab = MadarPalette.OnGoldFabLight,
 )
 
 val DarkExtendedColors = MadarExtendedColors(
@@ -348,7 +378,7 @@ val DarkExtendedColors = MadarExtendedColors(
     heroGradientStart = MadarPalette.HeroStartDark,
     heroGradientMid = MadarPalette.HeroMidDark,
     heroGradientEnd = MadarPalette.HeroEndDark,
-    heroGoldAccent = MadarPalette.WarningDark,
+    heroGoldAccent = MadarPalette.GoldAccentDark,
     citrusContainer = MadarPalette.WarningContainerDark,
     onCitrusContainer = MadarPalette.WarningOnContainerDark,
     citrusBorder = MadarPalette.WarningBorderDark,
@@ -367,6 +397,12 @@ val DarkExtendedColors = MadarExtendedColors(
     subtleBorder = MadarPalette.SlateBorderDark,
     cardElevated = MadarPalette.SlateSurfaceDark,
     teacherAccents = MadarPalette.TeacherAccentsDark,
+    goldAccent = MadarPalette.GoldAccentDark,
+    goldLink = MadarPalette.GoldLinkDark,
+    goldBadgeBg = MadarPalette.GoldBadgeBgDark,
+    onGoldBadgeBg = MadarPalette.GoldBadgeFgDark,
+    goldFab = MadarPalette.GoldFabDark,
+    onGoldFab = MadarPalette.OnGoldFabDark,
 )
 
 val LocalMadarColors = staticCompositionLocalOf { LightExtendedColors }

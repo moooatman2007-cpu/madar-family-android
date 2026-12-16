@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.core.designsystem.MadarEditorialText
 import com.example.core.designsystem.MadarMotionDefaults
+import com.example.core.designsystem.MadarSizes
 import com.example.core.designsystem.MadarThemeTokens
 
 enum class MadarBadgeTone {
@@ -118,6 +119,7 @@ fun MadarBadge(
                 style = MaterialTheme.typography.labelMedium,
                 color = fg,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -218,10 +220,11 @@ fun <T> MadarFilterChips(
     modifier: Modifier = Modifier,
     tagPrefix: String = "filter_chip",
 ) {
+    val spacing = MadarThemeTokens.spacing
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(spacing.space8),
+        contentPadding = PaddingValues(horizontal = spacing.space4 / 2),
     ) {
         items(options, key = { it.label }) { option ->
             val isSelected = option.value == selected
@@ -229,7 +232,7 @@ fun <T> MadarFilterChips(
                 selected = isSelected,
                 onClick = { onSelect(option.value) },
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 42.dp)
+                    .defaultMinSize(minHeight = MadarSizes.chipMinHeight)
                     .testTag("${tagPrefix}_${option.label}"),
                 label = {
                     val labelText = if (option.badgeCount != null && option.badgeCount > 0) {
@@ -241,6 +244,8 @@ fun <T> MadarFilterChips(
                         text = labelText,
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 leadingIcon = if (isSelected) {

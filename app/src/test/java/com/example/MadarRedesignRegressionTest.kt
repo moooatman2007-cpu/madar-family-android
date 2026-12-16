@@ -37,7 +37,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [36])
 class MadarRedesignRegressionTest {
 
     @get:Rule
@@ -60,7 +60,7 @@ class MadarRedesignRegressionTest {
     }
 
     @Test
-    fun `parent dark graphite theme and rtl toggles update session state`() {
+    fun `parent dark theme segmented selector updates session state`() {
         val sessionVm = ParentSessionViewModel(initialPreviewMode = true)
         composeRule.setContent {
             MadarAppRoot(
@@ -74,16 +74,14 @@ class MadarRedesignRegressionTest {
         assertTrue(sessionVm.sessionState.value.isRtl)
 
         composeRule.onNodeWithTag("parent_account_list")
-            .performScrollToNode(hasTestTag("switch_dark_theme"))
-        composeRule.onNodeWithTag("switch_dark_theme").performClick()
+            .performScrollToNode(hasTestTag("theme_option_dark"))
+        composeRule.onNodeWithTag("theme_option_dark").performClick()
         composeRule.waitForIdle()
         assertTrue(sessionVm.sessionState.value.isDarkTheme)
 
-        composeRule.onNodeWithTag("parent_account_list")
-            .performScrollToNode(hasTestTag("switch_rtl"))
-        composeRule.onNodeWithTag("switch_rtl").performClick()
+        composeRule.onNodeWithTag("theme_option_light").performClick()
         composeRule.waitForIdle()
-        assertFalse(sessionVm.sessionState.value.isRtl)
+        assertFalse(sessionVm.sessionState.value.isDarkTheme)
     }
 
     @Test
@@ -207,7 +205,7 @@ class MadarRedesignRegressionTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "w360dp-h640dp")
+    @Config(sdk = [36], qualifiers = "w360dp-h640dp")
     fun `compact phone viewport renders parent dashboard and student home without clipping`() {
         val sessionVm = ParentSessionViewModel(initialPreviewMode = true)
         composeRule.setContent {
@@ -221,7 +219,7 @@ class MadarRedesignRegressionTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "w840dp-h600dp")
+    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
     fun `tablet viewport renders navigation rail and parent dashboard`() {
         composeRule.setContent {
             MadarAppRoot(

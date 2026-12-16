@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -49,6 +51,7 @@ import com.example.core.components.MadarSectionHeader
 import com.example.core.components.MadarSectionStateFeedback
 import com.example.core.components.MadarTeacherCard
 import com.example.core.components.MadarTopBar
+import com.example.core.designsystem.MadarSizes
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.domain.model.AttendanceStatus
 import com.example.domain.model.ScreenUiState
@@ -94,7 +97,9 @@ fun StudentTeachersScreen(
             onEmptyAction = onJoinTeacherClick,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding(),
         ) { teachers ->
             val filtered = teachers.filter { t ->
                 search.isBlank() ||
@@ -104,7 +109,7 @@ fun StudentTeachersScreen(
             }
 
             LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = MadarSizes.bottomBarClearance),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(key = "st_teachers_search") {

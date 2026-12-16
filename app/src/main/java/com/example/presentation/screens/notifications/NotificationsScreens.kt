@@ -9,28 +9,31 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -74,6 +77,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -94,6 +98,7 @@ import com.example.core.components.MadarTextButton
 import com.example.core.components.MadarTopBar
 import com.example.core.designsystem.CairoFontFamily
 import com.example.core.designsystem.MadarMotionDefaults
+import com.example.core.designsystem.MadarSizes
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.domain.model.ActivityEvent
 import com.example.domain.model.FamilyWeeklyInsight
@@ -103,9 +108,12 @@ import com.example.domain.model.ScreenUiState
 import com.example.domain.model.TrackingStatus
 import com.example.presentation.state.ParentDashboardUiState
 
-private val NotifCardRadius = 12.dp
+private val NotifCardRadius = 18.dp
+private val NotifTabRadius = 14.dp
 private val NotifChipRadius = 999.dp
 private val NotifCardShape = RoundedCornerShape(NotifCardRadius)
+private val NotifTabTrackShape = RoundedCornerShape(NotifTabRadius)
+private val NotifTabPillShape = RoundedCornerShape(10.dp)
 private val NotifChipShape = RoundedCornerShape(NotifChipRadius)
 
 private object NotifTypeScale {
@@ -206,7 +214,7 @@ private fun classifyNotificationDateBucket(timestampLabel: String): Notification
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun NotificationsCenterScreen(
     uiState: ParentDashboardUiState,
@@ -223,11 +231,9 @@ fun NotificationsCenterScreen(
     var selectedActivity by remember { mutableStateOf<ActivityEvent?>(null) }
 
     Scaffold(
-        modifier = modifier
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-            .testTag("notifications_screen"),
+        modifier = modifier.testTag("notifications_screen"),
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        contentWindowInsets = WindowInsets.systemBars,
     ) { padding ->
         Column(
             modifier = Modifier
@@ -455,9 +461,10 @@ fun NotificationsCenterScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    Row(
+                                    FlowRow(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         CompactStatItem(value = children.size.toString(), label = "أبناء")
                                         CompactStatItem(value = familyTeacherCount.toString(), label = "روابط مدرسين")
@@ -511,9 +518,10 @@ fun NotificationsCenterScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                        Row(
+                                        FlowRow(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
                                             CompactStatItem(
                                                 value = "${insight.homeworkCompleted}/${insight.homeworkAssigned}",
@@ -609,13 +617,15 @@ fun NotificationsCenterScreen(
                                                             style = NotifMeta12Regular,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                             maxLines = 1,
+                                                            softWrap = false,
+                                                            overflow = TextOverflow.Ellipsis,
                                                         )
                                                     }
                                                     Text(
                                                         text = event.title,
                                                         style = NotifTitle15SemiBold,
                                                         color = MaterialTheme.colorScheme.onSurface,
-                                                        maxLines = 1,
+                                                        maxLines = 2,
                                                         overflow = TextOverflow.Ellipsis,
                                                     )
                                                     Row(
@@ -628,7 +638,7 @@ fun NotificationsCenterScreen(
                                                             style = NotifBody13Regular,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                             modifier = Modifier.weight(1f),
-                                                            maxLines = 1,
+                                                            maxLines = 2,
                                                             overflow = TextOverflow.Ellipsis,
                                                         )
                                                         Spacer(Modifier.width(8.dp))
@@ -699,6 +709,7 @@ private fun CompactNotificationsHeader(
     unreadCount: Int,
     onOpenSettings: () -> Unit,
 ) {
+    val ext = MadarThemeTokens.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -714,7 +725,7 @@ private fun CompactNotificationsHeader(
                 text = "مركز الإشعارات",
                 style = NotifTypeScale.title22Bold,
                 color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -732,10 +743,10 @@ private fun CompactNotificationsHeader(
         Spacer(Modifier.width(12.dp))
         Surface(
             color = MaterialTheme.colorScheme.surface,
-            shape = NotifCardShape,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shape = CircleShape,
+            border = BorderStroke(1.dp, ext.hairlineStrong),
             shadowElevation = 0.dp,
-            modifier = Modifier.size(40.dp),
+            modifier = Modifier.size(MadarSizes.minTouchTarget),
         ) {
             IconButton(
                 onClick = onOpenSettings,
@@ -746,7 +757,7 @@ private fun CompactNotificationsHeader(
                 Icon(
                     imageVector = Icons.Outlined.Settings,
                     contentDescription = "إعدادات الإشعارات",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -761,6 +772,7 @@ private fun CompactSegmentedTabs(
     modifier: Modifier = Modifier,
 ) {
     val reduceMotion = MadarThemeTokens.reduceMotion
+    val fontScale = LocalDensity.current.fontScale
     val tabs = listOf(
         0 to ("التنبيهات" to "notif_tab_alerts"),
         1 to ("نبض الأسرة والنشاط" to "notif_tab_family_activity"),
@@ -769,12 +781,15 @@ private fun CompactSegmentedTabs(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(40.dp)
-            .clip(NotifCardShape)
+            .clip(NotifTabTrackShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .padding(4.dp),
     ) {
-        val tabWidth = maxWidth / 2
+        val minTabWidth = (116.dp * fontScale).coerceAtMost(190.dp)
+        val shouldScroll = maxWidth / tabs.size < minTabWidth
+        val tabWidth = if (shouldScroll) minTabWidth else maxWidth / tabs.size
+        val totalTrackWidth = tabWidth * tabs.size
+        val scrollState = rememberScrollState()
         val indicatorOffset by animateDpAsState(
             targetValue = if (selectedTab == 0) 0.dp else tabWidth,
             animationSpec = if (reduceMotion) tween(0) else tween(MadarMotionDefaults.StandardDurationMs),
@@ -783,46 +798,65 @@ private fun CompactSegmentedTabs(
 
         Box(
             modifier = Modifier
-                .offset(x = indicatorOffset)
-                .width(tabWidth)
-                .fillMaxHeight()
-                .clip(NotifCardShape)
-                .background(MaterialTheme.colorScheme.primary),
-        )
-
-        Row(modifier = Modifier.fillMaxSize()) {
-            tabs.forEach { (index, labelAndTag) ->
-                val (label, tag) = labelAndTag
-                val isSelected = selectedTab == index
-                val textColor by animateColorAsState(
-                    targetValue = if (isSelected) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    animationSpec = if (reduceMotion) tween(0) else tween(MadarMotionDefaults.FastDurationMs),
-                    label = "notif_tab_text_$index",
-                )
+                .fillMaxWidth()
+                .then(if (shouldScroll) Modifier.horizontalScroll(scrollState) else Modifier),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(totalTrackWidth)
+                    .height(IntrinsicSize.Min),
+            ) {
                 Box(
                     modifier = Modifier
-                        .weight(1f)
+                        .offset(x = indicatorOffset)
+                        .width(tabWidth)
                         .fillMaxHeight()
-                        .clip(NotifCardShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { onSelectTab(index) },
-                        )
-                        .testTag(tag),
-                    contentAlignment = Alignment.Center,
+                        .clip(NotifTabPillShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+
+                Row(
+                    modifier = Modifier
+                        .width(totalTrackWidth)
+                        .height(IntrinsicSize.Min),
                 ) {
-                    Text(
-                        text = label,
-                        style = if (isSelected) NotifTypeScale.label13SemiBold else NotifTypeScale.label13Medium,
-                        color = textColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    tabs.forEach { (index, labelAndTag) ->
+                        val (label, tag) = labelAndTag
+                        val isSelected = selectedTab == index
+                        val textColor by animateColorAsState(
+                            targetValue = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            animationSpec = if (reduceMotion) tween(0) else tween(MadarMotionDefaults.FastDurationMs),
+                            label = "notif_tab_text_$index",
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(tabWidth)
+                                .defaultMinSize(minHeight = MadarSizes.segmentedTabMinHeight)
+                                .fillMaxHeight()
+                                .clip(NotifTabPillShape)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = { onSelectTab(index) },
+                                )
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                .testTag(tag),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                style = if (isSelected) NotifTypeScale.label13SemiBold else NotifTypeScale.label13Medium,
+                                color = textColor,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -834,35 +868,46 @@ private fun CompactUnifiedInboxStrip(
     unreadCount: Int,
     modifier: Modifier = Modifier,
 ) {
+    val ext = MadarThemeTokens.colors
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(48.dp),
+            .heightIn(min = MadarSizes.minTouchTarget),
         shape = NotifCardShape,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, ext.hairline),
         shadowElevation = 0.dp,
     ) {
         Row(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = "البريد الموحد للأسرة",
                 style = NotifTypeScale.label13SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
-            Text(
-                text = if (unreadCount > 0) "$unreadCount غير مقروء" else "الكل مقروء",
-                style = NotifTypeScale.body13Regular,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
+            Surface(
+                shape = NotifChipShape,
+                color = if (unreadCount > 0) ext.goldBadgeBg else MaterialTheme.colorScheme.primaryContainer,
+                shadowElevation = 0.dp,
+            ) {
+                Text(
+                    text = if (unreadCount > 0) "$unreadCount غير مقروء" else "الكل مقروء",
+                    style = NotifTypeScale.micro11Medium,
+                    color = if (unreadCount > 0) ext.onGoldBadgeBg else MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
         }
     }
 }
@@ -904,7 +949,7 @@ private fun CompactUnifiedFilterRow(
 
             Box(
                 modifier = Modifier
-                    .height(32.dp)
+                    .defaultMinSize(minHeight = MadarSizes.chipMinHeight)
                     .clip(NotifChipShape)
                     .background(bg)
                     .then(borderModifier)
@@ -913,7 +958,7 @@ private fun CompactUnifiedFilterRow(
                         indication = ripple(),
                         onClick = chip.onClick,
                     )
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
                     .testTag(chip.tag),
                 contentAlignment = Alignment.Center,
             ) {
@@ -922,6 +967,8 @@ private fun CompactUnifiedFilterRow(
                     style = if (chip.selected) NotifTypeScale.label13Medium else NotifTypeScale.body13Regular,
                     color = fg,
                     maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -1000,17 +1047,21 @@ private fun CompactSwipeNotificationCard(
             }
         },
     ) {
+        val ext = MadarThemeTokens.colors
         val icon = notificationIconFor(notification.type)
         val metaLabel = if (notification.studentName.isNotBlank()) {
             "${notification.type.labelAr} • ${notification.studentName}"
         } else {
             notification.type.labelAr
         }
+        val isAlert = notification.type == NotificationType.ABSENCE || notification.type == NotificationType.PAYMENT
+        val iconContainerBg = if (isAlert && !notification.isRead) ext.errorContainer else MaterialTheme.colorScheme.primaryContainer
+        val iconContainerFg = if (isAlert && !notification.isRead) ext.error else MaterialTheme.colorScheme.onPrimaryContainer
 
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 72.dp, max = 88.dp)
+                .heightIn(min = 72.dp)
                 .clip(NotifCardShape)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -1020,7 +1071,7 @@ private fun CompactSwipeNotificationCard(
                 .testTag("notification_item_${notification.id}"),
             shape = NotifCardShape,
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            border = BorderStroke(1.dp, ext.hairline),
             shadowElevation = 0.dp,
         ) {
             Row(
@@ -1032,15 +1083,15 @@ private fun CompactSwipeNotificationCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(iconContainerBg),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = notification.type.labelAr,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = iconContainerFg,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -1063,7 +1114,7 @@ private fun CompactSwipeNotificationCard(
                             NotifTypeScale.title15Regular
                         },
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
@@ -1084,13 +1135,15 @@ private fun CompactSwipeNotificationCard(
                         style = NotifTypeScale.meta12Regular,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     if (!notification.isRead) {
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary)
+                                .background(ext.goldAccent)
                                 .testTag("unread_dot_${notification.id}"),
                         )
                     }
@@ -1323,11 +1376,18 @@ fun NotificationSettingsScreen(
                     NotificationType.entries.forEachIndexed { idx, type ->
                         val checked = type in settings.enabledTypes
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = MadarSizes.minTouchTarget),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(type.labelAr, style = MaterialTheme.typography.titleSmall, color = ext.navyHeading)
+                            Text(
+                                text = type.labelAr,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = ext.navyHeading,
+                                modifier = Modifier.weight(1f),
+                            )
                             Checkbox(checked = checked, onCheckedChange = { onToggleType(type) })
                         }
                         if (idx < NotificationType.entries.lastIndex) {

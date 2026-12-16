@@ -4,9 +4,7 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -16,11 +14,12 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,21 +35,25 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
@@ -59,7 +62,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,42 +71,45 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.core.components.AppSegmentedTabItem
 import com.example.core.components.AppSegmentedTabs
 import com.example.core.components.Avatar
 import com.example.core.components.EmptyState
 import com.example.core.components.MadarCard
 import com.example.core.components.MadarEmptyVisual
-import com.example.core.components.MadarErrorState
 import com.example.core.components.MadarScreenStateView
 import com.example.core.components.MadarSectionStateFeedback
 import com.example.core.components.MadarSkeletonVariant
-import com.example.core.components.MadarStudentCard
 import com.example.core.components.MadarSubjectProgressChart
 import com.example.core.components.MadarTeacherCard
-import com.example.core.components.MadarTopBar
 import com.example.core.components.SectionHeader
 import com.example.core.components.SkeletonLoader
 import com.example.core.components.StatusChip
 import com.example.core.designsystem.MadarMotionDefaults
 import com.example.core.designsystem.MadarSemanticTone
+import com.example.core.designsystem.MadarSizes
 import com.example.core.designsystem.MadarStaggeredReveal
 import com.example.core.designsystem.MadarTextScale
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.core.designsystem.rememberCountUpInt
-import com.example.domain.model.AttendanceRecord
 import com.example.domain.model.AttendanceStatus
 import com.example.domain.model.ChildStudent
 import com.example.domain.model.ExamStatus
@@ -124,27 +129,10 @@ fun ChildrenListScreen(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val ext = MadarThemeTokens.colors
     Scaffold(
         modifier = modifier.testTag("children_list_screen"),
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            MadarTopBar(
-                title = "ملف الأبناء",
-                subtitle = "اختر الطالب لمتابعة مدرسيه وسجلاته المستقلة",
-            )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = onAddChildClick,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = RoundedCornerShape(16.dp),
-                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
-                modifier = Modifier.testTag("fab_link_child"),
-            ) {
-                Icon(imageVector = Icons.Rounded.Add, contentDescription = "ربط ابن أو مدرس")
-            }
-        },
     ) { padding ->
         when (val state = uiState.children) {
             is ScreenUiState.Loading -> {
@@ -155,12 +143,21 @@ fun ChildrenListScreen(
                 )
             }
             is ScreenUiState.Success if state.data.isEmpty() -> {
-                EmptyState(
-                    title = "مفيش أبناء مرتبطين حاليًا",
-                    message = "استخدم كود الدعوة لربط ملف ابنك بسهولة.",
-                    visual = MadarEmptyVisual.GENERAL,
-                    modifier = Modifier.padding(padding),
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .padding(horizontal = 16.dp, vertical = 20.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    ChildrenListHeader()
+                    EmptyState(
+                        title = "لا يوجد أبناء مرتبطون حاليًا",
+                        message = "استخدم كود الدعوة لربط ملف ابنك بسهولة.",
+                        visual = MadarEmptyVisual.GENERAL,
+                    )
+                    DashedAddChildButton(onClick = onAddChildClick)
+                }
             }
             else -> {
                 MadarScreenStateView(
@@ -172,44 +169,23 @@ fun ChildrenListScreen(
                         .padding(padding),
                 ) { children ->
                     LazyColumn(
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        item(key = "children_summary_band") {
-                            MadarCard(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "سجل الأسرة الموحد",
-                                            style = MadarTextScale.CaptionStrong,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                        Text(
-                                            text = "${children.size} أبناء مرتبطون بحسابك",
-                                            style = MadarTextScale.BodyStrong,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
-                                    }
-                                    StatusChip(
-                                        label = "${children.sumOf { it.teachersCount }} مدرسين إجمالًا",
-                                        tone = MadarSemanticTone.PRIMARY,
-                                    )
-                                }
-                            }
+                        item(key = "children_header") {
+                            ChildrenListHeader()
                         }
                         itemsIndexed(children, key = { _, it -> it.id }) { index, child ->
                             MadarStaggeredReveal(index = index) {
-                                MadarStudentCard(
+                                EditorialStudentCard(
                                     student = child,
                                     onClick = { onChildClick(child.id) },
                                 )
                             }
+                        }
+                        item(key = "add_child_dashed_btn") {
+                            Spacer(Modifier.height(4.dp))
+                            DashedAddChildButton(onClick = onAddChildClick)
                         }
                     }
                 }
@@ -218,8 +194,166 @@ fun ChildrenListScreen(
     }
 }
 
+@Composable
+private fun ChildrenListHeader() {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = "الأبناء",
+            style = MadarTextScale.Display,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Text(
+            text = "اختر الطالب لمتابعة مدرسيه وسجلاته",
+            style = MadarTextScale.Body,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EditorialStudentCard(
+    student: ChildStudent,
+    onClick: () -> Unit,
+) {
+    val ext = MadarThemeTokens.colors
+    val statusLabel = if (student.trackingStatus == TrackingStatus.ON_TRACK) {
+        "متابعة منتظمة"
+    } else {
+        student.trackingStatus.labelAr
+    }
+    val statusTone = when (student.trackingStatus) {
+        TrackingStatus.ON_TRACK -> MadarSemanticTone.PRIMARY
+        TrackingStatus.NEW_UPDATES -> MadarSemanticTone.PRIMARY
+        TrackingStatus.NEEDS_ATTENTION -> MadarSemanticTone.WARNING
+    }
+
+    MadarCard(
+        modifier = Modifier.testTag("student_card_${student.id}"),
+        onClick = onClick,
+        shape = RoundedCornerShape(22.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Avatar(
+                name = student.fullName,
+                accentIndex = student.avatarColorIndex,
+                size = 52.dp,
+                containerColor = ext.heroGradientStart,
+                contentColor = Color.White,
+                borderColor = ext.goldAccent,
+                borderWidth = 1.5.dp,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = student.fullName,
+                    style = MadarTextScale.Title.copy(fontSize = 18.sp),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${student.teachersCount} مدرس · ${student.schoolName}",
+                    style = MadarTextScale.Caption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                contentDescription = "فتح ملف ${student.fullName}",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            StatusChip(
+                label = statusLabel,
+                tone = statusTone,
+            )
+            StatusChip(
+                label = "${student.pendingHomeworkCount} واجبات معلقة",
+                tone = if (student.pendingHomeworkCount > 0) MadarSemanticTone.WARNING else MadarSemanticTone.NEUTRAL,
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+        HorizontalDivider(color = ext.hairline)
+        Spacer(Modifier.height(10.dp))
+
+        Text(
+            text = "آخر نشاط: ${student.lastActivityText}",
+            style = MadarTextScale.Caption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun DashedAddChildButton(onClick: () -> Unit) {
+    val ext = MadarThemeTokens.colors
+    val borderColor = ext.goldAccent.copy(alpha = 0.7f)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .drawBehind {
+                drawRoundRect(
+                    color = borderColor,
+                    cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx()),
+                    style = Stroke(
+                        width = 1.5.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f),
+                    ),
+                )
+            }
+            .clickable(onClick = onClick)
+            .testTag("fab_link_child"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = null,
+                tint = ext.goldLink,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = "إضافة ابن",
+                style = MadarTextScale.BodyStrong,
+                color = ext.goldLink,
+            )
+        }
+    }
+}
+
 private val childSegmentedTabs = listOf(
-    AppSegmentedTabItem(label = "نظرة عامة", testTag = "child_tab_0"),
+    AppSegmentedTabItem(label = "عامة", testTag = "child_tab_0"),
     AppSegmentedTabItem(label = "المتابعة", testTag = "child_tab_1"),
     AppSegmentedTabItem(label = "المستوى", testTag = "child_tab_2"),
     AppSegmentedTabItem(label = "المدفوعات", testTag = "child_tab_3"),
@@ -227,13 +361,12 @@ private val childSegmentedTabs = listOf(
 )
 
 private enum class FollowUpFilter(val label: String) {
-    ALL("الكل"),
     ATTENDANCE("الحضور"),
     HOMEWORK("الواجبات"),
     EXAMS("الاختبارات"),
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ChildProfileScreen(
     childId: String,
@@ -263,7 +396,7 @@ fun ChildProfileScreen(
     val children = (uiState.children as? ScreenUiState.Success)?.data.orEmpty()
     val child = children.firstOrNull { it.id == childId } ?: uiState.selectedChild
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    var followUpFilter by rememberSaveable { mutableStateOf(FollowUpFilter.ALL) }
+    var followUpFilter by rememberSaveable { mutableStateOf(FollowUpFilter.ATTENDANCE) }
 
     val teachers = remember(uiState.allTeachers, childId) {
         uiState.allTeachers.filter { it.studentId == childId }
@@ -295,67 +428,58 @@ fun ChildProfileScreen(
         (uiState.announcements as? ScreenUiState.Success)?.data.orEmpty().filter { it.studentId == childId }
     }
 
-    val listState = rememberLazyListState()
-    val isHeaderCollapsed by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 40
-        }
-    }
-
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            MadarTopBar(
-                title = "ملف الطالب",
-                showBack = true,
-                onBackClick = onBack,
-            )
-        },
         modifier = Modifier.testTag("child_profile_screen"),
     ) { padding ->
         if (child == null) {
-            if (uiState.children is ScreenUiState.Success) {
-                EmptyState(
-                    title = "ملف الطالب غير متوفر",
-                    message = "تعذر العثور على بيانات هذا الطالب حاليًا.",
-                    visual = MadarEmptyVisual.GENERAL,
-                    modifier = Modifier.padding(padding),
-                )
-            } else {
-                MadarScreenStateView(
-                    state = uiState.children,
-                    onRetry = onRetry,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding),
-                ) {}
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(16.dp),
+            ) {
+                CircularBackButton(onClick = onBack)
+                Spacer(Modifier.height(16.dp))
+                if (uiState.children is ScreenUiState.Success) {
+                    EmptyState(
+                        title = "ملف الطالب غير متوفر",
+                        message = "تعذر العثور على بيانات هذا الطالب حاليًا.",
+                        visual = MadarEmptyVisual.GENERAL,
+                    )
+                } else {
+                    MadarScreenStateView(
+                        state = uiState.children,
+                        onRetry = onRetry,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {}
+                }
             }
             return@Scaffold
         }
+
+        val firstName = child.fullName.trim().substringBefore(" ").ifBlank { child.fullName }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            // Collapsing Header: Avatar + single-line ellipsis Name (tap for BottomSheet) + SINGLE StatusChip
-            ChildCollapsingHeader(
+            // Custom Warm Cream Header: Back Circle + Avatar + Name/Meta + Status Pill
+            ChildProfileTopHeader(
                 child = child,
-                collapsed = isHeaderCollapsed,
+                onBack = onBack,
                 onNameClick = { showFullNameSheet = true },
             )
 
-            // 5 Non-scrolling Fixed Segmented Tabs
+            // 5 Segmented Tabs ("عامة", "المتابعة", "المستوى", "المدفوعات", "المدرسون")
             AppSegmentedTabs(
                 tabs = childSegmentedTabs,
                 selectedIndex = selectedTab,
                 onTabSelected = { selectedTab = it },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-            // Smooth Crossfade + 8dp Vertical Slide between Tabs
             AnimatedContent(
                 targetState = selectedTab,
                 transitionSpec = {
@@ -371,58 +495,17 @@ fun ChildProfileScreen(
                 label = "child_profile_tab_transition",
             ) { currentTab ->
                 LazyColumn(
-                    state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     when (currentTab) {
-                        0 -> { // نظرة عامة (بدون تكرار الاسم/المدرسة/بادج الحالة)
-                            item(key = "overview_highlights") {
-                                MadarCard {
-                                    Text(
-                                        text = "ملخص النشاط",
-                                        style = MadarTextScale.BodyStrong,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Spacer(Modifier.height(8.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        StatusChip(
-                                            label = "${child.teachersCount} مدرسين",
-                                            tone = MadarSemanticTone.PRIMARY,
-                                        )
-                                        StatusChip(
-                                            label = if (child.pendingHomeworkCount > 0) {
-                                                "${child.pendingHomeworkCount} واجبات معلقة"
-                                            } else {
-                                                "الواجبات مكتملة"
-                                            },
-                                            tone = if (child.pendingHomeworkCount > 0) {
-                                                MadarSemanticTone.WARNING
-                                            } else {
-                                                MadarSemanticTone.SUCCESS
-                                            },
-                                        )
-                                    }
-                                    Spacer(Modifier.height(12.dp))
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(
-                                        text = "آخر نشاط: ${child.lastActivityText}",
-                                        style = MadarTextScale.Body,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-
+                        0 -> { // عامة (Page 2)
                             item(key = "student_account_invitation") {
-                                MadarCard {
+                                MadarCard(shape = RoundedCornerShape(22.dp)) {
                                     Text(
                                         text = "حساب الطالب المستقل",
-                                        style = MadarTextScale.BodyStrong,
+                                        style = MadarTextScale.Title.copy(fontSize = 17.sp),
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Spacer(Modifier.height(8.dp))
@@ -431,7 +514,6 @@ fun ChildProfileScreen(
                                             StatusChip(
                                                 label = "الحساب مفعّل",
                                                 tone = MadarSemanticTone.SUCCESS,
-                                                showDot = true,
                                             )
                                             Spacer(Modifier.height(8.dp))
                                             Text(
@@ -446,13 +528,18 @@ fun ChildProfileScreen(
                                                 style = MadarTextScale.Body,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
-                                            Spacer(Modifier.height(12.dp))
+                                            Spacer(Modifier.height(14.dp))
                                             Button(
                                                 onClick = {
                                                     showStudentInviteDialog = true
                                                     onCreateStudentAccountInvitation(childId, false)
                                                 },
                                                 enabled = !uiState.isCreatingStudentAccountInvitation,
+                                                shape = RoundedCornerShape(14.dp),
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = MaterialTheme.colorScheme.primary,
+                                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                                ),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .defaultMinSize(minHeight = 48.dp)
@@ -485,31 +572,107 @@ fun ChildProfileScreen(
                                 }
                             }
 
+                            item(key = "overview_teachers_hdr") {
+                                SectionHeader(
+                                    title = "المدرسون المرتبطون",
+                                    actionLabel = if (child.canManageLinks) "ربط مدرس" else "متابعة فقط",
+                                    onActionClick = if (child.canManageLinks) onLinkTeacher else null,
+                                    showArrow = false,
+                                )
+                            }
+                            if (teachers.isEmpty()) {
+                                item(key = "overview_teachers_empty") {
+                                    EditorialEmptyCard(
+                                        title = "لا يوجد مدرسون مرتبطون",
+                                        subtitle = if (child.canManageLinks) "اضغط على ربط مدرس لإضافة معلم جديد" else "لم يتم ربط مدرسين بعد",
+                                    )
+                                }
+                            } else {
+                                items(teachers, key = { "ov_t_${it.id}" }) { teacher ->
+                                    MadarCard(
+                                        onClick = { onOpenTeacherDetails(child.id, teacher.id) },
+                                        shape = RoundedCornerShape(20.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(44.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.PersonOutline,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    modifier = Modifier.size(22.dp),
+                                                )
+                                            }
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                            ) {
+                                                Text(
+                                                    text = teacher.teacherName,
+                                                    style = MadarTextScale.BodyStrong,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = "${teacher.subjectName} · ${teacher.nextSessionLabel}",
+                                                    style = MadarTextScale.Caption,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            StatusChip(
+                                                label = "مفعّل",
+                                                tone = MadarSemanticTone.PRIMARY,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
                             item(key = "overview_announcements_hdr") {
                                 SectionHeader(
-                                    title = "أحدث الإعلانات",
-                                    actionLabel = "عرض الكل",
+                                    title = "الإعلانات",
+                                    actionLabel = "الكل",
                                     onActionClick = onOpenFullAnnouncements,
+                                    showArrow = false,
                                 )
                             }
                             if (announcements.isEmpty()) {
                                 item(key = "overview_announcements_state") {
-                                    MadarSectionStateFeedback(
-                                        state = uiState.announcements,
-                                        emptyTitle = "مفيش إعلانات جديدة دلوقتي",
-                                        emptyDescription = "ستظهر إعلانات المدرسين الموجهة لـ ${child.fullName} هنا فور نشرها.",
-                                        onRetry = onRetry,
-                                        emptyActionLabel = null,
-                                        loadingItemCount = 1,
-                                    )
+                                    if (uiState.announcements is ScreenUiState.Success) {
+                                        EditorialEmptyCard(
+                                            title = "لا توجد إعلانات",
+                                            subtitle = "ستظهر إعلانات المدرسين هنا فور نشرها",
+                                        )
+                                    } else {
+                                        MadarSectionStateFeedback(
+                                            state = uiState.announcements,
+                                            emptyTitle = "لا توجد إعلانات",
+                                            emptyDescription = "ستظهر إعلانات المدرسين هنا فور نشرها",
+                                            onRetry = onRetry,
+                                            emptyActionLabel = null,
+                                            loadingItemCount = 1,
+                                        )
+                                    }
                                 }
                             } else {
                                 items(announcements.take(3), key = { it.id }) { ann ->
-                                    MadarCard {
-                                        Row(
+                                    MadarCard(shape = RoundedCornerShape(20.dp)) {
+                                        FlowRow(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
                                             StatusChip(
                                                 label = ann.category.labelAr,
@@ -519,6 +682,10 @@ fun ChildProfileScreen(
                                                 text = ann.publishedAtLabel,
                                                 style = MadarTextScale.Caption,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.align(Alignment.CenterVertically),
                                             )
                                         }
                                         Spacer(Modifier.height(8.dp))
@@ -540,7 +707,7 @@ fun ChildProfileScreen(
                             }
                         }
 
-                        1 -> { // المتابعة: الحضور + الواجبات + الاختبارات
+                        1 -> { // المتابعة (Pages 5, 6, 7 — 3 Sub-filters ONLY: الحضور / الواجبات / الاختبارات)
                             item(key = "followup_filters") {
                                 LazyRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -549,7 +716,7 @@ fun ChildProfileScreen(
                                         val selected = followUpFilter == filter
                                         Surface(
                                             modifier = Modifier
-                                                .height(36.dp)
+                                                .defaultMinSize(minHeight = MadarSizes.chipMinHeight)
                                                 .clip(MadarThemeTokens.shapes.chip)
                                                 .clickable { followUpFilter = filter }
                                                 .testTag("followup_filter_${filter.name.lowercase()}"),
@@ -564,13 +731,13 @@ fun ChildProfileScreen(
                                                 if (selected) {
                                                     MaterialTheme.colorScheme.primary
                                                 } else {
-                                                    MaterialTheme.colorScheme.outlineVariant
+                                                    ext.hairlineStrong
                                                 },
                                             ),
                                             shadowElevation = 0.dp,
                                         ) {
                                             Box(
-                                                modifier = Modifier.padding(horizontal = 16.dp),
+                                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 9.dp),
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 Text(
@@ -579,168 +746,259 @@ fun ChildProfileScreen(
                                                     color = if (selected) {
                                                         MaterialTheme.colorScheme.onPrimary
                                                     } else {
-                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                        MaterialTheme.colorScheme.onSurface
                                                     },
                                                     maxLines = 1,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // 1A. Attendance Section + Weekly Mini-Heatmap Strip
-                            if (followUpFilter == FollowUpFilter.ALL || followUpFilter == FollowUpFilter.ATTENDANCE) {
-                                item(key = "att_action") {
-                                    SectionHeader(
-                                        title = "سجل الحضور والغياب",
-                                        actionLabel = "الشاشة الكاملة",
-                                        onActionClick = { onOpenFullAttendance(child.id) },
-                                    )
-                                }
-                                if (attendance.isEmpty()) {
-                                    item(key = "att_state") {
-                                        MadarSectionStateFeedback(
-                                            state = uiState.attendance,
-                                            emptyTitle = "لا توجد سجلات حضور",
-                                            emptyDescription = "سيظهر سجل الحضور والغياب الخاص بـ ${child.fullName} هنا.",
-                                            onRetry = onRetry,
-                                            emptyActionLabel = null,
-                                        )
-                                    }
-                                } else {
-                                    item(key = "att_weekly_strip") {
-                                        WeeklyAttendanceMiniStrip(records = attendance.take(7))
-                                    }
-                                    item(key = "att_compact_list") {
-                                        CompactAttendanceCard(records = attendance)
-                                    }
-                                }
-                            }
-
-                            // 1B. Homework Section
-                            if (followUpFilter == FollowUpFilter.ALL || followUpFilter == FollowUpFilter.HOMEWORK) {
-                                item(key = "hw_hdr") {
-                                    SectionHeader(
-                                        title = "الواجبات",
-                                        actionLabel = "مركز الواجبات",
-                                        onActionClick = onOpenFullHomework,
-                                    )
-                                }
-                                if (homework.isEmpty()) {
-                                    item(key = "hw_state") {
-                                        MadarSectionStateFeedback(
-                                            state = uiState.homework,
-                                            emptyTitle = "مفيش واجبات دلوقتي، يوم هادي ✨",
-                                            emptyDescription = "ستظهر الواجبات الخاصة بـ ${child.fullName} هنا فور إضافتها من المدرسين.",
-                                            onRetry = onRetry,
-                                            emptyActionLabel = null,
-                                        )
-                                    }
-                                } else {
-                                    items(homework, key = { "hw_${it.id}" }) { task ->
-                                        val hwTone = when (task.status) {
-                                            HomeworkStatus.COMPLETED -> MadarSemanticTone.SUCCESS
-                                            HomeworkStatus.OVERDUE -> MadarSemanticTone.ERROR
-                                            HomeworkStatus.TODAY, HomeworkStatus.UPCOMING -> MadarSemanticTone.WARNING
-                                            HomeworkStatus.ALL -> MadarSemanticTone.NEUTRAL
-                                        }
-                                        MadarCard {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Text(
-                                                    text = task.title,
-                                                    style = MadarTextScale.BodyStrong,
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    maxLines = 1,
+                                                    softWrap = false,
                                                     overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f),
                                                 )
-                                                Spacer(Modifier.width(8.dp))
-                                                StatusChip(label = task.status.labelAr, tone = hwTone)
                                             }
-                                            Spacer(Modifier.height(4.dp))
-                                            Text(
-                                                text = "${task.subjectName} • ${task.teacherName} • ${task.dueDateLabel}",
-                                                style = MadarTextScale.Caption,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
                                         }
                                     }
                                 }
                             }
 
-                            // 1C. Exams Section
-                            if (followUpFilter == FollowUpFilter.ALL || followUpFilter == FollowUpFilter.EXAMS) {
-                                item(key = "exams_hdr") {
-                                    SectionHeader(
-                                        title = "الاختبارات",
-                                        actionLabel = "مركز الاختبارات",
-                                        onActionClick = { onOpenFullExams(child.id) },
-                                    )
-                                }
-                                if (exams.isEmpty()) {
-                                    item(key = "exams_state") {
-                                        MadarSectionStateFeedback(
-                                            state = uiState.exams,
-                                            emptyTitle = "لا توجد اختبارات أو نتائج",
-                                            emptyDescription = "ستظهر مواعيد الاختبارات ونتائج ${child.fullName} هنا فور نشرها.",
-                                            onRetry = onRetry,
-                                            emptyActionLabel = null,
+                            when (followUpFilter) {
+                                FollowUpFilter.ATTENDANCE -> { // Page 5
+                                    item(key = "att_action") {
+                                        SectionHeader(
+                                            title = "سجل الحضور والغياب",
+                                            actionLabel = "الشاشة الكاملة",
+                                            onActionClick = { onOpenFullAttendance(child.id) },
+                                            showArrow = false,
                                         )
                                     }
-                                } else {
-                                    items(exams, key = { "ex_${it.id}" }) { ex ->
-                                        val scoreLabel = if (ex.score != null && ex.maxScore != null) {
-                                            "${ex.score.toInt()} / ${ex.maxScore.toInt()}"
-                                        } else {
-                                            ex.status.labelAr
-                                        }
-                                        val exTone = when {
-                                            ex.score != null && ex.maxScore != null && ex.maxScore > 0 -> {
-                                                if (ex.score / ex.maxScore >= 0.75) MadarSemanticTone.SUCCESS
-                                                else MadarSemanticTone.WARNING
-                                            }
-                                            ex.status == ExamStatus.UPCOMING -> MadarSemanticTone.WARNING
-                                            else -> MadarSemanticTone.PRIMARY
-                                        }
-                                        MadarCard {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Text(
-                                                    text = ex.title,
-                                                    style = MadarTextScale.BodyStrong,
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f),
+                                    if (attendance.isEmpty()) {
+                                        item(key = "att_state") {
+                                            if (uiState.attendance is ScreenUiState.Success) {
+                                                EditorialEmptyCard(
+                                                    title = "لا توجد سجلات حضور",
+                                                    subtitle = "سيظهر سجل الحضور والغياب الخاص بـ ${child.fullName} هنا",
                                                 )
-                                                Spacer(Modifier.width(8.dp))
-                                                StatusChip(label = scoreLabel, tone = exTone)
+                                            } else {
+                                                MadarSectionStateFeedback(
+                                                    state = uiState.attendance,
+                                                    emptyTitle = "لا توجد سجلات حضور",
+                                                    emptyDescription = "سيظهر سجل الحضور والغياب الخاص بـ ${child.fullName} هنا.",
+                                                    onRetry = onRetry,
+                                                    emptyActionLabel = null,
+                                                )
                                             }
-                                            Spacer(Modifier.height(4.dp))
-                                            Text(
-                                                text = "${ex.subjectName} • ${ex.teacherName} • ${ex.dateLabel}",
-                                                style = MadarTextScale.Caption,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
+                                        }
+                                    } else {
+                                        items(attendance, key = { "att_${it.id}" }) { rec ->
+                                            val tone = when (rec.status) {
+                                                AttendanceStatus.PRESENT -> MadarSemanticTone.SUCCESS
+                                                AttendanceStatus.ABSENT -> MadarSemanticTone.ERROR
+                                                AttendanceStatus.LATE -> MadarSemanticTone.WARNING
+                                                AttendanceStatus.EXCUSED -> MadarSemanticTone.PRIMARY
+                                            }
+                                            val (iconBg, iconFg, _) = ext.semanticColors(tone)
+                                            MadarCard(shape = RoundedCornerShape(20.dp)) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(42.dp)
+                                                            .clip(RoundedCornerShape(12.dp))
+                                                            .background(iconBg),
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.Schedule,
+                                                            contentDescription = null,
+                                                            tint = iconFg,
+                                                            modifier = Modifier.size(20.dp),
+                                                        )
+                                                    }
+                                                    Column(
+                                                        modifier = Modifier.weight(1f),
+                                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                    ) {
+                                                        Text(
+                                                            text = rec.sessionTitle,
+                                                            style = MadarTextScale.BodyStrong,
+                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                        Text(
+                                                            text = "${rec.teacherName} · ${rec.dateLabel}",
+                                                            style = MadarTextScale.Caption,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
+                                                    StatusChip(label = rec.status.labelAr, tone = tone)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                FollowUpFilter.HOMEWORK -> { // Page 6
+                                    item(key = "hw_hdr") {
+                                        SectionHeader(
+                                            title = "واجبات $firstName",
+                                            actionLabel = "مركز الواجبات",
+                                            onActionClick = onOpenFullHomework,
+                                            showArrow = false,
+                                        )
+                                    }
+                                    if (homework.isEmpty()) {
+                                        item(key = "hw_state") {
+                                            if (uiState.homework is ScreenUiState.Success) {
+                                                EditorialEmptyCard(
+                                                    title = "لا توجد واجبات",
+                                                    subtitle = "ستظهر الواجبات المضافة من المدرسين هنا",
+                                                )
+                                            } else {
+                                                MadarSectionStateFeedback(
+                                                    state = uiState.homework,
+                                                    emptyTitle = "لا توجد واجبات",
+                                                    emptyDescription = "ستظهر الواجبات المضافة من المدرسين هنا.",
+                                                    onRetry = onRetry,
+                                                    emptyActionLabel = null,
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        items(homework, key = { "hw_${it.id}" }) { task ->
+                                            val hwTone = when (task.status) {
+                                                HomeworkStatus.COMPLETED -> MadarSemanticTone.SUCCESS
+                                                HomeworkStatus.OVERDUE -> MadarSemanticTone.ERROR
+                                                HomeworkStatus.TODAY, HomeworkStatus.UPCOMING -> MadarSemanticTone.WARNING
+                                                HomeworkStatus.ALL -> MadarSemanticTone.NEUTRAL
+                                            }
+                                            MadarCard(shape = RoundedCornerShape(20.dp)) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Text(
+                                                        text = task.title,
+                                                        style = MadarTextScale.BodyStrong,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                    Spacer(Modifier.width(8.dp))
+                                                    StatusChip(label = task.status.labelAr, tone = hwTone)
+                                                }
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(
+                                                    text = "${task.subjectName} · ${task.teacherName} · ${task.dueDateLabel}",
+                                                    style = MadarTextScale.Caption,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                FollowUpFilter.EXAMS -> { // Page 7
+                                    item(key = "exams_hdr") {
+                                        SectionHeader(
+                                            title = "اختبارات $firstName",
+                                            actionLabel = "مركز الاختبارات",
+                                            onActionClick = { onOpenFullExams(child.id) },
+                                            showArrow = false,
+                                        )
+                                    }
+                                    if (exams.isEmpty()) {
+                                        item(key = "exams_state") {
+                                            if (uiState.exams is ScreenUiState.Success) {
+                                                EditorialEmptyCard(
+                                                    title = "لا توجد اختبارات",
+                                                    subtitle = "ستظهر مواعيد الاختبارات ونتائج $firstName هنا",
+                                                )
+                                            } else {
+                                                MadarSectionStateFeedback(
+                                                    state = uiState.exams,
+                                                    emptyTitle = "لا توجد اختبارات أو نتائج",
+                                                    emptyDescription = "ستظهر مواعيد الاختبارات ونتائج ${child.fullName} هنا فور نشرها.",
+                                                    onRetry = onRetry,
+                                                    emptyActionLabel = null,
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        items(exams, key = { "ex_${it.id}" }) { ex ->
+                                            val scoreRatio = if (ex.score != null && ex.maxScore != null && ex.maxScore > 0.0) {
+                                                (ex.score / ex.maxScore).toFloat().coerceIn(0f, 1f)
+                                            } else null
+                                            val scorePctLabel = scoreRatio?.let { "${(it * 100f).roundToInt()}%" }
+                                                ?: ex.status.labelAr
+
+                                            MadarCard(shape = RoundedCornerShape(20.dp)) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Text(
+                                                        text = ex.title,
+                                                        style = MadarTextScale.BodyStrong,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text(
+                                                        text = scorePctLabel,
+                                                        style = MadarTextScale.Title.copy(fontSize = 18.sp),
+                                                        color = if (scoreRatio != null) {
+                                                            MaterialTheme.colorScheme.onSurface
+                                                        } else {
+                                                            ext.goldLink
+                                                        },
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                    )
+                                                }
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(
+                                                    text = "${ex.subjectName} · ${ex.teacherName} · ${ex.dateLabel}",
+                                                    style = MadarTextScale.Caption,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                if (scoreRatio != null) {
+                                                    Spacer(Modifier.height(12.dp))
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(8.dp)
+                                                            .clip(CircleShape)
+                                                            .background(ext.linenSurface),
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth(scoreRatio)
+                                                                .fillMaxHeight()
+                                                                .clip(CircleShape)
+                                                                .background(ext.goldAccent),
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
 
-                        2 -> { // المستوى والتقارير
+                        2 -> { // المستوى والتقارير (Page 8)
                             item(key = "progress_ring_summary") {
                                 val numericScores = remember(progress, exams) {
                                     val seriesValues = progress.flatMap { s -> s.points.map { it.second.toDouble() } }
@@ -754,52 +1012,33 @@ fun ChildProfileScreen(
                                 val averagePercent = remember(numericScores) {
                                     if (numericScores.isEmpty()) null else numericScores.average().roundToInt().coerceIn(0, 100)
                                 }
+                                val primarySubjectTeacher = progress.firstOrNull()?.let { "${it.subjectName} · ${it.teacherName}" }
+                                    ?: teachers.firstOrNull()?.let { "${it.subjectName} · ${it.teacherName}" }
                                 ChildProgressRingCard(
                                     percent = averagePercent,
+                                    subjectTeacherSubtitle = primarySubjectTeacher,
                                     subjectsCount = progress.size,
                                     evaluationsCount = evaluations.size,
                                 )
                             }
 
-                            if (progress.isEmpty() && evaluations.isEmpty()) {
-                                val combinedLevelState: ScreenUiState<List<Any>> = when {
-                                    uiState.progressSeries is ScreenUiState.Loading || uiState.evaluations is ScreenUiState.Loading -> ScreenUiState.Loading
-                                    uiState.progressSeries is ScreenUiState.NoInternet -> uiState.progressSeries
-                                    uiState.evaluations is ScreenUiState.NoInternet -> uiState.evaluations
-                                    uiState.progressSeries is ScreenUiState.Error -> uiState.progressSeries
-                                    uiState.evaluations is ScreenUiState.Error -> uiState.evaluations
-                                    uiState.progressSeries is ScreenUiState.NoPermission -> uiState.progressSeries
-                                    uiState.evaluations is ScreenUiState.NoPermission -> uiState.evaluations
-                                    uiState.progressSeries is ScreenUiState.DataUnavailable -> uiState.progressSeries
-                                    uiState.evaluations is ScreenUiState.DataUnavailable -> uiState.evaluations
-                                    else -> ScreenUiState.Success(emptyList())
-                                }
-                                item(key = "level_state") {
-                                    MadarSectionStateFeedback(
-                                        state = combinedLevelState,
-                                        emptyTitle = "التقييم التفصيلي هيظهر هنا أول ما المدرس يضيفه",
-                                        emptyDescription = "سيظهر مسار التطور وتقييمات المدرسين الخاصة بـ ${child.fullName} فور نشرها.",
-                                        onRetry = onRetry,
-                                        emptyActionLabel = null,
-                                    )
-                                }
-                            } else {
+                            if (progress.isNotEmpty() || evaluations.isNotEmpty()) {
                                 items(progress, key = { it.teacherId }) { series ->
                                     MadarSubjectProgressChart(series = series)
                                 }
                                 items(evaluations, key = { it.id }) { ev ->
-                                    MadarCard {
+                                    MadarCard(shape = RoundedCornerShape(20.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Text(
-                                                text = "${ev.subjectName} • ${ev.teacherName}",
+                                                text = "${ev.subjectName} · ${ev.teacherName}",
                                                 style = MadarTextScale.BodyStrong,
                                                 color = MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier.weight(1f),
-                                                maxLines = 1,
+                                                maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             Spacer(Modifier.width(8.dp))
@@ -815,31 +1054,57 @@ fun ChildProfileScreen(
                                         )
                                     }
                                 }
-                            }
-
-                            item(key = "reports_hdr") {
-                                SectionHeader(
-                                    title = "التقارير الدراسية",
-                                    actionLabel = "كل التقارير",
-                                    onActionClick = { onOpenFullReports(child.id) },
-                                )
-                            }
-                            if (reports.isEmpty()) {
-                                item(key = "reports_state") {
+                            } else if (uiState.progressSeries !is ScreenUiState.Success && uiState.evaluations !is ScreenUiState.Success) {
+                                val combinedLevelState: ScreenUiState<List<Any>> = when {
+                                    uiState.progressSeries is ScreenUiState.Loading || uiState.evaluations is ScreenUiState.Loading -> ScreenUiState.Loading
+                                    uiState.progressSeries is ScreenUiState.NoInternet -> uiState.progressSeries
+                                    uiState.evaluations is ScreenUiState.NoInternet -> uiState.evaluations
+                                    uiState.progressSeries is ScreenUiState.Error -> uiState.progressSeries
+                                    uiState.evaluations is ScreenUiState.Error -> uiState.evaluations
+                                    else -> ScreenUiState.Success(emptyList())
+                                }
+                                item(key = "level_state") {
                                     MadarSectionStateFeedback(
-                                        state = uiState.reports,
-                                        emptyTitle = "التقرير الشهري هيظهر هنا أول ما المدرس يصدره",
-                                        emptyDescription = "ستظهر التقارير الدراسية والشهرية الخاصة بـ ${child.fullName} هنا فور نشرها.",
+                                        state = combinedLevelState,
+                                        emptyTitle = "لا توجد تقييمات",
+                                        emptyDescription = "ستظهر تقييمات المدرسين الخاصة بـ ${child.fullName} فور نشرها.",
                                         onRetry = onRetry,
                                         emptyActionLabel = null,
                                     )
                                 }
+                            }
+
+                            item(key = "reports_hdr") {
+                                SectionHeader(
+                                    title = "التقارير الشهرية",
+                                    actionLabel = "كل التقارير",
+                                    onActionClick = { onOpenFullReports(child.id) },
+                                    showArrow = false,
+                                )
+                            }
+                            if (reports.isEmpty()) {
+                                item(key = "reports_state") {
+                                    if (uiState.reports is ScreenUiState.Success) {
+                                        EditorialEmptyCard(
+                                            title = "لا توجد تقارير شهرية",
+                                            subtitle = "لم تصدر تقارير شهرية بعد",
+                                        )
+                                    } else {
+                                        MadarSectionStateFeedback(
+                                            state = uiState.reports,
+                                            emptyTitle = "لا توجد تقارير شهرية",
+                                            emptyDescription = "لم تصدر تقارير شهرية بعد.",
+                                            onRetry = onRetry,
+                                            emptyActionLabel = null,
+                                        )
+                                    }
+                                }
                             } else {
                                 items(reports, key = { it.id }) { rep ->
-                                    MadarCard {
+                                    MadarCard(shape = RoundedCornerShape(20.dp)) {
                                         Text(rep.category.labelAr, style = MadarTextScale.BodyStrong)
                                         Text(
-                                            text = "${rep.teacherName} • ${rep.periodLabel}",
+                                            text = "${rep.teacherName} · ${rep.periodLabel}",
                                             style = MadarTextScale.Caption,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -850,28 +1115,38 @@ fun ChildProfileScreen(
                             }
                         }
 
-                        3 -> { // المدفوعات (شريط تلخيص + معاملات بشارة "مؤكد السداد" خضراء)
+                        3 -> { // المدفوعات (Page 9)
+                            if (payments.isNotEmpty()) {
+                                item(key = "payments_summary_bar") {
+                                    PaymentsProgressSummaryCard(payments = payments)
+                                }
+                            }
                             item(key = "payments_hdr") {
                                 SectionHeader(
-                                    title = "مدفوعات ${child.fullName}",
+                                    title = "مدفوعات $firstName",
                                     actionLabel = "المركز المالي",
                                     onActionClick = onOpenFullPayments,
+                                    showArrow = false,
                                 )
                             }
                             if (payments.isEmpty()) {
                                 item(key = "payments_state") {
-                                    MadarSectionStateFeedback(
-                                        state = uiState.payments,
-                                        emptyTitle = "لا توجد مستحقات أو مدفوعات",
-                                        emptyDescription = "ستظهر الفواتير والاشتراكات الخاصة بـ ${child.fullName} مفصولة لكل مدرس هنا.",
-                                        onRetry = onRetry,
-                                        emptyActionLabel = null,
-                                    )
+                                    if (uiState.payments is ScreenUiState.Success) {
+                                        EditorialEmptyCard(
+                                            title = "لا توجد مستحقات أو مدفوعات",
+                                            subtitle = "ستظهر الفواتير والاشتراكات الخاصة بـ $firstName هنا",
+                                        )
+                                    } else {
+                                        MadarSectionStateFeedback(
+                                            state = uiState.payments,
+                                            emptyTitle = "لا توجد مستحقات أو مدفوعات",
+                                            emptyDescription = "ستظهر الفواتير والاشتراكات الخاصة بـ ${child.fullName} مفصولة لكل مدرس هنا.",
+                                            onRetry = onRetry,
+                                            emptyActionLabel = null,
+                                        )
+                                    }
                                 }
                             } else {
-                                item(key = "payments_summary_bar") {
-                                    PaymentsProgressSummaryCard(payments = payments)
-                                }
                                 items(payments, key = { it.id }) { pay ->
                                     val (statusText, tone) = when (pay.status) {
                                         PaymentStatus.PAID -> "مؤكد السداد" to MadarSemanticTone.SUCCESS
@@ -880,47 +1155,72 @@ fun ChildProfileScreen(
                                         PaymentStatus.OVERDUE -> "متأخر" to MadarSemanticTone.ERROR
                                         PaymentStatus.PENDING_CONFIRMATION -> "بانتظار التأكيد" to MadarSemanticTone.NEUTRAL
                                     }
-                                    MadarCard {
+                                    MadarCard(shape = RoundedCornerShape(20.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Text(
-                                                text = "${pay.subjectName} • ${pay.teacherName}",
+                                                text = pay.title,
                                                 style = MadarTextScale.BodyStrong,
                                                 color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
+                                                maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f),
                                             )
                                             Spacer(Modifier.width(8.dp))
                                             StatusChip(label = statusText, tone = tone)
                                         }
-                                        Spacer(Modifier.height(8.dp))
-                                        Text(
-                                            text = "${pay.title} — ${pay.amountSar.toInt()} ج.م",
-                                            style = MadarTextScale.Body,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
                                         Spacer(Modifier.height(4.dp))
                                         Text(
-                                            text = "المدفوع: ${pay.paidAmountSar.toInt()} ج.م • المتبقي: ${pay.remainingAmountSar.toInt()} ج.م",
+                                            text = "${pay.subjectName} · ${pay.teacherName}",
                                             style = MadarTextScale.Caption,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
+                                        Spacer(Modifier.height(10.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = "${pay.amountSar.toInt()} ج.م",
+                                                style = MadarTextScale.Title.copy(fontSize = 18.sp),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                            )
+                                            Text(
+                                                text = "المدفوع ${pay.paidAmountSar.toInt()} · المتبقي ${pay.remainingAmountSar.toInt()}",
+                                                style = MadarTextScale.Caption,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                textAlign = TextAlign.End,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
 
-                        4 -> { // المدرسون
+                        4 -> { // المدرسون (Page 10)
                             item(key = "teachers_hdr") {
-                                SectionHeader(
-                                    title = "المدرسون المرتبطون",
-                                    actionLabel = if (child.canManageLinks) "ربط مدرس" else "متابعة فقط",
-                                    onActionClick = if (child.canManageLinks) onLinkTeacher else null,
-                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    SectionHeader(
+                                        title = "جميع مدرسي $firstName",
+                                        actionLabel = if (child.canManageLinks) "إضافة مدرس" else "متابعة فقط",
+                                        onActionClick = if (child.canManageLinks) onLinkTeacher else null,
+                                        showArrow = false,
+                                    )
+                                    Text(
+                                        text = "بيانات كل مدرس مستقلة تمامًا عن الآخرين",
+                                        style = MadarTextScale.Caption,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                             if (!child.canManageLinks) {
                                 item(key = "teachers_perm_note") {
@@ -987,6 +1287,10 @@ fun ChildProfileScreen(
                         name = child.fullName,
                         accentIndex = child.avatarColorIndex,
                         size = 48.dp,
+                        containerColor = ext.heroGradientStart,
+                        contentColor = Color.White,
+                        borderColor = ext.goldAccent,
+                        borderWidth = 1.5.dp,
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -995,7 +1299,7 @@ fun ChildProfileScreen(
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "${child.gradeLevel} • ${child.schoolName}",
+                            text = "${child.gradeLevel} · ${child.schoolName}",
                             style = MadarTextScale.Body,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1008,7 +1312,6 @@ fun ChildProfileScreen(
                         child.trackingStatus.labelAr
                     },
                     tone = statusTone,
-                    showDot = true,
                 )
                 Button(
                     onClick = { showFullNameSheet = false },
@@ -1028,7 +1331,10 @@ fun ChildProfileScreen(
             onDismissRequest = { showStudentInviteDialog = false },
             title = { Text("كود تفعيل حساب ${child?.fullName ?: "الطالب"}") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     when {
                         uiState.isCreatingStudentAccountInvitation && currentStudentInvite == null -> {
                             CircularProgressIndicator()
@@ -1103,24 +1409,38 @@ fun ChildProfileScreen(
 }
 
 @Composable
-private fun ChildCollapsingHeader(
+private fun CircularBackButton(onClick: () -> Unit) {
+    val ext = MadarThemeTokens.colors
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, ext.hairlineStrong),
+        shadowElevation = 0.dp,
+    ) {
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("top_bar_back"),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = "رجوع",
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChildProfileTopHeader(
     child: ChildStudent,
-    collapsed: Boolean,
+    onBack: () -> Unit,
     onNameClick: () -> Unit,
 ) {
-    val reduceMotion = MadarThemeTokens.reduceMotion
-    val avatarSize by animateDpAsState(
-        targetValue = if (collapsed) 36.dp else 48.dp,
-        animationSpec = if (reduceMotion) tween(0) else MadarMotionDefaults.normalTween(),
-        label = "child_header_avatar_size",
-    )
-    val verticalPadding by animateDpAsState(
-        targetValue = if (collapsed) 8.dp else 12.dp,
-        animationSpec = if (reduceMotion) tween(0) else MadarMotionDefaults.normalTween(),
-        label = "child_header_padding",
-    )
+    val ext = MadarThemeTokens.colors
     val statusTone = when (child.trackingStatus) {
-        TrackingStatus.ON_TRACK -> MadarSemanticTone.SUCCESS
+        TrackingStatus.ON_TRACK -> MadarSemanticTone.PRIMARY
         TrackingStatus.NEW_UPDATES -> MadarSemanticTone.PRIMARY
         TrackingStatus.NEEDS_ATTENTION -> MadarSemanticTone.WARNING
     }
@@ -1133,176 +1453,92 @@ private fun ChildCollapsingHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 16.dp, vertical = verticalPadding),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        CircularBackButton(onClick = onBack)
         Avatar(
             name = child.fullName,
             accentIndex = child.avatarColorIndex,
-            size = avatarSize,
+            size = 44.dp,
+            containerColor = ext.heroGradientStart,
+            contentColor = Color.White,
+            borderColor = ext.goldAccent,
+            borderWidth = 1.5.dp,
         )
         Column(
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
-                .clip(MadarThemeTokens.shapes.card)
+                .clip(RoundedCornerShape(12.dp))
                 .clickable(onClick = onNameClick)
                 .testTag("child_name_header"),
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
                 text = child.fullName,
-                style = MadarTextScale.Title,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                style = MadarTextScale.Title.copy(fontSize = 18.sp),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            AnimatedVisibility(visible = !collapsed) {
-                Text(
-                    text = "${child.gradeLevel} • ${child.schoolName}",
-                    style = MadarTextScale.Caption,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Text(
+                text = "${child.teachersCount} مدرس · ${child.schoolName}",
+                style = MadarTextScale.Caption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         StatusChip(
             label = statusLabel,
             tone = statusTone,
-            showDot = true,
             modifier = Modifier.testTag("child_header_status_chip"),
         )
     }
 }
 
 @Composable
-private fun WeeklyAttendanceMiniStrip(records: List<AttendanceRecord>) {
+private fun EditorialEmptyCard(
+    title: String,
+    subtitle: String,
+) {
     val ext = MadarThemeTokens.colors
-    MadarCard(modifier = Modifier.testTag("weekly_attendance_strip")) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+    MadarCard(shape = RoundedCornerShape(22.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(ext.linenSurface),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Description,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
             Text(
-                text = "ملخص الحضور الأسبوعي",
+                text = title,
                 style = MadarTextScale.BodyStrong,
                 color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
             )
             Text(
-                text = "آخر ${records.size} حصص",
+                text = subtitle,
                 style = MadarTextScale.Caption,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
             )
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            records.forEach { rec ->
-                val tone = when (rec.status) {
-                    AttendanceStatus.PRESENT -> MadarSemanticTone.SUCCESS
-                    AttendanceStatus.LATE -> MadarSemanticTone.WARNING
-                    AttendanceStatus.EXCUSED -> MadarSemanticTone.PRIMARY
-                    AttendanceStatus.ABSENT -> MadarSemanticTone.ERROR
-                }
-                val (bg, fg, border) = ext.semanticColors(tone)
-                val shortCode = when (rec.status) {
-                    AttendanceStatus.PRESENT -> "✓"
-                    AttendanceStatus.LATE -> "!"
-                    AttendanceStatus.EXCUSED -> "ع"
-                    AttendanceStatus.ABSENT -> "✕"
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(bg)
-                            .border(1.dp, border, RoundedCornerShape(8.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = shortCode,
-                            style = MadarTextScale.BodyStrong,
-                            color = fg,
-                        )
-                    }
-                    Text(
-                        text = rec.dateLabel.substringBefore(" "),
-                        style = MadarTextScale.Caption,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CompactAttendanceCard(records: List<AttendanceRecord>) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MadarThemeTokens.shapes.card,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = 0.dp,
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            records.forEachIndexed { index, rec ->
-                val tone = when (rec.status) {
-                    AttendanceStatus.PRESENT -> MadarSemanticTone.SUCCESS
-                    AttendanceStatus.ABSENT -> MadarSemanticTone.ERROR
-                    AttendanceStatus.LATE -> MadarSemanticTone.WARNING
-                    AttendanceStatus.EXCUSED -> MadarSemanticTone.PRIMARY
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 56.dp)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = rec.sessionTitle,
-                            style = MadarTextScale.BodyStrong,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = "${rec.subjectName} • ${rec.teacherName} • ${rec.dateLabel}",
-                            style = MadarTextScale.Caption,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    StatusChip(label = rec.status.labelAr, tone = tone, showDot = true)
-                }
-                if (index < records.lastIndex) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-                }
-            }
         }
     }
 }
@@ -1310,6 +1546,7 @@ private fun CompactAttendanceCard(records: List<AttendanceRecord>) {
 @Composable
 private fun ChildProgressRingCard(
     percent: Int?,
+    subjectTeacherSubtitle: String?,
     subjectsCount: Int,
     evaluationsCount: Int,
 ) {
@@ -1335,53 +1572,65 @@ private fun ChildProgressRingCard(
         }
     }
 
-    val ringColor = when {
-        percent == null -> MaterialTheme.colorScheme.outline
-        percent >= 80 -> ext.success
-        percent >= 60 -> MaterialTheme.colorScheme.primary
-        else -> ext.warning
-    }
-    val trackColor = MaterialTheme.colorScheme.outlineVariant
+    val ringColor = if (percent == null) ext.hairlineStrong else ext.goldAccent
+    val trackColor = ext.linenSurface
     val displayedPct = if (percent != null) rememberCountUpInt(target = percent, key = "ring_$percent") else null
 
-    MadarCard(modifier = Modifier.testTag("child_progress_ring_card")) {
+    MadarCard(
+        modifier = Modifier.testTag("child_progress_ring_card"),
+        shape = RoundedCornerShape(22.dp),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "تطور المستوى",
+                    style = MadarTextScale.Title.copy(fontSize = 18.sp),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (!subjectTeacherSubtitle.isNullOrBlank()) {
+                    Text(
+                        text = subjectTeacherSubtitle,
+                        style = MadarTextScale.Caption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    text = if (percent != null) {
+                        "متوسط التقييم عبر $subjectsCount مواد و$evaluationsCount تقييمات."
+                    } else {
+                        "لا توجد نتائج كافية لرسم المسار بعد"
+                    },
+                    style = MadarTextScale.Caption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            val ringSize = MadarSizes.statusRingLg * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
             Box(
-                modifier = Modifier.size(84.dp),
+                modifier = Modifier.size(ringSize),
                 contentAlignment = Alignment.Center,
             ) {
-                Canvas(modifier = Modifier.size(84.dp)) {
-                    val strokePx = 8.dp.toPx()
+                Canvas(modifier = Modifier.size(ringSize)) {
+                    val strokePx = 7.dp.toPx()
                     val pad = strokePx / 2f
                     val arcSize = Size(size.width - strokePx, size.height - strokePx)
-                    if (percent == null) {
-                        drawArc(
-                            color = trackColor,
-                            startAngle = 0f,
-                            sweepAngle = 360f,
-                            useCenter = false,
-                            topLeft = Offset(pad, pad),
-                            size = arcSize,
-                            style = Stroke(
-                                width = strokePx,
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f),
-                                cap = StrokeCap.Round,
-                            ),
-                        )
-                    } else {
-                        drawArc(
-                            color = trackColor,
-                            startAngle = 0f,
-                            sweepAngle = 360f,
-                            useCenter = false,
-                            topLeft = Offset(pad, pad),
-                            size = arcSize,
-                            style = Stroke(width = strokePx, cap = StrokeCap.Round),
-                        )
+                    drawArc(
+                        color = trackColor,
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = Offset(pad, pad),
+                        size = arcSize,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                    )
+                    if (percent != null) {
                         drawArc(
                             color = ringColor,
                             startAngle = -90f,
@@ -1395,28 +1644,10 @@ private fun ChildProgressRingCard(
                 }
                 Text(
                     text = if (displayedPct != null) "$displayedPct%" else "—",
-                    style = MadarTextScale.Title,
-                    color = if (percent != null) ringColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = "المؤشر العام للمستوى",
-                    style = MadarTextScale.BodyStrong,
+                    style = MadarTextScale.Title.copy(fontSize = 19.sp),
                     color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = if (percent != null) {
-                        "متوسط التقييم عبر $subjectsCount مواد و$evaluationsCount تقييمات."
-                    } else {
-                        "لا توجد بيانات كافية بعد لعرض التطور. سيظهر المؤشر فور رصد أول نتائج."
-                    },
-                    style = MadarTextScale.Caption,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
@@ -1426,66 +1657,38 @@ private fun ChildProgressRingCard(
 @Composable
 private fun PaymentsProgressSummaryCard(payments: List<PaymentRecord>) {
     val ext = MadarThemeTokens.colors
-    val reduceMotion = MadarThemeTokens.reduceMotion
-    val totalAmount = remember(payments) { payments.sumOf { it.amountSar }.coerceAtLeast(1.0) }
+    val mintMuted = Color(0xFFB9D5CC)
     val paidAmount = remember(payments) { payments.sumOf { it.paidAmountSar } }
     val remainingAmount = remember(payments) { payments.sumOf { it.remainingAmountSar } }
-    val paidRatio = (paidAmount / totalAmount).toFloat().coerceIn(0f, 1f)
 
-    var played by remember(payments) { mutableStateOf(reduceMotion) }
-    LaunchedEffect(payments) { played = true }
-    val animatedRatio by animateFloatAsState(
-        targetValue = if (played) paidRatio else 0f,
-        animationSpec = if (reduceMotion) tween(0) else tween(MadarMotionDefaults.CountUpDurationMs),
-        label = "payments_progress_bar",
-    )
-
-    MadarCard(modifier = Modifier.testTag("payments_summary_card")) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "ملخص السداد",
-                style = MadarTextScale.BodyStrong,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            StatusChip(
-                label = if (remainingAmount <= 0.0) "مؤكد السداد" else "متبقي ${remainingAmount.toInt()} ج.م",
-                tone = if (remainingAmount <= 0.0) MadarSemanticTone.SUCCESS else MadarSemanticTone.WARNING,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Box(
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("payments_summary_card"),
+        shape = RoundedCornerShape(22.dp),
+        color = ext.heroGradientStart,
+        shadowElevation = 0.dp,
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(12.dp)
-                .clip(MadarThemeTokens.shapes.chip)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(animatedRatio)
-                    .fillMaxHeight()
-                    .clip(MadarThemeTokens.shapes.chip)
-                    .background(if (remainingAmount <= 0.0) ext.success else MaterialTheme.colorScheme.primary),
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = "المدفوع: ${paidAmount.toInt()} ج.م",
-                style = MadarTextScale.CaptionStrong,
-                color = ext.success,
-            )
-            Text(
-                text = "الإجمالي: ${totalAmount.toInt()} ج.م",
+                text = "المتبقي",
                 style = MadarTextScale.Caption,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = mintMuted,
+            )
+            Text(
+                text = "${remainingAmount.toInt()} ج.م",
+                style = MadarTextScale.Display.copy(fontSize = 28.sp, fontWeight = FontWeight.SemiBold),
+                color = Color.White,
+            )
+            Text(
+                text = "المدفوع ${paidAmount.toInt()} ج.م · ${if (remainingAmount <= 0.0) "كل شيء مسدد" else "مستحق الدفع"}",
+                style = MadarTextScale.Caption,
+                color = mintMuted,
             )
         }
     }

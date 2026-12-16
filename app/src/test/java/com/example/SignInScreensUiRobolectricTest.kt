@@ -193,4 +193,107 @@ class SignInScreensUiRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("register_submit_button").performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    fun signInFlowDisplaysLoadingErrorsAndNavigatesToHomeOnSuccess() {
+        var deferredResult: kotlinx.coroutines.CompletableDeferred<com.example.domain.model.ScreenUiState<com.example.domain.model.ParentAccount>>? = null
+        val fakeAuth = object : com.example.domain.repository.AuthContract {
+            override suspend fun signIn(
+                identifier: String,
+                password: String,
+            ): com.example.domain.model.ScreenUiState<com.example.domain.model.ParentAccount> {
+                val pending = kotlinx.coroutines.CompletableDeferred<com.example.domain.model.ScreenUiState<com.example.domain.model.ParentAccount>>()
+                deferredResult = pending
+                return pending.await()
+            }
+
+            override suspend fun signInStudent(
+                identifier: String,
+                password: String,
+            ): com.example.domain.model.ScreenUiState<com.example.domain.model.VerifiedAccountSession> =
+                com.example.domain.model.ScreenUiState.DataUnavailable("unused", "unused")
+
+            override suspend fun registerParent(
+                fullName: String,
+                email: String,
+                phone: String,
+                password: String,
+            ): com.example.domain.model.ScreenUiState<com.example.domain.model.ParentAccount> =
+                com.example.domain.model.ScreenUiState.DataUnavailable("unused", "unused")
+
+            override suspend fun requestPasswordReset(identifier: String): com.example.domain.model.ScreenUiState<String> =
+                com.example.domain.model.ScreenUiState.DataUnavailable("unused", "unused")
+
+            override suspend fun resendOtpCode(email: String): com.example.domain.model.ScreenUiState<String> =
+                com.example.domain.model.ScreenUiState.Success("unused")
+
+            override suspend fun verifyOtpCode(email: String, code: String): com.example.domain.model.ScreenUiState<Boolean> =
+                com.example.domain.model.ScreenUiState.Success(true)
+        }
+
+        val sessionVm = ParentSessionViewModel(authContract = fakeAuth)
+        sessionVm.updateAuthField(identifier = "parent@example.com", password = "password123")
+
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = sessionVm,
+                startDestination = MadarRoutes.SIGN_IN,
+            )
+        }
+        composeRule.waitForIdle()
+
+        // Tap Sign In -> enters loading state on button
+        composeRule.onNodeWithTag("signin_submit_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, sessionVm.authState.value.isSubmitting)
+
+        // Complete with NoInternet -> displays Arabic network error banner (never placeholder text)
+        checkNotNull(deferredResult).complete(com.example.domain.model.ScreenUiState.NoInternet())
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("لا يوجد اتصال بالإنترنت").performScrollTo().assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithText("جاهزة للربط", substring = true).fetchSemanticsNodes().size)
+
+        // Retry and complete with unactivated account -> displays "الحساب غير مفعّل"
+        composeRule.onNodeWithTag("signin_submit_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        checkNotNull(deferredResult).complete(
+            com.example.data.remote.MadarErrorMapper.mapException(
+                RuntimeException("Email not confirmed"),
+                "تعذر تسجيل الدخول",
+            ),
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("الحساب غير مفعّل").performScrollTo().assertIsDisplayed()
+
+        // Retry and complete with Success -> navigates directly to Home Dashboard
+        composeRule.onNodeWithTag("signin_submit_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        checkNotNull(deferredResult).complete(
+            com.example.domain.model.ScreenUiState.Success(
+                com.example.domain.model.ParentAccount(
+                    id = "parent-1",
+                    fullName = "ولي الأمر",
+                    email = "parent@example.com",
+                    phone = "",
+                    roleLabel = "ولي أمر موثق",
+                    isPreviewMode = true,
+                ),
+            ),
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("home_dashboard_screen").assertIsDisplayed()
+    }
+
+    @Test
+    fun restoredSessionOnSplashSkipsOnboardingAndEntersHomeDirectly() {
+        val sessionVm = ParentSessionViewModel(initialPreviewMode = true)
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = sessionVm,
+                startDestination = MadarRoutes.SPLASH,
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("home_dashboard_screen").assertIsDisplayed()
+    }
 }

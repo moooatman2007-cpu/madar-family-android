@@ -29,6 +29,9 @@ object MadarThemeTokens {
     val motion: MadarMotionDefaults
         get() = MadarMotionDefaults
 
+    val sizes: MadarSizes
+        get() = MadarSizes
+
     val reduceMotion: Boolean
         @Composable
         @ReadOnlyComposable

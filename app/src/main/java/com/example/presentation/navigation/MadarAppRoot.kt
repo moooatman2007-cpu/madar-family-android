@@ -15,9 +15,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -63,6 +67,8 @@ import com.example.core.components.MadarBottomBar
 import com.example.core.components.MadarBottomTab
 import com.example.core.components.MadarEmptyState
 import com.example.core.components.StudentBottomBar
+import com.example.core.components.rememberIsImeVisible
+import com.example.core.designsystem.MadarSizes
 import com.example.core.components.StudentBottomTab
 import com.example.core.designsystem.MadarEditorialText
 import com.example.core.designsystem.MadarMotionDefaults
@@ -342,16 +348,19 @@ fun MadarAppRoot(
                 return@LaunchedEffect
             }
             val role = sessionState.activeRole
+            val isOnPreHomeRoute = currentRoute in authRoutesSet ||
+                currentRoute == MadarRoutes.SPLASH ||
+                currentRoute == MadarRoutes.ONBOARDING
             when (role) {
                 AccountRole.PARENT -> {
-                    if (currentRoute in studentRoutesSet || currentRoute in authRoutesSet) {
+                    if (currentRoute in studentRoutesSet || isOnPreHomeRoute) {
                         navController.navigate(MadarRoutes.HOME) {
                             popUpTo(0) { inclusive = true }
                         }
                     }
                 }
                 AccountRole.STUDENT -> {
-                    if (currentRoute in parentRoutesSet || currentRoute in authRoutesSet) {
+                    if (currentRoute in parentRoutesSet || isOnPreHomeRoute) {
                         navController.navigate(MadarRoutes.STUDENT_HOME) {
                             popUpTo(0) { inclusive = true }
                         }
@@ -362,29 +371,52 @@ fun MadarAppRoot(
         }
 
         val activeParentTab = if (sessionState.activeRole == AccountRole.PARENT) {
-            MadarBottomTab.entries.firstOrNull { it.route == currentRoute }
-                ?: if (currentRoute == null) MadarBottomTab.HOME else null
+            when {
+                currentRoute == MadarRoutes.CHILD_PROFILE -> MadarBottomTab.CHILDREN
+                else -> MadarBottomTab.entries.firstOrNull { it.route == currentRoute }
+                    ?: if (currentRoute == null) MadarBottomTab.HOME else null
+            }
         } else null
+
+        val showParentPrimaryNav = sessionState.activeRole == AccountRole.PARENT &&
+            (activeParentTab != null || currentRoute == MadarRoutes.NOTIFICATIONS)
 
         val activeStudentTab = if (sessionState.activeRole == AccountRole.STUDENT) {
             StudentBottomTab.entries.firstOrNull { it.route == currentRoute }
                 ?: if (currentRoute == null) StudentBottomTab.HOME else null
         } else null
 
-        val showPrimaryNav = activeParentTab != null || activeStudentTab != null
+        val showPrimaryNav = showParentPrimaryNav || activeStudentTab != null
+
+        val isImeVisible by rememberIsImeVisible()
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val useNavRail = maxWidth >= 600.dp && showPrimaryNav
+            val useNavRail = maxWidth >= MadarSizes.expandedWidthBreakpoint && showPrimaryNav
 
             Scaffold(
-                contentWindowInsets = WindowInsets.safeDrawing,
+                contentWindowInsets = WindowInsets.safeDrawing.exclude(WindowInsets.ime),
                 bottomBar = {
-                    if (showPrimaryNav && !useNavRail) {
-                        if (activeParentTab != null) {
+                    if (showPrimaryNav && !useNavRail && !isImeVisible) {
+                        if (showParentPrimaryNav) {
                             MadarBottomBar(
                                 currentTab = activeParentTab,
                                 unreadNotificationsCount = uiState.unreadNotificationsCount,
-                                onTabSelected = { tab -> navigateToRouteTab(navController, tab.route) },
+                                onTabSelected = { tab ->
+                                    when {
+                                        currentRoute == MadarRoutes.NOTIFICATIONS -> {
+                                            val popped = navController.popBackStack()
+                                            if (tab != MadarBottomTab.HOME || !popped) {
+                                                navigateToRouteTab(navController, tab.route)
+                                            }
+                                        }
+                                        tab == MadarBottomTab.CHILDREN && currentRoute == MadarRoutes.CHILD_PROFILE -> {
+                                            if (!navController.popBackStack(MadarRoutes.CHILDREN, inclusive = false)) {
+                                                navigateToRouteTab(navController, tab.route)
+                                            }
+                                        }
+                                        else -> navigateToRouteTab(navController, tab.route)
+                                    }
+                                },
                             )
                         } else if (activeStudentTab != null) {
                             StudentBottomBar(
@@ -399,11 +431,12 @@ fun MadarAppRoot(
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding),
+                        .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding),
                 ) {
                     if (useNavRail) {
                         val ext = MadarThemeTokens.colors
-                        if (activeParentTab != null) {
+                        if (showParentPrimaryNav) {
                             NavigationRail(
                                 modifier = Modifier.testTag("parent_navigation_rail"),
                                 containerColor = MaterialTheme.colorScheme.surface,
@@ -427,7 +460,22 @@ fun MadarAppRoot(
                                     val selected = tab == activeParentTab
                                     NavigationRailItem(
                                         selected = selected,
-                                        onClick = { navigateToRouteTab(navController, tab.route) },
+                                        onClick = {
+                                            when {
+                                                currentRoute == MadarRoutes.NOTIFICATIONS -> {
+                                                    val popped = navController.popBackStack()
+                                                    if (tab != MadarBottomTab.HOME || !popped) {
+                                                        navigateToRouteTab(navController, tab.route)
+                                                    }
+                                                }
+                                                tab == MadarBottomTab.CHILDREN && currentRoute == MadarRoutes.CHILD_PROFILE -> {
+                                                    if (!navController.popBackStack(MadarRoutes.CHILDREN, inclusive = false)) {
+                                                        navigateToRouteTab(navController, tab.route)
+                                                    }
+                                                }
+                                                else -> navigateToRouteTab(navController, tab.route)
+                                            }
+                                        },
                                         modifier = Modifier.testTag(tab.testTag),
                                         colors = NavigationRailItemDefaults.colors(
                                             selectedIconColor = MaterialTheme.colorScheme.primary,
@@ -438,17 +486,17 @@ fun MadarAppRoot(
                                         ),
                                         icon = {
                                             val iconVec = if (selected) tab.selectedIcon else tab.unselectedIcon
-                                            if (tab == MadarBottomTab.NOTIFICATIONS && uiState.unreadNotificationsCount > 0) {
-                                                BadgedBox(
-                                                    badge = { Badge(containerColor = MaterialTheme.colorScheme.error) { Text(uiState.unreadNotificationsCount.toString()) } },
-                                                ) {
-                                                    Icon(iconVec, contentDescription = tab.label)
-                                                }
-                                            } else {
-                                                Icon(iconVec, contentDescription = tab.label)
-                                            }
+                                            Icon(iconVec, contentDescription = tab.label)
                                         },
-                                        label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
+                                        label = {
+                                            Text(
+                                                text = tab.label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        },
                                     )
                                 }
                             }
@@ -498,7 +546,15 @@ fun MadarAppRoot(
                                                 Icon(iconVec, contentDescription = tab.label)
                                             }
                                         },
-                                        label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
+                                        label = {
+                                            Text(
+                                                text = tab.label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        },
                                     )
                                 }
                             }
@@ -549,7 +605,13 @@ fun MadarAppRoot(
                         composable(MadarRoutes.SPLASH) {
                             SplashScreen(
                                 onFinished = {
-                                    navController.navigate(MadarRoutes.ONBOARDING) {
+                                    val target = when {
+                                        !sessionState.isAuthenticatedOrPreview -> MadarRoutes.ONBOARDING
+                                        sessionState.activeRole == AccountRole.PARENT -> MadarRoutes.HOME
+                                        sessionState.activeRole == AccountRole.STUDENT -> MadarRoutes.STUDENT_HOME
+                                        else -> MadarRoutes.ONBOARDING
+                                    }
+                                    navController.navigate(target) {
                                         popUpTo(MadarRoutes.SPLASH) { inclusive = true }
                                     }
                                 },
@@ -739,7 +801,11 @@ fun MadarAppRoot(
                                 uiState = uiState,
                                 isPreviewMode = sessionState.isPreviewMode,
                                 onSelectChild = { sessionViewModel.selectChild(it) },
-                                onOpenNotifications = { navigateToRouteTab(navController, MadarBottomTab.NOTIFICATIONS.route) },
+                                onOpenNotifications = {
+                                    navController.navigate(MadarRoutes.NOTIFICATIONS) {
+                                        launchSingleTop = true
+                                    }
+                                },
                                 onOpenChildren = { navigateToRouteTab(navController, MadarBottomTab.CHILDREN.route) },
                                 onOpenChildProfile = { navController.navigate(MadarRoutes.childProfile(it)) },
                                 onOpenTeacherDetails = { sid, tid -> navController.navigate(MadarRoutes.teacherDetails(sid, tid)) },
@@ -751,7 +817,7 @@ fun MadarAppRoot(
                                 onOpenPayments = { navController.navigate(MadarRoutes.PAYMENTS) },
                                 onOpenAnnouncements = { navController.navigate(MadarRoutes.ANNOUNCEMENTS) },
                                 onOpenLinkChild = { dataViewModel.prepareNewChildLink(); navController.navigate(MadarRoutes.LINK_CHILD) },
-                                onOpenAccount = { navController.navigate(MadarRoutes.ACCOUNT) },
+                                onOpenAccount = { navigateToRouteTab(navController, MadarBottomTab.ACCOUNT.route) },
                                 onOpenMessaging = { navigateToRouteTab(navController, MadarBottomTab.MESSAGING.route) },
                                 onRetry = { dataViewModel.refresh(sessionState.selectedChildId) },
                             )

@@ -22,8 +22,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.designsystem.MadarRadius
+import com.example.core.designsystem.MadarSizes
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.core.designsystem.madarPressScale
 
@@ -38,10 +41,11 @@ fun MadarPrimaryButton(
     fillWidth: Boolean = true,
     tag: String? = null,
 ) {
+    val spacing = MadarThemeTokens.spacing
     val interactionSource = remember { MutableInteractionSource() }
     val appliedModifier = modifier
         .let { if (fillWidth) it.fillMaxWidth() else it }
-        .defaultMinSize(minHeight = 52.dp)
+        .defaultMinSize(minHeight = MadarSizes.buttonPrimaryMinHeight)
         .madarPressScale(interactionSource, enabled = enabled && !isLoading)
         .let { if (tag != null) it.testTag(tag) else it }
 
@@ -50,7 +54,7 @@ fun MadarPrimaryButton(
         enabled = enabled,
         interactionSource = interactionSource,
         modifier = appliedModifier,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(MadarRadius.button),
         elevation = ButtonDefaults.buttonElevation(
             defaultElevation = 3.dp,
             pressedElevation = 1.dp,
@@ -62,27 +66,28 @@ fun MadarPrimaryButton(
             disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
             disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         ),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(horizontal = spacing.space16, vertical = spacing.space12),
     ) {
         if (isLoading) {
             CircularProgressIndicator(
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(MadarSizes.iconLg),
                 strokeWidth = 2.dp,
                 color = MaterialTheme.colorScheme.onPrimary,
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(spacing.space8))
         } else if (leadingIcon != null) {
             Icon(
                 imageVector = leadingIcon,
                 contentDescription = null,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(MadarSizes.iconMd),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(spacing.space8))
         }
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -98,10 +103,11 @@ fun MadarSecondaryButton(
     fillWidth: Boolean = true,
     tag: String? = null,
 ) {
+    val spacing = MadarThemeTokens.spacing
     val interactionSource = remember { MutableInteractionSource() }
     val appliedModifier = modifier
         .let { if (fillWidth) it.fillMaxWidth() else it }
-        .defaultMinSize(minHeight = 50.dp)
+        .defaultMinSize(minHeight = MadarSizes.buttonSecondaryMinHeight)
         .madarPressScale(interactionSource, enabled = enabled)
         .let { if (tag != null) it.testTag(tag) else it }
 
@@ -110,7 +116,7 @@ fun MadarSecondaryButton(
         enabled = enabled,
         interactionSource = interactionSource,
         modifier = appliedModifier,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(MadarRadius.button),
         elevation = ButtonDefaults.buttonElevation(
             defaultElevation = 1.dp,
             pressedElevation = 0.dp,
@@ -119,20 +125,21 @@ fun MadarSecondaryButton(
             containerColor = MaterialTheme.colorScheme.secondary,
             contentColor = MaterialTheme.colorScheme.onSecondary,
         ),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = spacing.space16, vertical = spacing.space12),
     ) {
         if (leadingIcon != null) {
             Icon(
                 imageVector = leadingIcon,
                 contentDescription = null,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(MadarSizes.iconMd),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(spacing.space8))
         }
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -148,10 +155,11 @@ fun MadarOutlinedButton(
     fillWidth: Boolean = true,
     tag: String? = null,
 ) {
+    val spacing = MadarThemeTokens.spacing
     val interactionSource = remember { MutableInteractionSource() }
     val appliedModifier = modifier
         .let { if (fillWidth) it.fillMaxWidth() else it }
-        .defaultMinSize(minHeight = 50.dp)
+        .defaultMinSize(minHeight = MadarSizes.buttonSecondaryMinHeight)
         .madarPressScale(interactionSource, enabled = enabled)
         .let { if (tag != null) it.testTag(tag) else it }
 
@@ -160,26 +168,27 @@ fun MadarOutlinedButton(
         enabled = enabled,
         interactionSource = interactionSource,
         modifier = appliedModifier,
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, MadarThemeTokens.colors.hairlineStrong),
+        shape = RoundedCornerShape(MadarRadius.button),
+        border = BorderStroke(spacing.hairlineThickness, MadarThemeTokens.colors.hairlineStrong),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.primary,
         ),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = spacing.space16, vertical = spacing.space12),
     ) {
         if (leadingIcon != null) {
             Icon(
                 imageVector = leadingIcon,
                 contentDescription = null,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(MadarSizes.iconMd),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(spacing.space8))
         }
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -194,15 +203,16 @@ fun MadarTextButton(
     tag: String? = null,
     enabled: Boolean = true,
 ) {
+    val spacing = MadarThemeTokens.spacing
     val appliedModifier = modifier
-        .defaultMinSize(minHeight = 48.dp)
+        .defaultMinSize(minHeight = MadarSizes.buttonTextMinHeight)
         .let { if (tag != null) it.testTag(tag) else it }
 
     TextButton(
         onClick = onClick,
         enabled = enabled,
         modifier = appliedModifier,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(MadarRadius.small),
         colors = ButtonDefaults.textButtonColors(
             contentColor = MaterialTheme.colorScheme.primary,
         ),
@@ -211,14 +221,15 @@ fun MadarTextButton(
             Icon(
                 imageVector = leadingIcon,
                 contentDescription = null,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(MadarSizes.iconMd),
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(spacing.space4))
         }
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
         )
     }

@@ -13,9 +13,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -65,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.geometry.Rect
+import com.example.core.components.KeepChatScrolledToBottom
 import com.example.core.components.MadarAvatar
 import com.example.core.components.MadarBadge
 import com.example.core.components.MadarBadgeTone
@@ -294,7 +298,13 @@ fun StudentNotificationsScreen(
                     ),
                     modifier = Modifier.testTag("st_notif_tab_alerts"),
                 ) {
-                    Text("التنبيهات", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = "التنبيهات",
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 SegmentedButton(
                     selected = selectedTab == 1,
@@ -306,7 +316,13 @@ fun StudentNotificationsScreen(
                     ),
                     modifier = Modifier.testTag("st_notif_tab_activity"),
                 ) {
-                    Text("المستوى والنشاط", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = "المستوى والنشاط",
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
 
@@ -537,7 +553,7 @@ fun StudentNotificationsScreen(
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         modifier = Modifier.weight(1f),
-                                                        maxLines = 1,
+                                                        maxLines = 2,
                                                         overflow = TextOverflow.Ellipsis,
                                                     )
                                                     MadarTextButton(
@@ -671,6 +687,7 @@ fun StudentNotificationSettingsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StudentMessagingListScreen(
     uiState: StudentDashboardUiState,
@@ -699,7 +716,9 @@ fun StudentMessagingListScreen(
             onRetry = onRetry,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding(),
         ) { threads ->
             val visibleThreads = threads.filter { thread ->
                 search.isBlank() ||
@@ -749,15 +768,30 @@ fun StudentMessagingListScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Text(thread.teacherName, style = MaterialTheme.typography.titleSmall, color = ext.navyHeading)
-                                        Text(thread.lastTimestampLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(
+                                            text = thread.teacherName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = ext.navyHeading,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Text(
+                                            text = thread.lastTimestampLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
                                     Spacer(Modifier.height(4.dp))
-                                    Row(
+                                    FlowRow(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         MadarBadge(text = thread.subjectName, tone = MadarBadgeTone.NAVY)
                                         MadarBadge(
@@ -771,6 +805,7 @@ fun StudentMessagingListScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
@@ -842,14 +877,16 @@ fun StudentMessageThreadScreen(
         }
     }
 
-    LaunchedEffect(threadId, groupedItems.size, thread?.isMessagingBackendEnabled, thread?.isThreadOpen) {
-        if (groupedItems.isNotEmpty()) {
-            val noticeCount = (if (thread?.isMessagingBackendEnabled == false) 1 else 0) +
-                (if (thread?.isThreadOpen == false) 1 else 0)
-            val targetIdx = (groupedItems.size + noticeCount - 1).coerceAtLeast(0)
-            listState.animateScrollToItem(targetIdx)
-        }
-    }
+    // Account for the always-present `student_thread_safety_actions` item at index 0.
+    val noticeCount = 1 +
+        (if (thread?.isMessagingBackendEnabled == false) 1 else 0) +
+        (if (thread?.isThreadOpen == false) 1 else 0)
+    val lastItemIndex = if (groupedItems.isNotEmpty()) groupedItems.size + noticeCount - 1 else -1
+    KeepChatScrolledToBottom(
+        listState = listState,
+        threadId = threadId,
+        lastItemIndex = lastItemIndex,
+    )
 
     LaunchedEffect(threadId) {
         onRefreshThread(threadId)

@@ -13,15 +13,19 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
@@ -63,8 +67,11 @@ import com.example.core.components.MadarOutlinedButton
 import com.example.core.components.MadarPrimaryButton
 import com.example.core.components.MadarScreenStateView
 import com.example.core.components.MadarSectionHeader
-import com.example.core.components.MadarTextField
 import com.example.core.components.MadarTopBar
+import com.example.core.components.OtpInput
+import com.example.core.components.OtpInputMode
+import com.example.core.components.formatGroupedCode
+import com.example.core.config.MadarCodeConfig
 import com.example.core.designsystem.MadarEditorialText
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.domain.model.LinkCodeValidationState
@@ -93,7 +100,7 @@ fun LinkChildScreen(
         uiState.linkTargetChildId == null || selectedChild?.canManageLinks == true
     val canRedeem = childrenReady &&
         targetChildCanBeManaged &&
-        uiState.linkCodeInput.count { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' } >= 8 &&
+        uiState.linkCodeInput.count { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' } >= MadarCodeConfig.INVITE_CODE_MIN_LENGTH &&
         !uiState.isRedeemingLinkCode
 
     Scaffold(
@@ -112,6 +119,8 @@ fun LinkChildScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding()
                 .testTag("link_child_list"),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -264,12 +273,26 @@ fun LinkChildScreen(
                     Spacer(Modifier.height(12.dp))
                     HorizontalDivider(color = ext.hairline)
                     Spacer(Modifier.height(10.dp))
-                    MadarTextField(
+                    OtpInput(
+                        length = uiState.inviteCodeLength,
                         value = uiState.linkCodeInput,
-                        onValueChange = onCodeChange,
+                        onValueChange = { clean -> onCodeChange(formatGroupedCode(clean)) },
+                        onComplete = {},
+                        mode = OtpInputMode.ALPHANUMERIC,
+                        groupSize = MadarCodeConfig.INVITE_CODE_GROUP_SIZE,
+                        autoSubmit = false,
+                        showConfirmButton = false,
+                        showResend = false,
                         label = "كود الدعوة الصادر من المدرس",
-                        placeholder = "مثال: AB12-CD34-EF56",
-                        tag = "link_code_input",
+                        helperText = "مثال: AB12-CD34-EF56",
+                        isError = uiState.linkCodeResult?.validationState in setOf(
+                            LinkCodeValidationState.INVALID,
+                            LinkCodeValidationState.EXPIRED,
+                        ),
+                        errorMessage = null,
+                        inputTag = "link_code_input",
+                        boxTagPrefix = "link_code_box",
+                        containerTag = "link_code_container",
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -365,6 +388,12 @@ fun LinkChildScreen(
 
 }
 
+enum class MadarThemeMode(val label: String) {
+    AUTO("تلقائي"),
+    LIGHT("فاتح"),
+    DARK("داكن"),
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AccountSettingsScreen(
@@ -382,6 +411,16 @@ fun AccountSettingsScreen(
     onDeleteAccount: (onResult: (String?) -> Unit) -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
+    themeMode: MadarThemeMode = if (sessionState.isDarkTheme) MadarThemeMode.DARK else MadarThemeMode.LIGHT,
+    onSelectThemeMode: (MadarThemeMode) -> Unit = { mode ->
+        when (mode) {
+            MadarThemeMode.LIGHT -> onToggleDarkTheme(false)
+            MadarThemeMode.DARK -> onToggleDarkTheme(true)
+            MadarThemeMode.AUTO -> Unit
+        }
+    },
+    showBack: Boolean = false,
+    onBack: () -> Unit = {},
 ) {
     val ext = MadarThemeTokens.colors
     val uriHandler = LocalUriHandler.current
@@ -391,81 +430,123 @@ fun AccountSettingsScreen(
     var confirmSignOut by remember { mutableStateOf(false) }
     var confirmDeleteAccount by remember { mutableStateOf(false) }
 
+    val rolePillText = when (children.size) {
+        0 -> "ولي أمر"
+        1 -> "ولي أمر · ابن واحد"
+        else -> "ولي أمر · ${children.size} أبناء"
+    }
+
     Scaffold(
         modifier = modifier.testTag("account_settings_screen"),
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            MadarTopBar(title = "حسابي والإعدادات")
-        },
     ) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .testTag("parent_account_list"),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            item(key = "acc_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (showBack) {
+                        androidx.compose.material3.Surface(
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, ext.hairlineStrong),
+                            shadowElevation = 0.dp,
+                        ) {
+                            androidx.compose.material3.IconButton(
+                                onClick = onBack,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("top_bar_back"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "رجوع",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = "حسابي",
+                        style = com.example.core.designsystem.MadarTextScale.Display,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
+            }
+
             item(key = "acc_profile_card") {
-                MadarEditorialBand(shape = MadarThemeTokens.shapes.asymmetricHero) {
+                MadarCard(
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier.testTag("acc_profile_card"),
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        MadarAvatar(
+                        com.example.core.components.Avatar(
                             name = account?.fullName ?: "ولي الأمر",
                             accentIndex = 0,
-                            size = 58.dp,
-                            showOnlineIndicator = true,
+                            size = 56.dp,
+                            containerColor = ext.heroGradientStart,
+                            contentColor = androidx.compose.ui.graphics.Color.White,
+                            borderColor = ext.goldAccent,
+                            borderWidth = 1.5.dp,
                         )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "ملف ولي الأمر الموحد",
-                                style = MadarEditorialText.editorialIndex,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Spacer(Modifier.height(2.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             Text(
                                 text = account?.fullName ?: "ولي الأمر (غير متصل)",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = ext.navyHeading,
+                                style = com.example.core.designsystem.MadarTextScale.Title,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = account?.email ?: "الحساب غير مرتبط بالخادم بعد",
-                                style = MaterialTheme.typography.bodySmall,
+                                style = com.example.core.designsystem.MadarTextScale.Caption,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             )
-                            Spacer(Modifier.height(6.dp))
-                            MadarBadge(
-                                text = if (sessionState.isPreviewMode) "وضع المعاينة التفاعلية" else "الوضع الإنتاجي (بدون بيانات وهمية)",
-                                tone = if (sessionState.isPreviewMode) MadarBadgeTone.INFO else MadarBadgeTone.NAVY,
-                                showDot = true,
+                            Spacer(Modifier.height(2.dp))
+                            com.example.core.components.StatusChip(
+                                label = rolePillText,
+                                tone = com.example.core.designsystem.MadarSemanticTone.PRIMARY,
                             )
                         }
-                    }
-                    if (children.isNotEmpty()) {
-                        Spacer(Modifier.height(12.dp))
-                        HorizontalDivider(color = ext.hairline)
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = "الأبناء المرتبطون (${children.size}): ${children.joinToString("، ") { it.fullName }}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }
 
             if (BuildConfig.DEBUG && !SupabaseClientProvider.isConfigured) item(key = "acc_mode_switch") {
-                MadarCard {
+                MadarCard(shape = RoundedCornerShape(20.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("وضع المعاينة (Preview Data)", style = MaterialTheme.typography.titleSmall, color = ext.navyHeading)
-                            Text("عرض بيانات توضيحية منفصلة لاختبار جميع الشاشات", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = "وضع المعاينة (Preview Data)",
+                                style = com.example.core.designsystem.MadarTextScale.BodyStrong,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "عرض بيانات توضيحية منفصلة لاختبار جميع الشاشات",
+                                style = com.example.core.designsystem.MadarTextScale.Caption,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         Switch(
                             checked = sessionState.isPreviewMode,
@@ -476,63 +557,114 @@ fun AccountSettingsScreen(
                 }
             }
 
-            item(key = "acc_shortcuts") {
-                MadarSectionHeader(title = "الإدارة والخدمات", overline = "الأدوات الأسرية", showRule = true)
-            }
-
-            item(key = "acc_links_row") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SettingsTile(Icons.Rounded.PersonAdd, "إضافة ابن وربط المدرسين", "كود الدعوة أو الطلبات المعلقة", onOpenLinkChild, "settings_link_child")
-                    SettingsTile(Icons.Rounded.FamilyRestroom, "إدارة العلاقات الأسرية", "متابعة صلاحيات أفراد الأسرة", onOpenFamilyRelations, "settings_family_relations")
-                    SettingsTile(Icons.Rounded.Payments, "المركز المالي والمدفوعات", "مستحقات وإيصالات كل مدرس على حدة", onOpenPayments, "settings_payments")
-                    SettingsTile(Icons.Rounded.ChatBubbleOutline, "التواصل مع المدرسين", "محادثات منفصلة لكل مدرس", onOpenMessaging, "settings_messaging")
-                    SettingsTile(Icons.Rounded.Notifications, "إعدادات الإشعارات", "تخصيص التنبيهات لكل ابن ومدرس", onOpenNotificationsSettings, "settings_notifications")
+            item(key = "acc_services_grouped") {
+                androidx.compose.material3.Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("acc_services_grouped_card"),
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, ext.hairline),
+                    shadowElevation = 0.dp,
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        GroupedSettingsRow(
+                            icon = Icons.Rounded.PersonAdd,
+                            title = "إضافة ابن وربط المدرسين",
+                            subtitle = "كود الدعوة أو الطلبات المعلقة",
+                            onClick = onOpenLinkChild,
+                            tag = "settings_link_child",
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = ext.hairline)
+                        GroupedSettingsRow(
+                            icon = Icons.Rounded.FamilyRestroom,
+                            title = "إدارة العلاقات الأسرية",
+                            subtitle = "متابعة صلاحيات أفراد الأسرة",
+                            onClick = onOpenFamilyRelations,
+                            tag = "settings_family_relations",
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = ext.hairline)
+                        GroupedSettingsRow(
+                            icon = Icons.Rounded.Payments,
+                            title = "المركز المالي والمدفوعات",
+                            subtitle = "مستحقات وإيصالات كل مدرس على حدة",
+                            onClick = onOpenPayments,
+                            tag = "settings_payments",
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = ext.hairline)
+                        GroupedSettingsRow(
+                            icon = Icons.Rounded.Notifications,
+                            title = "إعدادات الإشعارات",
+                            subtitle = "تخصيص التنبيهات لكل ابن ومدرس",
+                            onClick = onOpenNotificationsSettings,
+                            tag = "settings_notifications",
+                        )
+                    }
                 }
             }
 
-            item(key = "acc_appearance") {
-                MadarSectionHeader(title = "المظهر واللغة", showRule = true)
-            }
-            item(key = "acc_toggles") {
-                MadarCard {
+            item(key = "acc_theme_segmented") {
+                androidx.compose.material3.Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("theme_mode_segmented"),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, ext.hairline),
+                    shadowElevation = 0.dp,
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Rounded.DarkMode, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Column {
-                                Text("المظهر الداكن (Graphite)", style = MaterialTheme.typography.titleSmall, color = ext.navyHeading)
-                                Text("خلفية داكنة مريحة للقراءة الليلية", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = "المظهر",
+                            style = com.example.core.designsystem.MadarTextScale.BodyStrong,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        androidx.compose.material3.Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shadowElevation = 0.dp,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                MadarThemeMode.entries.forEach { mode ->
+                                    val selected = themeMode == mode
+                                    val tag = when (mode) {
+                                        MadarThemeMode.AUTO -> "theme_option_auto"
+                                        MadarThemeMode.LIGHT -> "theme_option_light"
+                                        MadarThemeMode.DARK -> "theme_option_dark"
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 58.dp, minHeight = 48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(
+                                                if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
+                                            )
+                                            .clickable { onSelectThemeMode(mode) }
+                                            .padding(horizontal = 12.dp)
+                                            .testTag(tag),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = mode.label,
+                                            style = if (selected) com.example.core.designsystem.MadarTextScale.CaptionStrong
+                                            else com.example.core.designsystem.MadarTextScale.Caption,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                             }
                         }
-                        Switch(
-                            checked = sessionState.isDarkTheme,
-                            onCheckedChange = onToggleDarkTheme,
-                            modifier = Modifier.testTag("switch_dark_theme"),
-                        )
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    HorizontalDivider(color = ext.hairline)
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Rounded.Language, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                            Column {
-                                Text("اتجاه العربية (RTL)", style = MaterialTheme.typography.titleSmall, color = ext.navyHeading)
-                                Text("تبديل اتجاه العرض من اليمين لليسار", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        Switch(
-                            checked = sessionState.isRtl,
-                            onCheckedChange = onToggleRtl,
-                            modifier = Modifier.testTag("switch_rtl"),
-                        )
                     }
                 }
             }
@@ -564,46 +696,76 @@ fun AccountSettingsScreen(
             }
 
             item(key = "acc_privacy_help") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SettingsTile(
-                        Icons.Rounded.PrivacyTip,
-                        "سياسة الخصوصية",
-                        "البيانات التي يعالجها مدار فاملي وحقوقك",
-                        onClick = { runCatching { uriHandler.openUri("https://oknpfsvmopdsgsfbbdcs.supabase.co/functions/v1/madar-family-privacy") } },
-                        tag = "settings_privacy_policy",
-                    )
-                    SettingsTile(
-                        Icons.Rounded.PrivacyTip,
-                        "حذف الحساب وبياناته",
-                        "طلب حذف مستقل مع إعادة التحقق من ملكية الحساب",
-                        onClick = { confirmDeleteAccount = true },
-                        tag = "settings_delete_account",
-                        isDanger = true,
-                    )
-                    SettingsTile(
-                        Icons.Rounded.PrivacyTip,
-                        "الخصوصية وفصل البيانات",
-                        "كيف يحمي مدار بيانات كل مدرس وطالب",
-                        onClick = {
-                            infoDialog = "الخصوصية وفصل البيانات" to "يعزل مدار للأسرة بيانات كل مدرس عن الآخر تمامًا، ولا يتيح للمدرسين الاطلاع على المدفوعات أو التقييمات الخاصة بمدرسين آخرين."
-                        },
-                    )
-                    SettingsTile(
-                        Icons.Rounded.HelpOutline,
-                        "المساعدة والدعم",
-                        "إرشادات استخدام حساب ولي الأمر الموحد",
-                        onClick = {
-                            infoDialog = "المساعدة" to "يمكنك من شاشة الرئيسية التبديل الفوري بين جميع أبنائك عبر الشريط العلوي، ومتابعة الحضور والواجبات والنتائج والمدفوعات لكل مدرس دون تسجيل خروج."
-                        },
-                    )
-                    SettingsTile(
-                        Icons.AutoMirrored.Rounded.Logout,
-                        "تسجيل الخروج",
-                        "العودة إلى شاشة الترحيب",
-                        onClick = { confirmSignOut = true },
-                        tag = "settings_sign_out",
-                        isDanger = true,
-                    )
+                androidx.compose.material3.Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, ext.hairline),
+                    shadowElevation = 0.dp,
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        GroupedSettingsRow(
+                            icon = Icons.Rounded.PrivacyTip,
+                            title = "الخصوصية وفصل البيانات",
+                            subtitle = "كيف يحمي مدار بيانات كل مدرس وطالب",
+                            onClick = {
+                                infoDialog = "الخصوصية وفصل البيانات" to "يعزل مدار للأسرة بيانات كل مدرس عن الآخر تمامًا، ولا يتيح للمدرسين الاطلاع على المدفوعات أو التقييمات الخاصة بمدرسين آخرين."
+                            },
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = ext.hairline)
+                        GroupedSettingsRow(
+                            icon = Icons.Rounded.PrivacyTip,
+                            title = "سياسة الخصوصية",
+                            subtitle = "البيانات التي يعالجها مدار فاملي وحقوقك",
+                            onClick = { runCatching { uriHandler.openUri("https://oknpfsvmopdsgsfbbdcs.supabase.co/functions/v1/madar-family-privacy") } },
+                            tag = "settings_privacy_policy",
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = ext.hairline)
+                        GroupedSettingsRow(
+                            icon = Icons.Rounded.HelpOutline,
+                            title = "المساعدة والدعم",
+                            subtitle = "إرشادات استخدام حساب ولي الأمر الموحد",
+                            onClick = {
+                                infoDialog = "المساعدة" to "يمكنك من شاشة الرئيسية التبديل الفوري بين جميع أبنائك، ومتابعة الحضور والواجبات والنتائج والمدفوعات لكل مدرس دون تسجيل خروج."
+                            },
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = ext.hairline)
+                        GroupedSettingsRow(
+                            icon = Icons.Rounded.PrivacyTip,
+                            title = "حذف الحساب وبياناته",
+                            subtitle = "طلب حذف مستقل مع إعادة التحقق من ملكية الحساب",
+                            onClick = { confirmDeleteAccount = true },
+                            tag = "settings_delete_account",
+                            isDanger = true,
+                        )
+                    }
+                }
+            }
+
+            item(key = "acc_sign_out") {
+                androidx.compose.material3.Surface(
+                    onClick = { confirmSignOut = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 56.dp)
+                        .testTag("settings_sign_out"),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, ext.errorBorder),
+                    shadowElevation = 0.dp,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "تسجيل الخروج",
+                            style = com.example.core.designsystem.MadarTextScale.BodyStrong,
+                            color = ext.error,
+                        )
+                    }
                 }
             }
         }
@@ -645,7 +807,7 @@ fun AccountSettingsScreen(
 }
 
 @Composable
-private fun SettingsTile(
+private fun GroupedSettingsRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     subtitle: String,
@@ -654,39 +816,44 @@ private fun SettingsTile(
     isDanger: Boolean = false,
 ) {
     val ext = MadarThemeTokens.colors
-    val iconBg = if (isDanger) ext.coralContainer else ext.linenSurface
-    val iconFg = if (isDanger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    MadarCard(
-        onClick = onClick,
-        modifier = if (tag != null) Modifier.testTag(tag) else Modifier,
+    val iconBg = if (isDanger) ext.errorContainer else MaterialTheme.colorScheme.primaryContainer
+    val iconFg = if (isDanger) ext.error else MaterialTheme.colorScheme.onPrimaryContainer
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 60.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .let { if (tag != null) it.testTag(tag) else it },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(iconBg),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(iconBg),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, contentDescription = title, tint = iconFg, modifier = Modifier.size(20.dp))
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = if (isDanger) MaterialTheme.colorScheme.error else ext.navyHeading,
-                )
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            Icon(icon, contentDescription = null, tint = iconFg, modifier = Modifier.size(19.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = com.example.core.designsystem.MadarTextScale.BodyStrong,
+                color = if (isDanger) ext.error else MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = subtitle,
+                style = com.example.core.designsystem.MadarTextScale.Caption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -726,10 +893,17 @@ fun FamilyRelationsScreen(
                     MadarCard(accentStripColor = MaterialTheme.colorScheme.primary) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(rel.memberName, style = MaterialTheme.typography.titleMedium, color = ext.navyHeading)
+                            Text(
+                                text = rel.memberName,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = ext.navyHeading,
+                                maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
                             MadarBadge(text = rel.roleLabel, tone = MadarBadgeTone.NAVY)
                         }
                         Spacer(Modifier.height(6.dp))
