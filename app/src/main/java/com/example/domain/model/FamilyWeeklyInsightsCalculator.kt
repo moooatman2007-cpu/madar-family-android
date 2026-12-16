@@ -59,6 +59,41 @@ object FamilyWeeklyInsightsCalculator {
             null
         }
 
+        // Keep the same subject separate when it is taught by different teachers.
+        // This makes the family view useful across the child's full teacher network.
+        val currentByTeacherSubject = currentGradedExams.groupBy {
+            it.teacherId to it.subjectName.trim().ifBlank { "مادة غير محددة" }
+        }
+        val previousByTeacherSubject = previousGradedExams.groupBy {
+            it.teacherId to it.subjectName.trim().ifBlank { "مادة غير محددة" }
+        }
+        val subjectInsights = (currentByTeacherSubject.keys + previousByTeacherSubject.keys)
+            .distinct()
+            .map { key ->
+                val currentSubjectExams = currentByTeacherSubject[key].orEmpty()
+                val previousSubjectExams = previousByTeacherSubject[key].orEmpty()
+                val representative = currentSubjectExams.firstOrNull() ?: previousSubjectExams.first()
+                val currentSubjectAverage = averagePercent(currentSubjectExams)
+                val previousSubjectAverage = averagePercent(previousSubjectExams)
+                FamilySubjectInsight(
+                    teacherId = key.first,
+                    teacherName = representative.teacherName,
+                    subjectName = key.second,
+                    gradedExams = currentSubjectExams.size,
+                    averageScorePercent = currentSubjectAverage,
+                    previousAverageScorePercent = previousSubjectAverage,
+                    progressDeltaPercent = if (currentSubjectAverage != null && previousSubjectAverage != null) {
+                        currentSubjectAverage - previousSubjectAverage
+                    } else {
+                        null
+                    },
+                )
+            }
+            .sortedWith(
+                compareBy<FamilySubjectInsight> { it.progressDeltaPercent ?: Double.POSITIVE_INFINITY }
+                    .thenBy { it.averageScorePercent ?: Double.POSITIVE_INFINITY },
+            )
+
         val present = currentAttendance.count { it.status == AttendanceStatus.PRESENT }
         val absent = currentAttendance.count { it.status == AttendanceStatus.ABSENT }
         val late = currentAttendance.count { it.status == AttendanceStatus.LATE }
@@ -91,6 +126,7 @@ object FamilyWeeklyInsightsCalculator {
             progressDeltaPercent = delta,
             priorityMessage = priority,
             hasEnoughData = hasData,
+            subjectInsights = subjectInsights,
         )
     }
 
