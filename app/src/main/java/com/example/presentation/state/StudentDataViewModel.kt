@@ -25,9 +25,7 @@ import java.util.concurrent.ConcurrentHashMap
 data class StudentNotificationSettingsState(
     val allEnabled: Boolean = true,
     val perTeacherEnabled: Map<String, Boolean> = emptyMap(),
-    val enabledTypes: Set<NotificationType> = NotificationType.entries
-        .filter { it != NotificationType.PAYMENT }
-        .toSet(),
+    val enabledTypes: Set<NotificationType> = NotificationType.entries.toSet(),
 )
 
 data class StudentDashboardUiState(
