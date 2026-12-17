@@ -1415,7 +1415,7 @@ fun MadarAppRoot(
                                         NotificationDestination.EXAMS -> navController.navigate(MadarRoutes.STUDENT_EXAMS)
                                         NotificationDestination.ANNOUNCEMENTS -> navController.navigate(MadarRoutes.STUDENT_ANNOUNCEMENTS)
                                         NotificationDestination.TEACHER_DETAILS -> navController.navigate(MadarRoutes.studentTeacherDetails(notif.teacherId))
-                                        NotificationDestination.PAYMENTS -> Unit
+                                        NotificationDestination.PAYMENTS -> navigateToRouteTab(navController, StudentBottomTab.ACCOUNT.route)
                                     }
                                 },
                                 onArchiveNotification = { studentDataViewModel.archiveNotification(it) },
