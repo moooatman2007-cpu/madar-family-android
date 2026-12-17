@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,13 +44,13 @@ import com.example.core.components.MadarEditorialBand
 import com.example.core.components.MadarEmptyState
 import com.example.core.components.MadarFilterChips
 import com.example.core.components.MadarInfoDialog
-import com.example.core.components.MadarOutlinedButton
 import com.example.core.components.MadarScreenStateView
 import com.example.core.components.MadarSectionHeader
 import com.example.core.components.MadarTopBar
+import com.example.core.components.PaymentReceiptCard
 import com.example.core.designsystem.MadarEditorialText
 import com.example.core.designsystem.MadarThemeTokens
-import com.example.domain.model.PaymentRecord
+import com.example.domain.model.PaymentReceipt
 import com.example.domain.model.PaymentStatus
 import com.example.domain.model.ScreenUiState
 import com.example.presentation.state.ParentDashboardUiState
@@ -67,7 +66,9 @@ fun PaymentsScreen(
 
     val ext = MadarThemeTokens.colors
     val children = (uiState.children as? ScreenUiState.Success)?.data.orEmpty()
-    var selectedReceipt by remember { mutableStateOf<PaymentRecord?>(null) }
+    var selectedReceipt by remember { mutableStateOf<PaymentReceipt?>(null) }
+    val paymentReceipts = (uiState.paymentReceipts as? ScreenUiState.Success)?.data.orEmpty()
+        .filter { uiState.paymentStudentFilterId == null || it.studentId == uiState.paymentStudentFilterId }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -294,16 +295,24 @@ fun PaymentsScreen(
                                         color = if (pay.remainingAmountSar > 0.0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
                                     )
                                 }
-                                if (pay.isBackendConfirmed && !pay.receiptNumber.isNullOrBlank()) {
-                                    Spacer(Modifier.height(10.dp))
-                                    MadarOutlinedButton(
-                                        text = "عرض الإيصال (${pay.receiptNumber})",
-                                        onClick = { selectedReceipt = pay },
-                                        leadingIcon = Icons.Rounded.ReceiptLong,
-                                    )
-                                }
                             }
                         }
+                    }
+                }
+
+                if (paymentReceipts.isNotEmpty()) {
+                    item(key = "actual_payment_receipts_hdr") {
+                        MadarSectionHeader(
+                            title = "إيصالات التحصيل الفعلية",
+                            subtitle = "كل عملية دفع لها إيصال مستقل، بما فيها الدفعات الجزئية.",
+                            showRule = true,
+                        )
+                    }
+                    items(paymentReceipts, key = { "parent_receipt_${it.transactionId}" }) { receipt ->
+                        PaymentReceiptCard(
+                            receipt = receipt,
+                            onClick = { selectedReceipt = receipt },
+                        )
                     }
                 }
             }
@@ -313,7 +322,7 @@ fun PaymentsScreen(
     selectedReceipt?.let { rec ->
         MadarInfoDialog(
             title = "إيصال سداد مؤكد",
-            message = "رقم الإيصال: ${rec.receiptNumber}\nالطالب: ${rec.studentName}\nالمدرس: ${rec.teacherName} (${rec.subjectName})\nالبند: ${rec.title}\nالمبلغ: ${rec.amountSar.toInt()} ج.م\nتاريخ التأكيد: ${rec.paidDateLabel}",
+            message = "رقم الإيصال: ${rec.receiptNumber}\nالطالب: ${rec.studentName}\nالمدرس: ${rec.teacherName} (${rec.subjectName})\nالبند: شهر ${rec.paymentMonth}/${rec.paymentYear}\nالمبلغ: ${rec.amount.toInt()} ج.م\nطريقة الدفع: ${rec.paymentMethod}\nتاريخ التأكيد: ${rec.paidAt.take(10)}",
             onDismiss = { selectedReceipt = null },
         )
     }
