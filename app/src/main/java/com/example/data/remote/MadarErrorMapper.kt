@@ -53,6 +53,11 @@ object MadarErrorMapper {
                 title = "صيغة البريد غير صحيحة",
                 description = "يرجى التحقق من كتابة البريد الإلكتروني بشكل صحيح والمحاولة مرة أخرى.",
             )
+            raw.contains("SAME_PASSWORD") ||
+                raw.contains("NEW PASSWORD SHOULD BE DIFFERENT FROM THE OLD PASSWORD") -> ScreenUiState.Error(
+                title = "كلمة المرور الجديدة مطابقة للحالية",
+                description = "رمز التحقق صحيح وتم تأكيد بريدك. أدخل كلمة مرور مختلفة عن كلمة المرور الحالية؛ لا تحتاج إلى طلب رمز جديد.",
+            )
             raw.contains("OTP_EXPIRED") ||
                 raw.contains("TOKEN HAS EXPIRED") ||
                 raw.contains("INVALID_OTP") ||
