@@ -94,6 +94,9 @@ interface OfflineSnapshotDao {
     @Query("DELETE FROM offline_snapshots WHERE account_id = :accountId")
     suspend fun deleteAccount(accountId: String)
 
+    @Query("SELECT MAX(updated_at_ms) FROM offline_snapshots WHERE account_id = :accountId AND role = :role")
+    suspend fun latestSnapshotUpdatedAt(accountId: String, role: String): Long?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun enqueueMutation(mutation: OfflineMutationEntity)
 
@@ -107,6 +110,9 @@ interface OfflineSnapshotDao {
         role: String,
         limit: Int,
     ): List<OfflineMutationEntity>
+
+    @Query("SELECT COUNT(*) FROM offline_mutations WHERE account_id = :accountId AND role = :role AND status = 'PENDING'")
+    suspend fun pendingMutationCount(accountId: String, role: String): Int
 
     @Query("DELETE FROM offline_mutations WHERE id = :id")
     suspend fun deleteMutation(id: String)
@@ -223,6 +229,11 @@ data class OfflineSnapshotResult<T>(
     val value: T,
     val servedFromCache: Boolean,
     val fetchedAtMillis: Long,
+)
+
+data class OfflineSyncStatus(
+    val lastSnapshotAtMillis: Long?,
+    val pendingMutationCount: Int,
 )
 
 @Serializable
@@ -408,6 +419,19 @@ object MadarOfflineCache {
     suspend fun purgeExpiredSnapshots(maxAgeMillis: Long = DEFAULT_MAX_AGE_MILLIS) {
         val dao = database?.offlineSnapshotDao() ?: return
         dao.purgeExpired(System.currentTimeMillis() - maxAgeMillis)
+    }
+
+    /** Metadata belongs only to the active authenticated account and role. */
+    suspend fun getSyncStatus(role: String): OfflineSyncStatus {
+        require(role == "PARENT" || role == "STUDENT")
+        val accountId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+            ?: return OfflineSyncStatus(lastSnapshotAtMillis = null, pendingMutationCount = 0)
+        val dao = database?.offlineSnapshotDao()
+            ?: return OfflineSyncStatus(lastSnapshotAtMillis = null, pendingMutationCount = 0)
+        return OfflineSyncStatus(
+            lastSnapshotAtMillis = dao.latestSnapshotUpdatedAt(accountId, role),
+            pendingMutationCount = dao.pendingMutationCount(accountId, role),
+        )
     }
 
     suspend fun clearAccount(accountId: String) {
