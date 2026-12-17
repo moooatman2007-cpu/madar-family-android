@@ -42,6 +42,11 @@ class OfflineSnapshotStoreTest {
             mutations.entries.removeAll { it.value.accountId == accountId }
         }
 
+        override suspend fun latestSnapshotUpdatedAt(accountId: String, role: String): Long? =
+            rows.values
+                .filter { it.accountId == accountId && it.role == role }
+                .maxOfOrNull { it.updatedAtMillis }
+
         private val mutations = linkedMapOf<String, OfflineMutationEntity>()
 
         override suspend fun enqueueMutation(mutation: OfflineMutationEntity) {
@@ -56,6 +61,9 @@ class OfflineSnapshotStoreTest {
             .filter { it.accountId == accountId && it.role == role && it.status == "PENDING" }
             .sortedBy { it.createdAtMillis }
             .take(limit)
+
+        override suspend fun pendingMutationCount(accountId: String, role: String): Int =
+            mutations.values.count { it.accountId == accountId && it.role == role && it.status == "PENDING" }
 
         override suspend fun deleteMutation(id: String) {
             mutations.remove(id)
