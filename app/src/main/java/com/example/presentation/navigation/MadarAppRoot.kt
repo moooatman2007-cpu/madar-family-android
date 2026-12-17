@@ -241,6 +241,7 @@ fun MadarAppRoot(
         sessionState.selectedChildId,
         sessionState.stateSimulation,
         sessionState.isAuthenticatedOrPreview,
+        sessionState.isSessionReady,
     ) {
         if (sessionState.isSessionReady) {
             val activeReminderStudentId = if (
