@@ -531,6 +531,9 @@ class StudentDataViewModel(
     fun startMessageRealtime(threadId: String) {
         val repo = repository as? SupabaseStudentRepository ?: return
         if (threadId.isBlank() || !SupabaseClientProvider.isConfigured) return
+        val thread = (_uiState.value.messageThreads as? ScreenUiState.Success)?.data
+            ?.firstOrNull { it.id == threadId } ?: return
+        if (!thread.allowStudentParticipation) return
         if (activeMessageRealtimeThreadId == threadId && messageRealtimeJob?.isActive == true) return
         messageRealtimeJob?.cancel()
         activeMessageRealtimeThreadId = threadId
@@ -656,6 +659,17 @@ class StudentDataViewModel(
         val repo = repository as? SupabaseStudentRepository
         if (repo == null) {
             attemptSendMessage(draft)
+            return
+        }
+        val authorizedThread = (_uiState.value.messageThreads as? ScreenUiState.Success)?.data
+            ?.firstOrNull { it.id == threadId }
+        if (authorizedThread?.allowStudentParticipation != true) {
+            _uiState.update {
+                it.copy(
+                    selectedMessageAttachment = null,
+                    messagingBlockedNotice = "قناة التواصل جاهزة، لكن قراءة الرسائل وإرسالها تتطلب موافقة ولي الأمر من حسابه.",
+                )
+            }
             return
         }
         val cleanText = draft.trim()
