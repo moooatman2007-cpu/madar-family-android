@@ -424,7 +424,12 @@ object MadarOfflineCache {
     /** Metadata belongs only to the active authenticated account and role. */
     suspend fun getSyncStatus(role: String): OfflineSyncStatus {
         require(role == "PARENT" || role == "STUDENT")
-        val accountId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+        // Diagnostics must not create a Supabase client just to read optional metadata.
+        // In preview/JVM tests no client exists; in production the repository has already
+        // initialized the authenticated client before the dashboard asks for sync status.
+        val client = SupabaseClientProvider.cachedClientOrNull()
+            ?: return OfflineSyncStatus(lastSnapshotAtMillis = null, pendingMutationCount = 0)
+        val accountId = runCatching { client.auth.currentUserOrNull()?.id }.getOrNull()
             ?: return OfflineSyncStatus(lastSnapshotAtMillis = null, pendingMutationCount = 0)
         val dao = database?.offlineSnapshotDao()
             ?: return OfflineSyncStatus(lastSnapshotAtMillis = null, pendingMutationCount = 0)
