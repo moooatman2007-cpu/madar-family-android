@@ -987,6 +987,31 @@ private fun StudentScheduleCard(
             )
             Spacer(Modifier.height(6.dp))
             Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!session.sessionDate.isNullOrBlank()) {
+                    MadarBadge(text = session.sessionDate, tone = MadarBadgeTone.INFO)
+                    MadarBadge(
+                        text = when (session.sessionStatus?.uppercase()) {
+                            "COMPLETED" -> "تمت"
+                            "CANCELLED" -> "ملغاة"
+                            "POSTPONED" -> "مؤجلة"
+                            else -> if (session.sessionType.equals("MAKEUP", true)) "تعويضية" else "حصة فعلية"
+                        },
+                        tone = when (session.sessionStatus?.uppercase()) {
+                            "CANCELLED" -> MadarBadgeTone.DANGER
+                            "POSTPONED" -> MadarBadgeTone.WARNING
+                            "COMPLETED" -> MadarBadgeTone.POSITIVE
+                            else -> MadarBadgeTone.NEUTRAL
+                        },
+                    )
+                } else {
+                    MadarBadge(text = "موعد أسبوعي", tone = MadarBadgeTone.NEUTRAL)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
