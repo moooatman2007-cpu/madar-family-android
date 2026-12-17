@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,6 +36,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,6 +74,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 private enum class StudentPlannerFilter(val label: String) {
     ALL("الكل"),
@@ -172,9 +175,16 @@ fun StudentPlannerScreen(
                 }
             }
 
+            item(key = "planner_focus_timer") {
+                StudentFocusTimerCard()
+            }
+
             item(key = "planner_filters") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StudentPlannerFilter.entries.forEach { option ->
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(StudentPlannerFilter.entries) { option ->
                         FilterChip(
                             selected = filter == option,
                             onClick = { filter = option },
@@ -272,6 +282,83 @@ fun StudentPlannerScreen(
             onDismiss = { if (!uiState.isSavingPersonalItem) showEditor = false },
             onSave = onSave,
         )
+    }
+}
+
+@Composable
+private fun StudentFocusTimerCard() {
+    val context = LocalContext.current
+    var durationMinutes by remember { mutableStateOf(25) }
+    var secondsRemaining by remember { mutableStateOf(25 * 60) }
+    var isRunning by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isRunning, secondsRemaining) {
+        if (isRunning && secondsRemaining <= 0) {
+            isRunning = false
+            Toast.makeText(context, "انتهت جلسة التركيز. خذ استراحة قصيرة 🌿", Toast.LENGTH_LONG).show()
+        } else if (isRunning) {
+            delay(1_000)
+            secondsRemaining -= 1
+        }
+    }
+
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("مؤقت التركيز", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("ذاكر بتركيز وخذ استراحة بين الجلسات", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(Icons.Rounded.Alarm, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            }
+            Text(
+                text = "%02d:%02d".format(Locale.US, secondsRemaining / 60, secondsRemaining % 60),
+                style = MaterialTheme.typography.displaySmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            if (!isRunning) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(15, 25, 45).forEach { minutes ->
+                        FilterChip(
+                            selected = durationMinutes == minutes,
+                            onClick = {
+                                durationMinutes = minutes
+                                secondsRemaining = minutes * 60
+                            },
+                            label = { Text("$minutes دقيقة") },
+                        )
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        if (secondsRemaining <= 0) secondsRemaining = durationMinutes * 60
+                        isRunning = !isRunning
+                    },
+                ) {
+                    Text(if (isRunning) "إيقاف مؤقت" else "ابدأ المذاكرة")
+                }
+                OutlinedButton(
+                    onClick = {
+                        isRunning = false
+                        secondsRemaining = durationMinutes * 60
+                    },
+                ) { Text("إعادة") }
+            }
+        }
     }
 }
 
