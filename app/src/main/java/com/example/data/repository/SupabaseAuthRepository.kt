@@ -57,7 +57,9 @@ class SupabaseAuthRepository : AuthContract {
         val snapshot = cachedRemoteSnapshot(
             role = "ACCOUNT",
             cacheKey = "verified_account_context",
-            maxAgeMillis = 24L * 60L * 60L * 1000L,
+            // Keep the last server-verified role locally for up to a week so an already
+            // signed-in family can open the app offline; online launch still refreshes it.
+            maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
         ) {
             client.postgrest
                 .rpc("get_my_madar_account_context")
