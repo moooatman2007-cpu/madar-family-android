@@ -60,7 +60,9 @@ class SupabaseStudentRepository(
                     id = dto.familyStudentId,
                     fullName = dto.displayName,
                     email = "",
-                    studentCode = dto.familyStudentId.take(8).uppercase(),
+                    // A Family student can have a different attendance code with each teacher.
+                    // Real codes are shown on the linked-teacher QR cards, not fabricated from UUIDs.
+                    studentCode = "",
                     gradeLevel = dto.gradeNames.firstOrNull() ?: "ملف الطالب",
                     schoolName = dto.centerNames.firstOrNull() ?: "مدار للأسرة",
                     avatarColorIndex = MadarDtoMappers.accentIndexFor(dto.familyStudentId),
@@ -354,11 +356,30 @@ class SupabaseStudentRepository(
             }
             if (snapshot.value.isEmpty()) return ScreenUiState.Empty("لا توجد إشعارات", "ستصلك تنبيهات الحضور والواجبات والاختبارات هنا.")
             snapshot.toOfflineAwareSuccess(
-                snapshot.value.map(MadarDtoMappers::mapNotification)
-                    .filter { it.type != NotificationType.PAYMENT && it.destination != NotificationDestination.PAYMENTS },
+                snapshot.value.map(MadarDtoMappers::mapNotification),
                 "إشعاراتك",
             )
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الإشعارات") }
+    }
+
+    override suspend fun getPaymentReceipts(): ScreenUiState<List<PaymentReceipt>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            val snapshot = cachedRemoteSnapshot(
+                role = "STUDENT",
+                cacheKey = "student_payment_receipts:$boundStudentId",
+                maxAgeMillis = 24L * 60L * 60L * 1000L,
+            ) {
+                client.postgrest.rpc(
+                    function = "get_student_payment_receipts",
+                    parameters = buildJsonObject { put("p_limit", 100); put("p_offset", 0) },
+                ).decodeList<PaymentReceiptDto>()
+            }
+            if (snapshot.value.isEmpty()) {
+                return ScreenUiState.Empty("لا توجد إيصالات بعد", "ستظهر هنا الإيصالات التي تخص دفعاتك المسجلة لدى المدرسين.")
+            }
+            snapshot.toOfflineAwareSuccess(snapshot.value.map(MadarDtoMappers::mapPaymentReceipt), "إيصالاتك")
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل إيصالات الدفع") }
     }
 
     override suspend fun getMessageThreads(): ScreenUiState<List<MessageThread>> {
