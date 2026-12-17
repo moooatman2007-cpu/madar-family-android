@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS public.student_personal_items (
     family_student_id uuid NOT NULL REFERENCES public.family_students(id) ON DELETE CASCADE,
     created_by uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
     item_type text NOT NULL DEFAULT 'NOTE'
-        CHECK (item_type IN ('NOTE', 'TASK', 'REMINDER')),
+        CHECK (item_type IN ('NOTE', 'TASK', 'REMINDER', 'FLASHCARD')),
     title text NOT NULL CHECK (char_length(btrim(title)) BETWEEN 1 AND 160),
     details text CHECK (details IS NULL OR char_length(details) <= 4000),
     subject_name text CHECK (subject_name IS NULL OR char_length(subject_name) <= 100),
@@ -109,7 +109,7 @@ BEGIN
     END IF;
     v_student_id := public.require_bound_student_id();
 
-    IF v_type NOT IN ('NOTE', 'TASK', 'REMINDER') THEN
+    IF v_type NOT IN ('NOTE', 'TASK', 'REMINDER', 'FLASHCARD') THEN
         RAISE EXCEPTION 'INVALID_ITEM_TYPE';
     END IF;
     IF char_length(v_title) NOT BETWEEN 1 AND 160 THEN
