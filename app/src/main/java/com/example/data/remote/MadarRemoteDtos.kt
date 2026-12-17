@@ -299,6 +299,7 @@ data class StudentLearningMaterialDto(
     @SerialName("subject_name") val subjectName: String? = null,
     val title: String,
     val content: String? = null,
+    @SerialName("resource_url") val resourceUrl: String? = null,
     @SerialName("material_date") val materialDate: String? = null,
     @SerialName("created_at") val createdAt: String,
 )
