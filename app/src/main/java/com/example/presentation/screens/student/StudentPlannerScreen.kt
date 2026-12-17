@@ -78,6 +78,7 @@ private enum class StudentPlannerFilter(val label: String) {
     NOTES("ملاحظاتي"),
     TASKS("مهامي"),
     REMINDERS("تذكيراتي"),
+    FLASHCARDS("بطاقات المراجعة"),
 }
 
 @Composable
@@ -210,6 +211,7 @@ fun StudentPlannerScreen(
                         StudentPlannerFilter.NOTES -> items.filter { it.type == StudentPersonalItemType.NOTE }
                         StudentPlannerFilter.TASKS -> items.filter { it.type == StudentPersonalItemType.TASK }
                         StudentPlannerFilter.REMINDERS -> items.filter { it.type == StudentPersonalItemType.REMINDER || it.remindAt != null }
+                        StudentPlannerFilter.FLASHCARDS -> items.filter { it.type == StudentPersonalItemType.FLASHCARD }
                     }
                     item(key = "planner_count") {
                         Text(
@@ -218,6 +220,7 @@ fun StudentPlannerScreen(
                                 StudentPlannerFilter.NOTES -> "ملاحظاتك (" + filtered.size + ")"
                                 StudentPlannerFilter.TASKS -> "مهامك (" + filtered.size + ")"
                                 StudentPlannerFilter.REMINDERS -> "تذكيراتك (" + filtered.size + ")"
+                                StudentPlannerFilter.FLASHCARDS -> "بطاقات المراجعة (" + filtered.size + ")"
                             },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
@@ -279,10 +282,12 @@ private fun StudentPersonalItemCard(
     onToggleCompleted: (Boolean) -> Unit,
     onDelete: () -> Unit,
 ) {
+    var answerVisible by remember(item.id) { mutableStateOf(false) }
     val typeIcon = when (item.type) {
         StudentPersonalItemType.NOTE -> Icons.Rounded.StickyNote2
         StudentPersonalItemType.TASK -> Icons.Rounded.Assignment
         StudentPersonalItemType.REMINDER -> Icons.Rounded.Alarm
+        StudentPersonalItemType.FLASHCARD -> Icons.Rounded.StickyNote2
     }
     Card(
         onClick = onEdit,
@@ -309,8 +314,26 @@ private fun StudentPersonalItemCard(
                 IconButton(onClick = onEdit) { Icon(Icons.Rounded.Edit, contentDescription = "تعديل") }
                 IconButton(onClick = onDelete) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف") }
             }
-            item.details?.takeIf { it.isNotBlank() }?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            item.details?.takeIf { it.isNotBlank() }?.let { detail ->
+                if (item.type == StudentPersonalItemType.FLASHCARD) {
+                    TextButton(onClick = { answerVisible = !answerVisible }) {
+                        Text(if (answerVisible) "إخفاء الإجابة" else "إظهار الإجابة")
+                    }
+                    if (answerVisible) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text(
+                                detail,
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                } else {
+                    Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             item.subjectName?.takeIf { it.isNotBlank() }?.let {
                 Text("المادة: " + it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
@@ -423,7 +446,7 @@ private fun StudentPersonalItemEditorDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it.take(160); error = null },
-                    label = { Text("العنوان") },
+                    label = { Text(if (type == StudentPersonalItemType.FLASHCARD) "السؤال أو المصطلح" else "العنوان") },
                     placeholder = { Text("مثلاً: مراجعة درس الكسور") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -431,8 +454,8 @@ private fun StudentPersonalItemEditorDialog(
                 OutlinedTextField(
                     value = details,
                     onValueChange = { details = it.take(4000) },
-                    label = { Text("التفاصيل أو المعلومة") },
-                    placeholder = { Text("اكتب أي ملحوظة تحب ترجع لها...") },
+                    label = { Text(if (type == StudentPersonalItemType.FLASHCARD) "الإجابة" else "التفاصيل أو المعلومة") },
+                    placeholder = { Text(if (type == StudentPersonalItemType.FLASHCARD) "اكتب الإجابة التي ستراجعها..." else "اكتب أي ملحوظة تحب ترجع لها...") },
                     minLines = 2,
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth(),
