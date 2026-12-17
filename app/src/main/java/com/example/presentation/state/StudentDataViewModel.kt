@@ -519,12 +519,27 @@ class StudentDataViewModel(
     private var activeMessageRealtimeThreadId: String? = null
     private var messageRealtimeJob: Job? = null
     private var messageThreadRefreshJob: Job? = null
+    private var messageThreadsRefreshJob: Job? = null
 
     private fun updateMessageThread(threadId: String, transform: (MessageThread) -> MessageThread) {
         _uiState.update { current ->
             val thread = (current.messageThreads as? ScreenUiState.Success)?.data
                 ?.firstOrNull { it.id == threadId } ?: return@update current
             current.copy(messageThreads = mergeMessageThread(current.messageThreads, transform(thread)))
+        }
+    }
+
+    /** Refreshes only the student contact directory while the messaging list is visible. */
+    fun refreshMessageThreads() {
+        val repo = repository as? SupabaseStudentRepository ?: return
+        val expectedStudentId = repo.boundStudentId
+        messageThreadsRefreshJob?.cancel()
+        messageThreadsRefreshJob = viewModelScope.launch {
+            val threads = repo.getMessageThreads()
+            _uiState.update { current ->
+                if (current.boundStudentId != expectedStudentId) current
+                else current.copy(messageThreads = threads)
+            }
         }
     }
 
