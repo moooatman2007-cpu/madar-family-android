@@ -153,28 +153,65 @@ class SupabaseStudentRepository(
         return runCatching {
             val snapshot = cachedRemoteSnapshot(
                 role = "STUDENT",
-                cacheKey = "student_schedule:$boundStudentId",
+                cacheKey = "student_upcoming_schedule:$boundStudentId",
             ) {
-                client.postgrest.rpc("get_student_schedule").decodeList<ScheduleDto>()
+                val recurring = client.postgrest.rpc("get_student_schedule").decodeList<ScheduleDto>()
+                val dated = client.postgrest.rpc("get_student_lesson_sessions")
+                    .decodeList<StudentLessonSessionDto>()
+                StudentScheduleSnapshotDto(recurring = recurring, dated = dated)
             }
-            if (snapshot.value.isEmpty()) return ScreenUiState.Empty("لا توجد حصص قادمة", "ستظهر حصصك المجدولة هنا.")
-            snapshot.toOfflineAwareSuccess(
-                snapshot.value.take(10).map { dto ->
-                    val (_, dayLabel) = MadarDtoMappers.dayOfWeekToIndex(dto.dayOfWeek)
+            val today = java.time.LocalDate.now()
+            val now = java.time.LocalTime.now()
+            val dayIndexToday = today.dayOfWeek.value % 7
+            val datedItems = snapshot.value.dated
+                .filter { dto ->
+                    val status = dto.sessionStatus.uppercase()
+                    dto.sessionDate >= today.toString() && status !in setOf("CANCELLED", "COMPLETED")
+                }
+                .map { dto ->
+                    val (_, dayLabel) = MadarDtoMappers.dayOfWeekToIndex(
+                        java.time.LocalDate.parse(dto.sessionDate).dayOfWeek.name
+                    )
                     UpcomingScheduleItem(
-                        id = "${dto.sourceId}_${dto.dayOfWeek}",
+                        id = "lesson_" + dto.sourceId,
                         studentId = dto.familyStudentId,
                         teacherId = dto.teacherId,
                         teacherName = dto.teacherName,
-                        subjectName = dto.subjectName ?: "مادة دراسية",
+                        subjectName = dto.subjectName,
                         title = dto.groupName,
-                        timeLabel = "$dayLabel • ${dto.startTime.take(5)} - ${dto.endTime.take(5)}",
+                        timeLabel = dto.sessionDate + " • " + dayLabel + " • " + dto.startTime.take(5) + " - " + dto.endTime.take(5),
                         isExam = false,
                         accentIndex = MadarDtoMappers.accentIndexFor(dto.teacherId),
+                        sessionDate = dto.sessionDate,
+                        sessionStatus = dto.sessionStatus,
                     )
-                },
-                "الحصص القادمة",
-            )
+                }
+            val recurringItems = snapshot.value.recurring.mapNotNull { dto ->
+                val (dayIndex, dayLabel) = MadarDtoMappers.dayOfWeekToIndex(dto.dayOfWeek)
+                var daysUntil = (dayIndex - dayIndexToday + 7) % 7
+                val start = runCatching { java.time.LocalTime.parse(dto.startTime.take(5)) }.getOrNull()
+                if (daysUntil == 0 && start != null && !start.isAfter(now)) daysUntil = 7
+                val nextDate = today.plusDays(daysUntil.toLong()).toString()
+                UpcomingScheduleItem(
+                    id = dto.sourceId + "_" + dto.dayOfWeek,
+                    studentId = dto.familyStudentId,
+                    teacherId = dto.teacherId,
+                    teacherName = dto.teacherName,
+                    subjectName = dto.subjectName ?: "مادة دراسية",
+                    title = dto.groupName,
+                    timeLabel = nextDate + " • " + dayLabel + " • " + dto.startTime.take(5) + " - " + dto.endTime.take(5),
+                    isExam = false,
+                    accentIndex = MadarDtoMappers.accentIndexFor(dto.teacherId),
+                    sessionDate = nextDate,
+                    sessionStatus = "RECURRING",
+                )
+            }
+            val items = (datedItems + recurringItems)
+                .distinctBy { it.id }
+                .sortedWith(compareBy<UpcomingScheduleItem> { it.sessionDate ?: "9999-99-99" }.thenBy { it.timeLabel })
+                .take(10)
+            if (items.isEmpty()) return ScreenUiState.Empty("لا توجد حصص قادمة", "ستظهر هنا أقرب حصصك الفعلية والمواعيد الأسبوعية.")
+            snapshot.toOfflineAwareSuccess(items, "أقرب حصصك")
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الحصص القادمة") }
     }
 
