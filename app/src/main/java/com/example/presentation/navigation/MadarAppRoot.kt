@@ -112,6 +112,7 @@ import com.example.presentation.screens.student.StudentExamsScreen
 import com.example.presentation.screens.student.StudentReportsScreen
 import com.example.presentation.screens.student.StudentHomeScreen
 import com.example.presentation.screens.student.StudentStudyHubScreen
+import com.example.presentation.screens.student.StudentLearningMaterialsScreen
 import com.example.presentation.screens.student.StudentHomeworkScreen
 import com.example.presentation.screens.student.StudentJoinTeacherScreen
 import com.example.presentation.screens.student.StudentMessageThreadScreen
@@ -152,6 +153,7 @@ private val parentRoutesSet = setOf(
 private val studentRoutesSet = setOf(
     MadarRoutes.STUDENT_HOME,
     MadarRoutes.STUDENT_STUDY,
+    MadarRoutes.STUDENT_MATERIALS,
     MadarRoutes.STUDENT_TEACHERS,
     MadarRoutes.STUDENT_SCHEDULE,
     MadarRoutes.STUDENT_NOTIFICATIONS,
@@ -432,7 +434,8 @@ fun MadarAppRoot(
                 MadarRoutes.STUDENT_EXAMS,
                 MadarRoutes.STUDENT_ATTENDANCE,
                 MadarRoutes.STUDENT_REPORTS,
-                MadarRoutes.STUDENT_STUDY -> StudentBottomTab.STUDY
+                MadarRoutes.STUDENT_STUDY,
+                MadarRoutes.STUDENT_MATERIALS -> StudentBottomTab.STUDY
                 MadarRoutes.STUDENT_PLANNER -> StudentBottomTab.SCHEDULE
                 else -> StudentBottomTab.entries.firstOrNull { it.route == currentRoute }
                     ?: if (currentRoute == null) StudentBottomTab.HOME else null
@@ -1312,6 +1315,7 @@ fun MadarAppRoot(
                                 onOpenMessaging = { navController.navigate(MadarRoutes.STUDENT_MESSAGING) },
                                 onOpenAttendanceCodes = { navigateToRouteTab(navController, StudentBottomTab.ACCOUNT.route) },
                                 onOpenPlanner = { navController.navigate(MadarRoutes.STUDENT_PLANNER) },
+                                onOpenMaterials = { navController.navigate(MadarRoutes.STUDENT_MATERIALS) },
                                 onRetry = { studentDataViewModel.refresh() },
                             )
                         }
@@ -1331,6 +1335,21 @@ fun MadarAppRoot(
                                 onOpenReports = { navController.navigate(MadarRoutes.STUDENT_REPORTS) },
                                 onOpenTeachers = { navController.navigate(MadarRoutes.STUDENT_TEACHERS) },
                                 onOpenPlanner = { navController.navigate(MadarRoutes.STUDENT_PLANNER) },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.STUDENT_MATERIALS,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/materials" }),
+                        ) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentLearningMaterialsScreen(
+                                uiState = studentUiState,
+                                onRetry = { studentDataViewModel.refresh() },
+                                onBack = { navController.popBackStack() },
                             )
                         }
 
