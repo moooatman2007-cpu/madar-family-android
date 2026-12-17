@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollTo
 import com.example.domain.model.AccountRole
 import com.example.presentation.navigation.MadarAppRoot
 import com.example.presentation.navigation.MadarRoutes
@@ -201,7 +202,7 @@ class MadarStudentUiRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("إضافة لجدولك").assertIsDisplayed()
         composeRule.onNodeWithText("التفاصيل أو المعلومة").assertIsDisplayed()
-        composeRule.onNodeWithText("منبّه قبل الموعد").assertIsDisplayed()
+        composeRule.onNodeWithText("منبّه قبل الموعد").performScrollTo().assertIsDisplayed()
     }
 
     @Test
