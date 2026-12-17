@@ -428,6 +428,9 @@ data class ScheduleSession(
     val startTime: String,
     val endTime: String,
     val locationOrLink: String,
+    val sessionDate: String? = null,
+    val sessionType: String? = null,
+    val sessionStatus: String? = null,
 )
 
 data class StudentLearningMaterial(
