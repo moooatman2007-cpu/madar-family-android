@@ -63,6 +63,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import com.example.data.MadarNetworkMonitor
 import com.example.data.MadarOfflineSyncScheduler
+import com.example.notifications.StudentPlannerReminderScheduler
 import com.example.core.components.MadarBottomBar
 import com.example.core.components.MadarBottomTab
 import com.example.core.components.MadarEmptyState
@@ -190,6 +191,7 @@ fun MadarAppRoot(
     val context = LocalContext.current
     val isNetworkOnline by MadarNetworkMonitor.isOnline.collectAsStateWithLifecycle()
     val wasOffline = remember { mutableStateOf(false) }
+    var reminderStudentId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(
         sessionState.isAuthenticatedOrPreview,
@@ -239,6 +241,15 @@ fun MadarAppRoot(
         sessionState.stateSimulation,
         sessionState.isAuthenticatedOrPreview,
     ) {
+        val activeReminderStudentId = if (
+            sessionState.isAuthenticatedOrPreview && sessionState.activeRole == AccountRole.STUDENT
+        ) sessionState.verifiedStudentId else null
+        val previousReminderStudentId = reminderStudentId
+        if (!previousReminderStudentId.isNullOrBlank() && previousReminderStudentId != activeReminderStudentId) {
+            // Do not leave a previous student's private reminder notifications on a shared device.
+            StudentPlannerReminderScheduler.cancelStudent(context, previousReminderStudentId)
+        }
+        reminderStudentId = activeReminderStudentId
         if (!sessionState.isAuthenticatedOrPreview) {
             // A signed-out session must not retain either role's previously loaded data.
             dataViewModel.clearSessionData()
