@@ -96,6 +96,13 @@ fun StudentPlannerScreen(
     var showEditor by remember { mutableStateOf(false) }
     val items = (uiState.personalItems as? ScreenUiState.Success)?.data.orEmpty()
 
+    LaunchedEffect(uiState.personalItemNotice) {
+        if (uiState.personalItemNotice == "تم حفظ العنصر في جدولك.") {
+            showEditor = false
+            editingItem = null
+        }
+    }
+
     LaunchedEffect(uiState.boundStudentId, uiState.personalItems) {
         val studentId = uiState.boundStudentId
         if (studentId.isNotBlank()) {
