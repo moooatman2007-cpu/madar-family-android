@@ -178,6 +178,33 @@ class MadarStudentUiRobolectricTest {
     }
 
     @Test
+    fun `student opens private planner and can start adding a note or reminder`() {
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = ParentSessionViewModel(
+                    initialPreviewMode = true,
+                    initialPreviewRole = AccountRole.STUDENT,
+                    initialPreviewStudentId = "child_ahmed",
+                ),
+                startDestination = MadarRoutes.STUDENT_HOME,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("student_home_screen")
+            .performScrollToNode(hasTestTag("student_personal_planner_shortcut"))
+        composeRule.onNodeWithTag("student_personal_planner_shortcut").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("student_planner_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("student_planner_add").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("إضافة لجدولك").assertIsDisplayed()
+        composeRule.onNodeWithText("التفاصيل أو المعلومة").assertIsDisplayed()
+        composeRule.onNodeWithText("منبّه قبل الموعد").assertIsDisplayed()
+    }
+
+    @Test
     fun `student cannot access parent-only routes and redirects back to student home`() {
         composeRule.setContent {
             MadarAppRoot(
