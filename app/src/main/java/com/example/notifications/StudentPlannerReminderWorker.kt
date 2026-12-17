@@ -39,10 +39,13 @@ object StudentPlannerReminderScheduler {
 
     fun schedule(context: Context, studentId: String, item: StudentPersonalItem) {
         if (studentId.isBlank() || item.id.isBlank()) return
+        // Robolectric and some lightweight app hosts intentionally omit the WorkManager
+        // initializer. Never let reminder scheduling crash navigation or authentication.
+        val workManager = workManagerOrNull(context) ?: return
         val workName = uniqueName(studentId, item.id)
         val reminder = item.remindAt
         if (item.isCompleted || reminder.isNullOrBlank()) {
-            WorkManager.getInstance(context).cancelUniqueWork(workName)
+            workManager.cancelUniqueWork(workName)
             return
         }
 
@@ -67,7 +70,7 @@ object StudentPlannerReminderScheduler {
             .addTag(ALL_REMINDERS_TAG)
             .build()
 
-        WorkManager.getInstance(context).enqueueUniqueWork(
+        workManager.enqueueUniqueWork(
             workName,
             ExistingWorkPolicy.REPLACE,
             request,
@@ -76,17 +79,20 @@ object StudentPlannerReminderScheduler {
 
     fun cancel(context: Context, studentId: String, itemId: String) {
         if (studentId.isBlank() || itemId.isBlank()) return
-        WorkManager.getInstance(context).cancelUniqueWork(uniqueName(studentId, itemId))
+        workManagerOrNull(context)?.cancelUniqueWork(uniqueName(studentId, itemId))
     }
 
     fun cancelStudent(context: Context, studentId: String) {
         if (studentId.isBlank()) return
-        WorkManager.getInstance(context).cancelAllWorkByTag(STUDENT_TAG_PREFIX + studentId)
+        workManagerOrNull(context)?.cancelAllWorkByTag(STUDENT_TAG_PREFIX + studentId)
     }
 
     fun cancelAll(context: Context) {
-        WorkManager.getInstance(context).cancelAllWorkByTag(ALL_REMINDERS_TAG)
+        workManagerOrNull(context)?.cancelAllWorkByTag(ALL_REMINDERS_TAG)
     }
+
+    private fun workManagerOrNull(context: Context): WorkManager? =
+        runCatching { WorkManager.getInstance(context.applicationContext) }.getOrNull()
 
     private fun uniqueName(studentId: String, itemId: String) = "$UNIQUE_PREFIX$studentId:$itemId"
 
