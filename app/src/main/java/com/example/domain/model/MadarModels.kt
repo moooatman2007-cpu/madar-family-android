@@ -411,6 +411,18 @@ data class ScheduleSession(
     val locationOrLink: String,
 )
 
+data class StudentLearningMaterial(
+    val id: String,
+    val type: String,
+    val teacherId: String,
+    val teacherName: String,
+    val subjectName: String,
+    val title: String,
+    val content: String,
+    val materialDate: String,
+    val createdAt: String,
+)
+
 data class AnnouncementItem(
     val id: String,
     val studentId: String,
