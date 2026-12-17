@@ -49,6 +49,8 @@ interface ParentDataRepository {
     suspend fun getPaymentReceipts(studentId: String?): ScreenUiState<List<PaymentReceipt>> =
         ScreenUiState.Empty("لا توجد إيصالات", "ستظهر هنا الإيصالات المؤكدة التي يمكن لولي الأمر الاطلاع عليها.")
     suspend fun getWeeklySchedule(): ScreenUiState<List<ScheduleSession>>
+    suspend fun getStudentLearningMaterials(): ScreenUiState<List<StudentLearningMaterial>> =
+        ScreenUiState.Empty("مكتبة المواد فارغة", "ستظهر هنا المحتويات التعليمية التي ينشرها معلموك.")
     suspend fun getAnnouncements(studentId: String?): ScreenUiState<List<AnnouncementItem>>
     suspend fun getNotifications(): ScreenUiState<List<NotificationItem>>
     suspend fun getMessageThreads(studentId: String?): ScreenUiState<List<MessageThread>>
