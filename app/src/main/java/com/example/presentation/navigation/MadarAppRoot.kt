@@ -970,6 +970,11 @@ fun MadarAppRoot(
                                 return@composable
                             }
                             val childId = entry.arguments?.getString("childId") ?: ""
+                            LaunchedEffect(childId) {
+                                if (childId.isNotBlank() && sessionState.selectedChildId != childId) {
+                                    sessionViewModel.selectChild(childId)
+                                }
+                            }
                             ChildProfileScreen(
                                 childId = childId,
                                 uiState = uiState,
