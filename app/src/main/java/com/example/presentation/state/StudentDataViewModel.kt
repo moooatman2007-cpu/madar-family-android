@@ -579,7 +579,7 @@ class StudentDataViewModel(
             repo.getMessageThread(threadId)
                 .onSuccess { refreshed ->
                     if (refreshed == null) {
-                        removeStudentThreadAfterConsentRevocation(threadId)
+                        removeUnavailableStudentThread(threadId)
                     } else {
                         val now = System.currentTimeMillis()
                         updateMessageThread(threadId) { current ->
@@ -760,7 +760,7 @@ class StudentDataViewModel(
                         // Re-check the server-side student link and safety status only after a rejected send.
                         val accessCheck = repo.getMessageThread(threadId)
                         if (accessCheck.isSuccess && accessCheck.getOrNull() == null) {
-                            removeStudentThreadAfterConsentRevocation(threadId)
+                            removeUnavailableStudentThread(threadId)
                         } else {
                             _uiState.update {
                                 it.copy(messagingBlockedNotice = "تعذر إرسال الرسالة أو المرفق. تحقق من الاتصال وحاول مرة أخرى.")
