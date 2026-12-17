@@ -344,6 +344,7 @@ fun StudentHomeworkScreen(
         ) { tasks ->
             val pendingCount = tasks.count { it.status != HomeworkStatus.COMPLETED }
             val completedCount = tasks.count { it.status == HomeworkStatus.COMPLETED }
+            val submissionRows = (uiState.homeworkSubmissions as? ScreenUiState.Success)?.data.orEmpty()
 
             val categoryOptions = HomeworkStatus.entries.map { status ->
                 val count = if (status == HomeworkStatus.ALL) tasks.size else tasks.count { it.status == status }
@@ -438,6 +439,9 @@ fun StudentHomeworkScreen(
                 } else {
                     items(filtered, key = { it.id }) { task ->
                         val accent = ext.teacherAccentAt(task.accentIndex)
+                        val submission = submissionRows
+                            .filter { it.homeworkId == task.id }
+                            .maxByOrNull { it.submittedAt }
                         val tone = when (task.status) {
                             HomeworkStatus.TODAY -> MadarBadgeTone.WARNING
                             HomeworkStatus.UPCOMING -> MadarBadgeTone.INFO
@@ -464,6 +468,55 @@ fun StudentHomeworkScreen(
                             Text("${task.subjectName} • ${task.teacherName}", style = MaterialTheme.typography.labelLarge, color = accent)
                             Spacer(Modifier.height(4.dp))
                             Text(task.shortDescription, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (submission != null) {
+                                Spacer(Modifier.height(10.dp))
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth().testTag("student_homework_review_${task.id}"),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        Text(
+                                            text = when (submission.status.uppercase()) {
+                                                "REVIEWED" -> "تم تصحيح الواجب"
+                                                "RETURNED" -> "الواجب يحتاج مراجعة أخرى"
+                                                else -> "تم التسليم • بانتظار تصحيح المدرس"
+                                            },
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        )
+                                        Text(
+                                            text = submission.fileName,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        )
+                                        if (submission.score != null && submission.maxScore != null) {
+                                            Text(
+                                                text = "الدرجة: ${submission.score} من ${submission.maxScore}",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            )
+                                        }
+                                        if (!submission.feedback.isNullOrBlank()) {
+                                            Text(
+                                                text = "ملاحظة المدرس: ${submission.feedback}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            )
+                                        }
+                                        if (submission.status.equals("RETURNED", ignoreCase = true)) {
+                                            Text(
+                                                "راجع ملاحظات المدرس ثم أعد تسليم الواجب.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             if (task.attachments.isNotEmpty()) {
                                 Spacer(Modifier.height(8.dp))
                                 Surface(
