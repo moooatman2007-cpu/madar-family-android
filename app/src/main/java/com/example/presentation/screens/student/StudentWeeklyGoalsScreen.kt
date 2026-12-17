@@ -25,7 +25,7 @@ import com.example.core.components.MadarTopBar
 import com.example.domain.model.AttendanceStatus
 import com.example.domain.model.HomeworkStatus
 import com.example.domain.model.ScreenUiState
-import com.example.domain.model.StudentDashboardUiState
+import com.example.presentation.state.StudentDashboardUiState
 import com.example.domain.model.StudentPersonalItemType
 import java.time.DayOfWeek
 import java.time.LocalDate
