@@ -89,7 +89,7 @@ class SupabaseStudentRepository(
             ) {
                 client.postgrest.rpc("get_student_teachers").decodeList<ChildTeacherDto>()
             }
-            if (snapshot.value.isEmpty()) return ScreenUiState.Empty("لا يوجد مدرسون مرتبطون بعد", "اطلب من ولي الأمر ربط مدرسك لتظهر بياناته هنا.")
+            if (snapshot.value.isEmpty()) return ScreenUiState.Empty("لا يوجد مدرسون مرتبطون بعد", "اطلب من المدرس كود دعوة وأدخله لربط حسابك به.")
             snapshot.toOfflineAwareSuccess(snapshot.value.map(MadarDtoMappers::mapTeacherLink), "مدرسوك")
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل المدرسين") }
     }
@@ -471,7 +471,7 @@ class SupabaseStudentRepository(
                     maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
                 ) { throw error }
             }
-            if (snapshot.value.isEmpty()) return ScreenUiState.Empty("لا توجد محادثات", "تظهر القنوات المصرح بها من ولي الأمر هنا.")
+            if (snapshot.value.isEmpty()) return ScreenUiState.Empty("لا توجد محادثات", "تظهر هنا محادثات المدرسين المرتبطين بحسابك بكود الدعوة.")
             snapshot.toOfflineAwareSuccess(
                 snapshot.value.map { MadarDtoMappers.mapMessages(it.thread, it.messages, selfIsStudent = true) },
                 "محادثاتك",
@@ -479,7 +479,7 @@ class SupabaseStudentRepository(
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل المحادثات") }
     }
 
-    /** Loads an empty contact channel for every linked teacher and message history only after guardian consent. */
+    /** Loads the student's separate channel for each active teacher link; access is determined by the verified link and safety status. */
     suspend fun getMessageThread(threadId: String): Result<MessageThread?> {
         if (!SupabaseClientProvider.isConfigured || threadId.isBlank()) return Result.success(null)
         return runCatching {
@@ -494,8 +494,8 @@ class SupabaseStudentRepository(
                         .firstOrNull { it.threadId == threadId }
                         ?: throw InaccessibleMessageThreadException()
 
-                    // A pending channel is only a contact card. Do not ask for messages or
-                    // reactions until the parent has explicitly enabled student participation.
+                    // Load the student's private channel as soon as the verified teacher link is active.
+                    // The backend independently enforces identity binding and explicit safety blocks.
                     val messages = if (threadDto.allowStudentParticipation) {
                         client.postgrest.rpc(
                             function = "get_family_thread_messages",

@@ -3,14 +3,13 @@ package com.example
 import com.example.data.remote.MessageThreadDto
 import com.example.data.repository.MadarDtoMappers
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StudentChatAutoThreadTest {
 
     @Test
-    fun `auto created contact thread is empty and waits for parent consent`() {
+    fun `active teacher code link creates an immediately usable empty student thread`() {
         val dto = MessageThreadDto(
             threadId = "thread-1",
             familyStudentId = "family-student-1",
@@ -19,7 +18,7 @@ class StudentChatAutoThreadTest {
             teacherName = "مدرس الرياضيات",
             subjectName = "الرياضيات",
             lastMessagePreview = null,
-            allowStudentParticipation = false,
+            allowStudentParticipation = true,
         )
 
         val thread = MadarDtoMappers.mapMessages(
@@ -29,12 +28,12 @@ class StudentChatAutoThreadTest {
         )
 
         assertTrue(thread.messages.isEmpty())
-        assertFalse(thread.allowStudentParticipation)
+        assertTrue(thread.allowStudentParticipation)
         assertEquals("ابدأ المحادثة مع المعلم", thread.lastMessagePreview)
     }
 
     @Test
-    fun `parent consent enables student participation without changing the thread identity`() {
+    fun `linked student channel keeps its identity and starts with empty history`() {
         val dto = MessageThreadDto(
             threadId = "thread-2",
             familyStudentId = "family-student-2",
