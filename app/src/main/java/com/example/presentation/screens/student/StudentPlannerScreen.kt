@@ -484,7 +484,8 @@ private fun StudentPersonalItemEditorDialog(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (!granted) {
-            Toast.makeText(context, "فعّل الإشعارات حتى تصلك تذكيرات الجدول.", Toast.LENGTH_LONG).show()
+            reminderEnabled = false
+            Toast.makeText(context, "لم يتم تفعيل الإشعارات؛ لن يتم ضبط منبّه لهذا الموعد.", Toast.LENGTH_LONG).show()
         }
     }
 
