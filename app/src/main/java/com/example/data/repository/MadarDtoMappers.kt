@@ -235,6 +235,7 @@ internal object MadarDtoMappers {
             subjectName = dto.subjectName ?: "مادة دراسية",
             title = dto.title,
             content = dto.content.orEmpty(),
+            resourceUrl = dto.resourceUrl,
             materialDate = dto.materialDate.orEmpty(),
             createdAt = dto.createdAt,
         )
