@@ -75,7 +75,7 @@ private fun LearningMaterialCard(material: StudentLearningMaterial) {
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        modifier = Modifier.fillMaxWidth().testTag("student_material_\${material.id}"),
+        modifier = Modifier.fillMaxWidth().testTag("student_material_" + material.id),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -91,7 +91,7 @@ private fun LearningMaterialCard(material: StudentLearningMaterial) {
             )
             Text(material.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                "\${material.subjectName} • \${material.teacherName}",
+                material.subjectName + " • " + material.teacherName,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
