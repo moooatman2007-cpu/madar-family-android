@@ -195,6 +195,7 @@ fun MadarAppRoot(
 
     LaunchedEffect(
         sessionState.isAuthenticatedOrPreview,
+        sessionState.isSessionReady,
         sessionState.activeRole,
         sessionState.verifiedStudentId,
     ) {
@@ -241,27 +242,30 @@ fun MadarAppRoot(
         sessionState.stateSimulation,
         sessionState.isAuthenticatedOrPreview,
     ) {
-        val activeReminderStudentId = if (
-            sessionState.isAuthenticatedOrPreview && sessionState.activeRole == AccountRole.STUDENT
-        ) sessionState.verifiedStudentId else null
-        // Persist the last reminder identity so stale private reminders are also cancelled
-        // after process death/restart, not only during an in-memory account switch.
-        val reminderPreferences = context.getSharedPreferences("madar_student_planner", android.content.Context.MODE_PRIVATE)
-        val previousReminderStudentId = reminderPreferences.getString("active_student_id", null)
-        if (previousReminderStudentId != activeReminderStudentId) {
-            if (!previousReminderStudentId.isNullOrBlank()) {
-                StudentPlannerReminderScheduler.cancelStudent(context, previousReminderStudentId)
-            }
-            if (activeReminderStudentId.isNullOrBlank() || !previousReminderStudentId.isNullOrBlank()) {
+        if (sessionState.isSessionReady) {
+            val activeReminderStudentId = if (
+                sessionState.isAuthenticatedOrPreview && sessionState.activeRole == AccountRole.STUDENT
+            ) sessionState.verifiedStudentId else null
+            // Persist the last reminder identity so stale private reminders are also cancelled
+            // after process death/restart, not only during an in-memory account switch.
+            val reminderPreferences = context.getSharedPreferences("madar_student_planner", android.content.Context.MODE_PRIVATE)
+            val previousReminderStudentId = reminderPreferences.getString("active_student_id", null)
+            if (previousReminderStudentId != activeReminderStudentId) {
+                if (!previousReminderStudentId.isNullOrBlank()) {
+                    StudentPlannerReminderScheduler.cancelStudent(context, previousReminderStudentId)
+                }
+                if (activeReminderStudentId.isNullOrBlank() || !previousReminderStudentId.isNullOrBlank()) {
+                    StudentPlannerReminderScheduler.cancelAll(context)
+                }
+                reminderPreferences.edit().apply {
+                    if (activeReminderStudentId.isNullOrBlank()) remove("active_student_id")
+                    else putString("active_student_id", activeReminderStudentId)
+                }.apply()
+            } else if (activeReminderStudentId.isNullOrBlank()) {
+                // Defensive cleanup if an older install has reminders without an identity marker.
                 StudentPlannerReminderScheduler.cancelAll(context)
             }
-            reminderPreferences.edit().apply {
-                if (activeReminderStudentId.isNullOrBlank()) remove("active_student_id")
-                else putString("active_student_id", activeReminderStudentId)
-            }.apply()
-        } else if (activeReminderStudentId.isNullOrBlank()) {
-            // Defensive cleanup if an older install has reminders without an identity marker.
-            StudentPlannerReminderScheduler.cancelAll(context)
+    
         }
         if (!sessionState.isAuthenticatedOrPreview) {
             // A signed-out session must not retain either role's previously loaded data.
