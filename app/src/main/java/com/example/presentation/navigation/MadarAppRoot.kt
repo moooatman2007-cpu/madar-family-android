@@ -1257,6 +1257,7 @@ fun MadarAppRoot(
                                 onOpenAnnouncements = { navController.navigate(MadarRoutes.STUDENT_ANNOUNCEMENTS) },
                                 onOpenJoinTeacher = { navController.navigate(MadarRoutes.STUDENT_JOIN_TEACHER) },
                                 onOpenMessaging = { navController.navigate(MadarRoutes.STUDENT_MESSAGING) },
+                                onOpenAttendanceCodes = { navigateToRouteTab(navController, StudentBottomTab.ACCOUNT.route) },
                                 onRetry = { studentDataViewModel.refresh() },
                             )
                         }
