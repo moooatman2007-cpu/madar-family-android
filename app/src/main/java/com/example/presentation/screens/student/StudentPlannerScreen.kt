@@ -14,8 +14,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -518,11 +521,11 @@ private fun StudentPersonalItemEditorDialog(
         title = { Text(if (initialItem == null) "إضافة لجدولك" else "تعديل العنصر") },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    StudentPersonalItemType.entries.forEach { option ->
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(StudentPersonalItemType.entries) { option ->
                         FilterChip(
                             selected = type == option,
                             onClick = { type = option },
@@ -581,8 +584,8 @@ private fun StudentPersonalItemEditorDialog(
                     )
                 }
                 if (reminderEnabled) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf(0, 5, 15, 30, 60).forEach { minutes ->
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(listOf(0, 5, 15, 30, 60)) { minutes ->
                             FilterChip(
                                 selected = leadMinutes == minutes,
                                 onClick = { leadMinutes = minutes },
