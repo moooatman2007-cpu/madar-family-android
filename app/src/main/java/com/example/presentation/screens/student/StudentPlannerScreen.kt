@@ -110,15 +110,6 @@ fun StudentPlannerScreen(
         }
     }
 
-    LaunchedEffect(uiState.boundStudentId, uiState.personalItems) {
-        val studentId = uiState.boundStudentId
-        if (studentId.isNotBlank()) {
-            (uiState.personalItems as? ScreenUiState.Success)?.data?.forEach { item ->
-                StudentPlannerReminderScheduler.schedule(context, studentId, item)
-            }
-        }
-    }
-
     Scaffold(
         modifier = modifier.testTag("student_planner_screen"),
         containerColor = MaterialTheme.colorScheme.background,
