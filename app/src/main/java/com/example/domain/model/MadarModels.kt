@@ -55,6 +55,26 @@ enum class ExamStatus(val labelAr: String) {
     GRADED("مرصود"),
 }
 
+enum class StudentPersonalItemType(val labelAr: String) {
+    NOTE("ملاحظة"),
+    TASK("مهمة"),
+    REMINDER("تذكير"),
+}
+
+data class StudentPersonalItem(
+    val id: String = "",
+    val type: StudentPersonalItemType = StudentPersonalItemType.NOTE,
+    val title: String,
+    val details: String? = null,
+    val subjectName: String? = null,
+    val dueAt: String? = null,
+    val remindAt: String? = null,
+    val isCompleted: Boolean = false,
+    val createdAt: String = "",
+    val updatedAt: String = "",
+)
+
+
 enum class ReportCategory(val labelAr: String) {
     ATTENDANCE("تقرير الحضور"),
     HOMEWORK("تقرير الواجبات"),
