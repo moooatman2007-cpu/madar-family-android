@@ -443,6 +443,7 @@ data class StudentLearningMaterial(
     val subjectName: String,
     val title: String,
     val content: String,
+    val resourceUrl: String? = null,
     val materialDate: String,
     val createdAt: String,
 )
