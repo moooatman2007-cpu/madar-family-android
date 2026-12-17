@@ -598,7 +598,7 @@ fun MadarAppRoot(
                                         ),
                                         icon = {
                                             val iconVec = if (selected) tab.selectedIcon else tab.unselectedIcon
-                                            if (tab == StudentBottomTab.NOTIFICATIONS && studentUiState.unreadNotificationsCount > 0) {
+                                            if (tab == StudentBottomTab.HOME && studentUiState.unreadNotificationsCount > 0) {
                                                 BadgedBox(
                                                     badge = { Badge(containerColor = MaterialTheme.colorScheme.error) { Text(studentUiState.unreadNotificationsCount.toString()) } },
                                                 ) {
