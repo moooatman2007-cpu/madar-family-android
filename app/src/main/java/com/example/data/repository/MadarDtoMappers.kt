@@ -204,6 +204,28 @@ internal object MadarDtoMappers {
         )
     }
 
+    fun mapLessonSession(dto: StudentLessonSessionDto): ScheduleSession {
+        val date = java.time.LocalDate.parse(dto.sessionDate)
+        val (dayIndex, dayLabel) = dayOfWeekToIndex(date.dayOfWeek.name)
+        return ScheduleSession(
+            id = "lesson_" + dto.sourceId,
+            studentId = dto.familyStudentId,
+            studentName = "",
+            teacherId = dto.teacherId,
+            teacherName = dto.teacherName,
+            subjectName = dto.subjectName.ifBlank { "مادة دراسية" },
+            accentIndex = accentIndexFor(dto.teacherId),
+            dayOfWeekIndex = dayIndex,
+            dayLabel = dayLabel,
+            startTime = dto.startTime.take(5),
+            endTime = dto.endTime.take(5),
+            locationOrLink = dto.location ?: dto.groupName,
+            sessionDate = dto.sessionDate,
+            sessionType = dto.sessionType,
+            sessionStatus = dto.sessionStatus,
+        )
+    }
+
     fun mapLearningMaterial(dto: StudentLearningMaterialDto): StudentLearningMaterial =
         StudentLearningMaterial(
             id = dto.sourceId,
