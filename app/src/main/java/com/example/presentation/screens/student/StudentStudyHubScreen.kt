@@ -41,6 +41,7 @@ fun StudentStudyHubScreen(
     onOpenReports: () -> Unit,
     onOpenTeachers: () -> Unit,
     onOpenPlanner: () -> Unit,
+    onOpenMaterials: () -> Unit,
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -120,6 +121,15 @@ fun StudentStudyHubScreen(
                     icon = { Icon(Icons.Rounded.School, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp)) },
                     onClick = onOpenTeachers,
                     tag = "student_study_teachers",
+                )
+            }
+            item {
+                StudyHubAction(
+                    title = "مكتبة المواد",
+                    description = "اجمع محتويات الواجبات والتسميع التي نشرها معلموك.",
+                    icon = { Icon(Icons.Rounded.School, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp)) },
+                    onClick = onOpenMaterials,
+                    tag = "student_study_materials",
                 )
             }
             item {
