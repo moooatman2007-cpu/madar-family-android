@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.config.MadarCodeConfig
 import com.example.core.util.MadarChatTimeFormatter
 import com.example.data.MadarChatRealtimeObserver
+import com.example.data.MadarOfflineCache
+import com.example.data.OfflineSyncStatus
 import com.example.data.SupabaseClientProvider
 import com.example.data.repository.SupabaseParentRepository
 import com.example.domain.model.*
@@ -49,6 +51,7 @@ data class ParentDashboardUiState(
     val pendingLinks: ScreenUiState<List<PendingLinkRequest>> = ScreenUiState.Loading,
     val familyRelations: ScreenUiState<List<FamilyRelation>> = ScreenUiState.Loading,
     val weeklyInsights: ScreenUiState<List<FamilyWeeklyInsight>> = ScreenUiState.Loading,
+    val offlineSyncStatus: OfflineSyncStatus? = null,
     // Filters
     val homeworkCategory: HomeworkStatus = HomeworkStatus.ALL,
     val homeworkStudentFilterId: String? = null,
@@ -227,6 +230,7 @@ class ParentDataViewModel(
                 allHomework = details.homework,
             )
             if (requestGeneration != loadGeneration) return@launch
+            val offlineSyncStatus = runCatching { MadarOfflineCache.getSyncStatus("PARENT") }.getOrNull()
             lastLoadedChildId = chosenChild?.id
 
             _uiState.update { prev ->
@@ -256,6 +260,7 @@ class ParentDataViewModel(
                     pendingLinks = applySim(details.pendingLinks, simulation),
                     familyRelations = applySim(details.relations, simulation),
                     weeklyInsights = applySim(weeklyInsights, simulation),
+                    offlineSyncStatus = offlineSyncStatus,
                     notificationSettings = prev.notificationSettings.copy(
                         perChildEnabled = childrenList.associate {
                             it.id to (prev.notificationSettings.perChildEnabled[it.id] ?: true)
