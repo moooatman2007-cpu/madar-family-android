@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.components.MadarBadge
@@ -72,6 +73,7 @@ fun StudentLearningMaterialsScreen(
 
 @Composable
 private fun LearningMaterialCard(material: StudentLearningMaterial) {
+    val uriHandler = LocalUriHandler.current
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -97,6 +99,14 @@ private fun LearningMaterialCard(material: StudentLearningMaterial) {
             )
             if (material.content.isNotBlank()) {
                 Text(material.content, style = MaterialTheme.typography.bodyMedium)
+            }
+            material.resourceUrl?.takeIf { it.startsWith("https://", ignoreCase = true) }?.let { url ->
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { runCatching { uriHandler.openUri(url) } },
+                    modifier = Modifier.fillMaxWidth().testTag("student_material_open_" + material.id),
+                ) {
+                    Text("فتح الملف أو الرابط")
+                }
             }
             Text(
                 material.materialDate.ifBlank { material.createdAt.take(10) },
