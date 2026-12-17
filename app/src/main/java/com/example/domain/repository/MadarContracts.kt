@@ -81,6 +81,8 @@ interface StudentDataRepository {
     suspend fun getTeacherEvaluations(): ScreenUiState<List<TeacherEvaluation>>
     suspend fun getAcademicReports(): ScreenUiState<List<AcademicReport>>
     suspend fun getWeeklySchedule(): ScreenUiState<List<ScheduleSession>>
+    suspend fun getStudentLearningMaterials(): ScreenUiState<List<StudentLearningMaterial>> =
+        ScreenUiState.Empty("مكتبة المواد فارغة", "ستظهر هنا المحتويات التعليمية التي ينشرها معلموك.")
     suspend fun getAnnouncements(): ScreenUiState<List<AnnouncementItem>>
     suspend fun getNotifications(): ScreenUiState<List<NotificationItem>>
     suspend fun getPaymentReceipts(): ScreenUiState<List<PaymentReceipt>> =
