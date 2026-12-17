@@ -59,6 +59,7 @@ enum class StudentPersonalItemType(val labelAr: String) {
     NOTE("ملاحظة"),
     TASK("مهمة"),
     REMINDER("تذكير"),
+    FLASHCARD("بطاقة مراجعة"),
 }
 
 data class StudentPersonalItem(
