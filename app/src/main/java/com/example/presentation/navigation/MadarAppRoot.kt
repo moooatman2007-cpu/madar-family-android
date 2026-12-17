@@ -113,6 +113,8 @@ import com.example.presentation.screens.student.StudentReportsScreen
 import com.example.presentation.screens.student.StudentHomeScreen
 import com.example.presentation.screens.student.StudentStudyHubScreen
 import com.example.presentation.screens.student.StudentLearningMaterialsScreen
+import com.example.presentation.screens.student.StudentWeeklyGoalsScreen
+import com.example.presentation.screens.student.StudentFlashcardPracticeScreen
 import com.example.presentation.screens.student.StudentHomeworkScreen
 import com.example.presentation.screens.student.StudentJoinTeacherScreen
 import com.example.presentation.screens.student.StudentMessageThreadScreen
@@ -154,6 +156,8 @@ private val studentRoutesSet = setOf(
     MadarRoutes.STUDENT_HOME,
     MadarRoutes.STUDENT_STUDY,
     MadarRoutes.STUDENT_MATERIALS,
+    MadarRoutes.STUDENT_WEEKLY_GOALS,
+    MadarRoutes.STUDENT_FLASHCARD_PRACTICE,
     MadarRoutes.STUDENT_TEACHERS,
     MadarRoutes.STUDENT_SCHEDULE,
     MadarRoutes.STUDENT_NOTIFICATIONS,
@@ -435,7 +439,9 @@ fun MadarAppRoot(
                 MadarRoutes.STUDENT_ATTENDANCE,
                 MadarRoutes.STUDENT_REPORTS,
                 MadarRoutes.STUDENT_STUDY,
-                MadarRoutes.STUDENT_MATERIALS -> StudentBottomTab.STUDY
+                MadarRoutes.STUDENT_MATERIALS,
+                MadarRoutes.STUDENT_WEEKLY_GOALS,
+                MadarRoutes.STUDENT_FLASHCARD_PRACTICE -> StudentBottomTab.STUDY
                 MadarRoutes.STUDENT_PLANNER -> StudentBottomTab.SCHEDULE
                 else -> StudentBottomTab.entries.firstOrNull { it.route == currentRoute }
                     ?: if (currentRoute == null) StudentBottomTab.HOME else null
@@ -1316,6 +1322,8 @@ fun MadarAppRoot(
                                 onOpenAttendanceCodes = { navigateToRouteTab(navController, StudentBottomTab.ACCOUNT.route) },
                                 onOpenPlanner = { navController.navigate(MadarRoutes.STUDENT_PLANNER) },
                                 onOpenMaterials = { navController.navigate(MadarRoutes.STUDENT_MATERIALS) },
+                                onOpenWeeklyGoals = { navController.navigate(MadarRoutes.STUDENT_WEEKLY_GOALS) },
+                                onOpenFlashcards = { navController.navigate(MadarRoutes.STUDENT_FLASHCARD_PRACTICE) },
                                 onRetry = { studentDataViewModel.refresh() },
                             )
                         }
@@ -1350,6 +1358,37 @@ fun MadarAppRoot(
                                 uiState = studentUiState,
                                 onRetry = { studentDataViewModel.refresh() },
                                 onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.STUDENT_WEEKLY_GOALS,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/weekly-goals" }),
+                        ) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentWeeklyGoalsScreen(
+                                uiState = studentUiState,
+                                onBack = { navController.popBackStack() },
+                                onOpenPlanner = { navController.navigate(MadarRoutes.STUDENT_PLANNER) },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.STUDENT_FLASHCARD_PRACTICE,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/flashcards" }),
+                        ) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentFlashcardPracticeScreen(
+                                uiState = studentUiState,
+                                onBack = { navController.popBackStack() },
+                                onOpenPlanner = { navController.navigate(MadarRoutes.STUDENT_PLANNER) },
+                                onMarkLearned = { id -> studentDataViewModel.setStudentPersonalItemCompleted(id, true) },
                             )
                         }
 
