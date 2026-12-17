@@ -73,6 +73,7 @@ internal object MadarDtoMappers {
             roomOrPlatformLabel = dto.groupLocation ?: dto.centerName ?: "المركز التعليمي",
             bioNote = dto.gradeName?.let { "الصف: $it" } ?: "",
             isMessagingEnabled = true,
+            studentCode = dto.studentCode?.trim()?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -167,6 +168,22 @@ internal object MadarDtoMappers {
             remainingAmountSar = remaining,
         )
     }
+
+    fun mapPaymentReceipt(dto: PaymentReceiptDto): PaymentReceipt = PaymentReceipt(
+        transactionId = dto.transactionId,
+        receiptNumber = dto.receiptNumber,
+        studentId = dto.familyStudentId,
+        studentName = dto.studentName,
+        teacherId = dto.teacherId,
+        teacherName = dto.teacherName,
+        subjectName = dto.subjectName ?: "مادة دراسية",
+        paymentYear = dto.paymentYear,
+        paymentMonth = dto.paymentMonth,
+        amount = dto.amount.coerceAtLeast(0.0),
+        paymentMethod = dto.paymentMethod,
+        note = dto.note,
+        paidAt = dto.paidAt,
+    )
 
     fun mapSchedule(dto: ScheduleDto, fallbackStudentName: String = ""): ScheduleSession {
         val (dayIdx, dayLabel) = dayOfWeekToIndex(dto.dayOfWeek)
