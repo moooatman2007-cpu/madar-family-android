@@ -74,6 +74,8 @@ interface StudentDataRepository {
     suspend fun getUpcomingScheduleItems(): ScreenUiState<List<UpcomingScheduleItem>>
     suspend fun getAttendanceRecords(): ScreenUiState<List<AttendanceRecord>>
     suspend fun getHomeworkTasks(): ScreenUiState<List<HomeworkTask>>
+    suspend fun getStudentHomeworkSubmissions(): ScreenUiState<List<StudentHomeworkSubmission>> =
+        ScreenUiState.Empty("لا توجد تسليمات بعد", "ستظهر حالة التسليم والتصحيح هنا بعد رفع الواجبات.")
     suspend fun getExamResults(): ScreenUiState<List<ExamResult>>
     suspend fun getSubjectProgressSeries(): ScreenUiState<List<SubjectProgressSeries>>
     suspend fun getTeacherEvaluations(): ScreenUiState<List<TeacherEvaluation>>
