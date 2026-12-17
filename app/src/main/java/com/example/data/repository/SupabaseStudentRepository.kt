@@ -455,10 +455,10 @@ class SupabaseStudentRepository(
             val snapshot = try {
                 cachedRemoteSnapshot(
                     role = role,
-                    cacheKey = "student_message_threads_metadata:$boundStudentId",
+                    cacheKey = "student_contact_threads_metadata:$boundStudentId",
                     maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
                 ) {
-                    val threads = client.postgrest.rpc("get_student_message_threads").decodeList<MessageThreadDto>()
+                    val threads = client.postgrest.rpc("get_student_contact_threads").decodeList<MessageThreadDto>()
                     // Keep the inbox light; the active conversation loads its own message history.
                     threads.map { thread -> OfflineMessageThreadSnapshotDto(thread, emptyList()) }
                 }
@@ -479,64 +479,62 @@ class SupabaseStudentRepository(
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل المحادثات") }
     }
 
-    /** Loads only the active thread after the role-scoped RPC confirms student participation is enabled. */
-    /** Loads only the active, consent-authorized student thread; message and reaction reads run concurrently. */
-    /** Loads only the active, consent-authorized student thread and keeps an encrypted offline snapshot. */
+    /** Loads an empty contact channel for every linked teacher and message history only after guardian consent. */
     suspend fun getMessageThread(threadId: String): Result<MessageThread?> {
         if (!SupabaseClientProvider.isConfigured || threadId.isBlank()) return Result.success(null)
         return runCatching {
             val loadedThread = try {
-                val (threadSnapshot, reactionSnapshot) = coroutineScope {
-                    val threadRequest = async {
-                        cachedRemoteSnapshot(
-                            role = "STUDENT",
-                            cacheKey = "student_message_thread:$boundStudentId:$threadId",
-                            maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
-                        ) {
-                            coroutineScope {
-                                val metadataRequest = async {
-                                    client.postgrest.rpc("get_student_message_threads")
-                                        .decodeList<MessageThreadDto>()
-                                }
-                                val messagesRequest = async {
-                                    client.postgrest.rpc(
-                                        function = "get_family_thread_messages",
-                                        parameters = buildJsonObject {
-                                            put("p_thread_id", threadId)
-                                            put("p_limit", 50)
-                                            put("p_offset", 0)
-                                        },
-                                    ).decodeList<FamilyMessageDto>()
-                                }
-                                val threadDto = metadataRequest.await().firstOrNull { it.threadId == threadId }
-                                    ?: throw InaccessibleMessageThreadException()
-                                OfflineMessageThreadSnapshotDto(threadDto, messagesRequest.await())
-                            }
-                        }
+                val threadSnapshot = cachedRemoteSnapshot(
+                    role = "STUDENT",
+                    cacheKey = "student_message_thread:$boundStudentId:$threadId",
+                    maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
+                ) {
+                    val threadDto = client.postgrest.rpc("get_student_contact_threads")
+                        .decodeList<MessageThreadDto>()
+                        .firstOrNull { it.threadId == threadId }
+                        ?: throw InaccessibleMessageThreadException()
+
+                    // A pending channel is only a contact card. Do not ask for messages or
+                    // reactions until the parent has explicitly enabled student participation.
+                    val messages = if (threadDto.allowStudentParticipation) {
+                        client.postgrest.rpc(
+                            function = "get_family_thread_messages",
+                            parameters = buildJsonObject {
+                                put("p_thread_id", threadId)
+                                put("p_limit", 50)
+                                put("p_offset", 0)
+                            },
+                        ).decodeList<FamilyMessageDto>()
+                    } else {
+                        emptyList()
                     }
-                    val reactionsRequest = async {
-                        try {
-                            cachedRemoteSnapshot(
-                                role = "STUDENT",
-                                cacheKey = "student_message_thread_reactions:$boundStudentId:$threadId",
-                                maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
-                            ) {
-                                client.postgrest.rpc(
-                                    function = "get_family_thread_message_reactions",
-                                    parameters = buildJsonObject { put("p_thread_id", threadId) },
-                                ).decodeList<FamilyMessageReactionDto>()
-                            }.value
-                        } catch (error: kotlinx.coroutines.CancellationException) {
-                            throw error
-                        } catch (_: Throwable) {
-                            // Reactions are optional UI metadata; never block the actual message history.
-                            emptyList()
-                        }
-                    }
-                    threadRequest.await() to reactionsRequest.await()
+                    OfflineMessageThreadSnapshotDto(threadDto, messages)
                 }
+
                 val threadDto = threadSnapshot.value.thread
                 if (threadDto.teacherId.isBlank()) return@runCatching null
+
+                val reactionSnapshot = if (threadDto.allowStudentParticipation) {
+                    try {
+                        cachedRemoteSnapshot(
+                            role = "STUDENT",
+                            cacheKey = "student_message_thread_reactions:$boundStudentId:$threadId",
+                            maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
+                        ) {
+                            client.postgrest.rpc(
+                                function = "get_family_thread_message_reactions",
+                                parameters = buildJsonObject { put("p_thread_id", threadId) },
+                            ).decodeList<FamilyMessageReactionDto>()
+                        }.value
+                    } catch (error: kotlinx.coroutines.CancellationException) {
+                        throw error
+                    } catch (_: Throwable) {
+                        // Reactions are optional metadata and never block the message history.
+                        emptyList()
+                    }
+                } else {
+                    emptyList()
+                }
                 val reactionsByMessage = reactionSnapshot.groupBy { it.messageId }.mapValues { (_, rows) ->
                     rows.map { MessageReaction(it.reaction, it.reactionCount, it.reactedByMe) }
                 }
