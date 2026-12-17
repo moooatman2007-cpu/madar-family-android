@@ -389,6 +389,29 @@ class SupabaseStudentRepository(
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الجدول") }
     }
 
+    override suspend fun getStudentLearningMaterials(): ScreenUiState<List<StudentLearningMaterial>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            val snapshot = cachedRemoteSnapshot(
+                role = "STUDENT",
+                cacheKey = "student_learning_materials:$boundStudentId",
+            ) {
+                client.postgrest.rpc("get_student_learning_materials")
+                    .decodeList<StudentLearningMaterialDto>()
+            }
+            if (snapshot.value.isEmpty()) {
+                return ScreenUiState.Empty(
+                    "مكتبة المواد فارغة",
+                    "ستظهر هنا محتويات الواجبات والتسميع التي يشاركها معلموك.",
+                )
+            }
+            snapshot.toOfflineAwareSuccess(
+                snapshot.value.map(MadarDtoMappers::mapLearningMaterial),
+                "مكتبة المواد التعليمية",
+            )
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل مكتبة المواد") }
+    }
+
     override suspend fun getAnnouncements(): ScreenUiState<List<AnnouncementItem>> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
