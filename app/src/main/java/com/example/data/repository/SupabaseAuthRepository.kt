@@ -51,6 +51,18 @@ class SupabaseAuthRepository : AuthContract {
         }.getOrNull()
     }
 
+    /**
+     * Returns true only when Supabase Auth initialization completed and no user session exists.
+     * A failed initialization is treated as unknown so offline launches do not erase local reminders.
+     */
+    suspend fun isDefinitelySignedOut(): Boolean {
+        if (!SupabaseClientProvider.isConfigured) return true
+        val client = SupabaseClientProvider.client
+        val initialized = runCatching { client.auth.awaitInitialization() }
+        if (initialized.isFailure) return false
+        return client.auth.currentUserOrNull() == null
+    }
+
     suspend fun fetchAccountContext(): AccountContextDto? {
         if (!SupabaseClientProvider.isConfigured) return null
         val client = SupabaseClientProvider.client

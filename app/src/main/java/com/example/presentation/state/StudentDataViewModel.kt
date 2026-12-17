@@ -47,6 +47,9 @@ data class StudentDashboardUiState(
     val announcements: ScreenUiState<List<AnnouncementItem>> = ScreenUiState.Loading,
     val notifications: ScreenUiState<List<NotificationItem>> = ScreenUiState.Loading,
     val messageThreads: ScreenUiState<List<MessageThread>> = ScreenUiState.Loading,
+    val personalItems: ScreenUiState<List<StudentPersonalItem>> = ScreenUiState.Loading,
+    val isSavingPersonalItem: Boolean = false,
+    val personalItemNotice: String? = null,
     val offlineSyncStatus: OfflineSyncStatus? = null,
     // Filters (strictly scoped to student's own teachers/categories — never sibling filters)
     val homeworkCategory: HomeworkStatus = HomeworkStatus.ALL,
@@ -95,6 +98,7 @@ private data class StudentDashboardLoadDetails(
     val announcements: ScreenUiState<List<AnnouncementItem>>,
     val notifications: ScreenUiState<List<NotificationItem>>,
     val threads: ScreenUiState<List<MessageThread>>,
+    val personalItems: ScreenUiState<List<StudentPersonalItem>>,
 )
 
 class StudentDataViewModel(
@@ -172,6 +176,7 @@ class StudentDataViewModel(
                 val announcementsRequest = async { sourceRepository.getAnnouncements() }
                 val notificationsRequest = async { sourceRepository.getNotifications() }
                 val threadsRequest = async { sourceRepository.getMessageThreads() }
+                val personalItemsRequest = async { sourceRepository.getStudentPersonalItems() }
 
                 StudentDashboardLoadDetails(
                     profile = profileRequest.await(),
@@ -189,6 +194,7 @@ class StudentDataViewModel(
                     announcements = announcementsRequest.await(),
                     notifications = notificationsRequest.await(),
                     threads = threadsRequest.await(),
+                    personalItems = personalItemsRequest.await(),
                 )
             }
 
@@ -216,6 +222,7 @@ class StudentDataViewModel(
                     announcements = applySim(details.announcements, simulation),
                     notifications = applySim(details.notifications, simulation),
                     messageThreads = applySim(details.threads, simulation),
+                    personalItems = applySim(details.personalItems, simulation),
                     offlineSyncStatus = offlineSyncStatus,
                     notificationSettings = prev.notificationSettings.copy(
                         perTeacherEnabled = teacherList.associate {
@@ -816,6 +823,139 @@ class StudentDataViewModel(
                 messagingBlockedNotice = "خدمة المراسلة المباشرة غير مفعلة بعد بالخلفية المعتمدة. لا يتم إرسال رسائل وهمية في هذه النسخة.",
             )
         }
+    }
+
+    fun saveStudentPersonalItem(item: StudentPersonalItem) {
+        if (_uiState.value.isSavingPersonalItem) return
+        val requestStudentId = _uiState.value.boundStudentId
+        val sourceRepository = repository
+        if (requestStudentId.isBlank() || sourceRepository.boundStudentId != requestStudentId) {
+            _uiState.update { it.copy(personalItemNotice = "سجّل الدخول بحساب الطالب قبل الحفظ.") }
+            return
+        }
+        if (item.title.isBlank()) {
+            _uiState.update { it.copy(personalItemNotice = "اكتب عنوانًا قبل الحفظ.") }
+            return
+        }
+        _uiState.update { it.copy(isSavingPersonalItem = true, personalItemNotice = null) }
+        viewModelScope.launch {
+            sourceRepository.saveStudentPersonalItem(item).fold(
+                onSuccess = { saved ->
+                    _uiState.update { state ->
+                        if (state.boundStudentId != requestStudentId || lastLoadedStudentId != requestStudentId) {
+                            return@update state
+                        }
+                        val current = (state.personalItems as? ScreenUiState.Success)?.data.orEmpty()
+                        val updated = (current.filterNot { it.id == saved.id } + saved)
+                            .sortedWith(compareBy<StudentPersonalItem> { it.isCompleted }.thenBy { it.dueAt ?: it.createdAt })
+                        state.copy(
+                            personalItems = ScreenUiState.Success(updated),
+                            isSavingPersonalItem = false,
+                            personalItemNotice = "تم حفظ العنصر في جدولك.",
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update { state ->
+                        if (state.boundStudentId != requestStudentId || lastLoadedStudentId != requestStudentId) {
+                            return@update state
+                        }
+                        state.copy(
+                            isSavingPersonalItem = false,
+                            personalItemNotice = error.message ?: "تعذر حفظ العنصر. تحقق من الاتصال وحاول مرة أخرى.",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun setStudentPersonalItemCompleted(itemId: String, completed: Boolean) {
+        val requestStudentId = _uiState.value.boundStudentId
+        val sourceRepository = repository
+        if (itemId.isBlank() || requestStudentId.isBlank() ||
+            sourceRepository.boundStudentId != requestStudentId
+        ) return
+        viewModelScope.launch {
+            sourceRepository.setStudentPersonalItemCompleted(itemId, completed).fold(
+                onSuccess = {
+                    _uiState.update { state ->
+                        if (state.boundStudentId != requestStudentId || lastLoadedStudentId != requestStudentId) {
+                            return@update state
+                        }
+                        val current = (state.personalItems as? ScreenUiState.Success)?.data.orEmpty()
+                        state.copy(
+                            personalItems = ScreenUiState.Success(
+                                current.map { if (it.id == itemId) it.copy(isCompleted = completed) else it }
+                                    .sortedWith(compareBy<StudentPersonalItem> { it.isCompleted }.thenBy { it.dueAt ?: it.createdAt }),
+                            ),
+                            personalItemNotice = null,
+                        )
+                    }
+                },
+                onFailure = {
+                    _uiState.update { state ->
+                        if (state.boundStudentId != requestStudentId || lastLoadedStudentId != requestStudentId) {
+                            return@update state
+                        }
+                        state.copy(personalItemNotice = "تعذر تحديث العنصر. حدّث الصفحة وحاول مرة أخرى.")
+                    }
+                    if (lastLoadedStudentId == requestStudentId) refreshStudentPersonalItems()
+                },
+            )
+        }
+    }
+
+    fun deleteStudentPersonalItem(itemId: String) {
+        val requestStudentId = _uiState.value.boundStudentId
+        val sourceRepository = repository
+        if (itemId.isBlank() || requestStudentId.isBlank() ||
+            sourceRepository.boundStudentId != requestStudentId
+        ) return
+        viewModelScope.launch {
+            sourceRepository.deleteStudentPersonalItem(itemId).fold(
+                onSuccess = {
+                    _uiState.update { state ->
+                        if (state.boundStudentId != requestStudentId || lastLoadedStudentId != requestStudentId) {
+                            return@update state
+                        }
+                        val current = (state.personalItems as? ScreenUiState.Success)?.data.orEmpty()
+                        state.copy(
+                            personalItems = ScreenUiState.Success(current.filterNot { it.id == itemId }),
+                            personalItemNotice = "تم حذف العنصر.",
+                        )
+                    }
+                },
+                onFailure = {
+                    _uiState.update { state ->
+                        if (state.boundStudentId != requestStudentId || lastLoadedStudentId != requestStudentId) {
+                            return@update state
+                        }
+                        state.copy(personalItemNotice = "تعذر حذف العنصر. حدّث الصفحة وحاول مرة أخرى.")
+                    }
+                    if (lastLoadedStudentId == requestStudentId) refreshStudentPersonalItems()
+                },
+            )
+        }
+    }
+
+    fun refreshStudentPersonalItems() {
+        val requestStudentId = _uiState.value.boundStudentId
+        val sourceRepository = repository
+        if (requestStudentId.isBlank() || sourceRepository.boundStudentId != requestStudentId) return
+        viewModelScope.launch {
+            val result = sourceRepository.getStudentPersonalItems()
+            _uiState.update { state ->
+                if (state.boundStudentId != requestStudentId || lastLoadedStudentId != requestStudentId) {
+                    return@update state
+                }
+                state.copy(personalItems = result)
+            }
+        }
+    }
+
+    fun dismissPersonalItemNotice() {
+        _uiState.update { it.copy(personalItemNotice = null) }
     }
 
     fun dismissMessagingNotice() {

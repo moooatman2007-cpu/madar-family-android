@@ -85,7 +85,7 @@ object MadarNotificationDeepLinks {
     private val STUDENT_STATIC_PATHS = setOf(
         "home", "teachers", "schedule", "attendance", "homework", "exams",
         "announcements", "notifications", "notification-settings", "messages",
-        "join-teacher", "account",
+        "join-teacher", "account", "planner",
     )
     private val STUDENT_ID_PATHS = setOf("teacher", "messages")
 }

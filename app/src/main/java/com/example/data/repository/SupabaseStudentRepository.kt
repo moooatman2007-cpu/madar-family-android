@@ -10,6 +10,8 @@ import com.example.domain.repository.StudentDataRepository
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.storage.storage
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.coroutines.async
@@ -193,6 +195,69 @@ class SupabaseStudentRepository(
             snapshot.toOfflineAwareSuccess(snapshot.value.map(MadarDtoMappers::mapAttendance), "سجل حضورك")
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل سجل الحضور") }
     }
+
+    override suspend fun getStudentPersonalItems(): ScreenUiState<List<StudentPersonalItem>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            val rows = client.postgrest.rpc("get_student_personal_items")
+                .decodeList<StudentPersonalItemDto>()
+                .map(StudentPersonalItemDto::toDomain)
+            if (rows.isEmpty()) {
+                ScreenUiState.Empty(
+                    "جدولك الشخصي فاضي",
+                    "أضف ملاحظة أو مهمة أو تذكيرًا، وسيظهر كل شيء هنا مرتبًا حسب موعده.",
+                    "إضافة أول عنصر",
+                )
+            } else {
+                ScreenUiState.Success(rows)
+            }
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل جدولك الشخصي") }
+    }
+
+    override suspend fun saveStudentPersonalItem(item: StudentPersonalItem): Result<StudentPersonalItem> =
+        runCatching {
+            check(SupabaseClientProvider.isConfigured) { "الاتصال بالخادم غير متاح." }
+            require(item.title.isNotBlank()) { "اكتب عنوانًا للعنصر." }
+            val row = client.postgrest.rpc(
+                function = "save_student_personal_item",
+                parameters = buildJsonObject {
+                    put("p_item_id", item.id.takeIf { it.isNotBlank() }?.let(::JsonPrimitive) ?: JsonNull)
+                    put("p_item_type", item.type.name)
+                    put("p_title", item.title.trim())
+                    put("p_details", item.details?.trim()?.takeIf { it.isNotBlank() }?.let(::JsonPrimitive) ?: JsonNull)
+                    put("p_subject_name", item.subjectName?.trim()?.takeIf { it.isNotBlank() }?.let(::JsonPrimitive) ?: JsonNull)
+                    put("p_due_at", item.dueAt?.let(::JsonPrimitive) ?: JsonNull)
+                    put("p_remind_at", item.remindAt?.let(::JsonPrimitive) ?: JsonNull)
+                },
+            ).decodeList<StudentPersonalItemDto>().firstOrNull()
+                ?: error("لم يؤكد الخادم حفظ العنصر.")
+            row.toDomain()
+        }
+
+    override suspend fun setStudentPersonalItemCompleted(itemId: String, completed: Boolean): Result<Unit> =
+        runCatching {
+            require(itemId.isNotBlank())
+            val updated = client.postgrest.rpc(
+                function = "set_student_personal_item_completed",
+                parameters = buildJsonObject {
+                    put("p_item_id", itemId)
+                    put("p_is_completed", completed)
+                },
+            ).decodeAs<Boolean>()
+            check(updated) { "العنصر غير موجود أو لم يعد تابعًا لحسابك." }
+            Unit
+        }
+
+    override suspend fun deleteStudentPersonalItem(itemId: String): Result<Unit> =
+        runCatching {
+            require(itemId.isNotBlank())
+            val deleted = client.postgrest.rpc(
+                function = "delete_student_personal_item",
+                parameters = buildJsonObject { put("p_item_id", itemId) },
+            ).decodeAs<Boolean>()
+            check(deleted) { "العنصر غير موجود أو لم يعد تابعًا لحسابك." }
+            Unit
+        }
 
     override suspend fun getHomeworkTasks(): ScreenUiState<List<HomeworkTask>> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
@@ -813,3 +878,19 @@ class SupabaseStudentRepository(
         }
     }
 }
+
+
+private fun StudentPersonalItemDto.toDomain(): StudentPersonalItem = StudentPersonalItem(
+    id = id,
+    type = runCatching { StudentPersonalItemType.valueOf(itemType.uppercase()) }
+        .getOrDefault(StudentPersonalItemType.NOTE),
+    title = title,
+    details = details,
+    subjectName = subjectName,
+    dueAt = dueAt,
+    remindAt = remindAt,
+    isCompleted = isCompleted,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+)
+

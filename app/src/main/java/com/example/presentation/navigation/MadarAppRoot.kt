@@ -63,6 +63,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import com.example.data.MadarNetworkMonitor
 import com.example.data.MadarOfflineSyncScheduler
+import com.example.notifications.StudentPlannerReminderScheduler
 import com.example.core.components.MadarBottomBar
 import com.example.core.components.MadarBottomTab
 import com.example.core.components.MadarEmptyState
@@ -116,6 +117,7 @@ import com.example.presentation.screens.student.StudentMessageThreadScreen
 import com.example.presentation.screens.student.StudentMessagingListScreen
 import com.example.presentation.screens.student.StudentNotificationSettingsScreen
 import com.example.presentation.screens.student.StudentNotificationsScreen
+import com.example.presentation.screens.student.StudentPlannerScreen
 import com.example.presentation.screens.student.StudentScheduleScreen
 import com.example.presentation.screens.student.StudentTeacherDetailsScreen
 import com.example.presentation.screens.student.StudentTeachersScreen
@@ -162,6 +164,7 @@ private val studentRoutesSet = setOf(
     MadarRoutes.STUDENT_JOIN_TEACHER,
     MadarRoutes.STUDENT_MESSAGING,
     MadarRoutes.STUDENT_MESSAGE_THREAD,
+    MadarRoutes.STUDENT_PLANNER,
 )
 
 private val authRoutesSet = setOf(
@@ -192,6 +195,7 @@ fun MadarAppRoot(
 
     LaunchedEffect(
         sessionState.isAuthenticatedOrPreview,
+        sessionState.isSessionReady,
         sessionState.activeRole,
         sessionState.verifiedStudentId,
     ) {
@@ -237,7 +241,30 @@ fun MadarAppRoot(
         sessionState.selectedChildId,
         sessionState.stateSimulation,
         sessionState.isAuthenticatedOrPreview,
+        sessionState.isSessionReady,
     ) {
+        if (sessionState.isSessionReady) {
+            val activeReminderStudentId = if (
+                sessionState.isAuthenticatedOrPreview && sessionState.activeRole == AccountRole.STUDENT
+            ) sessionState.verifiedStudentId else null
+            // Persist the last reminder identity so stale private reminders are also cancelled
+            // after process death/restart, not only during an in-memory account switch.
+            val reminderPreferences = context.getSharedPreferences("madar_student_planner", android.content.Context.MODE_PRIVATE)
+            val previousReminderStudentId = reminderPreferences.getString("active_student_id", null)
+            if (previousReminderStudentId != activeReminderStudentId) {
+                if (!previousReminderStudentId.isNullOrBlank()) {
+                    StudentPlannerReminderScheduler.cancelStudent(context, previousReminderStudentId)
+                }
+                if (activeReminderStudentId.isNullOrBlank() || !previousReminderStudentId.isNullOrBlank()) {
+                    StudentPlannerReminderScheduler.cancelAll(context)
+                }
+                reminderPreferences.edit().apply {
+                    if (activeReminderStudentId.isNullOrBlank()) remove("active_student_id")
+                    else putString("active_student_id", activeReminderStudentId)
+                }.apply()
+            }
+    
+        }
         if (!sessionState.isAuthenticatedOrPreview) {
             // A signed-out session must not retain either role's previously loaded data.
             dataViewModel.clearSessionData()
@@ -271,6 +298,17 @@ fun MadarAppRoot(
                 dataViewModel.clearSessionData()
                 studentDataViewModel.clearSessionData()
             }
+        }
+    }
+
+    LaunchedEffect(sessionState.activeRole, studentUiState.boundStudentId, studentUiState.personalItems) {
+        val studentId = studentUiState.boundStudentId
+        if (sessionState.activeRole == AccountRole.STUDENT && studentId.isNotBlank()) {
+            (studentUiState.personalItems as? com.example.domain.model.ScreenUiState.Success)
+                ?.data
+                ?.forEach { item ->
+                    StudentPlannerReminderScheduler.schedule(context, studentId, item)
+                }
         }
     }
 
@@ -1258,6 +1296,7 @@ fun MadarAppRoot(
                                 onOpenJoinTeacher = { navController.navigate(MadarRoutes.STUDENT_JOIN_TEACHER) },
                                 onOpenMessaging = { navController.navigate(MadarRoutes.STUDENT_MESSAGING) },
                                 onOpenAttendanceCodes = { navigateToRouteTab(navController, StudentBottomTab.ACCOUNT.route) },
+                                onOpenPlanner = { navController.navigate(MadarRoutes.STUDENT_PLANNER) },
                                 onRetry = { studentDataViewModel.refresh() },
                             )
                         }
@@ -1312,6 +1351,26 @@ fun MadarAppRoot(
                                 onSelectTeacherFilter = { studentDataViewModel.setScheduleTeacherFilter(it) },
                                 onOpenTeacherDetails = { tid -> navController.navigate(MadarRoutes.studentTeacherDetails(tid)) },
                                 onRetry = { studentDataViewModel.refresh() },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.STUDENT_PLANNER,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/planner" }),
+                        ) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentPlannerScreen(
+                                uiState = studentUiState,
+                                onBack = { navController.popBackStack() },
+                                onRefresh = { studentDataViewModel.refreshStudentPersonalItems() },
+                                onSave = { studentDataViewModel.saveStudentPersonalItem(it) },
+                                onToggleCompleted = { id, completed ->
+                                    studentDataViewModel.setStudentPersonalItemCompleted(id, completed)
+                                },
+                                onDelete = { studentDataViewModel.deleteStudentPersonalItem(it) },
                             )
                         }
 

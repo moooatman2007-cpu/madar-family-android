@@ -61,6 +61,7 @@ data class AuthUiState(
 data class ParentSessionUiState(
     val isPreviewMode: Boolean = false,
     val isAuthenticatedOrPreview: Boolean = false,
+    val isSessionReady: Boolean = true,
     val verifiedSession: VerifiedAccountSession? = null,
     val availableRoles: List<AccountRole> = emptyList(),
     val isDarkTheme: Boolean = false,
@@ -87,25 +88,17 @@ class ParentSessionViewModel(
     initialPreviewStudentId: String = "child_ahmed",
 ) : ViewModel() {
 
-    init {
-        if (!initialPreviewMode && authContract is SupabaseAuthRepository) {
-            restoreSessionIfAvailable()
-            viewModelScope.launch {
-                var lastImportVersion = SupabaseClientProvider.authSessionImportVersion.value
-                SupabaseClientProvider.authSessionImportVersion.collect { version ->
-                    if (version != lastImportVersion) {
-                        lastImportVersion = version
-                        restoreSessionIfAvailable()
-                    }
-                }
-            }
-        }
-    }
-
     fun restoreSessionIfAvailable() {
         val repo = authContract as? SupabaseAuthRepository ?: return
         viewModelScope.launch {
-            val restored = repo.restoreVerifiedSession() ?: return@launch
+            val restored = repo.restoreVerifiedSession()
+            if (restored == null) {
+                // Do not discard persisted student reminders while Auth is still unavailable offline.
+                if (repo.isDefinitelySignedOut()) {
+                    _sessionState.update { it.copy(isSessionReady = true) }
+                }
+                return@launch
+            }
             val ctx = repo.fetchAccountContext()
             val roles = ctx?.availableRoles?.mapNotNull { r ->
                 runCatching { AccountRole.valueOf(r.uppercase()) }.getOrNull()
@@ -114,6 +107,7 @@ class ParentSessionViewModel(
                 it.copy(
                     isPreviewMode = false,
                     isAuthenticatedOrPreview = true,
+                    isSessionReady = true,
                     verifiedSession = restored,
                     availableRoles = roles,
                 )
@@ -173,6 +167,7 @@ class ParentSessionViewModel(
         ParentSessionUiState(
             isPreviewMode = initialPreviewMode,
             isAuthenticatedOrPreview = initialPreviewMode,
+            isSessionReady = initialPreviewMode || authContract !is SupabaseAuthRepository,
             verifiedSession = buildInitialSession(initialPreviewMode, initialPreviewRole, initialPreviewStudentId),
         ),
     )
@@ -181,12 +176,28 @@ class ParentSessionViewModel(
     private val _authState = MutableStateFlow(AuthUiState())
     val authState: StateFlow<AuthUiState> = _authState.asStateFlow()
 
+    init {
+        if (!initialPreviewMode && authContract is SupabaseAuthRepository) {
+            restoreSessionIfAvailable()
+            viewModelScope.launch {
+                var lastImportVersion = SupabaseClientProvider.authSessionImportVersion.value
+                SupabaseClientProvider.authSessionImportVersion.collect { version ->
+                    if (version != lastImportVersion) {
+                        lastImportVersion = version
+                        restoreSessionIfAvailable()
+                    }
+                }
+            }
+        }
+    }
+
     fun enterPreviewMode() {
         if (!BuildConfig.DEBUG) return
         _sessionState.update {
             it.copy(
                 isPreviewMode = true,
                 isAuthenticatedOrPreview = true,
+                isSessionReady = true,
                 verifiedSession = VerifiedAccountSession(
                     userId = MadarPreviewData.parentAccount.id,
                     role = AccountRole.PARENT,
@@ -206,6 +217,7 @@ class ParentSessionViewModel(
             it.copy(
                 isPreviewMode = true,
                 isAuthenticatedOrPreview = true,
+                isSessionReady = true,
                 selectedChildId = null,
                 verifiedSession = VerifiedAccountSession(
                     userId = "student_session_$studentId",
@@ -224,6 +236,7 @@ class ParentSessionViewModel(
             it.copy(
                 isPreviewMode = false,
                 isAuthenticatedOrPreview = true,
+                isSessionReady = true,
                 verifiedSession = VerifiedAccountSession(
                     userId = "unconfigured_parent",
                     role = AccountRole.PARENT,
@@ -241,6 +254,7 @@ class ParentSessionViewModel(
             it.copy(
                 isPreviewMode = false,
                 isAuthenticatedOrPreview = true,
+                isSessionReady = true,
                 selectedChildId = null,
                 verifiedSession = VerifiedAccountSession(
                     userId = "unconfigured_student_$studentId",
@@ -296,6 +310,7 @@ class ParentSessionViewModel(
             it.copy(
                 isPreviewMode = false,
                 isAuthenticatedOrPreview = false,
+                isSessionReady = true,
                 verifiedSession = null,
                 availableRoles = emptyList(),
                 selectedChildId = null,
@@ -365,6 +380,7 @@ class ParentSessionViewModel(
                         it.copy(
                             isPreviewMode = result.data.isPreviewMode,
                             isAuthenticatedOrPreview = true,
+                            isSessionReady = true,
                             verifiedSession = VerifiedAccountSession(
                                 userId = result.data.id,
                                 role = AccountRole.PARENT,
@@ -511,6 +527,7 @@ class ParentSessionViewModel(
                             it.copy(
                                 isPreviewMode = session.isPreviewMode,
                                 isAuthenticatedOrPreview = true,
+                                isSessionReady = true,
                                 selectedChildId = null,
                                 verifiedSession = session,
                             )
@@ -817,6 +834,7 @@ class ParentSessionViewModel(
                                     it.copy(
                                         isPreviewMode = false,
                                         isAuthenticatedOrPreview = true,
+                                        isSessionReady = true,
                                         selectedChildId = null,
                                         verifiedSession = completion.data,
                                         availableRoles = listOf(AccountRole.STUDENT),
