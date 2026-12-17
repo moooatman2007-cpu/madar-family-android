@@ -460,7 +460,7 @@ class SupabaseStudentRepository(
         return runCatching {
             val snapshot = cachedRemoteSnapshot(
                 role = "STUDENT",
-                cacheKey = "student_schedule:$boundStudentId",
+                cacheKey = "student_schedule_full:$boundStudentId",
             ) {
                 val recurring = client.postgrest.rpc("get_student_schedule").decodeList<ScheduleDto>()
                 val dated = client.postgrest.rpc("get_student_lesson_sessions")
