@@ -116,6 +116,7 @@ import com.example.presentation.screens.student.StudentMessageThreadScreen
 import com.example.presentation.screens.student.StudentMessagingListScreen
 import com.example.presentation.screens.student.StudentNotificationSettingsScreen
 import com.example.presentation.screens.student.StudentNotificationsScreen
+import com.example.presentation.screens.student.StudentPlannerScreen
 import com.example.presentation.screens.student.StudentScheduleScreen
 import com.example.presentation.screens.student.StudentTeacherDetailsScreen
 import com.example.presentation.screens.student.StudentTeachersScreen
@@ -1258,6 +1259,7 @@ fun MadarAppRoot(
                                 onOpenJoinTeacher = { navController.navigate(MadarRoutes.STUDENT_JOIN_TEACHER) },
                                 onOpenMessaging = { navController.navigate(MadarRoutes.STUDENT_MESSAGING) },
                                 onOpenAttendanceCodes = { navigateToRouteTab(navController, StudentBottomTab.ACCOUNT.route) },
+                                onOpenPlanner = { navController.navigate(MadarRoutes.STUDENT_PLANNER) },
                                 onRetry = { studentDataViewModel.refresh() },
                             )
                         }
@@ -1312,6 +1314,26 @@ fun MadarAppRoot(
                                 onSelectTeacherFilter = { studentDataViewModel.setScheduleTeacherFilter(it) },
                                 onOpenTeacherDetails = { tid -> navController.navigate(MadarRoutes.studentTeacherDetails(tid)) },
                                 onRetry = { studentDataViewModel.refresh() },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.STUDENT_PLANNER,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/planner" }),
+                        ) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentPlannerScreen(
+                                uiState = studentUiState,
+                                onBack = { navController.popBackStack() },
+                                onRefresh = { studentDataViewModel.refreshStudentPersonalItems() },
+                                onSave = { studentDataViewModel.saveStudentPersonalItem(it) },
+                                onToggleCompleted = { id, completed ->
+                                    studentDataViewModel.setStudentPersonalItemCompleted(id, completed)
+                                },
+                                onDelete = { studentDataViewModel.deleteStudentPersonalItem(it) },
                             )
                         }
 
