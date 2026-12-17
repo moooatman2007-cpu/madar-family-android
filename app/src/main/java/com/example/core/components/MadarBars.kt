@@ -231,7 +231,7 @@ fun StudentBottomBar(
                 selected = tab == currentTab,
                 selectedIcon = tab.selectedIcon,
                 unselectedIcon = tab.unselectedIcon,
-                unreadCount = if (tab == StudentBottomTab.NOTIFICATIONS) unreadNotificationsCount else 0,
+                unreadCount = if (tab == StudentBottomTab.HOME) unreadNotificationsCount else 0,
                 selectedColor = MaterialTheme.colorScheme.secondary,
                 indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
                 useLegacy3DIcon = true,
