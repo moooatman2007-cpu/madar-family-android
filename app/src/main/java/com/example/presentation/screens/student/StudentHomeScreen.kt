@@ -64,6 +64,8 @@ import com.example.domain.model.HomeworkStatus
 import com.example.domain.model.ScreenUiState
 import com.example.domain.model.TeacherLink
 import com.example.presentation.state.StudentDashboardUiState
+import com.example.presentation.screens.home.OfflineSyncStatusCard
+import com.example.presentation.screens.home.StudentAchievementCard
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -114,6 +116,10 @@ fun StudentHomeScreen(
                 contactTag = "student_home_contact_teacher",
                 onContactTeacher = onOpenMessaging,
             )
+        }
+
+        item(key = "student_offline_sync_status") {
+            OfflineSyncStatusCard(status = uiState.offlineSyncStatus, modifier = Modifier.padding(horizontal = 16.dp))
         }
 
         if (attendanceCodeCount > 0) {
@@ -367,6 +373,16 @@ fun StudentHomeScreen(
                             .testTag("student_qa_exams"),
                     )
                 }
+            }
+
+            item(key = "student_achievements") {
+                StudentAchievementCard(
+                    homework = studentHomework,
+                    attendance = studentAttendance,
+                    exams = studentExams,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    onOpenDetails = onOpenReports,
+                )
             }
 
             // 4. Compact Horizontal Teachers Strip + Join Teacher Action
