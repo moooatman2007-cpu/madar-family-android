@@ -368,7 +368,7 @@ class SupabaseStudentRepository(
             val snapshot = cachedRemoteSnapshot(
                 role = "STUDENT",
                 cacheKey = "student_payment_receipts:$boundStudentId",
-                maxAgeMillis = 24L * 60L * 60L * 1000L,
+                maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
             ) {
                 client.postgrest.rpc(
                     function = "get_student_payment_receipts",
@@ -391,7 +391,7 @@ class SupabaseStudentRepository(
                 cachedRemoteSnapshot(
                     role = role,
                     cacheKey = "student_message_threads_metadata:$boundStudentId",
-                    maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                    maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
                 ) {
                     val threads = client.postgrest.rpc("get_student_message_threads").decodeList<MessageThreadDto>()
                     // Keep the inbox light; the active conversation loads its own message history.
@@ -403,7 +403,7 @@ class SupabaseStudentRepository(
                 cachedRemoteSnapshot<List<OfflineMessageThreadSnapshotDto>>(
                     role = role,
                     cacheKey = legacyKey,
-                    maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                    maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
                 ) { throw error }
             }
             if (snapshot.value.isEmpty()) return ScreenUiState.Empty("لا توجد محادثات", "تظهر القنوات المصرح بها من ولي الأمر هنا.")
@@ -426,7 +426,7 @@ class SupabaseStudentRepository(
                         cachedRemoteSnapshot(
                             role = "STUDENT",
                             cacheKey = "student_message_thread:$boundStudentId:$threadId",
-                            maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                            maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
                         ) {
                             coroutineScope {
                                 val metadataRequest = async {
@@ -454,7 +454,7 @@ class SupabaseStudentRepository(
                             cachedRemoteSnapshot(
                                 role = "STUDENT",
                                 cacheKey = "student_message_thread_reactions:$boundStudentId:$threadId",
-                                maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                                maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
                             ) {
                                 client.postgrest.rpc(
                                     function = "get_family_thread_message_reactions",
