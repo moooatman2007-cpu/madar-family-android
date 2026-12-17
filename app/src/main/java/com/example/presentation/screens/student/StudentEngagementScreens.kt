@@ -741,8 +741,8 @@ fun StudentMessagingListScreen(
                 if (threads.isEmpty()) {
                     item {
                         MadarEmptyState(
-                            title = "لا توجد محادثات",
-                            description = "ستظهر هنا قنوات التواصل الخاصة بمعلميك.",
+                            title = "قنوات التواصل جاهزة تلقائيًا",
+                            description = "ستظهر هنا قنوات مدرسيك فور ربطهم بحسابك، حتى قبل إرسال أول رسالة.",
                         )
                     }
                 } else if (visibleThreads.isEmpty()) {
@@ -798,10 +798,19 @@ fun StudentMessagingListScreen(
                                             text = if (!thread.isMessagingBackendEnabled) "قيد التفعيل" else if (thread.isThreadOpen) "مفتوحة" else "مغلقة",
                                             tone = if (thread.isMessagingBackendEnabled && thread.isThreadOpen) MadarBadgeTone.POSITIVE else MadarBadgeTone.WARNING,
                                         )
+                                        if (!thread.allowStudentParticipation) {
+                                            MadarBadge(
+                                                text = "بانتظار موافقة ولي الأمر",
+                                                tone = MadarBadgeTone.WARNING,
+                                            )
+                                        }
                                     }
                                     Spacer(Modifier.height(6.dp))
                                     Text(
-                                        thread.lastMessagePreview.ifBlank { "ابدأ المحادثة مع المعلم" },
+                                        thread.lastMessagePreview.ifBlank {
+                                            if (thread.allowStudentParticipation) "ابدأ المحادثة مع المعلم"
+                                            else "قناة التواصل جاهزة • لم تُرسل رسائل بعد"
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
@@ -877,8 +886,10 @@ fun StudentMessageThreadScreen(
         }
     }
 
-    // Account for the always-present `student_thread_safety_actions` item at index 0.
-    val noticeCount = 1 +
+    // Count only the notices that are rendered for this student's consent state.
+    val noticeCount =
+        (if (thread?.allowStudentParticipation == true) 1 else 0) +
+        (if (thread?.allowStudentParticipation == false) 1 else 0) +
         (if (thread?.isMessagingBackendEnabled == false) 1 else 0) +
         (if (thread?.isThreadOpen == false) 1 else 0)
     val lastItemIndex = if (groupedItems.isNotEmpty()) groupedItems.size + noticeCount - 1 else -1
@@ -890,10 +901,16 @@ fun StudentMessageThreadScreen(
 
     LaunchedEffect(threadId) {
         onRefreshThread(threadId)
-        onStartRealtime(threadId)
         while (true) {
             delay(30_000)
             onRefreshThread(threadId)
+        }
+    }
+    LaunchedEffect(threadId, thread?.allowStudentParticipation) {
+        if (thread?.allowStudentParticipation == true) {
+            onStartRealtime(threadId)
+        } else {
+            onStopRealtime(threadId)
         }
     }
     DisposableEffect(threadId) {
@@ -972,11 +989,14 @@ fun StudentMessageThreadScreen(
                             onAttemptSend(messageText, uiState.selectedMessageAttachment)
                         }
                     },
-                    isThreadWritable = thread?.let { it.isMessagingBackendEnabled && it.isThreadOpen } == true,
+                    isThreadWritable = thread?.let {
+                        it.allowStudentParticipation && it.isMessagingBackendEnabled && it.isThreadOpen
+                    } == true,
                     isSending = uiState.isSendingMessage,
                     placeholder = when {
                         thread == null && uiState.messageThreads is ScreenUiState.Loading -> "جارٍ تحميل المحادثة..."
                         thread == null -> "المحادثة غير متاحة حاليًا"
+                        !thread.allowStudentParticipation -> "موافقة ولي الأمر مطلوبة لمشاركة الطالب"
                         !thread.isThreadOpen -> "المحادثة مغلقة"
                         thread.isMessagingBackendEnabled -> "اكتب رسالتك للمعلم..."
                         else -> "الإرسال يتطلب تفعيل الخدمة..."
@@ -1021,11 +1041,29 @@ fun StudentMessageThreadScreen(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.Top,
                 ) {
-                    item(key = "student_thread_safety_actions") {
-                        MadarChatSafetyActions(
-                            onReportThread = onReportThread,
-                            onBlockThread = onBlockThread,
-                        )
+                    if (thread.allowStudentParticipation) {
+                        item(key = "student_thread_safety_actions") {
+                            MadarChatSafetyActions(
+                                onReportThread = onReportThread,
+                                onBlockThread = onBlockThread,
+                            )
+                        }
+                    }
+                    if (!thread.allowStudentParticipation) {
+                        item(key = "student_pending_guardian_consent") {
+                            MadarEditorialBand(
+                                containerColor = ext.amberContainer,
+                                shape = MadarThemeTokens.shapes.asymmetricHero,
+                            ) {
+                                MadarBadge(text = "بانتظار موافقة ولي الأمر", tone = MadarBadgeTone.WARNING)
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    "تم إنشاء قناة التواصل تلقائيًا مع هذا المعلم، ولم يتم إرسال أي رسالة. بعد موافقة ولي الأمر من حسابه ستتمكن من قراءة الرسائل وإرسالها.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ext.onAmberContainer,
+                                )
+                            }
+                        }
                     }
                     if (!thread.isMessagingBackendEnabled) {
                         item(key = "student_chat_service_notice") {
@@ -1078,8 +1116,20 @@ fun StudentMessageThreadScreen(
                                         contentDescription = "بداية المحادثة",
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("ابدأ تواصلك مع المعلم", style = MaterialTheme.typography.titleSmall, color = ext.navyHeading)
-                                        Text("أرسل سؤالك أو استفسارك من حقل الكتابة بالأسفل.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(
+                                            if (thread.allowStudentParticipation) "ابدأ تواصلك مع المعلم" else "تم تجهيز قناة التواصل",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = ext.navyHeading,
+                                        )
+                                        Text(
+                                            if (thread.allowStudentParticipation) {
+                                                "أرسل سؤالك أو استفسارك من حقل الكتابة بالأسفل."
+                                            } else {
+                                                "لم يتم إرسال أي رسالة. بعد موافقة ولي الأمر ستتمكن من قراءة الرسائل وإرسالها."
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
                                     }
                                 }
                             }
