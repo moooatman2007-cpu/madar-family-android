@@ -291,6 +291,25 @@ data class AttendanceRecord(
     val notes: String? = null,
 )
 
+data class StudentHomeworkSubmission(
+    val id: String,
+    val homeworkId: String,
+    val teacherId: String,
+    val teacherName: String,
+    val fileName: String,
+    val storageBucket: String,
+    val storagePath: String,
+    val mimeType: String,
+    val byteSize: Int,
+    val note: String? = null,
+    val status: String,
+    val score: Double? = null,
+    val maxScore: Double? = null,
+    val feedback: String? = null,
+    val submittedAt: String,
+    val reviewedAt: String? = null,
+)
+
 data class HomeworkTask(
     val id: String,
     val studentId: String,
