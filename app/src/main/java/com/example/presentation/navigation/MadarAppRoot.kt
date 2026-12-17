@@ -164,6 +164,7 @@ private val studentRoutesSet = setOf(
     MadarRoutes.STUDENT_JOIN_TEACHER,
     MadarRoutes.STUDENT_MESSAGING,
     MadarRoutes.STUDENT_MESSAGE_THREAD,
+    MadarRoutes.STUDENT_PLANNER,
 )
 
 private val authRoutesSet = setOf(
@@ -283,6 +284,17 @@ fun MadarAppRoot(
                 dataViewModel.clearSessionData()
                 studentDataViewModel.clearSessionData()
             }
+        }
+    }
+
+    LaunchedEffect(sessionState.activeRole, studentUiState.boundStudentId, studentUiState.personalItems) {
+        val studentId = studentUiState.boundStudentId
+        if (sessionState.activeRole == AccountRole.STUDENT && studentId.isNotBlank()) {
+            (studentUiState.personalItems as? com.example.domain.model.ScreenUiState.Success)
+                ?.data
+                ?.forEach { item ->
+                    StudentPlannerReminderScheduler.schedule(context, studentId, item)
+                }
         }
     }
 
