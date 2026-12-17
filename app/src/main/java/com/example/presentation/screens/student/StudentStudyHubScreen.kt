@@ -42,6 +42,8 @@ fun StudentStudyHubScreen(
     onOpenTeachers: () -> Unit,
     onOpenPlanner: () -> Unit,
     onOpenMaterials: () -> Unit,
+    onOpenWeeklyGoals: () -> Unit,
+    onOpenFlashcards: () -> Unit,
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -130,6 +132,24 @@ fun StudentStudyHubScreen(
                     icon = { Icon(Icons.Rounded.School, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp)) },
                     onClick = onOpenMaterials,
                     tag = "student_study_materials",
+                )
+            }
+            item {
+                StudyHubAction(
+                    title = "أهداف الأسبوع",
+                    description = "تابع إنجاز الواجبات والحضور ومهامك من بياناتك الفعلية.",
+                    icon = { Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp)) },
+                    onClick = onOpenWeeklyGoals,
+                    tag = "student_study_weekly_goals",
+                )
+            }
+            item {
+                StudyHubAction(
+                    title = "اختبر نفسك",
+                    description = "تدرّب على بطاقات السؤال والإجابة التي أنشأتها.",
+                    icon = { Icon(Icons.Rounded.Quiz, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp)) },
+                    onClick = onOpenFlashcards,
+                    tag = "student_study_flashcards",
                 )
             }
             item {
