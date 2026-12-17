@@ -244,6 +244,19 @@ data class ScheduleDto(
 )
 
 @Serializable
+data class StudentLearningMaterialDto(
+    @SerialName("source_id") val sourceId: String,
+    @SerialName("source_type") val sourceType: String,
+    @SerialName("teacher_id") val teacherId: String,
+    @SerialName("teacher_name") val teacherName: String,
+    @SerialName("subject_name") val subjectName: String? = null,
+    val title: String,
+    val content: String? = null,
+    @SerialName("material_date") val materialDate: String? = null,
+    @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
 data class AnnouncementDto(
     @SerialName("source_id") val sourceId: String,
     @SerialName("family_student_id") val familyStudentId: String,
