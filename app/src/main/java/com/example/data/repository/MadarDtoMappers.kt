@@ -203,6 +203,19 @@ internal object MadarDtoMappers {
         )
     }
 
+    fun mapLearningMaterial(dto: StudentLearningMaterialDto): StudentLearningMaterial =
+        StudentLearningMaterial(
+            id = dto.sourceId,
+            type = dto.sourceType,
+            teacherId = dto.teacherId,
+            teacherName = dto.teacherName,
+            subjectName = dto.subjectName ?: "مادة دراسية",
+            title = dto.title,
+            content = dto.content.orEmpty(),
+            materialDate = dto.materialDate.orEmpty(),
+            createdAt = dto.createdAt,
+        )
+
     fun mapAnnouncement(dto: AnnouncementDto): AnnouncementItem = AnnouncementItem(
         id = dto.sourceId,
         studentId = dto.familyStudentId,
