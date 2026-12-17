@@ -42,7 +42,8 @@ BEGIN
      AND s.deleted_at IS NULL
     WHERE stl.family_student_id = v_fs_id
       AND stl.status = 'active'
-    ON CONFLICT (family_student_id, teacher_student_id) DO NOTHING;
+    ON CONFLICT ON CONSTRAINT family_message_threads_family_student_id_teacher_student_id_key
+    DO NOTHING;
 
     RETURN QUERY
     SELECT
