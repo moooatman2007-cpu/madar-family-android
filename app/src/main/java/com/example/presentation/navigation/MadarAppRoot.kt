@@ -1321,9 +1321,6 @@ fun MadarAppRoot(
                                 onOpenMessaging = { navController.navigate(MadarRoutes.STUDENT_MESSAGING) },
                                 onOpenAttendanceCodes = { navigateToRouteTab(navController, StudentBottomTab.ACCOUNT.route) },
                                 onOpenPlanner = { navController.navigate(MadarRoutes.STUDENT_PLANNER) },
-                                onOpenMaterials = { navController.navigate(MadarRoutes.STUDENT_MATERIALS) },
-                                onOpenWeeklyGoals = { navController.navigate(MadarRoutes.STUDENT_WEEKLY_GOALS) },
-                                onOpenFlashcards = { navController.navigate(MadarRoutes.STUDENT_FLASHCARD_PRACTICE) },
                                 onRetry = { studentDataViewModel.refresh() },
                             )
                         }
@@ -1343,6 +1340,9 @@ fun MadarAppRoot(
                                 onOpenReports = { navController.navigate(MadarRoutes.STUDENT_REPORTS) },
                                 onOpenTeachers = { navController.navigate(MadarRoutes.STUDENT_TEACHERS) },
                                 onOpenPlanner = { navController.navigate(MadarRoutes.STUDENT_PLANNER) },
+                                onOpenMaterials = { navController.navigate(MadarRoutes.STUDENT_MATERIALS) },
+                                onOpenWeeklyGoals = { navController.navigate(MadarRoutes.STUDENT_WEEKLY_GOALS) },
+                                onOpenFlashcards = { navController.navigate(MadarRoutes.STUDENT_FLASHCARD_PRACTICE) },
                             )
                         }
 
