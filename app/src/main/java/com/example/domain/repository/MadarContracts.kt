@@ -46,6 +46,8 @@ interface ParentDataRepository {
     suspend fun getTeacherEvaluations(studentId: String): ScreenUiState<List<TeacherEvaluation>>
     suspend fun getAcademicReports(studentId: String): ScreenUiState<List<AcademicReport>>
     suspend fun getPaymentRecords(studentId: String?): ScreenUiState<List<PaymentRecord>>
+    suspend fun getPaymentReceipts(studentId: String?): ScreenUiState<List<PaymentReceipt>> =
+        ScreenUiState.Empty("لا توجد إيصالات", "ستظهر هنا الإيصالات المؤكدة التي يمكن لولي الأمر الاطلاع عليها.")
     suspend fun getWeeklySchedule(): ScreenUiState<List<ScheduleSession>>
     suspend fun getAnnouncements(studentId: String?): ScreenUiState<List<AnnouncementItem>>
     suspend fun getNotifications(): ScreenUiState<List<NotificationItem>>
@@ -77,6 +79,8 @@ interface StudentDataRepository {
     suspend fun getWeeklySchedule(): ScreenUiState<List<ScheduleSession>>
     suspend fun getAnnouncements(): ScreenUiState<List<AnnouncementItem>>
     suspend fun getNotifications(): ScreenUiState<List<NotificationItem>>
+    suspend fun getPaymentReceipts(): ScreenUiState<List<PaymentReceipt>> =
+        ScreenUiState.Empty("لا توجد إيصالات", "ستظهر إيصالات الدفعات الخاصة بحسابك هنا.")
     suspend fun getMessageThreads(): ScreenUiState<List<MessageThread>>
     suspend fun evaluateTeacherJoinCode(code: String): LinkCodePreviewResult
 }

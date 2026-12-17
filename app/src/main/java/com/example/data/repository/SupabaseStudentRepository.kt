@@ -60,7 +60,9 @@ class SupabaseStudentRepository(
                     id = dto.familyStudentId,
                     fullName = dto.displayName,
                     email = "",
-                    studentCode = dto.familyStudentId.take(8).uppercase(),
+                    // A Family student can have a different attendance code with each teacher.
+                    // Real codes are shown on the linked-teacher QR cards, not fabricated from UUIDs.
+                    studentCode = "",
                     gradeLevel = dto.gradeNames.firstOrNull() ?: "ملف الطالب",
                     schoolName = dto.centerNames.firstOrNull() ?: "مدار للأسرة",
                     avatarColorIndex = MadarDtoMappers.accentIndexFor(dto.familyStudentId),
@@ -354,11 +356,30 @@ class SupabaseStudentRepository(
             }
             if (snapshot.value.isEmpty()) return ScreenUiState.Empty("لا توجد إشعارات", "ستصلك تنبيهات الحضور والواجبات والاختبارات هنا.")
             snapshot.toOfflineAwareSuccess(
-                snapshot.value.map(MadarDtoMappers::mapNotification)
-                    .filter { it.type != NotificationType.PAYMENT && it.destination != NotificationDestination.PAYMENTS },
+                snapshot.value.map(MadarDtoMappers::mapNotification),
                 "إشعاراتك",
             )
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الإشعارات") }
+    }
+
+    override suspend fun getPaymentReceipts(): ScreenUiState<List<PaymentReceipt>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            val snapshot = cachedRemoteSnapshot(
+                role = "STUDENT",
+                cacheKey = "student_payment_receipts:$boundStudentId",
+                maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
+            ) {
+                client.postgrest.rpc(
+                    function = "get_student_payment_receipts",
+                    parameters = buildJsonObject { put("p_limit", 100); put("p_offset", 0) },
+                ).decodeList<PaymentReceiptDto>()
+            }
+            if (snapshot.value.isEmpty()) {
+                return ScreenUiState.Empty("لا توجد إيصالات بعد", "ستظهر هنا الإيصالات التي تخص دفعاتك المسجلة لدى المدرسين.")
+            }
+            snapshot.toOfflineAwareSuccess(snapshot.value.map(MadarDtoMappers::mapPaymentReceipt), "إيصالاتك")
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل إيصالات الدفع") }
     }
 
     override suspend fun getMessageThreads(): ScreenUiState<List<MessageThread>> {
@@ -370,7 +391,7 @@ class SupabaseStudentRepository(
                 cachedRemoteSnapshot(
                     role = role,
                     cacheKey = "student_message_threads_metadata:$boundStudentId",
-                    maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                    maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
                 ) {
                     val threads = client.postgrest.rpc("get_student_message_threads").decodeList<MessageThreadDto>()
                     // Keep the inbox light; the active conversation loads its own message history.
@@ -382,7 +403,7 @@ class SupabaseStudentRepository(
                 cachedRemoteSnapshot<List<OfflineMessageThreadSnapshotDto>>(
                     role = role,
                     cacheKey = legacyKey,
-                    maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                    maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
                 ) { throw error }
             }
             if (snapshot.value.isEmpty()) return ScreenUiState.Empty("لا توجد محادثات", "تظهر القنوات المصرح بها من ولي الأمر هنا.")
@@ -405,7 +426,7 @@ class SupabaseStudentRepository(
                         cachedRemoteSnapshot(
                             role = "STUDENT",
                             cacheKey = "student_message_thread:$boundStudentId:$threadId",
-                            maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                            maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
                         ) {
                             coroutineScope {
                                 val metadataRequest = async {
@@ -433,7 +454,7 @@ class SupabaseStudentRepository(
                             cachedRemoteSnapshot(
                                 role = "STUDENT",
                                 cacheKey = "student_message_thread_reactions:$boundStudentId:$threadId",
-                                maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                                maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
                             ) {
                                 client.postgrest.rpc(
                                     function = "get_family_thread_message_reactions",

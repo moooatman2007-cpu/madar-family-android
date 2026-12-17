@@ -395,7 +395,7 @@ class SupabaseParentRepository : ParentDataRepository {
             val snapshot = cachedRemoteSnapshot(
                 role = "PARENT",
                 cacheKey = "payment_balances:${studentId?.takeIf { it.isNotBlank() } ?: "all"}",
-                maxAgeMillis = 24L * 60L * 60L * 1000L,
+                maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
             ) {
                 val rows = try {
                     client.postgrest.rpc(
@@ -442,6 +442,28 @@ class SupabaseParentRepository : ParentDataRepository {
             if (snapshot.value.isEmpty()) return ScreenUiState.Empty("لا توجد سجلات مالية", "لا توجد مستحقات أو مدفوعات مسجلة حالياً.")
             snapshot.toOfflineAwareSuccess(snapshot.value.map(MadarDtoMappers::mapParentPaymentBalance), "المستحقات والمدفوعات")
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل المدفوعات") }
+    }
+
+    override suspend fun getPaymentReceipts(studentId: String?): ScreenUiState<List<PaymentReceipt>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            val parameters = buildJsonObject {
+                if (!studentId.isNullOrBlank()) put("p_family_student_id", studentId)
+                put("p_limit", 100)
+                put("p_offset", 0)
+            }
+            val snapshot = cachedRemoteSnapshot(
+                role = "PARENT",
+                cacheKey = "payment_receipts:${studentId?.takeIf { it.isNotBlank() } ?: "all"}",
+                maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
+            ) {
+                client.postgrest.rpc("get_parent_payment_receipts", parameters).decodeList<PaymentReceiptDto>()
+            }
+            if (snapshot.value.isEmpty()) {
+                return ScreenUiState.Empty("لا توجد إيصالات بعد", "ستظهر هنا كل دفعة تم تسجيلها للابن، بما فيها الدفعات الجزئية.")
+            }
+            snapshot.toOfflineAwareSuccess(snapshot.value.map(MadarDtoMappers::mapPaymentReceipt), "إيصالات الدفع")
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل إيصالات الدفع") }
     }
 
     override suspend fun getWeeklySchedule(): ScreenUiState<List<ScheduleSession>> {
@@ -509,7 +531,7 @@ class SupabaseParentRepository : ParentDataRepository {
                 cachedRemoteSnapshot(
                     role = role,
                     cacheKey = "message_threads_metadata:$keySuffix",
-                    maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                    maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
                 ) {
                     val threads = client.postgrest.rpc(
                         function = "get_parent_message_threads",
@@ -526,7 +548,7 @@ class SupabaseParentRepository : ParentDataRepository {
                 cachedRemoteSnapshot<List<OfflineMessageThreadSnapshotDto>>(
                     role = role,
                     cacheKey = "message_threads:$keySuffix",
-                    maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                    maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
                 ) { throw error }
             }
             if (snapshot.value.isEmpty()) {
@@ -551,7 +573,7 @@ class SupabaseParentRepository : ParentDataRepository {
                     cachedRemoteSnapshot(
                         role = "PARENT",
                         cacheKey = "message_thread:$threadId",
-                        maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                        maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
                     ) {
                         coroutineScope {
                             val metadataRequest = async {
@@ -581,7 +603,7 @@ class SupabaseParentRepository : ParentDataRepository {
                         cachedRemoteSnapshot(
                             role = "PARENT",
                             cacheKey = "message_thread_reactions:$threadId",
-                            maxAgeMillis = 3L * 24L * 60L * 60L * 1000L,
+                            maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
                         ) {
                             client.postgrest.rpc(
                                 function = "get_family_thread_message_reactions",
@@ -638,7 +660,7 @@ class SupabaseParentRepository : ParentDataRepository {
             val snapshot = cachedRemoteSnapshot(
                 role = "PARENT",
                 cacheKey = "pending_link_requests",
-                maxAgeMillis = 24L * 60L * 60L * 1000L,
+                maxAgeMillis = 7L * 24L * 60L * 60L * 1000L,
             ) {
                 client.postgrest.rpc("get_parent_pending_links").decodeList<PendingLinkDto>()
             }

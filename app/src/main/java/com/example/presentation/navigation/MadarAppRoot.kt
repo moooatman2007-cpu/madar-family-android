@@ -970,6 +970,11 @@ fun MadarAppRoot(
                                 return@composable
                             }
                             val childId = entry.arguments?.getString("childId") ?: ""
+                            LaunchedEffect(childId) {
+                                if (childId.isNotBlank() && sessionState.selectedChildId != childId) {
+                                    sessionViewModel.selectChild(childId)
+                                }
+                            }
                             ChildProfileScreen(
                                 childId = childId,
                                 uiState = uiState,
@@ -1252,6 +1257,7 @@ fun MadarAppRoot(
                                 onOpenAnnouncements = { navController.navigate(MadarRoutes.STUDENT_ANNOUNCEMENTS) },
                                 onOpenJoinTeacher = { navController.navigate(MadarRoutes.STUDENT_JOIN_TEACHER) },
                                 onOpenMessaging = { navController.navigate(MadarRoutes.STUDENT_MESSAGING) },
+                                onOpenAttendanceCodes = { navigateToRouteTab(navController, StudentBottomTab.ACCOUNT.route) },
                                 onRetry = { studentDataViewModel.refresh() },
                             )
                         }
@@ -1415,7 +1421,7 @@ fun MadarAppRoot(
                                         NotificationDestination.EXAMS -> navController.navigate(MadarRoutes.STUDENT_EXAMS)
                                         NotificationDestination.ANNOUNCEMENTS -> navController.navigate(MadarRoutes.STUDENT_ANNOUNCEMENTS)
                                         NotificationDestination.TEACHER_DETAILS -> navController.navigate(MadarRoutes.studentTeacherDetails(notif.teacherId))
-                                        NotificationDestination.PAYMENTS -> Unit
+                                        NotificationDestination.PAYMENTS -> navigateToRouteTab(navController, StudentBottomTab.ACCOUNT.route)
                                     }
                                 },
                                 onArchiveNotification = { studentDataViewModel.archiveNotification(it) },

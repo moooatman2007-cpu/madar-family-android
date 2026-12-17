@@ -235,6 +235,7 @@ class MadarOfflineSyncWorker(
         requireRemoteSuccess(repository.getAllTeachers(), "teachers")
         requireRemoteSuccess(repository.getWeeklySchedule(), "weekly schedule")
         requireRemoteSuccess(repository.getPaymentRecords(null), "payments")
+        requireRemoteSuccess(repository.getPaymentReceipts(null), "payment receipts")
         requireRemoteSuccess(repository.getAnnouncements(null), "announcements")
         requireRemoteSuccess(repository.getNotifications(), "notifications")
         requireRemoteSuccess(repository.getMessageThreads(null), "message threads")
@@ -269,6 +270,7 @@ class MadarOfflineSyncWorker(
         requireRemoteSuccess(repository.getWeeklySchedule(), "student weekly schedule")
         requireRemoteSuccess(repository.getAnnouncements(), "student announcements")
         requireRemoteSuccess(repository.getNotifications(), "student notifications")
+        requireRemoteSuccess(repository.getPaymentReceipts(), "student payment receipts")
         requireRemoteSuccess(repository.getMessageThreads(), "student messages")
     }
 

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Assignment
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -82,9 +83,12 @@ fun StudentHomeScreen(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenMessaging: () -> Unit = {},
+    onOpenAttendanceCodes: () -> Unit = {},
 ) {
     val ext = MadarThemeTokens.colors
     val profile = (uiState.profile as? ScreenUiState.Success)?.data
+    val attendanceCodeCount = (uiState.teachers as? ScreenUiState.Success)?.data.orEmpty()
+        .count { !it.studentCode.isNullOrBlank() }
     val studentName = profile?.fullName ?: "الطالب"
 
     LazyColumn(
@@ -110,6 +114,54 @@ fun StudentHomeScreen(
                 contactTag = "student_home_contact_teacher",
                 onContactTeacher = onOpenMessaging,
             )
+        }
+
+        if (attendanceCodeCount > 0) {
+            item(key = "student_attendance_code_shortcut") {
+                Surface(
+                    onClick = onOpenAttendanceCodes,
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, ext.hairlineStrong),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .testTag("student_attendance_code_shortcut"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Rounded.QrCodeScanner,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(23.dp),
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "باركود الحضور",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = ext.navyHeading,
+                            )
+                            Text(
+                                text = "اعرض كودك الصحيح للمدرس عند تسجيل الحضور • $attendanceCodeCount مدرس",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         if (uiState.profile !is ScreenUiState.Success) {

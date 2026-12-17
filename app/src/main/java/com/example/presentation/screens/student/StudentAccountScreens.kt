@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
@@ -64,6 +65,8 @@ import com.example.core.components.MadarOutlinedButton
 import com.example.core.components.MadarPrimaryButton
 import com.example.core.components.MadarSectionHeader
 import com.example.core.components.MadarTopBar
+import com.example.core.components.StudentBarcodeCard
+import com.example.core.components.PaymentReceiptCard
 import com.example.core.components.OtpInput
 import com.example.core.components.OtpInputMode
 import com.example.core.components.formatGroupedCode
@@ -304,6 +307,9 @@ fun StudentAccountSettingsScreen(
     var infoDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var confirmSignOut by remember { mutableStateOf(false) }
     var confirmDeleteAccount by remember { mutableStateOf(false) }
+    val barcodeTeachers = (uiState.teachers as? ScreenUiState.Success)?.data.orEmpty()
+        .filter { !it.studentCode.isNullOrBlank() }
+    val paymentReceipts = (uiState.paymentReceipts as? ScreenUiState.Success)?.data.orEmpty()
 
     Scaffold(
         modifier = modifier.testTag("student_account_screen"),
@@ -358,16 +364,50 @@ fun StudentAccountSettingsScreen(
                             )
                         }
                     }
-                    if (profile != null) {
+                    if (profile != null && (profile.studentCode.isNotBlank() || profile.email.isNotBlank())) {
                         Spacer(Modifier.height(12.dp))
                         HorizontalDivider(color = ext.hairline)
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            text = "الرمز الطلابي: ${profile.studentCode} • البريد: ${profile.email}",
+                            text = listOfNotNull(
+                                profile.studentCode.takeIf { it.isNotBlank() }?.let { "الرمز: $it" },
+                                profile.email.takeIf { it.isNotBlank() }?.let { "البريد: $it" },
+                            ).joinToString(" • "),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+            }
+
+            if (barcodeTeachers.isNotEmpty()) {
+                item(key = "st_acc_barcodes_hdr") {
+                    MadarSectionHeader(
+                        title = "أكواد الحضور الخاصة بك",
+                        subtitle = "لكل مدرس رمز مستقل؛ اعرض الرمز الخاص به عند تسجيل الحضور.",
+                        showRule = true,
+                    )
+                }
+                items(barcodeTeachers, key = { "student_qr_${it.id}" }) { teacher ->
+                    StudentBarcodeCard(
+                        studentName = profile?.fullName ?: sessionState.verifiedSession?.fullName ?: "الطالب",
+                        teacherName = teacher.teacherName,
+                        subjectName = teacher.subjectName,
+                        studentCode = teacher.studentCode.orEmpty(),
+                    )
+                }
+            }
+
+            if (paymentReceipts.isNotEmpty()) {
+                item(key = "st_acc_receipts_hdr") {
+                    MadarSectionHeader(
+                        title = "إيصالات الدفع",
+                        subtitle = "إيصالات الدفعات المسجلة لك لدى معلميك.",
+                        showRule = true,
+                    )
+                }
+                items(paymentReceipts, key = { "student_receipt_${it.transactionId}" }) { receipt ->
+                    PaymentReceiptCard(receipt = receipt)
                 }
             }
 

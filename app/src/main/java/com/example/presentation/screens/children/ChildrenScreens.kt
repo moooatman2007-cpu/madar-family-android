@@ -94,6 +94,7 @@ import com.example.core.components.AppSegmentedTabs
 import com.example.core.components.Avatar
 import com.example.core.components.EmptyState
 import com.example.core.components.MadarCard
+import com.example.core.components.StudentBarcodeCard
 import com.example.core.components.MadarEmptyVisual
 import com.example.core.components.MadarScreenStateView
 import com.example.core.components.MadarSectionStateFeedback
@@ -398,8 +399,14 @@ fun ChildProfileScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var followUpFilter by rememberSaveable { mutableStateOf(FollowUpFilter.ATTENDANCE) }
 
-    val teachers = remember(uiState.allTeachers, childId) {
-        uiState.allTeachers.filter { it.studentId == childId }
+    val teachers = remember(uiState.allTeachers, uiState.selectedChildTeachers, uiState.selectedChild?.id, childId) {
+        val selectedTeacherRows = (uiState.selectedChildTeachers as? ScreenUiState.Success)?.data.orEmpty()
+            .filter { it.studentId == childId }
+        if (uiState.selectedChild?.id == childId && selectedTeacherRows.isNotEmpty()) {
+            selectedTeacherRows
+        } else {
+            uiState.allTeachers.filter { it.studentId == childId }
+        }
     }
     val attendance = remember(uiState.attendance, childId) {
         (uiState.attendance as? ScreenUiState.Success)?.data.orEmpty().filter { it.studentId == childId }
@@ -637,6 +644,26 @@ fun ChildProfileScreen(
                                             )
                                         }
                                     }
+                                }
+                            }
+
+                            val barcodeTeachers = teachers.filter { !it.studentCode.isNullOrBlank() }
+                            if (barcodeTeachers.isNotEmpty()) {
+                                item(key = "overview_attendance_codes_hdr") {
+                                    SectionHeader(
+                                        title = "أكواد حضور ${child.fullName}",
+                                        actionLabel = "خاص بكل مدرس",
+                                        onActionClick = null,
+                                        showArrow = false,
+                                    )
+                                }
+                                items(barcodeTeachers, key = { "parent_qr_${it.id}" }) { teacher ->
+                                    StudentBarcodeCard(
+                                        studentName = child.fullName,
+                                        teacherName = teacher.teacherName,
+                                        subjectName = teacher.subjectName,
+                                        studentCode = teacher.studentCode.orEmpty(),
+                                    )
                                 }
                             }
 

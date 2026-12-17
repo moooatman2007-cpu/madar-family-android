@@ -188,6 +188,24 @@ data class PaymentDto(
 )
 
 @Serializable
+data class PaymentReceiptDto(
+    @SerialName("transaction_id") val transactionId: String,
+    @SerialName("receipt_number") val receiptNumber: String,
+    @SerialName("family_student_id") val familyStudentId: String,
+    @SerialName("teacher_student_id") val teacherStudentId: String,
+    @SerialName("teacher_id") val teacherId: String,
+    @SerialName("student_name") val studentName: String,
+    @SerialName("teacher_name") val teacherName: String,
+    @SerialName("subject_name") val subjectName: String? = null,
+    @SerialName("payment_year") val paymentYear: Int,
+    @SerialName("payment_month") val paymentMonth: Int,
+    val amount: Double,
+    @SerialName("payment_method") val paymentMethod: String,
+    val note: String? = null,
+    @SerialName("paid_at") val paidAt: String,
+)
+
+@Serializable
 data class ParentPaymentBalanceDto(
     @SerialName("source_id") val sourceId: String,
     @SerialName("family_student_id") val familyStudentId: String,

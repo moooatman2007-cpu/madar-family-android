@@ -202,6 +202,8 @@ dependencies {
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
   implementation(libs.firebase.messaging)
+  // Local QR rendering keeps student attendance codes available without internet.
+  implementation("com.google.zxing:core:3.5.3")
   implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
