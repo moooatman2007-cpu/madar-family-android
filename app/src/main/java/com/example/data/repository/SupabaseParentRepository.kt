@@ -444,6 +444,28 @@ class SupabaseParentRepository : ParentDataRepository {
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل المدفوعات") }
     }
 
+    override suspend fun getPaymentReceipts(studentId: String?): ScreenUiState<List<PaymentReceipt>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            val parameters = buildJsonObject {
+                if (!studentId.isNullOrBlank()) put("p_family_student_id", studentId)
+                put("p_limit", 100)
+                put("p_offset", 0)
+            }
+            val snapshot = cachedRemoteSnapshot(
+                role = "PARENT",
+                cacheKey = "payment_receipts:${studentId?.takeIf { it.isNotBlank() } ?: "all"}",
+                maxAgeMillis = 24L * 60L * 60L * 1000L,
+            ) {
+                client.postgrest.rpc("get_parent_payment_receipts", parameters).decodeList<PaymentReceiptDto>()
+            }
+            if (snapshot.value.isEmpty()) {
+                return ScreenUiState.Empty("لا توجد إيصالات بعد", "ستظهر هنا كل دفعة تم تسجيلها للابن، بما فيها الدفعات الجزئية.")
+            }
+            snapshot.toOfflineAwareSuccess(snapshot.value.map(MadarDtoMappers::mapPaymentReceipt), "إيصالات الدفع")
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل إيصالات الدفع") }
+    }
+
     override suspend fun getWeeklySchedule(): ScreenUiState<List<ScheduleSession>> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
