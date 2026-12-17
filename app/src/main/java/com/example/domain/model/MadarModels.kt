@@ -227,6 +227,8 @@ data class TeacherLink(
     val roomOrPlatformLabel: String,
     val bioNote: String,
     val isMessagingEnabled: Boolean = false,
+    /** Exact teacher-scoped student_code read by Madar Teacher's attendance scanner. */
+    val studentCode: String? = null,
 )
 
 data class ActivityEvent(
@@ -355,6 +357,22 @@ data class PaymentRecord(
     val isBackendConfirmed: Boolean = false,
     val paidAmountSar: Double = if (status == PaymentStatus.PAID) amountSar else 0.0,
     val remainingAmountSar: Double = (amountSar - paidAmountSar).coerceAtLeast(0.0),
+)
+
+data class PaymentReceipt(
+    val transactionId: String,
+    val receiptNumber: String,
+    val studentId: String,
+    val studentName: String,
+    val teacherId: String,
+    val teacherName: String,
+    val subjectName: String,
+    val paymentYear: Int,
+    val paymentMonth: Int,
+    val amount: Double,
+    val paymentMethod: String,
+    val note: String? = null,
+    val paidAt: String,
 )
 
 data class ScheduleSession(
