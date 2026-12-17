@@ -181,7 +181,19 @@ fun HomeDashboardScreen(
             }
             .sumOf { it.remainingAmountSar }
     }
-    val latestPayment = childPayments.firstOrNull()
+    val visibleDuePayTotal = if (selectedChild?.canViewPayments == true) duePayTotal else 0.0
+    val latestPayment = childPayments.firstOrNull().takeIf { selectedChild?.canViewPayments == true }
+
+    val weeklyInsight = remember(uiState.weeklyInsights, selectedChild?.id) {
+        (uiState.weeklyInsights as? ScreenUiState.Success)?.data?.firstOrNull { it.studentId == selectedChild?.id }
+    }
+    val selectedProgressSeries = (uiState.progressSeries as? ScreenUiState.Success)?.data.orEmpty()
+    val upcomingExamCount = childExams.count { it.status == ExamStatus.UPCOMING }
+    val incomingTeacherReplies = (uiState.messageThreads as? ScreenUiState.Success)?.data.orEmpty()
+        .count { thread ->
+            thread.studentId == selectedChild?.id && thread.isMessagingBackendEnabled &&
+                thread.messages.lastOrNull()?.senderRole == "TEACHER"
+        }
 
     val nextItem = remember(uiState.upcomingItems, selectedChild?.id) {
         val all = (uiState.upcomingItems as? ScreenUiState.Success)?.data.orEmpty()
@@ -270,6 +282,10 @@ fun HomeDashboardScreen(
             }
         }
 
+        item(key = "offline_sync_status") {
+            OfflineSyncStatusCard(status = uiState.offlineSyncStatus, modifier = Modifier.padding(horizontal = 16.dp))
+        }
+
         // 2. Children Loading / Empty / Multi-child Switcher
         if (uiState.children is ScreenUiState.Loading) {
             item(key = "children_loading") {
@@ -308,7 +324,7 @@ fun HomeDashboardScreen(
 
         if (selectedChild != null) {
             val firstName = selectedChild.fullName.trim().substringBefore(" ").ifBlank { selectedChild.fullName }
-            val displayedAttendancePct = attendancePercent ?: if (selectedChild.absenceCountThisMonth == 0) 100 else 85
+            val displayedAttendancePct = attendancePercent
 
             // 3. Dark Evergreen Hero Card
             item(key = "today_block") {
@@ -317,6 +333,7 @@ fun HomeDashboardScreen(
                         child = selectedChild,
                         firstName = firstName,
                         attendancePercent = displayedAttendancePct,
+                        canViewPayments = selectedChild.canViewPayments,
                         overdueHwCount = overdueHwCount,
                         pendingHwCount = pendingHwCount,
                         duePayTotal = duePayTotal,
@@ -357,15 +374,42 @@ fun HomeDashboardScreen(
                                     onOpenSchedule()
                                 }
                             },
-                            latestPaymentTitle = latestPayment?.title ?: "حالة المصروفات",
-                            latestPaymentSub = latestPayment?.let {
+                            latestPaymentTitle = if (selectedChild.canViewPayments) latestPayment?.title ?: "حالة المصروفات" else "التحصيلات",
+                            latestPaymentSub = if (!selectedChild.canViewPayments) "بيانات التحصيل غير متاحة لهذا الحساب" else latestPayment?.let {
                                 "${it.teacherName} · ${it.status.labelAr}"
-                            } ?: if (duePayTotal <= 0.0) "المصروفات مسددة" else "مستحق ${duePayTotal.toInt()} ج.م",
+                            } ?: if (visibleDuePayTotal <= 0.0) "لا توجد مبالغ مستحقة" else "مستحق ${visibleDuePayTotal.toInt()} ج.م",
                             latestPaymentAmount = latestPayment?.let { "${it.amountSar.toInt()} ج.م" } ?: "",
                             onPaymentClick = onOpenPayments,
                         )
                     }
                 }
+            }
+
+            item(key = "parent_follow_up_center") {
+                ParentFollowUpCenter(
+                    absenceCount = weeklyInsight?.absentSessions ?: childAttendance.count { it.status == AttendanceStatus.ABSENT },
+                    overdueHomeworkCount = overdueHwCount,
+                    upcomingExamCount = upcomingExamCount,
+                    incomingTeacherReplies = incomingTeacherReplies,
+                    dueAmount = visibleDuePayTotal,
+                    canViewPayments = selectedChild.canViewPayments,
+                    onAttendance = { onOpenAttendance(selectedChild.id) },
+                    onHomework = onOpenHomework,
+                    onExams = { onOpenExams(selectedChild.id) },
+                    onMessages = onOpenMessaging,
+                    onPayments = onOpenPayments,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+
+            item(key = "family_weekly_progress") {
+                FamilyProgressOverview(
+                    insight = weeklyInsight,
+                    progressSeries = selectedProgressSeries,
+                    isPartial = (uiState.weeklyInsights as? ScreenUiState.Success)?.isPartial == true,
+                    onOpenDetails = { onOpenChildProfile(selectedChild.id) },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
             }
 
             // 5. 3-Column Compact KPI Row (الحضور / واجبات معلقة / المستوى)
@@ -380,7 +424,7 @@ fun HomeDashboardScreen(
                     ) {
                         HomeKpiCard(
                             label = "الحضور",
-                            value = "${displayedAttendancePct}%",
+                            value = displayedAttendancePct?.let { "${it}%" } ?: "—",
                             dotColor = ext.success,
                             onClick = { onOpenAttendance(selectedChild.id) },
                             tag = "qa_attendance",
@@ -455,10 +499,11 @@ fun HomeDashboardScreen(
 private fun HomeEvergreenHeroCard(
     child: ChildStudent,
     firstName: String,
-    attendancePercent: Int,
+    attendancePercent: Int?,
     overdueHwCount: Int,
     pendingHwCount: Int,
     duePayTotal: Double,
+    canViewPayments: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -471,6 +516,7 @@ private fun HomeEvergreenHeroCard(
     val statusHeadline = when {
         overdueHwCount > 0 -> "$firstName عنده $overdueHwCount واجبات متأخرة"
         child.todayAttendanceLabel.contains("حاضر") -> "$firstName حضر حصته النهارده"
+        attendancePercent == null -> "بانتظار تسجيل الحضور لـ $firstName"
         else -> "كل حاجة تمام — يوم مستقر لـ $firstName"
     }
     val homeworkSummary = when {
@@ -478,7 +524,7 @@ private fun HomeEvergreenHeroCard(
         pendingHwCount > 0 -> "$pendingHwCount واجبات معلقة"
         else -> "لا واجبات متأخرة"
     }
-    val paymentSummary = if (duePayTotal <= 0.0) "المصروفات مسددة" else "مستحق ${duePayTotal.toInt()} ج.م"
+    val paymentSummary = if (!canViewPayments) null else if (duePayTotal <= 0.0) "لا توجد مبالغ مستحقة" else "مستحق ${duePayTotal.toInt()} ج.م"
 
     Surface(
         modifier = modifier
@@ -545,13 +591,13 @@ private fun HomeEvergreenHeroCard(
                         drawArc(
                             color = ext.goldAccent,
                             startAngle = -90f,
-                            sweepAngle = (attendancePercent.coerceIn(0, 100) / 100f) * 360f,
+                            sweepAngle = ((attendancePercent ?: 0).coerceIn(0, 100) / 100f) * 360f,
                             useCenter = false,
                             style = Stroke(width = stroke, cap = StrokeCap.Round),
                         )
                     }
                     Text(
-                        text = "${attendancePercent}%",
+                        text = attendancePercent?.let { "${it}%" } ?: "—",
                         style = MadarTextScale.CaptionStrong,
                         color = Color.White,
                         maxLines = 1,
@@ -594,7 +640,7 @@ private fun HomeEvergreenHeroCard(
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
-                    text = "$homeworkSummary · $paymentSummary",
+                    text = listOfNotNull(homeworkSummary, paymentSummary).joinToString(" · "),
                     style = MadarTextScale.Caption,
                     color = mintMuted,
                     maxLines = 2,
