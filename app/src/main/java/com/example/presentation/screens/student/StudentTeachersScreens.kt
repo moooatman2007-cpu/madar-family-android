@@ -281,7 +281,7 @@ fun StudentTeacherDetailsScreen(
                     Spacer(Modifier.height(14.dp))
                     if (thread != null) {
                         MadarSecondaryButton(
-                            text = "مراسلة المعلم",
+                            text = if (thread.allowStudentParticipation) "مراسلة المعلم" else "فتح قناة التواصل",
                             onClick = { onOpenMessagingThread(thread.id) },
                             leadingIcon = Icons.Rounded.ChatBubbleOutline,
                             tag = "student_teacher_open_messaging",
@@ -291,10 +291,10 @@ fun StudentTeacherDetailsScreen(
                             containerColor = ext.amberContainer,
                             shape = MadarThemeTokens.shapes.hairlineBlock,
                         ) {
-                            MadarBadge(text = "موافقة ولي الأمر مطلوبة", tone = MadarBadgeTone.WARNING)
+                            MadarBadge(text = "قناة التواصل قيد التجهيز", tone = MadarBadgeTone.WARNING)
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "يفتح ولي الأمر قناة التواصل مع هذا المعلم أولاً. بعد فتحها ستظهر لك المحادثة هنا ويمكنك مراسلته.",
+                                text = "تُنشأ قناة التواصل تلقائيًا عند اكتمال ربط المعلم. حدّث الشاشة بعد اكتمال الربط.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = ext.onAmberContainer,
                             )

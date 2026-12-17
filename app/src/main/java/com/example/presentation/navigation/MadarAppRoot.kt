@@ -1534,7 +1534,7 @@ fun MadarAppRoot(
                             StudentMessagingListScreen(
                                 uiState = studentUiState,
                                 onOpenThread = { navController.navigate(MadarRoutes.studentMessageThread(it)) },
-                                onRetry = { studentDataViewModel.refresh() },
+                                onRetry = { studentDataViewModel.refreshMessageThreads() },
                                 onBack = { navController.popBackStack() },
                             )
                         }

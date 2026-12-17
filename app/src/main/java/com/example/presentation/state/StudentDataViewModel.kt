@@ -519,6 +519,7 @@ class StudentDataViewModel(
     private var activeMessageRealtimeThreadId: String? = null
     private var messageRealtimeJob: Job? = null
     private var messageThreadRefreshJob: Job? = null
+    private var messageThreadsRefreshJob: Job? = null
 
     private fun updateMessageThread(threadId: String, transform: (MessageThread) -> MessageThread) {
         _uiState.update { current ->
@@ -528,9 +529,26 @@ class StudentDataViewModel(
         }
     }
 
+    /** Refreshes only the student contact directory while the messaging list is visible. */
+    fun refreshMessageThreads() {
+        val repo = repository as? SupabaseStudentRepository ?: return
+        val expectedStudentId = repo.boundStudentId
+        messageThreadsRefreshJob?.cancel()
+        messageThreadsRefreshJob = viewModelScope.launch {
+            val threads = repo.getMessageThreads()
+            _uiState.update { current ->
+                if (current.boundStudentId != expectedStudentId) current
+                else current.copy(messageThreads = threads)
+            }
+        }
+    }
+
     fun startMessageRealtime(threadId: String) {
         val repo = repository as? SupabaseStudentRepository ?: return
         if (threadId.isBlank() || !SupabaseClientProvider.isConfigured) return
+        val thread = (_uiState.value.messageThreads as? ScreenUiState.Success)?.data
+            ?.firstOrNull { it.id == threadId } ?: return
+        if (!thread.allowStudentParticipation) return
         if (activeMessageRealtimeThreadId == threadId && messageRealtimeJob?.isActive == true) return
         messageRealtimeJob?.cancel()
         activeMessageRealtimeThreadId = threadId
@@ -656,6 +674,17 @@ class StudentDataViewModel(
         val repo = repository as? SupabaseStudentRepository
         if (repo == null) {
             attemptSendMessage(draft)
+            return
+        }
+        val authorizedThread = (_uiState.value.messageThreads as? ScreenUiState.Success)?.data
+            ?.firstOrNull { it.id == threadId }
+        if (authorizedThread?.allowStudentParticipation != true) {
+            _uiState.update {
+                it.copy(
+                    selectedMessageAttachment = null,
+                    messagingBlockedNotice = "قناة التواصل جاهزة، لكن قراءة الرسائل وإرسالها تتطلب موافقة ولي الأمر من حسابه.",
+                )
+            }
             return
         }
         val cleanText = draft.trim()
