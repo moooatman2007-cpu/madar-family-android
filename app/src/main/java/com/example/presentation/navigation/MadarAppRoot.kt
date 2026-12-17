@@ -1442,6 +1442,7 @@ fun MadarAppRoot(
                                 onSelectTeacherFilter = { studentDataViewModel.setScheduleTeacherFilter(it) },
                                 onOpenTeacherDetails = { tid -> navController.navigate(MadarRoutes.studentTeacherDetails(tid)) },
                                 onRetry = { studentDataViewModel.refresh() },
+                                onOpenPlanner = { navController.navigate(MadarRoutes.STUDENT_PLANNER) },
                             )
                         }
 
