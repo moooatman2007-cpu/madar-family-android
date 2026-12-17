@@ -122,54 +122,6 @@ fun StudentHomeScreen(
         }
 
 
-        item(key = "student_personal_planner_shortcut") {
-            val personalItems = (uiState.personalItems as? ScreenUiState.Success)?.data.orEmpty()
-            val pendingPersonalItems = personalItems.count { !it.isCompleted }
-            Surface(
-                onClick = onOpenPlanner,
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .testTag("student_personal_planner_shortcut"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Rounded.EventNote,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(23.dp),
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "جدولي الشخصي",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = ext.navyHeading,
-                        )
-                        Text(
-                            text = if (pendingPersonalItems == 0) "أضف ملاحظاتك ومهامك واضبط منبّهًا لمواعيدك"
-                            else "عندك $pendingPersonalItems عناصر لم تنتهِ منها بعد",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "فتح الجدول", tint = MaterialTheme.colorScheme.primary)
-                }
-            }
-        }
         item(key = "student_offline_sync_status") {
             OfflineSyncStatusCard(status = uiState.offlineSyncStatus, modifier = Modifier.padding(horizontal = 16.dp))
         }
@@ -353,6 +305,54 @@ fun StudentHomeScreen(
             }
 
             // 3. Asymmetric 3-Tile Bento Grid (Homework, Attendance, Exams — NO Payments)
+            item(key = "student_personal_planner_shortcut") {
+                val personalItems = (uiState.personalItems as? ScreenUiState.Success)?.data.orEmpty()
+                val pendingPersonalItems = personalItems.count { !it.isCompleted }
+                Surface(
+                    onClick = onOpenPlanner,
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .testTag("student_personal_planner_shortcut"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Rounded.EventNote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(23.dp),
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "جدولي الشخصي",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = ext.navyHeading,
+                            )
+                            Text(
+                                text = if (pendingPersonalItems == 0) "أضف ملاحظاتك ومهامك واضبط منبّهًا لمواعيدك"
+                                else "عندك $pendingPersonalItems عناصر لم تنتهِ منها بعد",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                        Icon(Icons.Rounded.ChevronLeft, contentDescription = "فتح الجدول", tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
             item(key = "student_bento_grid") {
                 Column(
                     modifier = Modifier.padding(horizontal = 16.dp),
