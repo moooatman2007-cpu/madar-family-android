@@ -41,6 +41,7 @@ data class ParentDashboardUiState(
     val evaluations: ScreenUiState<List<TeacherEvaluation>> = ScreenUiState.Loading,
     val reports: ScreenUiState<List<AcademicReport>> = ScreenUiState.Loading,
     val payments: ScreenUiState<List<PaymentRecord>> = ScreenUiState.Loading,
+    val paymentReceipts: ScreenUiState<List<PaymentReceipt>> = ScreenUiState.Loading,
     val weeklySchedule: ScreenUiState<List<ScheduleSession>> = ScreenUiState.Loading,
     val announcements: ScreenUiState<List<AnnouncementItem>> = ScreenUiState.Loading,
     val notifications: ScreenUiState<List<NotificationItem>> = ScreenUiState.Loading,
@@ -99,6 +100,7 @@ private data class ParentDashboardLoadDetails(
     val evaluations: ScreenUiState<List<TeacherEvaluation>>,
     val reports: ScreenUiState<List<AcademicReport>>,
     val payments: ScreenUiState<List<PaymentRecord>>,
+    val paymentReceipts: ScreenUiState<List<PaymentReceipt>>,
     val schedule: ScreenUiState<List<ScheduleSession>>,
     val announcements: ScreenUiState<List<AnnouncementItem>>,
     val notifications: ScreenUiState<List<NotificationItem>>,
@@ -186,6 +188,7 @@ class ParentDataViewModel(
                 val evaluationsRequest = async { sourceRepository.getTeacherEvaluations(studentId) }
                 val reportsRequest = async { sourceRepository.getAcademicReports(studentId) }
                 val paymentsRequest = async { sourceRepository.getPaymentRecords(null) }
+                val paymentReceiptsRequest = async { sourceRepository.getPaymentReceipts(null) }
                 val scheduleRequest = async { sourceRepository.getWeeklySchedule() }
                 val announcementsRequest = async { sourceRepository.getAnnouncements(null) }
                 val notificationsRequest = async { sourceRepository.getNotifications() }
@@ -204,6 +207,7 @@ class ParentDataViewModel(
                     evaluations = evaluationsRequest.await(),
                     reports = reportsRequest.await(),
                     payments = paymentsRequest.await(),
+                    paymentReceipts = paymentReceiptsRequest.await(),
                     schedule = scheduleRequest.await(),
                     announcements = announcementsRequest.await(),
                     notifications = notificationsRequest.await(),
@@ -244,6 +248,7 @@ class ParentDataViewModel(
                     evaluations = applySim(details.evaluations, simulation),
                     reports = applySim(details.reports, simulation),
                     payments = applySim(details.payments, simulation),
+                    paymentReceipts = applySim(details.paymentReceipts, simulation),
                     weeklySchedule = applySim(details.schedule, simulation),
                     announcements = applySim(details.announcements, simulation),
                     notifications = applySim(details.notifications, simulation),
