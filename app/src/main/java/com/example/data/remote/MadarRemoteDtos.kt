@@ -403,3 +403,18 @@ data class SignupResponseDto(
     @SerialName("otp_delivery_status") val otpDeliveryStatus: String? = null,
     val message: String? = null,
 )
+
+
+@Serializable
+data class StudentPersonalItemDto(
+    val id: String,
+    @SerialName("item_type") val itemType: String,
+    val title: String,
+    val details: String? = null,
+    @SerialName("subject_name") val subjectName: String? = null,
+    @SerialName("due_at") val dueAt: String? = null,
+    @SerialName("remind_at") val remindAt: String? = null,
+    @SerialName("is_completed") val isCompleted: Boolean = false,
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("updated_at") val updatedAt: String = "",
+)
