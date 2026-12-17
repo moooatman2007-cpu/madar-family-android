@@ -52,7 +52,7 @@ object StudentPlannerReminderScheduler {
         val reminderInstant = runCatching { OffsetDateTime.parse(reminder).toInstant() }.getOrNull() ?: return
         val delayMillis = ChronoUnit.MILLIS.between(java.time.Instant.now(), reminderInstant)
         if (delayMillis <= 0L) {
-            WorkManager.getInstance(context).cancelUniqueWork(workName)
+            workManager.cancelUniqueWork(workName)
             return
         }
 
