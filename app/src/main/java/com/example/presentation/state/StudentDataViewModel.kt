@@ -38,6 +38,7 @@ data class StudentDashboardUiState(
     val upcomingItems: ScreenUiState<List<UpcomingScheduleItem>> = ScreenUiState.Loading,
     val attendance: ScreenUiState<List<AttendanceRecord>> = ScreenUiState.Loading,
     val homework: ScreenUiState<List<HomeworkTask>> = ScreenUiState.Loading,
+    val homeworkSubmissions: ScreenUiState<List<StudentHomeworkSubmission>> = ScreenUiState.Loading,
     val exams: ScreenUiState<List<ExamResult>> = ScreenUiState.Loading,
     val progressSeries: ScreenUiState<List<SubjectProgressSeries>> = ScreenUiState.Loading,
     val evaluations: ScreenUiState<List<TeacherEvaluation>> = ScreenUiState.Loading,
@@ -90,6 +91,7 @@ private data class StudentDashboardLoadDetails(
     val upcoming: ScreenUiState<List<UpcomingScheduleItem>>,
     val attendance: ScreenUiState<List<AttendanceRecord>>,
     val homework: ScreenUiState<List<HomeworkTask>>,
+    val homeworkSubmissions: ScreenUiState<List<StudentHomeworkSubmission>>,
     val exams: ScreenUiState<List<ExamResult>>,
     val progress: ScreenUiState<List<SubjectProgressSeries>>,
     val evaluations: ScreenUiState<List<TeacherEvaluation>>,
@@ -169,6 +171,7 @@ class StudentDataViewModel(
                 val upcomingRequest = async { sourceRepository.getUpcomingScheduleItems() }
                 val attendanceRequest = async { sourceRepository.getAttendanceRecords() }
                 val homeworkRequest = async { sourceRepository.getHomeworkTasks() }
+                val homeworkSubmissionsRequest = async { sourceRepository.getStudentHomeworkSubmissions() }
                 val examsRequest = async { sourceRepository.getExamResults() }
                 val progressRequest = async { sourceRepository.getSubjectProgressSeries() }
                 val evaluationsRequest = async { sourceRepository.getTeacherEvaluations() }
@@ -188,6 +191,7 @@ class StudentDataViewModel(
                     upcoming = upcomingRequest.await(),
                     attendance = attendanceRequest.await(),
                     homework = homeworkRequest.await(),
+                    homeworkSubmissions = homeworkSubmissionsRequest.await(),
                     exams = examsRequest.await(),
                     progress = progressRequest.await(),
                     evaluations = evaluationsRequest.await(),
@@ -217,6 +221,7 @@ class StudentDataViewModel(
                     upcomingItems = applySim(details.upcoming, simulation),
                     attendance = applySim(details.attendance, simulation),
                     homework = applySim(details.homework, simulation),
+                    homeworkSubmissions = applySim(details.homeworkSubmissions, simulation),
                     exams = applySim(details.exams, simulation),
                     progressSeries = applySim(details.progress, simulation),
                     evaluations = applySim(details.evaluations, simulation),
