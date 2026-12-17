@@ -192,7 +192,6 @@ fun MadarAppRoot(
     val context = LocalContext.current
     val isNetworkOnline by MadarNetworkMonitor.isOnline.collectAsStateWithLifecycle()
     val wasOffline = remember { mutableStateOf(false) }
-    var reminderStudentId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(
         sessionState.isAuthenticatedOrPreview,
@@ -245,12 +244,25 @@ fun MadarAppRoot(
         val activeReminderStudentId = if (
             sessionState.isAuthenticatedOrPreview && sessionState.activeRole == AccountRole.STUDENT
         ) sessionState.verifiedStudentId else null
-        val previousReminderStudentId = reminderStudentId
-        if (!previousReminderStudentId.isNullOrBlank() && previousReminderStudentId != activeReminderStudentId) {
-            // Do not leave a previous student's private reminder notifications on a shared device.
-            StudentPlannerReminderScheduler.cancelStudent(context, previousReminderStudentId)
+        // Persist the last reminder identity so stale private reminders are also cancelled
+        // after process death/restart, not only during an in-memory account switch.
+        val reminderPreferences = context.getSharedPreferences("madar_student_planner", android.content.Context.MODE_PRIVATE)
+        val previousReminderStudentId = reminderPreferences.getString("active_student_id", null)
+        if (previousReminderStudentId != activeReminderStudentId) {
+            if (!previousReminderStudentId.isNullOrBlank()) {
+                StudentPlannerReminderScheduler.cancelStudent(context, previousReminderStudentId)
+            }
+            if (activeReminderStudentId.isNullOrBlank() || !previousReminderStudentId.isNullOrBlank()) {
+                StudentPlannerReminderScheduler.cancelAll(context)
+            }
+            reminderPreferences.edit().apply {
+                if (activeReminderStudentId.isNullOrBlank()) remove("active_student_id")
+                else putString("active_student_id", activeReminderStudentId)
+            }.apply()
+        } else if (activeReminderStudentId.isNullOrBlank()) {
+            // Defensive cleanup if an older install has reminders without an identity marker.
+            StudentPlannerReminderScheduler.cancelAll(context)
         }
-        reminderStudentId = activeReminderStudentId
         if (!sessionState.isAuthenticatedOrPreview) {
             // A signed-out session must not retain either role's previously loaded data.
             dataViewModel.clearSessionData()
