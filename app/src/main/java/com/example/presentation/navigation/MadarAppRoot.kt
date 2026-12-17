@@ -262,9 +262,6 @@ fun MadarAppRoot(
                     if (activeReminderStudentId.isNullOrBlank()) remove("active_student_id")
                     else putString("active_student_id", activeReminderStudentId)
                 }.apply()
-            } else if (activeReminderStudentId.isNullOrBlank()) {
-                // Defensive cleanup if an older install has reminders without an identity marker.
-                StudentPlannerReminderScheduler.cancelAll(context)
             }
     
         }
