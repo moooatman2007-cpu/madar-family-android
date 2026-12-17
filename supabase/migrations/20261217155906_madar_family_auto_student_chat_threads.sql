@@ -145,14 +145,17 @@ BEGIN
         t.full_name,
         t.subject,
         fmt.status,
-        (
-            SELECT fm.body
-            FROM public.family_messages fm
-            WHERE fm.thread_id = fmt.id
-              AND fm.status <> 'deleted'
-            ORDER BY fm.created_at DESC
-            LIMIT 1
-        ),
+        CASE
+            WHEN fmt.allow_student_participation THEN (
+                SELECT fm.body
+                FROM public.family_messages fm
+                WHERE fm.thread_id = fmt.id
+                  AND fm.status <> 'deleted'
+                ORDER BY fm.created_at DESC
+                LIMIT 1
+            )
+            ELSE NULL
+        END,
         fmt.last_message_at,
         fmt.allow_student_participation
     FROM public.family_message_threads fmt
