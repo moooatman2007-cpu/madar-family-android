@@ -89,7 +89,7 @@ class SupabaseStudentRepository(
             ) {
                 client.postgrest.rpc("get_student_teachers").decodeList<ChildTeacherDto>()
             }
-            if (snapshot.value.isEmpty()) return ScreenUiState.Empty("لا يوجد مدرسون مرتبطون بعد", "اطلب من ولي الأمر ربط مدرسك لتظهر بياناته هنا.")
+            if (snapshot.value.isEmpty()) return ScreenUiState.Empty("لا يوجد مدرسون مرتبطون بعد", "اطلب من المدرس كود دعوة وأدخله لربط حسابك به.")
             snapshot.toOfflineAwareSuccess(snapshot.value.map(MadarDtoMappers::mapTeacherLink), "مدرسوك")
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل المدرسين") }
     }
