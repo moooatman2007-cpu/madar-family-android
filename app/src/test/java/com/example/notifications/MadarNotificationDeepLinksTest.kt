@@ -57,6 +57,13 @@ class MadarNotificationDeepLinksTest {
     }
 
     @Test
+    fun studentPlannerReminderOpensOnlyTheApprovedPlannerRoute() {
+        assertTrue(MadarNotificationDeepLinks.isSafeDeepLink("madar://student/planner"))
+        assertFalse(MadarNotificationDeepLinks.isSafeDeepLink("madar://student/planner/other"))
+        assertFalse(MadarNotificationDeepLinks.isSafeDeepLink("madar://parent/planner"))
+    }
+
+    @Test
     fun unknownRolesAndUnsafeUrisAreRejected() {
         assertNull(link("ADMIN", "ATTENDANCE", studentId))
         assertFalse(MadarNotificationDeepLinks.isSafeDeepLink("https://example.com"))
