@@ -815,9 +815,10 @@ fun StudentMessagingListScreen(
                                     }
                                     Spacer(Modifier.height(6.dp))
                                     Text(
-                                        thread.lastMessagePreview.ifBlank {
-                                            if (thread.allowStudentParticipation) "ابدأ المحادثة مع المعلم"
-                                            else "قناة التواصل جاهزة • لم تُرسل رسائل بعد"
+                                        if (!thread.allowStudentParticipation) {
+                                            "قناة التواصل جاهزة • بانتظار موافقة ولي الأمر"
+                                        } else {
+                                            thread.lastMessagePreview.ifBlank { "ابدأ المحادثة مع المعلم" }
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
