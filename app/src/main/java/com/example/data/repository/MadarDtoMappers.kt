@@ -44,6 +44,7 @@ internal object MadarDtoMappers {
     fun mapNotificationType(eventType: String): Pair<NotificationType, NotificationDestination> = when (eventType.uppercase()) {
         "ATTENDANCE_RECORDED" -> NotificationType.ATTENDANCE to NotificationDestination.ATTENDANCE
         "HOMEWORK_CREATED" -> NotificationType.NEW_HOMEWORK to NotificationDestination.HOMEWORK
+        "HOMEWORK_REVIEWED" -> NotificationType.NEW_HOMEWORK to NotificationDestination.HOMEWORK
         "EXAM_CREATED" -> NotificationType.EXAM to NotificationDestination.EXAMS
         "EXAM_RESULT_PUBLISHED", "RECITATION_RECORDED", "MONTHLY_REPORT_PUBLISHED" ->
             NotificationType.RESULT to NotificationDestination.EXAMS
