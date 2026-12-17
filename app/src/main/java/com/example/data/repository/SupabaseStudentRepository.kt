@@ -276,6 +276,49 @@ class SupabaseStudentRepository(
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الواجبات") }
     }
 
+    override suspend fun getStudentHomeworkSubmissions(): ScreenUiState<List<StudentHomeworkSubmission>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            val snapshot = cachedRemoteSnapshot(
+                role = "STUDENT",
+                cacheKey = "student_homework_submissions:$boundStudentId",
+                maxAgeMillis = 60_000L,
+            ) {
+                client.postgrest.rpc("get_student_homework_submissions")
+                    .decodeList<StudentHomeworkSubmissionDto>()
+            }
+            if (snapshot.value.isEmpty()) {
+                return ScreenUiState.Empty(
+                    "لا توجد تسليمات بعد",
+                    "ستظهر حالة التسليم ودرجة المدرس وملاحظات التصحيح هنا.",
+                )
+            }
+            snapshot.toOfflineAwareSuccess(
+                snapshot.value.map { dto ->
+                    StudentHomeworkSubmission(
+                        id = dto.id,
+                        homeworkId = dto.homeworkId,
+                        teacherId = dto.teacherId,
+                        teacherName = dto.teacherName,
+                        fileName = dto.fileName,
+                        storageBucket = dto.storageBucket,
+                        storagePath = dto.storagePath,
+                        mimeType = dto.mimeType,
+                        byteSize = dto.byteSize,
+                        note = dto.note,
+                        status = dto.status,
+                        score = dto.score,
+                        maxScore = dto.maxScore,
+                        feedback = dto.feedback,
+                        submittedAt = dto.submittedAt,
+                        reviewedAt = dto.reviewedAt,
+                    )
+                },
+                "تسليمات الواجبات وتصحيح المدرسين",
+            )
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل حالة تسليمات الواجبات") }
+    }
+
     override suspend fun getExamResults(): ScreenUiState<List<ExamResult>> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
