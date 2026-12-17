@@ -425,10 +425,18 @@ class SupabaseStudentRepository(
                 role = "STUDENT",
                 cacheKey = "student_schedule:$boundStudentId",
             ) {
-                client.postgrest.rpc("get_student_schedule").decodeList<ScheduleDto>()
+                val recurring = client.postgrest.rpc("get_student_schedule").decodeList<ScheduleDto>()
+                val dated = client.postgrest.rpc("get_student_lesson_sessions")
+                    .decodeList<StudentLessonSessionDto>()
+                StudentScheduleSnapshotDto(recurring = recurring, dated = dated)
             }
-            if (snapshot.value.isEmpty()) return ScreenUiState.Empty("الجدول الأسبوعي فارغ", "ستظهر حصصك المجدولة هنا.")
-            snapshot.toOfflineAwareSuccess(snapshot.value.map(MadarDtoMappers::mapSchedule), "جدول حصصك")
+            val sessions = snapshot.value.recurring.map(MadarDtoMappers::mapSchedule) +
+                snapshot.value.dated.map(MadarDtoMappers::mapLessonSession)
+            if (sessions.isEmpty()) return ScreenUiState.Empty("الجدول الأسبوعي فارغ", "ستظهر حصصك الأسبوعية والحصص الفعلية هنا.")
+            snapshot.toOfflineAwareSuccess(
+                sessions.sortedWith(compareBy<ScheduleSession> { it.sessionDate ?: "9999-99-99" }.thenBy { it.startTime }),
+                "جدول الحصص الأسبوعي والمواعيد الفعلية",
+            )
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الجدول") }
     }
 
