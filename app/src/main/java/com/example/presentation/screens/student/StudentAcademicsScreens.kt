@@ -1043,6 +1043,8 @@ fun StudentReportsScreen(
 ) {
     BackHandler(onBack = onBack)
     val ext = MadarThemeTokens.colors
+    val context = LocalContext.current
+    val studentName = (uiState.profile as? ScreenUiState.Success)?.data?.fullName ?: "الطالب"
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -1056,13 +1058,15 @@ fun StudentReportsScreen(
         modifier = Modifier.testTag("student_reports_screen"),
     ) { padding ->
         MadarScreenStateView(
-            state = uiState.reports,
+            state = if (uiState.reports is ScreenUiState.Empty) ScreenUiState.Success(emptyList()) else uiState.reports,
             onRetry = onRetry,
             modifier = Modifier.fillMaxSize().padding(padding),
         ) { reports ->
             val examsList = (uiState.exams as? ScreenUiState.Success)?.data.orEmpty()
             val gradedCount = examsList.count { it.status == ExamStatus.GRADED }
             val homeworkList = (uiState.homework as? ScreenUiState.Success)?.data.orEmpty()
+            val submissionList = (uiState.homeworkSubmissions as? ScreenUiState.Success)?.data.orEmpty()
+            val attendanceList = (uiState.attendance as? ScreenUiState.Success)?.data.orEmpty()
             val completedHw = homeworkList.count { it.status == HomeworkStatus.COMPLETED }
             val totalHw = homeworkList.size
 
@@ -1084,6 +1088,22 @@ fun StudentReportsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        androidx.compose.material3.Button(
+                            onClick = {
+                                com.example.core.util.StudentProgressPdfExporter.share(
+                                    context = context,
+                                    studentName = studentName,
+                                    homework = homeworkList,
+                                    submissions = submissionList,
+                                    exams = examsList,
+                                    attendance = attendanceList,
+                                    reports = reports,
+                                )
+                            },
+                            modifier = Modifier.testTag("student_reports_export_pdf"),
+                        ) {
+                            Text("تصدير تقرير PDF")
+                        }
                     }
                 }
                 item(key = "st_reports_academic_overview") {
