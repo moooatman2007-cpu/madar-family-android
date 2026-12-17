@@ -88,21 +88,6 @@ class ParentSessionViewModel(
     initialPreviewStudentId: String = "child_ahmed",
 ) : ViewModel() {
 
-    init {
-        if (!initialPreviewMode && authContract is SupabaseAuthRepository) {
-            restoreSessionIfAvailable()
-            viewModelScope.launch {
-                var lastImportVersion = SupabaseClientProvider.authSessionImportVersion.value
-                SupabaseClientProvider.authSessionImportVersion.collect { version ->
-                    if (version != lastImportVersion) {
-                        lastImportVersion = version
-                        restoreSessionIfAvailable()
-                    }
-                }
-            }
-        }
-    }
-
     fun restoreSessionIfAvailable() {
         val repo = authContract as? SupabaseAuthRepository ?: return
         viewModelScope.launch {
@@ -190,6 +175,21 @@ class ParentSessionViewModel(
 
     private val _authState = MutableStateFlow(AuthUiState())
     val authState: StateFlow<AuthUiState> = _authState.asStateFlow()
+
+    init {
+        if (!initialPreviewMode && authContract is SupabaseAuthRepository) {
+            restoreSessionIfAvailable()
+            viewModelScope.launch {
+                var lastImportVersion = SupabaseClientProvider.authSessionImportVersion.value
+                SupabaseClientProvider.authSessionImportVersion.collect { version ->
+                    if (version != lastImportVersion) {
+                        lastImportVersion = version
+                        restoreSessionIfAvailable()
+                    }
+                }
+            }
+        }
+    }
 
     fun enterPreviewMode() {
         if (!BuildConfig.DEBUG) return
