@@ -786,6 +786,7 @@ fun StudentScheduleScreen(
     onOpenTeacherDetails: (String) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPlanner: () -> Unit = {},
 ) {
     val ext = MadarThemeTokens.colors
     val teachers = (uiState.teachers as? ScreenUiState.Success)?.data.orEmpty()
@@ -824,6 +825,16 @@ fun StudentScheduleScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                item(key = "st_sch_personal_planner") {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = onOpenPlanner,
+                        modifier = Modifier.fillMaxWidth().testTag("student_schedule_open_planner"),
+                    ) {
+                        Icon(Icons.Rounded.EventNote, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("افتح خطة مذاكرتك وتذكيراتك")
+                    }
+                }
                 item(key = "st_sch_mode") {
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         SegmentedButton(
