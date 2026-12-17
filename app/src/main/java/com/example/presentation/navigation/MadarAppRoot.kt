@@ -111,6 +111,7 @@ import com.example.presentation.screens.student.StudentAttendanceScreen
 import com.example.presentation.screens.student.StudentExamsScreen
 import com.example.presentation.screens.student.StudentReportsScreen
 import com.example.presentation.screens.student.StudentHomeScreen
+import com.example.presentation.screens.student.StudentStudyHubScreen
 import com.example.presentation.screens.student.StudentHomeworkScreen
 import com.example.presentation.screens.student.StudentJoinTeacherScreen
 import com.example.presentation.screens.student.StudentMessageThreadScreen
@@ -150,6 +151,7 @@ private val parentRoutesSet = setOf(
 
 private val studentRoutesSet = setOf(
     MadarRoutes.STUDENT_HOME,
+    MadarRoutes.STUDENT_STUDY,
     MadarRoutes.STUDENT_TEACHERS,
     MadarRoutes.STUDENT_SCHEDULE,
     MadarRoutes.STUDENT_NOTIFICATIONS,
@@ -420,8 +422,21 @@ fun MadarAppRoot(
             (activeParentTab != null || currentRoute == MadarRoutes.NOTIFICATIONS)
 
         val activeStudentTab = if (sessionState.activeRole == AccountRole.STUDENT) {
-            StudentBottomTab.entries.firstOrNull { it.route == currentRoute }
-                ?: if (currentRoute == null) StudentBottomTab.HOME else null
+            when (currentRoute) {
+                MadarRoutes.STUDENT_NOTIFICATIONS,
+                MadarRoutes.STUDENT_TEACHERS,
+                MadarRoutes.STUDENT_ANNOUNCEMENTS,
+                MadarRoutes.STUDENT_TEACHER_DETAILS,
+                MadarRoutes.STUDENT_MESSAGE_THREAD -> StudentBottomTab.MESSAGES
+                MadarRoutes.STUDENT_HOMEWORK,
+                MadarRoutes.STUDENT_EXAMS,
+                MadarRoutes.STUDENT_ATTENDANCE,
+                MadarRoutes.STUDENT_REPORTS,
+                MadarRoutes.STUDENT_STUDY -> StudentBottomTab.STUDY
+                MadarRoutes.STUDENT_PLANNER -> StudentBottomTab.SCHEDULE
+                else -> StudentBottomTab.entries.firstOrNull { it.route == currentRoute }
+                    ?: if (currentRoute == null) StudentBottomTab.HOME else null
+            }
         } else null
 
         val showPrimaryNav = showParentPrimaryNav || activeStudentTab != null
@@ -1284,8 +1299,8 @@ fun MadarAppRoot(
                             StudentHomeScreen(
                                 uiState = studentUiState,
                                 isPreviewMode = sessionState.isPreviewMode,
-                                onOpenNotifications = { navigateToRouteTab(navController, StudentBottomTab.NOTIFICATIONS.route) },
-                                onOpenTeachers = { navigateToRouteTab(navController, StudentBottomTab.TEACHERS.route) },
+                                onOpenNotifications = { navController.navigate(MadarRoutes.STUDENT_NOTIFICATIONS) },
+                                onOpenTeachers = { navController.navigate(MadarRoutes.STUDENT_TEACHERS) },
                                 onOpenTeacherDetails = { tid -> navController.navigate(MadarRoutes.studentTeacherDetails(tid)) },
                                 onOpenSchedule = { navigateToRouteTab(navController, StudentBottomTab.SCHEDULE.route) },
                                 onOpenHomework = { navController.navigate(MadarRoutes.STUDENT_HOMEWORK) },
@@ -1298,6 +1313,24 @@ fun MadarAppRoot(
                                 onOpenAttendanceCodes = { navigateToRouteTab(navController, StudentBottomTab.ACCOUNT.route) },
                                 onOpenPlanner = { navController.navigate(MadarRoutes.STUDENT_PLANNER) },
                                 onRetry = { studentDataViewModel.refresh() },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.STUDENT_STUDY,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/study" }),
+                        ) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentStudyHubScreen(
+                                onOpenHomework = { navController.navigate(MadarRoutes.STUDENT_HOMEWORK) },
+                                onOpenExams = { navController.navigate(MadarRoutes.STUDENT_EXAMS) },
+                                onOpenAttendance = { navController.navigate(MadarRoutes.STUDENT_ATTENDANCE) },
+                                onOpenReports = { navController.navigate(MadarRoutes.STUDENT_REPORTS) },
+                                onOpenTeachers = { navController.navigate(MadarRoutes.STUDENT_TEACHERS) },
+                                onOpenPlanner = { navController.navigate(MadarRoutes.STUDENT_PLANNER) },
                             )
                         }
 
@@ -1536,6 +1569,8 @@ fun MadarAppRoot(
                                 onOpenThread = { navController.navigate(MadarRoutes.studentMessageThread(it)) },
                                 onRetry = { studentDataViewModel.refreshMessageThreads() },
                                 onBack = { navController.popBackStack() },
+                                onOpenTeachers = { navController.navigate(MadarRoutes.STUDENT_TEACHERS) },
+                                onOpenAnnouncements = { navController.navigate(MadarRoutes.STUDENT_ANNOUNCEMENTS) },
                             )
                         }
 
