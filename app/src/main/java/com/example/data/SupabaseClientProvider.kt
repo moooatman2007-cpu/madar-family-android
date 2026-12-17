@@ -225,6 +225,12 @@ object SupabaseClientProvider {
         }
     }
 
+    /**
+     * Returns an already-created client without triggering Supabase/Auth initialization.
+     * Safe for optional diagnostics and JVM tests that must not initialize Android lifecycle APIs.
+     */
+    fun cachedClientOrNull(): SupabaseClient? = cachedClient
+
     val client: SupabaseClient
         get() = clientOrNull()
             ?: throw IllegalStateException("Supabase configuration is missing or invalid.")

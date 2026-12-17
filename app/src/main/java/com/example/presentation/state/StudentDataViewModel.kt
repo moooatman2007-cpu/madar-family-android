@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.config.MadarCodeConfig
 import com.example.core.util.MadarChatTimeFormatter
 import com.example.data.MadarChatRealtimeObserver
+import com.example.data.MadarOfflineCache
+import com.example.data.OfflineSyncStatus
 import com.example.data.SupabaseClientProvider
 import com.example.data.repository.SupabaseStudentRepository
 import com.example.domain.model.*
@@ -45,6 +47,7 @@ data class StudentDashboardUiState(
     val announcements: ScreenUiState<List<AnnouncementItem>> = ScreenUiState.Loading,
     val notifications: ScreenUiState<List<NotificationItem>> = ScreenUiState.Loading,
     val messageThreads: ScreenUiState<List<MessageThread>> = ScreenUiState.Loading,
+    val offlineSyncStatus: OfflineSyncStatus? = null,
     // Filters (strictly scoped to student's own teachers/categories — never sibling filters)
     val homeworkCategory: HomeworkStatus = HomeworkStatus.ALL,
     val homeworkTeacherFilterId: String? = null,
@@ -190,6 +193,7 @@ class StudentDataViewModel(
             }
 
             if (requestGeneration != loadGeneration) return@launch
+            val offlineSyncStatus = runCatching { MadarOfflineCache.getSyncStatus("STUDENT") }.getOrNull()
             val teacherList = (details.teachers as? ScreenUiState.Success)?.data.orEmpty()
 
             _uiState.update { prev ->
@@ -212,6 +216,7 @@ class StudentDataViewModel(
                     announcements = applySim(details.announcements, simulation),
                     notifications = applySim(details.notifications, simulation),
                     messageThreads = applySim(details.threads, simulation),
+                    offlineSyncStatus = offlineSyncStatus,
                     notificationSettings = prev.notificationSettings.copy(
                         perTeacherEnabled = teacherList.associate {
                             it.id to (prev.notificationSettings.perTeacherEnabled[it.id] ?: true)

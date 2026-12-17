@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -26,12 +28,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.PaymentReceipt
+import com.example.core.util.PaymentReceiptPdfExporter
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatWriter
@@ -117,6 +121,7 @@ fun PaymentReceiptCard(
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     MadarCard(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(20.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -162,6 +167,20 @@ fun PaymentReceiptCard(
         if (!receipt.note.isNullOrBlank()) {
             Spacer(Modifier.height(4.dp))
             Text(receipt.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TextButton(onClick = { PaymentReceiptPdfExporter.share(context, receipt) }) {
+                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(17.dp))
+                Text("مشاركة PDF")
+            }
+            TextButton(onClick = { PaymentReceiptPdfExporter.saveToDownloads(context, receipt) }) {
+                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(17.dp))
+                Text("حفظ PDF")
+            }
         }
     }
 }
