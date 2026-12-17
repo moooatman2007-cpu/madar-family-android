@@ -498,8 +498,8 @@ class StudentDataViewModel(
     }
 
     /** Refreshes a thread already authorized for this verified student account. */
-    private fun removeStudentThreadAfterConsentRevocation(threadId: String) {
-        val notice = "لم يعد مسموحًا لهذا الحساب بمشاركة هذه المحادثة. اطلب من ولي الأمر إعادة تفعيل المشاركة إذا كان ذلك مقصودًا."
+    private fun removeUnavailableStudentThread(threadId: String) {
+        val notice = "المحادثة لم تعد متاحة لهذا الحساب. تحقق من أن ارتباطك بالمدرس ما زال نشطًا أو تواصل مع المدرس."
         _uiState.update { current ->
             val existing = (current.messageThreads as? ScreenUiState.Success)?.data.orEmpty()
             if (existing.none { it.id == threadId }) return@update current
@@ -682,7 +682,7 @@ class StudentDataViewModel(
             _uiState.update {
                 it.copy(
                     selectedMessageAttachment = null,
-                    messagingBlockedNotice = "قناة التواصل جاهزة، لكن قراءة الرسائل وإرسالها تتطلب موافقة ولي الأمر من حسابه.",
+                    messagingBlockedNotice = "المحادثة موقوفة حاليًا لأسباب تتعلق بالسلامة أو لأن ارتباطك بالمدرس لم يعد نشطًا.",
                 )
             }
             return
@@ -757,7 +757,7 @@ class StudentDataViewModel(
                         updateMessageThread(threadId) { thread ->
                             thread.copy(messages = thread.messages.filterNot { it.id == localId })
                         }
-                        // Confirm the student's consent only after a rejected send; never query on success.
+                        // Re-check the server-side student link and safety status only after a rejected send.
                         val accessCheck = repo.getMessageThread(threadId)
                         if (accessCheck.isSuccess && accessCheck.getOrNull() == null) {
                             removeStudentThreadAfterConsentRevocation(threadId)
