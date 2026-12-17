@@ -37,7 +37,8 @@ BEGIN
             NEW.organization_id,
             false
         )
-        ON CONFLICT (family_student_id, teacher_student_id) DO NOTHING;
+        ON CONFLICT ON CONSTRAINT family_message_threads_family_student_id_teacher_student_id_key
+    DO NOTHING;
     END IF;
 
     RETURN NEW;
@@ -86,7 +87,8 @@ JOIN public.students s
  AND s.teacher_id = stl.teacher_id
  AND s.deleted_at IS NULL
 WHERE stl.status = 'active'
-ON CONFLICT (family_student_id, teacher_student_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT family_message_threads_family_student_id_teacher_student_id_key
+    DO NOTHING;
 
 -- Student-facing contact directory. It returns only the verified student's
 -- own active teacher links, including empty/pending threads, and no messages.
@@ -134,7 +136,8 @@ BEGIN
      AND s.deleted_at IS NULL
     WHERE stl.family_student_id = v_fs_id
       AND stl.status = 'active'
-    ON CONFLICT (family_student_id, teacher_student_id) DO NOTHING;
+    ON CONFLICT ON CONSTRAINT family_message_threads_family_student_id_teacher_student_id_key
+    DO NOTHING;
 
     RETURN QUERY
     SELECT
