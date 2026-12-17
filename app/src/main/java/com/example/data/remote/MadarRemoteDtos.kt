@@ -265,6 +265,32 @@ data class ScheduleDto(
 )
 
 @Serializable
+data class StudentLessonSessionDto(
+    @SerialName("source_id") val sourceId: String,
+    @SerialName("family_student_id") val familyStudentId: String,
+    @SerialName("teacher_student_id") val teacherStudentId: String,
+    @SerialName("teacher_id") val teacherId: String,
+    @SerialName("organization_id") val organizationId: String? = null,
+    @SerialName("group_id") val groupId: String,
+    @SerialName("teacher_name") val teacherName: String,
+    @SerialName("subject_name") val subjectName: String,
+    @SerialName("group_name") val groupName: String,
+    @SerialName("session_date") val sessionDate: String,
+    @SerialName("start_time") val startTime: String,
+    @SerialName("end_time") val endTime: String,
+    val location: String? = null,
+    @SerialName("session_type") val sessionType: String,
+    @SerialName("session_status") val sessionStatus: String,
+    @SerialName("session_notes") val sessionNotes: String? = null,
+)
+
+@Serializable
+data class StudentScheduleSnapshotDto(
+    val recurring: List<ScheduleDto> = emptyList(),
+    val dated: List<StudentLessonSessionDto> = emptyList(),
+)
+
+@Serializable
 data class StudentLearningMaterialDto(
     @SerialName("source_id") val sourceId: String,
     @SerialName("source_type") val sourceType: String,
