@@ -699,6 +699,14 @@ fun StudentMessagingListScreen(
     val ext = MadarThemeTokens.colors
     var search by remember { mutableStateOf("") }
 
+    LaunchedEffect(Unit) {
+        onRetry()
+        while (true) {
+            delay(30_000)
+            onRetry()
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
