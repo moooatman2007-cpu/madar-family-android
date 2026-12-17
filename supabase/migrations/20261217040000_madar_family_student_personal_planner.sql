@@ -47,7 +47,7 @@ RETURNS TABLE (
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = ''
 AS $$
 DECLARE
     v_uid uuid := auth.uid();
@@ -91,7 +91,7 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = ''
 AS $$
 DECLARE
     v_uid uuid := auth.uid();
@@ -175,7 +175,7 @@ CREATE OR REPLACE FUNCTION public.set_student_personal_item_completed(
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = ''
 AS $$
 DECLARE
     v_uid uuid := auth.uid();
@@ -203,7 +203,7 @@ CREATE OR REPLACE FUNCTION public.delete_student_personal_item(p_item_id uuid)
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = ''
 AS $$
 DECLARE
     v_uid uuid := auth.uid();
