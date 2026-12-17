@@ -38,6 +38,8 @@ object MadarRoutes {
     const val STUDENT_HOME = "student_home"
     const val STUDENT_STUDY = "student_study"
     const val STUDENT_MATERIALS = "student_materials"
+    const val STUDENT_WEEKLY_GOALS = "student_weekly_goals"
+    const val STUDENT_FLASHCARD_PRACTICE = "student_flashcard_practice"
     const val STUDENT_TEACHERS = "student_teachers"
     const val STUDENT_SCHEDULE = "student_schedule"
     const val STUDENT_PLANNER = "student_planner"
