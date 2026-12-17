@@ -274,6 +274,8 @@ data class UpcomingScheduleItem(
     val timeLabel: String,
     val isExam: Boolean,
     val accentIndex: Int,
+    val sessionDate: String? = null,
+    val sessionStatus: String? = null,
 )
 
 data class AttendanceRecord(
