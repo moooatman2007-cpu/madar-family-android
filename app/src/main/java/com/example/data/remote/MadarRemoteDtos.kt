@@ -89,6 +89,27 @@ data class AttendanceDto(
 )
 
 @Serializable
+data class StudentHomeworkSubmissionDto(
+    val id: String,
+    @SerialName("homework_id") val homeworkId: String,
+    @SerialName("family_student_id") val familyStudentId: String,
+    @SerialName("teacher_id") val teacherId: String,
+    @SerialName("teacher_name") val teacherName: String,
+    @SerialName("file_name") val fileName: String,
+    @SerialName("storage_bucket") val storageBucket: String,
+    @SerialName("storage_path") val storagePath: String,
+    @SerialName("mime_type") val mimeType: String,
+    @SerialName("byte_size") val byteSize: Int,
+    val note: String? = null,
+    val status: String,
+    val score: Double? = null,
+    @SerialName("max_score") val maxScore: Double? = null,
+    val feedback: String? = null,
+    @SerialName("submitted_at") val submittedAt: String,
+    @SerialName("reviewed_at") val reviewedAt: String? = null,
+)
+
+@Serializable
 data class HomeworkDto(
     @SerialName("source_id") val sourceId: String,
     @SerialName("family_student_id") val familyStudentId: String,
