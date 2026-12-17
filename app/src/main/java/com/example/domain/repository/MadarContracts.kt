@@ -82,6 +82,18 @@ interface StudentDataRepository {
     suspend fun getPaymentReceipts(): ScreenUiState<List<PaymentReceipt>> =
         ScreenUiState.Empty("لا توجد إيصالات", "ستظهر إيصالات الدفعات الخاصة بحسابك هنا.")
     suspend fun getMessageThreads(): ScreenUiState<List<MessageThread>>
+    suspend fun getStudentPersonalItems(): ScreenUiState<List<StudentPersonalItem>> =
+        ScreenUiState.Empty("جدولك الشخصي فاضي", "أضف ملاحظة أو مهمة أو تذكيرًا لتنظيم يومك.")
+
+    suspend fun saveStudentPersonalItem(item: StudentPersonalItem): Result<StudentPersonalItem> =
+        Result.failure(IllegalStateException("حفظ الجدول الشخصي غير متاح في هذا الوضع."))
+
+    suspend fun setStudentPersonalItemCompleted(itemId: String, completed: Boolean): Result<Unit> =
+        Result.failure(IllegalStateException("تحديث المهمة غير متاح في هذا الوضع."))
+
+    suspend fun deleteStudentPersonalItem(itemId: String): Result<Unit> =
+        Result.failure(IllegalStateException("حذف العنصر غير متاح في هذا الوضع."))
+
     suspend fun evaluateTeacherJoinCode(code: String): LinkCodePreviewResult
 }
 
