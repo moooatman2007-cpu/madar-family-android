@@ -552,12 +552,16 @@ class SupabaseStudentRepository(
                 val cached = getMessageThreads()
                 (cached as? ScreenUiState.Success)?.data?.firstOrNull { it.id == threadId }
             }
-            loadedThread?.let {
-                appendPendingOfflineChatMessages(
-                    thread = it,
-                    role = "STUDENT",
-                    accountId = client.auth.currentUserOrNull()?.id,
-                )
+            loadedThread?.let { thread ->
+                if (!thread.allowStudentParticipation) {
+                    thread.copy(messages = emptyList())
+                } else {
+                    appendPendingOfflineChatMessages(
+                        thread = thread,
+                        role = "STUDENT",
+                        accountId = client.auth.currentUserOrNull()?.id,
+                    )
+                }
             }
         }
     }
