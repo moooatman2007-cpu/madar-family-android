@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit
 object StudentPlannerReminderScheduler {
     private const val UNIQUE_PREFIX = "madar-student-planner:"
     private const val STUDENT_TAG_PREFIX = "madar-student-planner-student:"
+    private const val ALL_REMINDERS_TAG = "madar-student-planner-reminder"
 
     fun schedule(context: Context, studentId: String, item: StudentPersonalItem) {
         if (studentId.isBlank() || item.id.isBlank()) return
@@ -64,6 +65,7 @@ object StudentPlannerReminderScheduler {
                 ),
             )
             .addTag(STUDENT_TAG_PREFIX + studentId)
+            .addTag(ALL_REMINDERS_TAG)
             .build()
 
         WorkManager.getInstance(context).enqueueUniqueWork(
@@ -81,6 +83,10 @@ object StudentPlannerReminderScheduler {
     fun cancelStudent(context: Context, studentId: String) {
         if (studentId.isBlank()) return
         WorkManager.getInstance(context).cancelAllWorkByTag(STUDENT_TAG_PREFIX + studentId)
+    }
+
+    fun cancelAll(context: Context) {
+        WorkManager.getInstance(context).cancelAllWorkByTag(ALL_REMINDERS_TAG)
     }
 
     private fun uniqueName(studentId: String, itemId: String) = "$UNIQUE_PREFIX$studentId:$itemId"
