@@ -24,6 +24,14 @@ internal object MadarOfflineOutbox {
         body: String? = null,
         homeworkId: String? = null,
         attachment: MessageAttachment? = null,
+        personalItemId: String? = null,
+        personalItemType: String? = null,
+        personalItemTitle: String? = null,
+        personalItemDetails: String? = null,
+        personalItemSubjectName: String? = null,
+        personalItemDueAt: String? = null,
+        personalItemRemindAt: String? = null,
+        personalItemCompleted: Boolean? = null,
     ): String {
         require(runCatching { UUID.fromString(id) }.isSuccess) { "Invalid offline mutation id." }
         require(role == "PARENT" || role == "STUDENT") { "Unsupported offline account role." }
@@ -32,6 +40,9 @@ internal object MadarOfflineOutbox {
                 OP_MARK_NOTIFICATION_READ,
                 OP_SEND_FAMILY_MESSAGE,
                 OP_SUBMIT_STUDENT_HOMEWORK,
+                OP_SAVE_STUDENT_PERSONAL_ITEM,
+                OP_SET_STUDENT_PERSONAL_ITEM_COMPLETED,
+                OP_DELETE_STUDENT_PERSONAL_ITEM,
             ),
         ) { "Unsupported offline operation." }
 
@@ -48,6 +59,20 @@ internal object MadarOfflineOutbox {
                 require(role == "STUDENT" && !boundStudentId.isNullOrBlank())
                 require(!homeworkId.isNullOrBlank() && attachment?.isAllowedForHomework() == true)
             }
+            OP_SAVE_STUDENT_PERSONAL_ITEM -> {
+                require(role == "STUDENT" && !boundStudentId.isNullOrBlank())
+                require(isUuid(personalItemId) && !personalItemType.isNullOrBlank())
+                require(!personalItemTitle.isNullOrBlank() && personalItemTitle.length <= 160)
+                require(personalItemType in setOf("NOTE", "TASK", "REMINDER", "FLASHCARD"))
+                require(personalItemDetails == null || personalItemDetails.length <= 4000)
+                require(personalItemSubjectName == null || personalItemSubjectName.length <= 100)
+                require(personalItemRemindAt == null || personalItemDueAt != null)
+            }
+            OP_SET_STUDENT_PERSONAL_ITEM_COMPLETED,
+            OP_DELETE_STUDENT_PERSONAL_ITEM -> {
+                require(role == "STUDENT" && !boundStudentId.isNullOrBlank())
+                require(isUuid(personalItemId))
+            }
         }
 
         val accountId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
@@ -63,6 +88,14 @@ internal object MadarOfflineOutbox {
             threadId = threadId,
             body = body?.trim(),
             homeworkId = homeworkId,
+            personalItemId = personalItemId,
+            personalItemType = personalItemType,
+            personalItemTitle = personalItemTitle?.trim(),
+            personalItemDetails = personalItemDetails?.trim()?.takeIf { it.isNotEmpty() },
+            personalItemSubjectName = personalItemSubjectName?.trim()?.takeIf { it.isNotEmpty() },
+            personalItemDueAt = personalItemDueAt,
+            personalItemRemindAt = personalItemRemindAt,
+            personalItemCompleted = personalItemCompleted,
             fileName = attachment?.fileName,
             mimeType = attachment?.mimeType,
             fileContentBase64 = attachment?.let {
@@ -76,4 +109,10 @@ internal object MadarOfflineOutbox {
     const val OP_MARK_NOTIFICATION_READ = "MARK_NOTIFICATION_READ"
     const val OP_SEND_FAMILY_MESSAGE = "SEND_FAMILY_MESSAGE"
     const val OP_SUBMIT_STUDENT_HOMEWORK = "SUBMIT_STUDENT_HOMEWORK"
+    const val OP_SAVE_STUDENT_PERSONAL_ITEM = "SAVE_STUDENT_PERSONAL_ITEM"
+    const val OP_SET_STUDENT_PERSONAL_ITEM_COMPLETED = "SET_STUDENT_PERSONAL_ITEM_COMPLETED"
+    const val OP_DELETE_STUDENT_PERSONAL_ITEM = "DELETE_STUDENT_PERSONAL_ITEM"
+
+    private fun isUuid(value: String?): Boolean =
+        !value.isNullOrBlank() && runCatching { UUID.fromString(value) }.isSuccess
 }
