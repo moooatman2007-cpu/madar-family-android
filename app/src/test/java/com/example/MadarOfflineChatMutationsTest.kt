@@ -4,6 +4,7 @@ import com.example.data.repository.StudentChatGroupMessageDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 
 class MadarOfflineChatMutationsTest {
 
@@ -15,7 +16,8 @@ class MadarOfflineChatMutationsTest {
                 accountId = "student-account",
                 role = "STUDENT",
                 operationType = MadarOfflineOutbox.OP_SEND_STUDENT_CHAT_GROUP_MESSAGE,
-                createdAtMillis = 1_700_000_000_100L,
+                // Keep the offline message later than the server fixture below.
+                createdAtMillis = Instant.parse("2026-12-18T10:00:10Z").toEpochMilli(),
                 boundStudentId = "student-1",
                 chatGroupId = "00000000-0000-0000-0000-000000000402",
                 body = "وصلت الرسالة دون إنترنت",
