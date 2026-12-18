@@ -3,10 +3,12 @@ package com.example.core.components
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -29,6 +31,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -39,7 +42,10 @@ import com.example.core.util.PaymentReceiptPdfExporter
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatWriter
+import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+
+private const val STUDENT_QR_BITMAP_SIZE_PX = 600
 
 @Composable
 fun StudentBarcodeCard(
@@ -73,18 +79,32 @@ fun StudentBarcodeCard(
                 )
             }
             Text(
-                text = "باركود الحضور",
+                text = "رمز QR للطالب",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
         }
         Spacer(Modifier.height(12.dp))
         qrBitmap?.let { bitmap ->
-            Surface(color = androidx.compose.ui.graphics.Color.White, shape = RoundedCornerShape(18.dp)) {
+            // Match Madar Android's StudentQrDialog: 240dp white frame with 12dp inner padding.
+            Surface(
+                color = androidx.compose.ui.graphics.Color.White,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .size(240.dp)
+                    .border(
+                        1.5.dp,
+                        MaterialTheme.colorScheme.outlineVariant,
+                        RoundedCornerShape(16.dp),
+                    ),
+            ) {
                 Image(
                     bitmap = bitmap,
-                    contentDescription = "باركود حضور $studentName لدى $teacherName",
-                    modifier = Modifier.padding(10.dp).size(184.dp),
+                    contentDescription = "رمز QR $studentName لدى $teacherName",
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp)
+                        .testTag("student_family_qr_image"),
                 )
             }
         } ?: Text(
@@ -93,16 +113,22 @@ fun StudentBarcodeCard(
             style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(10.dp))
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
+        ) {
+            Text(
+                text = "كود الطالب: $studentCode",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
         Text(
-            text = studentCode,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Text(
-            text = "اعرض هذا الرمز على المدرس لمسح الحضور. لكل مدرس رمز مستقل.",
+            text = "اعرض الرمز على المعلم نفسه عند تسجيل الحضور؛ لكل معلم رمز مرتبط بملفك لديه.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -195,21 +221,34 @@ private fun String.toPaymentMethodLabel(): String = when (lowercase()) {
     else -> "أخرى"
 }
 
-/** QR generation is entirely local; it works without network access or Google Play Services. */
-private fun createStudentQrBitmap(content: String): ImageBitmap? {
+/**
+ * Family must use the exact same QR contract as Madar Android's StudentQrDialog:
+ * QR_CODE, 600x600, UTF-8, error correction H, and margin 1.
+ *
+ * The input is the linked teacher's existing students.student_code; never generate or
+ * substitute a family UUID or a Family-specific code because the teacher scanner resolves
+ * this teacher-scoped student code.
+ */
+internal fun createStudentQrBitMatrix(content: String): BitMatrix? {
     if (content.isBlank()) return null
     return runCatching {
-        val matrix = MultiFormatWriter().encode(
+        MultiFormatWriter().encode(
             content.trim(),
             BarcodeFormat.QR_CODE,
-            512,
-            512,
+            STUDENT_QR_BITMAP_SIZE_PX,
+            STUDENT_QR_BITMAP_SIZE_PX,
             mapOf(
                 EncodeHintType.CHARACTER_SET to "UTF-8",
                 EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.H,
                 EncodeHintType.MARGIN to 1,
             ),
         )
+    }.getOrNull()
+}
+
+private fun createStudentQrBitmap(content: String): ImageBitmap? {
+    val matrix = createStudentQrBitMatrix(content) ?: return null
+    return runCatching {
         val pixels = IntArray(matrix.width * matrix.height)
         for (y in 0 until matrix.height) {
             for (x in 0 until matrix.width) {
