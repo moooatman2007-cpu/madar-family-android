@@ -349,20 +349,23 @@ fun OtpInput(
         }
     }
 
-    // Resend cooldown timer
+    // Resend cooldown timer. The remaining seconds are the single source of truth:
+    // deriving visibility from this value prevents the timer/button state from drifting
+    // apart when a resend starts a new countdown during recomposition.
     var timerCycle by rememberSaveable { mutableIntStateOf(0) }
     var secondsRemaining by rememberSaveable(showResend, resendCooldownSeconds) {
         mutableIntStateOf(if (showResend) resendCooldownSeconds.coerceAtLeast(0) else 0)
     }
-    var isTimerActive by rememberSaveable(showResend) { mutableStateOf(showResend && resendCooldownSeconds > 0) }
     LaunchedEffect(showResend, timerCycle, resendCooldownSeconds) {
-        if (showResend && isTimerActive && resendCooldownSeconds > 0) {
-            secondsRemaining = resendCooldownSeconds
+        val cooldown = resendCooldownSeconds.coerceAtLeast(0)
+        if (!showResend || cooldown == 0) {
+            secondsRemaining = 0
+        } else {
+            secondsRemaining = cooldown
             while (secondsRemaining > 0) {
                 delay(1000L)
                 secondsRemaining--
             }
-            isTimerActive = false
         }
     }
 
@@ -749,7 +752,7 @@ fun OtpInput(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                if (isTimerActive && secondsRemaining > 0) {
+                if (secondsRemaining > 0) {
                     val minutes = secondsRemaining / 60
                     val secs = secondsRemaining % 60
                     val formattedTime = String.format(Locale.US, "%d:%02d", minutes, secs)
@@ -765,7 +768,6 @@ fun OtpInput(
                         enabled = !isLoading && enabled,
                         onClick = {
                             secondsRemaining = resendCooldownSeconds.coerceAtLeast(0)
-                            isTimerActive = resendCooldownSeconds > 0
                             timerCycle++
                             onResendClick()
                         },
