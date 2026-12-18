@@ -21,6 +21,8 @@ object MadarNotificationDeepLinks {
 
         val path = when (role) {
             "PARENT" -> when (destination) {
+                // Group chat is a student-only destination; do not silently route parent pushes.
+                "CHAT_GROUP" -> return null
                 "ATTENDANCE" -> if (studentId.isUuid()) "/attendance/$studentId" else "/notifications"
                 "HOMEWORK" -> "/homework"
                 "EXAMS" -> if (studentId.isUuid()) "/exams/$studentId" else "/notifications"
