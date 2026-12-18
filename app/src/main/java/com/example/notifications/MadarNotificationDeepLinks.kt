@@ -17,6 +17,7 @@ object MadarNotificationDeepLinks {
         val studentId = data["family_student_id"]
         val teacherId = data["teacher_id"]
         val threadId = data["thread_id"]
+        val groupId = data["group_id"]
 
         val path = when (role) {
             "PARENT" -> when (destination) {
@@ -37,6 +38,7 @@ object MadarNotificationDeepLinks {
                 "HOMEWORK" -> "/homework"
                 "EXAMS" -> "/exams"
                 "ANNOUNCEMENTS" -> "/announcements"
+                "CHAT_GROUP" -> if (groupId.isUuid()) "/chat-groups/$groupId" else "/chat-groups"
                 "TEACHER_DETAILS" -> when {
                     threadId.isUuid() -> "/messages/$threadId"
                     teacherId.isUuid() -> "/teacher/$teacherId"
@@ -85,7 +87,7 @@ object MadarNotificationDeepLinks {
     private val STUDENT_STATIC_PATHS = setOf(
         "home", "teachers", "schedule", "attendance", "homework", "exams",
         "announcements", "notifications", "notification-settings", "messages",
-        "join-teacher", "account", "planner",
+        "join-teacher", "account", "planner", "chat-groups",
     )
-    private val STUDENT_ID_PATHS = setOf("teacher", "messages")
+    private val STUDENT_ID_PATHS = setOf("teacher", "messages", "chat-groups")
 }
