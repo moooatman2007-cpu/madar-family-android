@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -75,7 +76,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.core.config.MadarCodeConfig
 import com.example.core.designsystem.MadarThemeTokens
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 enum class OtpInputMode {
@@ -349,23 +352,39 @@ fun OtpInput(
         }
     }
 
-    // Resend cooldown timer. The remaining seconds are the single source of truth:
-    // deriving visibility from this value prevents the timer/button state from drifting
-    // apart when a resend starts a new countdown during recomposition.
-    var timerCycle by rememberSaveable { mutableIntStateOf(0) }
+    // Resend cooldown timer. Restarting it from the click handler updates the UI
+    // synchronously and starts a fresh coroutine, instead of depending on a keyed
+    // LaunchedEffect to be cancelled and recreated in the same frame.
+    val resendTimerScope = rememberCoroutineScope()
+    var resendCountdownJob by remember { mutableStateOf<Job?>(null) }
     var secondsRemaining by rememberSaveable(showResend, resendCooldownSeconds) {
         mutableIntStateOf(if (showResend) resendCooldownSeconds.coerceAtLeast(0) else 0)
     }
-    LaunchedEffect(showResend, timerCycle, resendCooldownSeconds) {
+
+    fun restartResendCountdown() {
         val cooldown = resendCooldownSeconds.coerceAtLeast(0)
-        if (!showResend || cooldown == 0) {
-            secondsRemaining = 0
-        } else {
-            secondsRemaining = cooldown
-            while (secondsRemaining > 0) {
-                delay(1000L)
-                secondsRemaining--
+        resendCountdownJob?.cancel()
+        secondsRemaining = if (showResend) cooldown else 0
+        resendCountdownJob = if (showResend && cooldown > 0) {
+            resendTimerScope.launch {
+                repeat(cooldown) {
+                    delay(1000L)
+                    secondsRemaining = (secondsRemaining - 1).coerceAtLeast(0)
+                }
+                resendCountdownJob = null
             }
+        } else {
+            null
+        }
+    }
+
+    LaunchedEffect(showResend, resendCooldownSeconds) {
+        if (showResend) {
+            restartResendCountdown()
+        } else {
+            resendCountdownJob?.cancel()
+            resendCountdownJob = null
+            secondsRemaining = 0
         }
     }
 
@@ -767,8 +786,7 @@ fun OtpInput(
                         text = "إعادة الإرسال",
                         enabled = !isLoading && enabled,
                         onClick = {
-                            secondsRemaining = resendCooldownSeconds.coerceAtLeast(0)
-                            timerCycle++
+                            restartResendCountdown()
                             onResendClick()
                         },
                         tag = resendButtonTag,
