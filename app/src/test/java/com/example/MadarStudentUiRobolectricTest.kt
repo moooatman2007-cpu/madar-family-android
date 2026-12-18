@@ -154,7 +154,9 @@ class MadarStudentUiRobolectricTest {
         composeRule.onNodeWithTag("student_qa_homework").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_homework_screen").assertIsDisplayed()
-        composeRule.onNodeWithTag("student_homework_card_hw_1").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("student_homework_list")
+            .performScrollToNode(hasTestTag("student_homework_card_hw_1"))
+        composeRule.onNodeWithTag("student_homework_card_hw_1").assertIsDisplayed()
         assertEquals(0, composeRule.onAllNodesWithTag("student_homework_card_hw_4").fetchSemanticsNodes().size)
 
         composeRule.onNodeWithTag("top_bar_back").performClick()
@@ -299,6 +301,8 @@ class MadarStudentUiRobolectricTest {
         composeRule.onNodeWithTag("student_qa_attendance").assertIsDisplayed()
         assertEquals(0, composeRule.onAllNodesWithTag("student_academic_overview").fetchSemanticsNodes().size)
 
+        composeRule.onNodeWithTag("student_home_screen")
+            .performScrollToNode(hasTestTag("student_home_notifications_btn"))
         composeRule.onNodeWithTag("student_home_notifications_btn").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_notifications_screen").assertIsDisplayed()
