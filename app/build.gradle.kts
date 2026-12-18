@@ -223,9 +223,6 @@ dependencies {
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)
-  // Compose screens use the FlowRow overflow API added in Foundation 1.7.0.
-  // Pin the Android runtime artifact so a transitive test dependency cannot downgrade it.
-  implementation("androidx.compose.foundation:foundation-layout:1.7.0")
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.compose.ui.tooling.preview)
@@ -266,9 +263,6 @@ dependencies {
   // implementation(libs.okhttp)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
-  // Keep Robolectric's unit-test runtime aligned with the FlowRow API used by the app.
-  testImplementation(platform(libs.androidx.compose.bom))
-  testImplementation("androidx.compose.foundation:foundation-layout:1.7.0")
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)
@@ -276,7 +270,6 @@ dependencies {
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.robolectric)
   androidTestImplementation(platform(libs.androidx.compose.bom))
-  androidTestImplementation("androidx.compose.foundation:foundation-layout:1.7.0")
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   androidTestImplementation(libs.androidx.espresso.core)
   androidTestImplementation(libs.androidx.junit)
