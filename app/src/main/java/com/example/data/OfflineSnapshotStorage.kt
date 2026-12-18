@@ -592,6 +592,8 @@ internal suspend inline fun <reified T> cachedRemoteSnapshot(
         cacheKey = cacheKey,
         serializer = serializer,
         json = SupabaseClientProvider.json,
-        maxAgeMillis = maxAgeMillis,
+        // If the backend becomes unreachable while Android still reports a validated
+        // connection, serve the last known encrypted snapshot within the offline window.
+        maxAgeMillis = maxOf(maxAgeMillis, OFFLINE_SNAPSHOT_RETENTION_MILLIS),
     ) { remote() }
 }
