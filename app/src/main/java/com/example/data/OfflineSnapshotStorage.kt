@@ -256,6 +256,7 @@ internal data class OfflineMutationPayload(
     val personalItemDueAt: String? = null,
     val personalItemRemindAt: String? = null,
     val personalItemCompleted: Boolean? = null,
+    val chatGroupId: String? = null,
     val fileName: String? = null,
     val mimeType: String? = null,
     /** Base64 is used only inside the encrypted Room payload, never in a plaintext column. */
