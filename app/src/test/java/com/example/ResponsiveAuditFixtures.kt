@@ -519,7 +519,6 @@ internal fun RenderAuditScreen(
                 uiState = studentState,
                 isPreviewMode = true,
                 onOpenNotifications = {},
-                onOpenTeachers = {},
                 onOpenTeacherDetails = {},
                 onOpenSchedule = {},
                 onOpenHomework = {},
@@ -527,7 +526,6 @@ internal fun RenderAuditScreen(
                 onOpenReports = {},
                 onOpenAttendance = {},
                 onOpenAnnouncements = {},
-                onOpenJoinTeacher = {},
                 onOpenMessaging = {},
                 onRetry = {},
             )

@@ -52,6 +52,9 @@ import java.util.Locale
 fun OfflineSyncStatusCard(status: OfflineSyncStatus?, modifier: Modifier = Modifier) {
     val online by MadarNetworkMonitor.isOnline.collectAsStateWithLifecycle()
     val pending = status?.pendingMutationCount ?: 0
+    // A healthy online state is quiet by design; reserve dashboard space for actionable
+    // warnings only. Offline mode and queued changes remain visible to the user.
+    if (online == true && pending == 0) return
     val (headline, detail, tint) = when (online) {
         true -> Triple("متصل بالإنترنت", if (pending > 0) "توجد $pending عملية في انتظار المزامنة." else "المزامنة التلقائية مفعّلة.", MaterialTheme.colorScheme.primary)
         false -> Triple("تعمل دون إنترنت", "تظهر آخر نسخة محفوظة، وستبدأ المزامنة تلقائيًا عند عودة الاتصال.", MaterialTheme.colorScheme.error)
@@ -154,7 +157,10 @@ fun FamilyProgressOverview(
     onOpenDetails: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(modifier = modifier.fillMaxWidth().clickable(onClick = onOpenDetails), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+    val cardModifier = modifier.fillMaxWidth().let { base ->
+        if (onOpenDetails != null) base.clickable(onClick = onOpenDetails) else base
+    }
+    Surface(modifier = cardModifier, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -211,7 +217,7 @@ fun StudentAchievementCard(
     attendance: List<AttendanceRecord>,
     exams: List<ExamResult>,
     modifier: Modifier = Modifier,
-    onOpenDetails: () -> Unit,
+    onOpenDetails: (() -> Unit)? = null,
 ) {
     val completedHomework = homework.count { it.status == HomeworkStatus.COMPLETED }
     val attendedSessions = attendance.count { it.status == AttendanceStatus.PRESENT || it.status == AttendanceStatus.LATE }
@@ -224,7 +230,10 @@ fun StudentAchievementCard(
     val points = completedHomework * 10 + attendedSessions * 5 + scores.size * 2
     val hasRecords = homework.isNotEmpty() || attendance.isNotEmpty() || exams.isNotEmpty()
 
-    Surface(modifier = modifier.fillMaxWidth().clickable(onClick = onOpenDetails), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+    val cardModifier = modifier.fillMaxWidth().let { base ->
+        onOpenDetails?.let { action -> base.clickable(onClick = action) } ?: base
+    }
+    Surface(modifier = cardModifier, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
