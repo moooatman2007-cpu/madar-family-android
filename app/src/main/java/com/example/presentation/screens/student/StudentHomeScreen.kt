@@ -22,18 +22,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Assignment
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.EventNote
-import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -53,7 +47,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.core.components.MadarAvatar
 import com.example.core.components.MadarHomeHero
 import com.example.core.components.MadarScreenStateView
 import com.example.core.designsystem.MadarEditorialText
@@ -64,10 +57,8 @@ import com.example.domain.model.AttendanceStatus
 import com.example.domain.model.ExamStatus
 import com.example.domain.model.HomeworkStatus
 import com.example.domain.model.ScreenUiState
-import com.example.domain.model.TeacherLink
 import com.example.presentation.state.StudentDashboardUiState
 import com.example.presentation.screens.home.OfflineSyncStatusCard
-import com.example.presentation.screens.home.StudentAchievementCard
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -75,7 +66,6 @@ fun StudentHomeScreen(
     uiState: StudentDashboardUiState,
     isPreviewMode: Boolean,
     onOpenNotifications: () -> Unit,
-    onOpenTeachers: () -> Unit,
     onOpenTeacherDetails: (String) -> Unit,
     onOpenSchedule: () -> Unit,
     onOpenHomework: () -> Unit,
@@ -83,12 +73,10 @@ fun StudentHomeScreen(
     onOpenReports: () -> Unit,
     onOpenAttendance: () -> Unit,
     onOpenAnnouncements: () -> Unit,
-    onOpenJoinTeacher: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenMessaging: () -> Unit = {},
     onOpenAttendanceCodes: () -> Unit = {},
-    onOpenPlanner: () -> Unit = {},
 ) {
     val ext = MadarThemeTokens.colors
     val profile = (uiState.profile as? ScreenUiState.Success)?.data
@@ -539,66 +527,3 @@ private fun StudentBentoTile(
     }
 }
 
-@Composable
-private fun CompactStudentTeacherTile(
-    teacher: TeacherLink,
-    onClick: () -> Unit,
-) {
-    val ext = MadarThemeTokens.colors
-    val interactionSource = remember { MutableInteractionSource() }
-    Surface(
-        modifier = Modifier
-            .widthIn(min = MadarSizes.compactCardMinWidth, max = MadarSizes.compactCardMaxWidth)
-            .defaultMinSize(minHeight = MadarSizes.statTileMinHeight)
-            .madarPressScale(interactionSource)
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(),
-                onClick = onClick,
-            )
-            .testTag("teacher_card_${teacher.id}"),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, ext.hairlineStrong),
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                MadarAvatar(
-                    name = teacher.teacherName,
-                    accentIndex = teacher.accentIndex,
-                    size = 38.dp,
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = teacher.subjectName,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = teacher.teacherName,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = ext.navyHeading,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Text(
-                text = teacher.nextSessionLabel,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
