@@ -40,7 +40,8 @@ class MadarFirebaseMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         if (token.isBlank()) return
         scope.launch {
-            // The RPC is authenticated and will no-op/fail safely when no user session exists.
+            // When Firebase rotates a token during sign-out, registration is deferred;
+            // the sign-in/session-restore path will retry it for the authenticated account.
             SupabaseAuthRepository().registerFcmToken(token)
         }
     }
