@@ -22,7 +22,7 @@ annotation class MadarResponsivePreviews
 private fun createPreviewSessionViewModel(
     initialPreviewMode: Boolean,
     initialPreviewRole: AccountRole = AccountRole.PARENT,
-    initialPreviewStudentId: String? = null,
+    initialPreviewStudentId: String = "child_ahmed",
 ): ParentSessionViewModel = ParentSessionViewModel(
     initialPreviewMode = initialPreviewMode,
     initialPreviewRole = initialPreviewRole,
