@@ -65,8 +65,6 @@ object MadarSizes {
     val compactCardMaxWidth: Dp = 280.dp
     val scheduleTimeColumnMinWidth: Dp = 76.dp
     val scheduleTimeColumnMaxWidth: Dp = 120.dp
-    val onboardingImageMinHeight: Dp = 180.dp
-    val onboardingImageMaxHeight: Dp = 250.dp
     val bottomBarClearance: Dp = 88.dp
 
     // OTP / code boxes

@@ -86,7 +86,6 @@ import com.example.presentation.screens.account.FamilyRelationsScreen
 import com.example.presentation.screens.account.LinkChildScreen
 import com.example.presentation.screens.account.MadarThemeMode
 import com.example.presentation.screens.announcements.AnnouncementsScreen
-import com.example.presentation.screens.auth.OnboardingScreen
 import com.example.presentation.screens.auth.RecoverAccountScreen
 import com.example.presentation.screens.auth.RegisterParentScreen
 import com.example.presentation.screens.auth.SignInScreen
@@ -395,8 +394,7 @@ fun MadarAppRoot(
             }
             val role = sessionState.activeRole
             val isOnPreHomeRoute = currentRoute in authRoutesSet ||
-                currentRoute == MadarRoutes.SPLASH ||
-                currentRoute == MadarRoutes.ONBOARDING
+                currentRoute == MadarRoutes.SPLASH
             when (role) {
                 AccountRole.PARENT -> {
                     if (currentRoute in studentRoutesSet || isOnPreHomeRoute) {
@@ -663,28 +661,18 @@ fun MadarAppRoot(
                                 slideOutHorizontally(MadarMotionDefaults.fastTween()) { it / 14 }
                         },
                     ) {
-                        // ==================== AUTH & ONBOARDING ====================
+                        // ==================== AUTH ====================
                         composable(MadarRoutes.SPLASH) {
                             SplashScreen(
                                 onFinished = {
                                     val target = when {
-                                        !sessionState.isAuthenticatedOrPreview -> MadarRoutes.ONBOARDING
+                                        !sessionState.isAuthenticatedOrPreview -> MadarRoutes.WELCOME
                                         sessionState.activeRole == AccountRole.PARENT -> MadarRoutes.HOME
                                         sessionState.activeRole == AccountRole.STUDENT -> MadarRoutes.STUDENT_HOME
-                                        else -> MadarRoutes.ONBOARDING
+                                        else -> MadarRoutes.WELCOME
                                     }
                                     navController.navigate(target) {
                                         popUpTo(MadarRoutes.SPLASH) { inclusive = true }
-                                    }
-                                },
-                            )
-                        }
-
-                        composable(MadarRoutes.ONBOARDING) {
-                            OnboardingScreen(
-                                onComplete = {
-                                    navController.navigate(MadarRoutes.WELCOME) {
-                                        popUpTo(MadarRoutes.ONBOARDING) { inclusive = true }
                                     }
                                 },
                             )

@@ -2,7 +2,6 @@ package com.example.presentation.navigation
 
 object MadarRoutes {
     const val SPLASH = "splash"
-    const val ONBOARDING = "onboarding"
     const val WELCOME = "welcome"
     const val SIGN_IN = "sign_in"
     const val REGISTER_PARENT = "register_parent"

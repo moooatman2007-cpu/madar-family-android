@@ -44,17 +44,19 @@ class MadarRedesignRegressionTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun `onboarding skip navigates cleanly to editorial welcome screen`() {
+    fun `splash navigates directly to welcome screen when unauthenticated`() {
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             MadarAppRoot(
                 sessionViewModel = ParentSessionViewModel(initialPreviewMode = false),
-                startDestination = MadarRoutes.ONBOARDING,
+                startDestination = MadarRoutes.SPLASH,
             )
         }
+        composeRule.mainClock.advanceTimeBy(100)
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("splash_screen").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("onboarding_screen").assertIsDisplayed()
-        composeRule.onNodeWithTag("onboarding_skip").performClick()
+        composeRule.mainClock.advanceTimeBy(1400)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("welcome_screen").assertIsDisplayed()
     }

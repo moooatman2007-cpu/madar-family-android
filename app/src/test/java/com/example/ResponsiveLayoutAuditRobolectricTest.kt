@@ -24,25 +24,25 @@ class ResponsiveLayoutAuditRobolectricTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun `audit inventory covers all 43 screens`() {
-        assertEquals(43, ResponsiveScreenId.entries.size)
+    fun `audit inventory covers all 42 screens`() {
+        assertEquals(42, ResponsiveScreenId.entries.size)
     }
 
     @Test
     @Config(sdk = [36], qualifiers = "ar-ldrtl-w320dp-h640dp")
-    fun `all 43 screens render without horizontal overflow at 320dp across fontScales and themes`() {
+    fun `all 42 screens render without horizontal overflow at 320dp across fontScales and themes`() {
         runFullScreenMatrix(expectedWidthDp = 320)
     }
 
     @Test
     @Config(sdk = [36], qualifiers = "ar-ldrtl-w360dp-h800dp")
-    fun `all 43 screens render without horizontal overflow at 360dp across fontScales and themes`() {
+    fun `all 42 screens render without horizontal overflow at 360dp across fontScales and themes`() {
         runFullScreenMatrix(expectedWidthDp = 360)
     }
 
     @Test
     @Config(sdk = [36], qualifiers = "ar-ldrtl-w411dp-h915dp")
-    fun `all 43 screens render without horizontal overflow at 411dp across fontScales and themes`() {
+    fun `all 42 screens render without horizontal overflow at 411dp across fontScales and themes`() {
         runFullScreenMatrix(expectedWidthDp = 411)
     }
 
@@ -174,7 +174,7 @@ class ResponsiveLayoutAuditRobolectricTest {
             }
         }
 
-        assertEquals(43 * 3 * 2, verifiedCount)
+        assertEquals(42 * 3 * 2, verifiedCount)
 
         assertTrue(
             "Found ${failures.size} responsive layout issue(s) at ${expectedWidthDp}dp:\n" +

@@ -1,7 +1,6 @@
 package com.example.presentation.screens.auth
 
 import com.example.BuildConfig
-import com.example.core.designsystem.MadarSizes
 import com.example.data.SupabaseClientProvider
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -34,8 +33,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,7 +41,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Lock
@@ -62,7 +58,6 @@ import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.School
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -78,7 +73,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,8 +99,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.core.components.MadarBadge
-import com.example.core.components.MadarBadgeTone
 import com.example.core.components.MadarCard
 import com.example.core.components.MadarEditorialBand
 import com.example.core.components.MadarOutlinedButton
@@ -221,192 +213,6 @@ fun SplashScreen(
                 color = MadarPalette.CitrusGlow,
                 trackColor = Color.White.copy(alpha = 0.18f),
             )
-        }
-    }
-}
-
-private data class OnboardingPage(
-    val indexCode: String,
-    val title: String,
-    val description: String,
-    val imageRes: Int,
-    val badge: String,
-)
-
-@Composable
-fun OnboardingScreen(
-    onComplete: () -> Unit,
-) {
-    val ext = MadarThemeTokens.colors
-    val pages = remember {
-        listOf(
-            OnboardingPage(
-                indexCode = "01 / 03",
-                title = "تابع أبناءك من مكان واحد",
-                description = "حساب أسري موحد يجمع ملفات جميع أبنائك مهما اختلفت مراحلهم الدراسية دون تعدد الحسابات.",
-                imageRes = R.drawable.img_onboarding_family,
-                badge = "متابعة موحدة",
-            ),
-            OnboardingPage(
-                indexCode = "02 / 03",
-                title = "استقلالية كاملة لكل مدرس",
-                description = "اطلع على كل مدرس مرتبط بكل طالب بشكل منفصل ومنظم؛ دون أي تداخل في الدرجات أو المدفوعات.",
-                imageRes = R.drawable.img_onboarding_teachers,
-                badge = "فصل ذكي",
-            ),
-            OnboardingPage(
-                indexCode = "03 / 03",
-                title = "الحضور والواجبات والنتائج أولًا بأول",
-                description = "تقارير دقيقة، حضور فوري، اختبارات قادمة، وجدول أسبوعي منسق بتنبيهات واضحة.",
-                imageRes = R.drawable.img_onboarding_tracking,
-                badge = "رؤية شاملة",
-            ),
-        )
-    }
-
-    val pagerState = rememberPagerState(pageCount = { pages.size })
-    val scope = rememberCoroutineScope()
-
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 20.dp, vertical = 14.dp)
-                .testTag("onboarding_screen"),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = pages[pagerState.currentPage].indexCode,
-                        style = MadarEditorialText.editorialIndex,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    MadarBadge(text = pages[pagerState.currentPage].badge, tone = MadarBadgeTone.NAVY)
-                }
-                MadarTextButton(
-                    text = "تخطي",
-                    onClick = onComplete,
-                    tag = "onboarding_skip",
-                )
-            }
-
-            HorizontalDivider(color = ext.hairline, modifier = Modifier.padding(top = 6.dp))
-
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) { index ->
-                val page = pages[index]
-                BoxWithConstraints(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val heroImageHeight = (maxHeight * 0.42f).coerceIn(
-                        MadarSizes.onboardingImageMinHeight,
-                        MadarSizes.onboardingImageMaxHeight,
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = MadarSizes.maxFormWidth)
-                            .verticalScroll(rememberScrollState())
-                            .heightIn(min = maxHeight)
-                            .padding(vertical = 8.dp),
-                        horizontalAlignment = Alignment.Start,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Surface(
-                            shape = MadarThemeTokens.shapes.asymmetricHero,
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, ext.hairlineStrong),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(heroImageHeight),
-                        ) {
-                            Image(
-                                painter = painterResource(id = page.imageRes),
-                                contentDescription = page.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                        Spacer(Modifier.height(28.dp))
-                        Text(
-                            text = page.title,
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = ext.navyHeading,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = page.description,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            // Editorial ruler progress bar + step indicator
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    repeat(pages.size) { idx ->
-                        val active = idx == pagerState.currentPage
-                        Box(
-                            modifier = Modifier
-                                .height(6.dp)
-                                .width(if (active) 32.dp else 10.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(
-                                    if (active) MaterialTheme.colorScheme.primary
-                                    else ext.hairlineStrong,
-                                ),
-                        )
-                    }
-                }
-                Text(
-                    text = "مدار للأسرة",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            val isLast = pagerState.currentPage == pages.lastIndex
-            MadarPrimaryButton(
-                text = if (isLast) "ابدأ الآن" else "التالي",
-                onClick = {
-                    if (isLast) {
-                        onComplete()
-                    } else {
-                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
-                    }
-                },
-                leadingIcon = if (!isLast) Icons.AutoMirrored.Rounded.ArrowForward else null,
-                tag = if (isLast) "onboarding_start" else "onboarding_next",
-            )
-            Spacer(Modifier.height(8.dp))
         }
     }
 }

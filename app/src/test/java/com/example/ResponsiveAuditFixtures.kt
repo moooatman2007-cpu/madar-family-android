@@ -35,7 +35,6 @@ import com.example.presentation.screens.account.FamilyRelationsScreen
 import com.example.presentation.screens.account.LinkChildScreen
 import com.example.presentation.screens.account.MadarThemeMode
 import com.example.presentation.screens.announcements.AnnouncementsScreen
-import com.example.presentation.screens.auth.OnboardingScreen
 import com.example.presentation.screens.auth.RecoverAccountScreen
 import com.example.presentation.screens.auth.RegisterParentScreen
 import com.example.presentation.screens.auth.SignInScreen
@@ -85,7 +84,6 @@ internal typealias ComposeActivityRule =
 
 internal enum class ResponsiveScreenId {
     SPLASH,
-    ONBOARDING,
     WELCOME,
     SIGN_IN,
     REGISTER_PARENT,
@@ -282,7 +280,6 @@ internal fun RenderAuditScreen(
     key(screen, darkTheme) {
         when (screen) {
             ResponsiveScreenId.SPLASH -> SplashScreen(onFinished = {})
-            ResponsiveScreenId.ONBOARDING -> OnboardingScreen(onComplete = {})
             ResponsiveScreenId.WELCOME -> WelcomeScreen(
                 onSignInClick = {},
                 onCreateParentAccountClick = {},

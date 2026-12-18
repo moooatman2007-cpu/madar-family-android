@@ -25,7 +25,6 @@ import com.example.domain.model.LinkCodeValidationState
 import com.example.domain.model.ReportCategory
 import com.example.domain.model.ScreenUiState
 import com.example.domain.model.TrackingStatus
-import com.example.presentation.screens.auth.OnboardingScreen
 import com.example.presentation.screens.auth.RecoverAccountScreen
 import com.example.presentation.screens.auth.VerifyCodeScreen
 import com.example.presentation.screens.children.ChildProfileScreen
@@ -282,26 +281,6 @@ class Batch1UiRegressionRobolectricTest {
         composeRule.onAllNodesWithTag("madar_empty_state").assertCountEquals(0)
         composeRule.onNodeWithText("حاول تاني").performClick()
         assertEquals(1, chatRetries)
-    }
-
-    @Test
-    fun onboardingPageContentScrollsOnCompactHeightAndLargeFont() {
-        var completed = false
-        composeRule.setContent {
-            MadarTheme {
-                CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 1.6f)) {
-                    Box(modifier = Modifier.size(320.dp, 420.dp)) {
-                        OnboardingScreen(onComplete = { completed = true })
-                    }
-                }
-            }
-        }
-        composeRule.onNodeWithText("حساب أسري موحد يجمع ملفات", substring = true)
-            .performScrollTo()
-            .assertIsDisplayed()
-        composeRule.onNodeWithTag("onboarding_next").assertIsDisplayed()
-        composeRule.onNodeWithTag("onboarding_skip").performClick()
-        assertEquals(true, completed)
     }
 
     @Test
