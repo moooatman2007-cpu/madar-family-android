@@ -73,6 +73,8 @@ data class StudentPersonalItem(
     val isCompleted: Boolean = false,
     val createdAt: String = "",
     val updatedAt: String = "",
+    /** True while this edit exists only in the encrypted local outbox. */
+    val isPendingSync: Boolean = false,
 )
 
 
