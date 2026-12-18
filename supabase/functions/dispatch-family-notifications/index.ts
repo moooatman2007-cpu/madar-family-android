@@ -227,21 +227,30 @@ Deno.serve(async (req: Request) => {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  const { data: batch, error: claimErr } = await adminClient.rpc(
+  const BATCH_SIZE = 25;
+  const MAX_BATCHES_PER_INVOCATION = 4;
+
+  const { data: firstBatch, error: initialClaimError } = await adminClient.rpc(
     "claim_family_notification_outbox_batch",
-    { p_batch_size: 25, p_lease_seconds: 60 },
+    { p_batch_size: BATCH_SIZE, p_lease_seconds: 60 },
   );
 
-  if (claimErr) {
-    return new Response(JSON.stringify({ error_code: "TEMPORARY_FAILURE", message: claimErr.message }), {
+  if (initialClaimError) {
+    return new Response(JSON.stringify({ error_code: "TEMPORARY_FAILURE", message: initialClaimError.message }), {
       status: 500,
       headers: { "Content-Type": "application/json" },
     });
   }
 
-  const items = (batch ?? []) as OutboxItem[];
+  let items = (firstBatch ?? []) as OutboxItem[];
   if (items.length === 0) {
-    return new Response(JSON.stringify({ claimed: 0, sent: 0, failed: 0 }), {
+    return new Response(JSON.stringify({
+      claimed: 0,
+      sent: 0,
+      failed: 0,
+      batches_processed: 0,
+      may_have_more: false,
+    }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     });
@@ -250,101 +259,152 @@ Deno.serve(async (req: Request) => {
   const accessToken = await getFcmAccessToken(sa);
   const fcmEndpoint = `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`;
 
+  let claimedCount = 0;
   let sentCount = 0;
   let failedCount = 0;
+  let batchesProcessed = 0;
+  let nextClaimError: string | null = null;
+  let lastBatchWasFull = false;
 
-  for (const item of items) {
-    const { data: tokens, error: tokErr } = await adminClient
-      .from("push_notification_tokens")
-      .select("id, device_token")
-      .eq("user_id", item.recipient_user_id)
-      .eq("is_active", true);
+  // Drain a bounded number of batches per invocation. Leases and SKIP LOCKED
+  // keep this safe when Cron and immediate trigger calls run concurrently.
+  for (let batchIndex = 0; batchIndex < MAX_BATCHES_PER_INVOCATION; batchIndex++) {
+    if (items.length === 0) break;
 
-    if (tokErr) {
-      failedCount++;
-      await adminClient.rpc("complete_family_notification_outbox_item", {
-        p_outbox_id: item.outbox_id,
-        p_lease_token: item.lease_token,
-        p_status: "RETRY_SCHEDULED",
-        p_error: "Token lookup error",
-      });
-      continue;
-    }
+    const currentItems = items;
+    batchesProcessed++;
+    claimedCount += currentItems.length;
+    lastBatchWasFull = currentItems.length === BATCH_SIZE;
 
-    if (!tokens || tokens.length === 0) {
-      failedCount++;
-      await adminClient.rpc("complete_family_notification_outbox_item", {
-        p_outbox_id: item.outbox_id,
-        p_lease_token: item.lease_token,
-        p_status: "INVALID_TOKEN",
-        p_error: "No active FCM tokens for recipient",
-      });
-      continue;
-    }
+    for (const item of currentItems) {
+      const { data: tokens, error: tokErr } = await adminClient
+        .from("push_notification_tokens")
+        .select("id, device_token")
+        .eq("user_id", item.recipient_user_id)
+        .eq("is_active", true);
 
-    let acceptedAny = false;
-    let lastError = "";
+      if (tokErr) {
+        failedCount++;
+        await adminClient.rpc("complete_family_notification_outbox_item", {
+          p_outbox_id: item.outbox_id,
+          p_lease_token: item.lease_token,
+          p_status: "RETRY_SCHEDULED",
+          p_error: "Token lookup error",
+        });
+        continue;
+      }
 
-    for (const tok of tokens) {
-      const fcmResp = await fetch(fcmEndpoint, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          message: {
-            token: tok.device_token,
-            notification: {
-              title: item.payload?.title ?? "مدار للأسرة",
-              body: item.payload?.body ?? "",
-            },
-            data: stringifyDataValues(item.payload?.data, item.payload?.notification_id ?? item.family_notification_id),
-            android: {
-              priority: "HIGH",
+      if (!tokens || tokens.length === 0) {
+        failedCount++;
+        await adminClient.rpc("complete_family_notification_outbox_item", {
+          p_outbox_id: item.outbox_id,
+          p_lease_token: item.lease_token,
+          p_status: "INVALID_TOKEN",
+          p_error: "No active FCM tokens for recipient",
+        });
+        continue;
+      }
+
+      let acceptedAny = false;
+      let lastError = "";
+
+      for (const tok of tokens) {
+        const pushData = stringifyDataValues(
+          item.payload?.data,
+          item.payload?.notification_id ?? item.family_notification_id,
+        );
+        const isTeacherChat =
+          String(pushData.destination ?? "").toUpperCase() === "TEACHER_MESSAGES" ||
+          (
+            String(pushData.recipient_role ?? "").toUpperCase() === "TEACHER" &&
+            String(pushData.event_type ?? item.event_type).toUpperCase().includes("MESSAGE")
+          );
+        const fcmResp = await fetch(fcmEndpoint, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            message: {
+              token: tok.device_token,
               notification: {
-                visibility: item.event_type === "LESSON_PAYMENT_RECORDED" ? "PRIVATE" : "PUBLIC",
+                title: item.payload?.title ?? "مدار للأسرة",
+                body: item.payload?.body ?? "",
+              },
+              data: pushData,
+              android: {
+                priority: "HIGH",
+                notification: {
+                  visibility: item.event_type === "LESSON_PAYMENT_RECORDED" ? "PRIVATE" : "PUBLIC",
+                  ...(isTeacherChat ? { channel_id: "midar_chat_messages_v1" } : {}),
+                },
               },
             },
-          },
-        }),
-      });
+          }),
+        });
 
-      if (fcmResp.ok) {
-        acceptedAny = true;
-      } else {
-        const errBody = await fcmResp.text();
-        lastError = `FCM HTTP ${fcmResp.status}`;
-        if (errBody.includes("UNREGISTERED") || errBody.includes("INVALID_ARGUMENT")) {
-          await adminClient
-            .from("push_notification_tokens")
-            .update({ is_active: false, updated_at: new Date().toISOString() })
-            .eq("id", tok.id);
+        if (fcmResp.ok) {
+          acceptedAny = true;
+        } else {
+          const errBody = await fcmResp.text();
+          lastError = `FCM HTTP ${fcmResp.status}`;
+          if (errBody.includes("UNREGISTERED") || errBody.includes("INVALID_ARGUMENT")) {
+            await adminClient
+              .from("push_notification_tokens")
+              .update({ is_active: false, updated_at: new Date().toISOString() })
+              .eq("id", tok.id);
+          }
         }
+      }
+
+      if (acceptedAny) {
+        sentCount++;
+        await adminClient.rpc("complete_family_notification_outbox_item", {
+          p_outbox_id: item.outbox_id,
+          p_lease_token: item.lease_token,
+          p_status: "ACCEPTED_BY_FCM",
+          p_error: null,
+        });
+      } else {
+        failedCount++;
+        await adminClient.rpc("complete_family_notification_outbox_item", {
+          p_outbox_id: item.outbox_id,
+          p_lease_token: item.lease_token,
+          p_status: "RETRY_SCHEDULED",
+          p_error: lastError || "FCM delivery failed",
+        });
       }
     }
 
-    if (acceptedAny) {
-      sentCount++;
-      await adminClient.rpc("complete_family_notification_outbox_item", {
-        p_outbox_id: item.outbox_id,
-        p_lease_token: item.lease_token,
-        p_status: "ACCEPTED_BY_FCM",
-        p_error: null,
-      });
-    } else {
-      failedCount++;
-      await adminClient.rpc("complete_family_notification_outbox_item", {
-        p_outbox_id: item.outbox_id,
-        p_lease_token: item.lease_token,
-        p_status: "RETRY_SCHEDULED",
-        p_error: lastError || "FCM delivery failed",
-      });
+    if (currentItems.length < BATCH_SIZE || batchIndex + 1 >= MAX_BATCHES_PER_INVOCATION) {
+      break;
     }
+
+    const { data: nextBatch, error: nextClaimErr } = await adminClient.rpc(
+      "claim_family_notification_outbox_batch",
+      { p_batch_size: BATCH_SIZE, p_lease_seconds: 60 },
+    );
+    if (nextClaimErr) {
+      nextClaimError = nextClaimErr.message;
+      break;
+    }
+    items = (nextBatch ?? []) as OutboxItem[];
   }
 
+  const mayHaveMore = batchesProcessed === MAX_BATCHES_PER_INVOCATION && lastBatchWasFull;
   return new Response(
-    JSON.stringify({ claimed: items.length, sent: sentCount, failed: failedCount }),
-    { status: 200, headers: { "Content-Type": "application/json" } },
+    JSON.stringify({
+      claimed: claimedCount,
+      sent: sentCount,
+      failed: failedCount,
+      batches_processed: batchesProcessed,
+      may_have_more: mayHaveMore,
+      ...(nextClaimError ? { next_claim_error: nextClaimError } : {}),
+    }),
+    {
+      status: nextClaimError ? 500 : 200,
+      headers: { "Content-Type": "application/json" },
+    },
   );
 });
