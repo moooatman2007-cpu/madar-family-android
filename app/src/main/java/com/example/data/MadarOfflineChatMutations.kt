@@ -2,6 +2,7 @@ package com.example.data
 
 import com.example.data.repository.StudentChatGroupMessageDto
 import java.time.Instant
+import java.time.OffsetDateTime
 
 /** Adds the signed-in student's queued group messages to the encrypted server snapshot. */
 internal fun overlayPendingStudentChatGroupMessages(
@@ -43,5 +44,15 @@ internal fun overlayPendingStudentChatGroupMessages(
 
     return (serverMessages + queued)
         .distinctBy { it.messageId }
-        .sortedWith(compareBy<StudentChatGroupMessageDto> { it.createdAt }.thenBy { it.messageId })
+        // Compare instants, not timestamp strings: Supabase may serialize equivalent
+        // timestamps using either Z or a local UTC offset such as +02:00.
+        .sortedWith(
+            compareBy<StudentChatGroupMessageDto> { it.createdAt.toInstantOrNull() ?: Instant.MAX }
+                .thenBy { it.createdAt }
+                .thenBy { it.messageId },
+        )
 }
+
+private fun String.toInstantOrNull(): Instant? =
+    runCatching { OffsetDateTime.parse(this).toInstant() }.getOrNull()
+        ?: runCatching { Instant.parse(this) }.getOrNull()
