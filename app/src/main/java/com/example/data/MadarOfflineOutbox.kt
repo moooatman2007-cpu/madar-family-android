@@ -32,6 +32,7 @@ internal object MadarOfflineOutbox {
         personalItemDueAt: String? = null,
         personalItemRemindAt: String? = null,
         personalItemCompleted: Boolean? = null,
+        chatGroupId: String? = null,
     ): String {
         require(runCatching { UUID.fromString(id) }.isSuccess) { "Invalid offline mutation id." }
         require(role == "PARENT" || role == "STUDENT") { "Unsupported offline account role." }
@@ -43,6 +44,7 @@ internal object MadarOfflineOutbox {
                 OP_SAVE_STUDENT_PERSONAL_ITEM,
                 OP_SET_STUDENT_PERSONAL_ITEM_COMPLETED,
                 OP_DELETE_STUDENT_PERSONAL_ITEM,
+                OP_SEND_STUDENT_CHAT_GROUP_MESSAGE,
             ),
         ) { "Unsupported offline operation." }
 
@@ -78,6 +80,11 @@ internal object MadarOfflineOutbox {
                 require(role == "STUDENT" && !boundStudentId.isNullOrBlank())
                 require(isUuid(personalItemId))
             }
+            OP_SEND_STUDENT_CHAT_GROUP_MESSAGE -> {
+                require(role == "STUDENT" && !boundStudentId.isNullOrBlank())
+                require(isUuid(chatGroupId))
+                require(!body.isNullOrBlank() && body.trim().length <= 4000)
+            }
         }
 
         val accountId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
@@ -101,6 +108,7 @@ internal object MadarOfflineOutbox {
             personalItemDueAt = personalItemDueAt,
             personalItemRemindAt = personalItemRemindAt,
             personalItemCompleted = personalItemCompleted,
+            chatGroupId = chatGroupId,
             fileName = attachment?.fileName,
             mimeType = attachment?.mimeType,
             fileContentBase64 = attachment?.let {
@@ -117,6 +125,7 @@ internal object MadarOfflineOutbox {
     const val OP_SAVE_STUDENT_PERSONAL_ITEM = "SAVE_STUDENT_PERSONAL_ITEM"
     const val OP_SET_STUDENT_PERSONAL_ITEM_COMPLETED = "SET_STUDENT_PERSONAL_ITEM_COMPLETED"
     const val OP_DELETE_STUDENT_PERSONAL_ITEM = "DELETE_STUDENT_PERSONAL_ITEM"
+    const val OP_SEND_STUDENT_CHAT_GROUP_MESSAGE = "SEND_STUDENT_CHAT_GROUP_MESSAGE"
 
     private fun isUuid(value: String?): Boolean =
         !value.isNullOrBlank() && runCatching { UUID.fromString(value) }.isSuccess
