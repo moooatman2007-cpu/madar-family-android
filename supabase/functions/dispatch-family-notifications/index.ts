@@ -138,6 +138,12 @@ function buildNotificationDeepLink(data: Record<string, unknown> | undefined): s
         return "madar://student/exams";
       case "ANNOUNCEMENTS":
         return "madar://student/announcements";
+      case "CHAT_GROUP": {
+        const groupId = data.group_id;
+        return isUuid(groupId)
+          ? `madar://student/chat-groups/${groupId}`
+          : "madar://student/chat-groups";
+      }
       case "TEACHER_DETAILS":
         if (isUuid(threadId)) return `madar://student/messages/${threadId}`;
         if (isUuid(teacherId)) return `madar://student/teacher/${teacherId}`;

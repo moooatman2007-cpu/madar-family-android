@@ -10,6 +10,7 @@ class MadarNotificationDeepLinksTest {
     private val studentId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
     private val teacherId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
     private val threadId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+    private val groupId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
 
     @Test
     fun parentDestinationsMapToTheCorrectScreens() {
@@ -30,6 +31,30 @@ class MadarNotificationDeepLinksTest {
         assertEquals("madar://student/exams", link("STUDENT", "EXAMS"))
         assertEquals("madar://student/announcements", link("STUDENT", "ANNOUNCEMENTS"))
         assertEquals("madar://student/notifications", link("STUDENT", "PAYMENTS"))
+    }
+
+    @Test
+    fun studentGroupNotificationsOpenOnlyTheValidatedGroupRoute() {
+        assertEquals(
+            "madar://student/chat-groups/$groupId",
+            MadarNotificationDeepLinks.fromData(
+                mapOf(
+                    "recipient_role" to "STUDENT",
+                    "destination" to "CHAT_GROUP",
+                    "group_id" to groupId,
+                ),
+            ),
+        )
+        assertNull(
+            MadarNotificationDeepLinks.fromData(
+                mapOf(
+                    "recipient_role" to "PARENT",
+                    "destination" to "CHAT_GROUP",
+                    "group_id" to groupId,
+                ),
+            ),
+        )
+        assertFalse(MadarNotificationDeepLinks.isSafeDeepLink("madar://student/chat-groups/not-a-uuid"))
     }
 
     @Test

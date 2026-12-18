@@ -56,6 +56,8 @@ object MadarRoutes {
     const val STUDENT_JOIN_TEACHER = "student_join_teacher"
     const val STUDENT_MESSAGING = "student_messaging"
     const val STUDENT_MESSAGE_THREAD = "student_message_thread/{threadId}"
+    const val STUDENT_CHAT_GROUPS = "student_chat_groups"
+    const val STUDENT_CHAT_GROUP_THREAD = "student_chat_group_thread/{groupId}"
 
     fun childProfile(childId: String) = "child_profile/$childId"
     fun teacherDetails(studentId: String, teacherId: String) = "teacher_details/$studentId/$teacherId"
@@ -65,4 +67,5 @@ object MadarRoutes {
     fun messageThread(threadId: String) = "message_thread/$threadId"
     fun studentTeacherDetails(teacherId: String) = "student_teacher_details/$teacherId"
     fun studentMessageThread(threadId: String) = "student_message_thread/$threadId"
+    fun studentChatGroupThread(groupId: String) = "student_chat_group_thread/$groupId"
 }
