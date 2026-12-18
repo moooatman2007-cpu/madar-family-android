@@ -22,9 +22,10 @@ class MadarOfflineChatMutationsTest {
             ),
             attemptCount = 0,
         )
+        val groupId = queued.payload.chatGroupId!!
         val server = StudentChatGroupMessageDto(
             messageId = "server-message",
-            groupId = queued.payload.chatGroupId!!,
+            groupId = groupId,
             senderUserId = "teacher-account",
             senderRole = "TEACHER",
             senderName = "المدرس",
@@ -36,7 +37,7 @@ class MadarOfflineChatMutationsTest {
             serverMessages = listOf(server),
             pendingMutations = listOf(queued),
             boundStudentId = "student-1",
-            groupId = queued.payload.chatGroupId,
+            groupId = groupId,
             senderUserId = "student-account",
         )
 
