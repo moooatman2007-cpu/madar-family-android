@@ -1,7 +1,7 @@
 -- Dispatch every newly queued Family notification immediately.
 -- Keep the one-minute Cron job as a durable fallback for temporary failures.
--- A transaction-local marker coalesces all outbox rows written in one transaction
--- into a single asynchronous dispatcher request.
+-- Initial implementation: later migration replaces the re-entrant advisory lock
+-- with a transaction-local marker to coalesce bulk inserts exactly once.
 CREATE OR REPLACE FUNCTION public.dispatch_family_notification_outbox_now()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -11,18 +11,12 @@ AS $$
 DECLARE
     v_dispatch_secret text;
 BEGIN
-    IF COALESCE(
-        current_setting('madar.family_notification_dispatch_queued', true),
-        ''
-    ) = '1' THEN
+    IF NOT pg_try_advisory_xact_lock(
+        hashtext('madar_family_notification_outbox_dispatch'),
+        hashtext('v1')
+    ) THEN
         RETURN NEW;
     END IF;
-
-    PERFORM set_config(
-        'madar.family_notification_dispatch_queued',
-        '1',
-        true
-    );
 
     SELECT decrypted_secret
     INTO v_dispatch_secret
