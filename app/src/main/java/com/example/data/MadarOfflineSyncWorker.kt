@@ -337,6 +337,8 @@ class MadarOfflineSyncWorker(
         requireRemoteSuccess(repository.getUpcomingScheduleItems(), "student schedule")
         requireRemoteSuccess(repository.getAttendanceRecords(), "student attendance")
         requireRemoteSuccess(repository.getHomeworkTasks(), "student homework")
+        requireRemoteSuccess(repository.getStudentHomeworkSubmissions(), "student homework submissions")
+        requireRemoteSuccess(repository.getStudentLearningMaterials(), "student learning materials")
         requireRemoteSuccess(repository.getExamResults(), "student exams")
         requireRemoteSuccess(repository.getSubjectProgressSeries(), "student progress")
         requireRemoteSuccess(repository.getTeacherEvaluations(), "student evaluations")
