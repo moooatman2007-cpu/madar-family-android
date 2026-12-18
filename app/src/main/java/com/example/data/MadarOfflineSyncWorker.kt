@@ -15,6 +15,7 @@ import androidx.work.WorkerParameters
 import com.example.data.repository.SupabaseAuthRepository
 import com.example.data.repository.SupabaseParentRepository
 import com.example.data.repository.SupabaseStudentRepository
+import com.example.data.repository.StudentChatGroupsRepository
 import com.example.data.remote.StudentPersonalItemDto
 import com.example.domain.model.AccountRole
 import com.example.domain.model.MessageAttachment
@@ -152,6 +153,26 @@ class MadarOfflineSyncWorker(
                                     },
                             )
                         }
+                    }
+
+                    MadarOfflineOutbox.OP_SEND_STUDENT_CHAT_GROUP_MESSAGE -> {
+                        if (session.role != AccountRole.STUDENT) {
+                            error("Group chat messages are only valid for a student session.")
+                        }
+                        val groupId = payload.chatGroupId ?: error("Missing student chat group id.")
+                        val body = payload.body?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: error("Missing student chat group message body.")
+                        check(body.length <= 4000) { "Student chat group message is too long." }
+                        val messageId = client.postgrest.rpc(
+                            function = "send_teacher_chat_group_message",
+                            parameters = buildJsonObject {
+                                put("p_group_id", groupId)
+                                put("p_body", body)
+                                put("p_client_request_id", payload.id)
+                                put("p_message_type", "text")
+                            },
+                        ).decodeAs<String>()
+                        check(messageId.isNotBlank()) { "The server did not confirm the queued group message." }
                     }
 
                     MadarOfflineOutbox.OP_SAVE_STUDENT_PERSONAL_ITEM -> {
@@ -326,6 +347,10 @@ class MadarOfflineSyncWorker(
         requireRemoteSuccess(repository.getPaymentReceipts(), "student payment receipts")
         requireRemoteSuccess(repository.getStudentPersonalItems(), "student personal planner")
         requireRemoteSuccess(repository.getMessageThreads(), "student messages")
+        val studentChatGroups = StudentChatGroupsRepository()
+        studentChatGroups.getGroups().forEach { group ->
+            studentChatGroups.getMessages(group.groupId)
+        }
     }
 
     private fun requireRemoteSuccess(state: ScreenUiState<*>, label: String) {
