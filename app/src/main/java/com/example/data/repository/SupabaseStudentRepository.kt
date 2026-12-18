@@ -3,6 +3,8 @@ package com.example.data.repository
 import com.example.data.SupabaseClientProvider
 import com.example.data.MadarOfflineCache
 import com.example.data.MadarOfflineOutbox
+import com.example.data.MadarNetworkMonitor
+import com.example.data.overlayPendingStudentPlannerMutations
 import com.example.data.cachedRemoteSnapshot
 import com.example.data.remote.*
 import com.example.domain.model.*
@@ -236,17 +238,45 @@ class SupabaseStudentRepository(
     override suspend fun getStudentPersonalItems(): ScreenUiState<List<StudentPersonalItem>> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
-            val rows = client.postgrest.rpc("get_student_personal_items")
-                .decodeList<StudentPersonalItemDto>()
-                .map(StudentPersonalItemDto::toDomain)
-            if (rows.isEmpty()) {
+            val snapshot = cachedRemoteSnapshot(
+                role = "STUDENT",
+                cacheKey = "student_personal_items:$boundStudentId",
+            ) {
+                client.postgrest.rpc("get_student_personal_items")
+                    .decodeList<StudentPersonalItemDto>()
+            }
+            val accountId = client.auth.currentUserOrNull()?.id
+                ?: error("جلسة الطالب غير متاحة على هذا الجهاز.")
+            val pending = MadarOfflineCache.pendingMutations(accountId, "STUDENT")
+                .filter { it.payload.boundStudentId == boundStudentId }
+            val merged = overlayPendingStudentPlannerMutations(
+                serverItems = snapshot.value.map(StudentPersonalItemDto::toDomain),
+                pendingMutations = pending,
+                boundStudentId = boundStudentId,
+            )
+            if (merged.isEmpty()) {
                 ScreenUiState.Empty(
                     "جدولك الشخصي فاضي",
                     "أضف ملاحظة أو مهمة أو تذكيرًا، وسيظهر كل شيء هنا مرتبًا حسب موعده.",
                     "إضافة أول عنصر",
                 )
             } else {
-                ScreenUiState.Success(rows)
+                val success = snapshot.toOfflineAwareSuccess(merged, "جدولك الشخصي")
+                val hasPendingPlannerWrites = pending.any {
+                    it.payload.operationType in setOf(
+                        MadarOfflineOutbox.OP_SAVE_STUDENT_PERSONAL_ITEM,
+                        MadarOfflineOutbox.OP_SET_STUDENT_PERSONAL_ITEM_COMPLETED,
+                        MadarOfflineOutbox.OP_DELETE_STUDENT_PERSONAL_ITEM,
+                    )
+                }
+                if (hasPendingPlannerWrites) {
+                    success.copy(
+                        isPartial = true,
+                        partialNotice = "توجد تغييرات محفوظة بأمان على هذا الجهاز وبانتظار المزامنة عند عودة الإنترنت.",
+                    )
+                } else {
+                    success
+                }
             }
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل جدولك الشخصي") }
     }
@@ -255,45 +285,141 @@ class SupabaseStudentRepository(
         runCatching {
             check(SupabaseClientProvider.isConfigured) { "الاتصال بالخادم غير متاح." }
             require(item.title.isNotBlank()) { "اكتب عنوانًا للعنصر." }
-            val row = client.postgrest.rpc(
-                function = "save_student_personal_item",
-                parameters = buildJsonObject {
-                    put("p_item_id", item.id.takeIf { it.isNotBlank() }?.let(::JsonPrimitive) ?: JsonNull)
-                    put("p_item_type", item.type.name)
-                    put("p_title", item.title.trim())
-                    put("p_details", item.details?.trim()?.takeIf { it.isNotBlank() }?.let(::JsonPrimitive) ?: JsonNull)
-                    put("p_subject_name", item.subjectName?.trim()?.takeIf { it.isNotBlank() }?.let(::JsonPrimitive) ?: JsonNull)
-                    put("p_due_at", item.dueAt?.let(::JsonPrimitive) ?: JsonNull)
-                    put("p_remind_at", item.remindAt?.let(::JsonPrimitive) ?: JsonNull)
-                },
-            ).decodeList<StudentPersonalItemDto>().firstOrNull()
-                ?: error("لم يؤكد الخادم حفظ العنصر.")
-            row.toDomain()
+            val stableItemId = item.id.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+            val cleanItem = item.copy(
+                id = stableItemId,
+                title = item.title.trim(),
+                details = item.details?.trim()?.takeIf { it.isNotEmpty() },
+                subjectName = item.subjectName?.trim()?.takeIf { it.isNotEmpty() },
+                isPendingSync = false,
+            )
+            if (MadarNetworkMonitor.isOnline.value == false) {
+                MadarOfflineOutbox.enqueue(
+                    id = UUID.randomUUID().toString(),
+                    role = "STUDENT",
+                    operationType = MadarOfflineOutbox.OP_SAVE_STUDENT_PERSONAL_ITEM,
+                    boundStudentId = boundStudentId,
+                    personalItemId = stableItemId,
+                    personalItemType = cleanItem.type.name,
+                    personalItemTitle = cleanItem.title,
+                    personalItemDetails = cleanItem.details,
+                    personalItemSubjectName = cleanItem.subjectName,
+                    personalItemDueAt = cleanItem.dueAt,
+                    personalItemRemindAt = cleanItem.remindAt,
+                )
+                return@runCatching cleanItem.copy(
+                    createdAt = cleanItem.createdAt.ifBlank { java.time.Instant.now().toString() },
+                    updatedAt = java.time.Instant.now().toString(),
+                    isPendingSync = true,
+                )
+            }
+            try {
+                val row = client.postgrest.rpc(
+                    function = "save_student_personal_item",
+                    parameters = buildJsonObject {
+                        put("p_item_id", stableItemId)
+                        put("p_item_type", cleanItem.type.name)
+                        put("p_title", cleanItem.title)
+                        put("p_details", cleanItem.details?.let(::JsonPrimitive) ?: JsonNull)
+                        put("p_subject_name", cleanItem.subjectName?.let(::JsonPrimitive) ?: JsonNull)
+                        put("p_due_at", cleanItem.dueAt?.let(::JsonPrimitive) ?: JsonNull)
+                        put("p_remind_at", cleanItem.remindAt?.let(::JsonPrimitive) ?: JsonNull)
+                    },
+                ).decodeList<StudentPersonalItemDto>().firstOrNull()
+                    ?: error("لم يؤكد الخادم حفظ العنصر.")
+                row.toDomain()
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
+                MadarOfflineOutbox.enqueue(
+                    id = UUID.randomUUID().toString(),
+                    role = "STUDENT",
+                    operationType = MadarOfflineOutbox.OP_SAVE_STUDENT_PERSONAL_ITEM,
+                    boundStudentId = boundStudentId,
+                    personalItemId = stableItemId,
+                    personalItemType = cleanItem.type.name,
+                    personalItemTitle = cleanItem.title,
+                    personalItemDetails = cleanItem.details,
+                    personalItemSubjectName = cleanItem.subjectName,
+                    personalItemDueAt = cleanItem.dueAt,
+                    personalItemRemindAt = cleanItem.remindAt,
+                )
+                cleanItem.copy(
+                    createdAt = cleanItem.createdAt.ifBlank { java.time.Instant.now().toString() },
+                    updatedAt = java.time.Instant.now().toString(),
+                    isPendingSync = true,
+                )
+            }
         }
 
     override suspend fun setStudentPersonalItemCompleted(itemId: String, completed: Boolean): Result<Unit> =
         runCatching {
             require(itemId.isNotBlank())
-            val updated = client.postgrest.rpc(
-                function = "set_student_personal_item_completed",
-                parameters = buildJsonObject {
-                    put("p_item_id", itemId)
-                    put("p_is_completed", completed)
-                },
-            ).decodeAs<Boolean>()
-            check(updated) { "العنصر غير موجود أو لم يعد تابعًا لحسابك." }
-            Unit
+            if (MadarNetworkMonitor.isOnline.value == false) {
+                MadarOfflineOutbox.enqueue(
+                    id = UUID.randomUUID().toString(),
+                    role = "STUDENT",
+                    operationType = MadarOfflineOutbox.OP_SET_STUDENT_PERSONAL_ITEM_COMPLETED,
+                    boundStudentId = boundStudentId,
+                    personalItemId = itemId,
+                    personalItemCompleted = completed,
+                )
+                Unit
+            } else try {
+                val updated = client.postgrest.rpc(
+                    function = "set_student_personal_item_completed",
+                    parameters = buildJsonObject {
+                        put("p_item_id", itemId)
+                        put("p_is_completed", completed)
+                    },
+                ).decodeAs<Boolean>()
+                check(updated) { "العنصر غير موجود أو لم يعد تابعًا لحسابك." }
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
+                MadarOfflineOutbox.enqueue(
+                    id = UUID.randomUUID().toString(),
+                    role = "STUDENT",
+                    operationType = MadarOfflineOutbox.OP_SET_STUDENT_PERSONAL_ITEM_COMPLETED,
+                    boundStudentId = boundStudentId,
+                    personalItemId = itemId,
+                    personalItemCompleted = completed,
+                )
+                Unit
+            }
         }
 
     override suspend fun deleteStudentPersonalItem(itemId: String): Result<Unit> =
         runCatching {
             require(itemId.isNotBlank())
-            val deleted = client.postgrest.rpc(
-                function = "delete_student_personal_item",
-                parameters = buildJsonObject { put("p_item_id", itemId) },
-            ).decodeAs<Boolean>()
-            check(deleted) { "العنصر غير موجود أو لم يعد تابعًا لحسابك." }
-            Unit
+            if (MadarNetworkMonitor.isOnline.value == false) {
+                MadarOfflineOutbox.enqueue(
+                    id = UUID.randomUUID().toString(),
+                    role = "STUDENT",
+                    operationType = MadarOfflineOutbox.OP_DELETE_STUDENT_PERSONAL_ITEM,
+                    boundStudentId = boundStudentId,
+                    personalItemId = itemId,
+                )
+                Unit
+            } else try {
+                val deleted = client.postgrest.rpc(
+                    function = "delete_student_personal_item_idempotent",
+                    parameters = buildJsonObject { put("p_item_id", itemId) },
+                ).decodeAs<Boolean>()
+                check(deleted) { "تعذر تأكيد حذف العنصر." }
+                Unit
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
+                MadarOfflineOutbox.enqueue(
+                    id = UUID.randomUUID().toString(),
+                    role = "STUDENT",
+                    operationType = MadarOfflineOutbox.OP_DELETE_STUDENT_PERSONAL_ITEM,
+                    boundStudentId = boundStudentId,
+                    personalItemId = itemId,
+                )
+                Unit
+            }
         }
 
     override suspend fun getHomeworkTasks(): ScreenUiState<List<HomeworkTask>> {

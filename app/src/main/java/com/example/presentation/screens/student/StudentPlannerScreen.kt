@@ -104,7 +104,9 @@ fun StudentPlannerScreen(
     val items = (uiState.personalItems as? ScreenUiState.Success)?.data.orEmpty()
 
     LaunchedEffect(uiState.personalItemNotice) {
-        if (uiState.personalItemNotice == "تم حفظ العنصر في جدولك.") {
+        if (uiState.personalItemNotice == "تم حفظ العنصر في جدولك." ||
+            uiState.personalItemNotice == "تم حفظ العنصر على الجهاز، وسيُرسل تلقائيًا عند عودة الإنترنت."
+        ) {
             showEditor = false
             editingItem = null
         }
@@ -434,6 +436,13 @@ private fun StudentPersonalItemCard(
                     Icon(Icons.Rounded.Alarm, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                     Text("منبّه مفعّل • " + it.toPlannerDateLabel(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
+            }
+            if (item.isPendingSync) {
+                Text(
+                    "محفوظ على الجهاز • بانتظار المزامنة",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
             }
             if (item.isCompleted) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

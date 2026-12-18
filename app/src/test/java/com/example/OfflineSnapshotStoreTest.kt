@@ -122,6 +122,56 @@ class OfflineSnapshotStoreTest {
     }
 
     @Test
+    fun `direct offline reads return the encrypted snapshot without a remote request`() = runBlocking {
+        val dao = MemoryDao()
+        val store = OfflineSnapshotStore(dao, FakeCipher())
+        val serializer = Int.serializer()
+        store.readThrough("student-a", "STUDENT", "planner", serializer, Json, 60_000) { 17 }
+
+        val cached = store.readCached(
+            accountId = "student-a",
+            role = "STUDENT",
+            cacheKey = "planner",
+            serializer = serializer,
+            json = Json,
+            maxAgeMillis = 60_000,
+        )
+
+        assertEquals(17, cached.value)
+        assertTrue(cached.servedFromCache)
+    }
+
+    @Test
+    fun `offline retention is longer than a short online refresh interval`() = runBlocking {
+        val dao = MemoryDao()
+        val cipher = FakeCipher()
+        val serializer = Int.serializer()
+        val now = System.currentTimeMillis()
+        val store = OfflineSnapshotStore(dao, cipher)
+        dao.upsert(
+            OfflineSnapshotEntity(
+                accountId = "student-a",
+                role = "STUDENT",
+                cacheKey = "homework-submissions",
+                encryptedPayload = cipher.encrypt("23".encodeToByteArray()),
+                updatedAtMillis = now - 2 * 60 * 1000L,
+            ),
+        )
+
+        val cached = store.readCached(
+            accountId = "student-a",
+            role = "STUDENT",
+            cacheKey = "homework-submissions",
+            serializer = serializer,
+            json = Json,
+            maxAgeMillis = OFFLINE_SNAPSHOT_RETENTION_MILLIS,
+        )
+
+        assertEquals(23, cached.value)
+        assertTrue(cached.servedFromCache)
+    }
+
+    @Test
     fun `offline cache never crosses account role or resource key boundaries`() = runBlocking {
         val dao = MemoryDao()
         val store = OfflineSnapshotStore(dao, FakeCipher())
@@ -233,6 +283,32 @@ class OfflineSnapshotStoreTest {
         store.fail(payload.id, "NO_PERMISSION")
 
         assertTrue(store.pending("student-a", "STUDENT").isEmpty())
+    }
+
+    @Test
+    fun `student planner edits are encrypted and survive outbox decoding`() = runBlocking {
+        val dao = MemoryDao()
+        val store = OfflineMutationStore(dao, FakeCipher(), Json)
+        val payload = OfflineMutationPayload(
+            id = "00000000-0000-0000-0000-000000000099",
+            accountId = "student-account",
+            role = "STUDENT",
+            operationType = MadarOfflineOutbox.OP_SAVE_STUDENT_PERSONAL_ITEM,
+            createdAtMillis = 900L,
+            boundStudentId = "family-student-9",
+            personalItemId = "00000000-0000-0000-0000-000000000199",
+            personalItemType = "TASK",
+            personalItemTitle = "مراجعة الدرس",
+            personalItemDetails = "حل الواجب",
+            personalItemSubjectName = "الرياضيات",
+            personalItemDueAt = "2026-12-20T18:00:00Z",
+        )
+
+        store.enqueue(payload)
+
+        val encrypted = dao.pendingMutations("student-account", "STUDENT", 10).single()
+        assertFalse(encrypted.encryptedPayload.decodeToString().contains("مراجعة الدرس"))
+        assertEquals(payload, store.pending("student-account", "STUDENT").single().payload)
     }
 
     @Test

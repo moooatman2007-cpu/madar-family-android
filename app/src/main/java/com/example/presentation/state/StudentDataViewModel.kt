@@ -6,6 +6,7 @@ import com.example.core.config.MadarCodeConfig
 import com.example.core.util.MadarChatTimeFormatter
 import com.example.data.MadarChatRealtimeObserver
 import com.example.data.MadarOfflineCache
+import com.example.data.MadarNetworkMonitor
 import com.example.data.OfflineSyncStatus
 import com.example.data.SupabaseClientProvider
 import com.example.data.repository.SupabaseStudentRepository
@@ -890,7 +891,11 @@ class StudentDataViewModel(
                         state.copy(
                             personalItems = ScreenUiState.Success(updated),
                             isSavingPersonalItem = false,
-                            personalItemNotice = "تم حفظ العنصر في جدولك.",
+                            personalItemNotice = if (saved.isPendingSync) {
+                                "تم حفظ العنصر على الجهاز، وسيُرسل تلقائيًا عند عودة الإنترنت."
+                            } else {
+                                "تم حفظ العنصر في جدولك."
+                            },
                         )
                     }
                 },
@@ -918,6 +923,7 @@ class StudentDataViewModel(
         viewModelScope.launch {
             sourceRepository.setStudentPersonalItemCompleted(itemId, completed).fold(
                 onSuccess = {
+                    val queuedOffline = MadarNetworkMonitor.isOnline.value == false
                     _uiState.update { state ->
                         if (state.boundStudentId != requestStudentId || lastLoadedStudentId != requestStudentId) {
                             return@update state
@@ -925,10 +931,16 @@ class StudentDataViewModel(
                         val current = (state.personalItems as? ScreenUiState.Success)?.data.orEmpty()
                         state.copy(
                             personalItems = ScreenUiState.Success(
-                                current.map { if (it.id == itemId) it.copy(isCompleted = completed) else it }
-                                    .sortedWith(compareBy<StudentPersonalItem> { it.isCompleted }.thenBy { it.dueAt ?: it.createdAt }),
+                                current.map {
+                                    if (it.id == itemId) it.copy(
+                                        isCompleted = completed,
+                                        isPendingSync = it.isPendingSync || queuedOffline,
+                                    ) else it
+                                }.sortedWith(compareBy<StudentPersonalItem> { it.isCompleted }.thenBy { it.dueAt ?: it.createdAt }),
                             ),
-                            personalItemNotice = null,
+                            personalItemNotice = if (queuedOffline) {
+                                "تم حفظ تحديث المهمة على الجهاز، وسيُرسل تلقائيًا عند عودة الإنترنت."
+                            } else null,
                         )
                     }
                 },
@@ -954,6 +966,7 @@ class StudentDataViewModel(
         viewModelScope.launch {
             sourceRepository.deleteStudentPersonalItem(itemId).fold(
                 onSuccess = {
+                    val queuedOffline = MadarNetworkMonitor.isOnline.value == false
                     _uiState.update { state ->
                         if (state.boundStudentId != requestStudentId || lastLoadedStudentId != requestStudentId) {
                             return@update state
@@ -961,7 +974,11 @@ class StudentDataViewModel(
                         val current = (state.personalItems as? ScreenUiState.Success)?.data.orEmpty()
                         state.copy(
                             personalItems = ScreenUiState.Success(current.filterNot { it.id == itemId }),
-                            personalItemNotice = "تم حذف العنصر.",
+                            personalItemNotice = if (queuedOffline) {
+                                "تم حذف العنصر من هذا الجهاز، وسيُزامن الحذف عند عودة الإنترنت."
+                            } else {
+                                "تم حذف العنصر."
+                            },
                         )
                     }
                 },

@@ -248,6 +248,15 @@ internal data class OfflineMutationPayload(
     val threadId: String? = null,
     val body: String? = null,
     val homeworkId: String? = null,
+    val personalItemId: String? = null,
+    val personalItemType: String? = null,
+    val personalItemTitle: String? = null,
+    val personalItemDetails: String? = null,
+    val personalItemSubjectName: String? = null,
+    val personalItemDueAt: String? = null,
+    val personalItemRemindAt: String? = null,
+    val personalItemCompleted: Boolean? = null,
+    val chatGroupId: String? = null,
     val fileName: String? = null,
     val mimeType: String? = null,
     /** Base64 is used only inside the encrypted Room payload, never in a plaintext column. */
@@ -315,6 +324,35 @@ internal class OfflineSnapshotStore(
     private val dao: OfflineSnapshotDao,
     private val cipher: AtRestCipher,
 ) {
+    suspend fun <T> readCached(
+        accountId: String,
+        role: String,
+        cacheKey: String,
+        serializer: KSerializer<T>,
+        json: Json,
+        maxAgeMillis: Long,
+    ): OfflineSnapshotResult<T> {
+        val cached = dao.find(accountId, role, cacheKey)
+            ?: throw IOException("No offline snapshot is available for $cacheKey.")
+        val age = System.currentTimeMillis() - cached.updatedAtMillis
+        if (age < 0 || age > maxAgeMillis) {
+            throw IOException("The offline snapshot for $cacheKey has expired.")
+        }
+        val decoded = runCatching {
+            val clearPayload = cipher.decrypt(cached.encryptedPayload).decodeToString()
+            json.decodeFromString(serializer, clearPayload)
+        }.getOrElse { error ->
+            // A damaged or invalidated Keystore entry must never be treated as usable data.
+            runCatching { dao.delete(accountId, role, cacheKey) }
+            throw error
+        }
+        return OfflineSnapshotResult(
+            value = decoded,
+            servedFromCache = true,
+            fetchedAtMillis = cached.updatedAtMillis,
+        )
+    }
+
     suspend fun <T> readThrough(
         accountId: String,
         role: String,
@@ -369,7 +407,7 @@ internal class OfflineSnapshotStore(
 object MadarOfflineCache {
     private const val DATABASE_NAME = "madar_family_offline.db"
     private const val CACHE_KEY_ALIAS = "madar_family_offline_snapshots_v1"
-    private const val DEFAULT_MAX_AGE_MILLIS = 7L * 24L * 60L * 60L * 1000L
+    private const val DEFAULT_MAX_AGE_MILLIS = OFFLINE_SNAPSHOT_RETENTION_MILLIS
 
     @Volatile
     private var database: MadarOfflineDatabase? = null
@@ -391,6 +429,27 @@ object MadarOfflineCache {
                 DATABASE_NAME,
             ).addMigrations(MADAR_OFFLINE_DATABASE_MIGRATION_1_2).build()
         }
+    }
+
+    internal suspend fun <T> readCached(
+        accountId: String,
+        role: String,
+        cacheKey: String,
+        serializer: KSerializer<T>,
+        json: Json,
+        maxAgeMillis: Long = DEFAULT_MAX_AGE_MILLIS,
+    ): OfflineSnapshotResult<T> {
+        val dao = requireNotNull(database) {
+            "Madar offline cache was not initialized. Call SupabaseClientProvider.init(context) first."
+        }.offlineSnapshotDao()
+        return OfflineSnapshotStore(dao, cipher).readCached(
+            accountId = accountId,
+            role = role,
+            cacheKey = cacheKey,
+            serializer = serializer,
+            json = json,
+            maxAgeMillis = maxAgeMillis,
+        )
     }
 
     internal suspend fun <T> readThrough(
@@ -499,6 +558,9 @@ object MadarOfflineCache {
     }
 }
 
+/** Offline copies remain available for 30 days, independent of online refresh intervals. */
+internal const val OFFLINE_SNAPSHOT_RETENTION_MILLIS = 30L * 24L * 60L * 60L * 1000L
+
 /**
  * Only authenticated identities may use the local cache. Each repository supplies its role
  * and a resource key (including the bound student ID for student-scoped requests).
@@ -511,12 +573,27 @@ internal suspend inline fun <reified T> cachedRemoteSnapshot(
 ): OfflineSnapshotResult<T> {
     val authenticatedAccountId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
         ?: throw IllegalStateException("An authenticated account is required to access offline data.")
+    val serializer = serializer<T>()
+    if (MadarNetworkMonitor.isOnline.value == false) {
+        // A short online refresh interval must not expire the offline copy.
+        // Preserve the last known snapshot for a fixed offline-retention window instead.
+        return MadarOfflineCache.readCached(
+            accountId = authenticatedAccountId,
+            role = role,
+            cacheKey = cacheKey,
+            serializer = serializer,
+            json = SupabaseClientProvider.json,
+            maxAgeMillis = maxOf(maxAgeMillis, OFFLINE_SNAPSHOT_RETENTION_MILLIS),
+        )
+    }
     return MadarOfflineCache.readThrough(
         accountId = authenticatedAccountId,
         role = role,
         cacheKey = cacheKey,
-        serializer = serializer<T>(),
+        serializer = serializer,
         json = SupabaseClientProvider.json,
-        maxAgeMillis = maxAgeMillis,
+        // If the backend becomes unreachable while Android still reports a validated
+        // connection, serve the last known encrypted snapshot within the offline window.
+        maxAgeMillis = maxOf(maxAgeMillis, OFFLINE_SNAPSHOT_RETENTION_MILLIS),
     ) { remote() }
 }

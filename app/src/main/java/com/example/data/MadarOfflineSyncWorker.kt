@@ -15,6 +15,8 @@ import androidx.work.WorkerParameters
 import com.example.data.repository.SupabaseAuthRepository
 import com.example.data.repository.SupabaseParentRepository
 import com.example.data.repository.SupabaseStudentRepository
+import com.example.data.repository.StudentChatGroupsRepository
+import com.example.data.remote.StudentPersonalItemDto
 import com.example.domain.model.AccountRole
 import com.example.domain.model.MessageAttachment
 import com.example.domain.model.ScreenUiState
@@ -153,6 +155,78 @@ class MadarOfflineSyncWorker(
                         }
                     }
 
+                    MadarOfflineOutbox.OP_SEND_STUDENT_CHAT_GROUP_MESSAGE -> {
+                        if (session.role != AccountRole.STUDENT) {
+                            error("Group chat messages are only valid for a student session.")
+                        }
+                        val groupId = payload.chatGroupId ?: error("Missing student chat group id.")
+                        val body = payload.body?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: error("Missing student chat group message body.")
+                        check(body.length <= 4000) { "Student chat group message is too long." }
+                        val messageId = client.postgrest.rpc(
+                            function = "send_teacher_chat_group_message",
+                            parameters = buildJsonObject {
+                                put("p_group_id", groupId)
+                                put("p_body", body)
+                                put("p_client_request_id", payload.id)
+                                put("p_message_type", "text")
+                            },
+                        ).decodeAs<String>()
+                        check(messageId.isNotBlank()) { "The server did not confirm the queued group message." }
+                    }
+
+                    MadarOfflineOutbox.OP_SAVE_STUDENT_PERSONAL_ITEM -> {
+                        if (session.role != AccountRole.STUDENT) {
+                            error("Personal planner writes are only valid for a student session.")
+                        }
+                        val itemId = payload.personalItemId ?: error("Missing planner item id.")
+                        val itemType = payload.personalItemType ?: error("Missing planner item type.")
+                        val title = payload.personalItemTitle?.takeIf { it.isNotBlank() }
+                            ?: error("Missing planner item title.")
+                        val saved = client.postgrest.rpc(
+                            function = "save_student_personal_item",
+                            parameters = buildJsonObject {
+                                put("p_item_id", itemId)
+                                put("p_item_type", itemType)
+                                put("p_title", title)
+                                put("p_details", payload.personalItemDetails)
+                                put("p_subject_name", payload.personalItemSubjectName)
+                                put("p_due_at", payload.personalItemDueAt)
+                                put("p_remind_at", payload.personalItemRemindAt)
+                            },
+                        ).decodeList<StudentPersonalItemDto>().firstOrNull()
+                            ?: error("The server did not confirm the queued planner item.")
+                        check(saved.id == itemId) { "The server returned a different planner item id." }
+                    }
+
+                    MadarOfflineOutbox.OP_SET_STUDENT_PERSONAL_ITEM_COMPLETED -> {
+                        if (session.role != AccountRole.STUDENT) {
+                            error("Personal planner writes are only valid for a student session.")
+                        }
+                        val itemId = payload.personalItemId ?: error("Missing planner item id.")
+                        val completed = payload.personalItemCompleted
+                            ?: error("Missing planner completion state.")
+                        val updated = client.postgrest.rpc(
+                            function = "set_student_personal_item_completed",
+                            parameters = buildJsonObject {
+                                put("p_item_id", itemId)
+                                put("p_is_completed", completed)
+                            },
+                        ).decodeAs<Boolean>()
+                        check(updated) { "The queued planner item is no longer available to this student." }
+                    }
+
+                    MadarOfflineOutbox.OP_DELETE_STUDENT_PERSONAL_ITEM -> {
+                        if (session.role != AccountRole.STUDENT) {
+                            error("Personal planner writes are only valid for a student session.")
+                        }
+                        val itemId = payload.personalItemId ?: error("Missing planner item id.")
+                        client.postgrest.rpc(
+                            function = "delete_student_personal_item_idempotent",
+                            parameters = buildJsonObject { put("p_item_id", itemId) },
+                        ).decodeAs<Boolean>()
+                    }
+
                     MadarOfflineOutbox.OP_SUBMIT_STUDENT_HOMEWORK -> {
                         if (session.role != AccountRole.STUDENT) {
                             error("Homework submission is only valid for a student session.")
@@ -238,7 +312,11 @@ class MadarOfflineSyncWorker(
         requireRemoteSuccess(repository.getPaymentReceipts(null), "payment receipts")
         requireRemoteSuccess(repository.getAnnouncements(null), "announcements")
         requireRemoteSuccess(repository.getNotifications(), "notifications")
-        requireRemoteSuccess(repository.getMessageThreads(null), "message threads")
+        val parentMessageThreads = repository.getMessageThreads(null)
+        requireRemoteSuccess(parentMessageThreads, "message threads")
+        (parentMessageThreads as? ScreenUiState.Success)?.data.orEmpty().take(30).forEach { thread ->
+            repository.getMessageThread(thread.id)
+        }
         requireRemoteSuccess(repository.getPendingLinkRequests(), "pending link requests")
         requireRemoteSuccess(repository.getFamilyRelations(), "family relations")
 
@@ -263,6 +341,8 @@ class MadarOfflineSyncWorker(
         requireRemoteSuccess(repository.getUpcomingScheduleItems(), "student schedule")
         requireRemoteSuccess(repository.getAttendanceRecords(), "student attendance")
         requireRemoteSuccess(repository.getHomeworkTasks(), "student homework")
+        requireRemoteSuccess(repository.getStudentHomeworkSubmissions(), "student homework submissions")
+        requireRemoteSuccess(repository.getStudentLearningMaterials(), "student learning materials")
         requireRemoteSuccess(repository.getExamResults(), "student exams")
         requireRemoteSuccess(repository.getSubjectProgressSeries(), "student progress")
         requireRemoteSuccess(repository.getTeacherEvaluations(), "student evaluations")
@@ -271,7 +351,16 @@ class MadarOfflineSyncWorker(
         requireRemoteSuccess(repository.getAnnouncements(), "student announcements")
         requireRemoteSuccess(repository.getNotifications(), "student notifications")
         requireRemoteSuccess(repository.getPaymentReceipts(), "student payment receipts")
-        requireRemoteSuccess(repository.getMessageThreads(), "student messages")
+        requireRemoteSuccess(repository.getStudentPersonalItems(), "student personal planner")
+        val studentMessageThreads = repository.getMessageThreads()
+        requireRemoteSuccess(studentMessageThreads, "student messages")
+        (studentMessageThreads as? ScreenUiState.Success)?.data.orEmpty().take(30).forEach { thread ->
+            repository.getMessageThread(thread.id).getOrThrow()
+        }
+        val studentChatGroups = StudentChatGroupsRepository()
+        studentChatGroups.getGroups().forEach { group ->
+            studentChatGroups.getMessages(group.groupId)
+        }
     }
 
     private fun requireRemoteSuccess(state: ScreenUiState<*>, label: String) {
