@@ -890,7 +890,11 @@ class StudentDataViewModel(
                         state.copy(
                             personalItems = ScreenUiState.Success(updated),
                             isSavingPersonalItem = false,
-                            personalItemNotice = "تم حفظ العنصر في جدولك.",
+                            personalItemNotice = if (saved.isPendingSync) {
+                                "تم حفظ العنصر على الجهاز، وسيُرسل تلقائيًا عند عودة الإنترنت."
+                            } else {
+                                "تم حفظ العنصر في جدولك."
+                            },
                         )
                     }
                 },
