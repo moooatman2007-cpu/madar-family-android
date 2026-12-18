@@ -366,6 +366,9 @@ fun StudentHomeworkScreen(
             }
 
             LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("student_homework_list"),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
