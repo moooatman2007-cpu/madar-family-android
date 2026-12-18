@@ -122,6 +122,26 @@ class OfflineSnapshotStoreTest {
     }
 
     @Test
+    fun `direct offline reads return the encrypted snapshot without a remote request`() = runBlocking {
+        val dao = MemoryDao()
+        val store = OfflineSnapshotStore(dao, FakeCipher())
+        val serializer = Int.serializer()
+        store.readThrough("student-a", "STUDENT", "planner", serializer, Json, 60_000) { 17 }
+
+        val cached = store.readCached(
+            accountId = "student-a",
+            role = "STUDENT",
+            cacheKey = "planner",
+            serializer = serializer,
+            json = Json,
+            maxAgeMillis = 60_000,
+        )
+
+        assertEquals(17, cached.value)
+        assertTrue(cached.servedFromCache)
+    }
+
+    @Test
     fun `offline cache never crosses account role or resource key boundaries`() = runBlocking {
         val dao = MemoryDao()
         val store = OfflineSnapshotStore(dao, FakeCipher())
