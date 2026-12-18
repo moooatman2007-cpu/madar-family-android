@@ -334,6 +334,13 @@ fun StudentChatGroupThreadScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.align(Alignment.End),
                                         )
+                                        if (message.isPendingSync) {
+                                            Text(
+                                                "محفوظ على الجهاز • بانتظار الإرسال",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.tertiary,
+                                            )
+                                        }
                                     }
                                 }
                             }
