@@ -1327,6 +1327,7 @@ fun MadarAppRoot(
                                 onOpenAttendance = { navController.navigate(MadarRoutes.STUDENT_ATTENDANCE) },
                                 onOpenReports = { navController.navigate(MadarRoutes.STUDENT_REPORTS) },
                                 onOpenTeachers = { navController.navigate(MadarRoutes.STUDENT_TEACHERS) },
+                                onOpenJoinTeacher = { navController.navigate(MadarRoutes.STUDENT_JOIN_TEACHER) },
                                 onOpenPlanner = { navController.navigate(MadarRoutes.STUDENT_PLANNER) },
                                 onOpenMaterials = { navController.navigate(MadarRoutes.STUDENT_MATERIALS) },
                                 onOpenWeeklyGoals = { navController.navigate(MadarRoutes.STUDENT_WEEKLY_GOALS) },
