@@ -42,6 +42,7 @@ import com.example.core.components.MadarAvatar
 import com.example.core.components.MadarBadge
 import com.example.core.components.MadarBadgeTone
 import com.example.core.components.MadarCard
+import com.example.core.components.StudentBarcodeCard
 import com.example.core.components.MadarEditorialBand
 import com.example.core.components.MadarEmptyState
 import com.example.core.components.MadarScreenStateView
@@ -301,6 +302,16 @@ fun StudentTeacherDetailsScreen(
                         }
                     }
                 }
+            }
+
+            item(key = "st_teacher_student_qr") {
+                StudentBarcodeCard(
+                    studentName = profile?.fullName ?: "الطالب",
+                    teacherName = teacher.teacherName,
+                    subjectName = teacher.subjectName,
+                    studentCode = teacher.studentCode.orEmpty(),
+                    modifier = Modifier.testTag("student_family_student_qr_card"),
+                )
             }
 
             item(key = "st_teacher_eval_hdr") {
