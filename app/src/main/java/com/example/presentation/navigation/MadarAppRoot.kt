@@ -1678,8 +1678,8 @@ fun MadarAppRoot(
                                 onOpenMessaging = { navController.navigate(MadarRoutes.STUDENT_MESSAGING) },
                                 onOpenNotificationsSettings = { navController.navigate(MadarRoutes.STUDENT_NOTIFICATION_SETTINGS) },
                                 onDeleteAccount = { onResult -> sessionViewModel.deleteAccount(onResult) },
-                                onChangePassword = { password, onResult ->
-                                    sessionViewModel.changePassword(password, onResult)
+                                onChangePassword = { currentPassword, newPassword, onResult ->
+                                    sessionViewModel.changePassword(currentPassword, newPassword, onResult)
                                 },
                                 onSignOut = {
                                     sessionViewModel.signOutToWelcome()
