@@ -236,7 +236,8 @@ fun StudentChatGroupThreadScreen(
         }
     }
 
-    val canSend = group != null && group.postingPolicy != "TEACHER_ONLY"
+    val loadedGroup = group
+    val canSend = loadedGroup != null && loadedGroup.postingPolicy != "TEACHER_ONLY"
 
     Scaffold(
         topBar = {
