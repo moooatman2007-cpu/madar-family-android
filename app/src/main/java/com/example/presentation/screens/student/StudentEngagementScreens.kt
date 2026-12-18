@@ -696,6 +696,7 @@ fun StudentMessagingListScreen(
     onBack: () -> Unit,
     onOpenTeachers: () -> Unit = {},
     onOpenAnnouncements: () -> Unit = {},
+    onOpenChatGroups: () -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
     val ext = MadarThemeTokens.colors
@@ -770,6 +771,27 @@ fun StudentMessagingListScreen(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
                             )
+                        }
+                    }
+                }
+                item(key = "student_chat_groups_shortcut") {
+                    Surface(
+                        onClick = onOpenChatGroups,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("student_chat_groups_shortcut"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(Icons.Rounded.Groups, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                            Column(Modifier.weight(1f)) {
+                                Text("مجموعات مدار", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                Text("المحادثات والرسائل المشتركة مع زملائك", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            }
+                            Text("فتح", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondaryContainer)
                         }
                     }
                 }
