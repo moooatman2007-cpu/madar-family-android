@@ -41,6 +41,7 @@ import com.example.core.components.MadarEditorialBand
 import com.example.core.components.MadarEmptyState
 import com.example.core.components.MadarScreenStateView
 import com.example.core.components.MadarSecondaryButton
+import com.example.core.components.StudentBarcodeCard
 import com.example.core.components.MadarSectionHeader
 import com.example.core.components.MadarSectionStateFeedback
 import com.example.core.components.MadarTopBar
@@ -188,6 +189,16 @@ fun TeacherDetailsScreen(
                         tag = "teacher_open_messaging",
                     )
                 }
+            }
+
+            item(key = "teacher_student_qr") {
+                StudentBarcodeCard(
+                    studentName = studentName,
+                    teacherName = teacher.teacherName,
+                    subjectName = teacher.subjectName,
+                    studentCode = teacher.studentCode.orEmpty(),
+                    modifier = Modifier.testTag("family_student_qr_card"),
+                )
             }
 
             // Editorial Quick Snapshot Band
