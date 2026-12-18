@@ -63,9 +63,13 @@ class MadarStudentUiRobolectricTest {
         assertEquals(0, composeRule.onAllNodesWithTag("qa_payments").fetchSemanticsNodes().size)
         assertEquals(0, composeRule.onAllNodesWithTag("student_card_child_mohammed").fetchSemanticsNodes().size)
 
-        // Ahmed's teacher is visible; Mohammed's teacher is absent
-        composeRule.onNodeWithTag("student_home_screen")
-            .performScrollToNode(hasTestTag("teacher_card_teacher_math_a"))
+        // Home stays focused on the student's next action; teacher directory is grouped under Study.
+        assertEquals(0, composeRule.onAllNodesWithTag("student_teachers_row").fetchSemanticsNodes().size)
+        composeRule.onNodeWithTag("student_nav_study").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_study_teachers").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_teachers_screen").assertIsDisplayed()
         composeRule.onNodeWithTag("teacher_card_teacher_math_a").assertIsDisplayed()
         assertEquals(0, composeRule.onAllNodesWithTag("teacher_card_teacher_sci_d").fetchSemanticsNodes().size)
     }
@@ -172,9 +176,9 @@ class MadarStudentUiRobolectricTest {
         composeRule.onNodeWithTag("top_bar_back").performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("student_home_screen")
-            .performScrollToNode(hasTestTag("student_qa_join_teacher"))
-        composeRule.onNodeWithTag("student_qa_join_teacher").performClick()
+        composeRule.onNodeWithTag("student_nav_study").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_study_join_teacher").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_join_teacher_screen").assertIsDisplayed()
     }
@@ -193,9 +197,9 @@ class MadarStudentUiRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("student_home_screen")
-            .performScrollToNode(hasTestTag("student_personal_planner_shortcut"))
-        composeRule.onNodeWithTag("student_personal_planner_shortcut").performClick()
+        composeRule.onNodeWithTag("student_nav_study").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_study_planner").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("student_planner_screen").assertIsDisplayed()
