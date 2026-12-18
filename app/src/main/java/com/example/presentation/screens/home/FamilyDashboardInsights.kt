@@ -52,6 +52,9 @@ import java.util.Locale
 fun OfflineSyncStatusCard(status: OfflineSyncStatus?, modifier: Modifier = Modifier) {
     val online by MadarNetworkMonitor.isOnline.collectAsStateWithLifecycle()
     val pending = status?.pendingMutationCount ?: 0
+    // A healthy online state is quiet by design; reserve dashboard space for actionable
+    // warnings only. Offline mode and queued changes remain visible to the user.
+    if (online == true && pending == 0) return
     val (headline, detail, tint) = when (online) {
         true -> Triple("متصل بالإنترنت", if (pending > 0) "توجد $pending عملية في انتظار المزامنة." else "المزامنة التلقائية مفعّلة.", MaterialTheme.colorScheme.primary)
         false -> Triple("تعمل دون إنترنت", "تظهر آخر نسخة محفوظة، وستبدأ المزامنة تلقائيًا عند عودة الاتصال.", MaterialTheme.colorScheme.error)
