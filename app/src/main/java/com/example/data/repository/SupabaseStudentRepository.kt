@@ -87,7 +87,7 @@ class SupabaseStudentRepository(
                 role = "STUDENT",
                 cacheKey = "student_teachers:$boundStudentId",
             ) {
-                client.postgrest.rpc("get_student_teachers").decodeList<ChildTeacherDto>()
+                client.postgrest.rpc("get_student_teachers_with_codes").decodeList<ChildTeacherDto>()
             }
             if (snapshot.value.isEmpty()) return ScreenUiState.Empty("لا يوجد مدرسون مرتبطون بعد", "اطلب من المدرس كود دعوة وأدخله لربط حسابك به.")
             snapshot.toOfflineAwareSuccess(snapshot.value.map(MadarDtoMappers::mapTeacherLink), "مدرسوك")
