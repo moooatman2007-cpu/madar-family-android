@@ -142,6 +142,36 @@ class OfflineSnapshotStoreTest {
     }
 
     @Test
+    fun `offline retention is longer than a short online refresh interval`() = runBlocking {
+        val dao = MemoryDao()
+        val cipher = FakeCipher()
+        val serializer = Int.serializer()
+        val now = System.currentTimeMillis()
+        val store = OfflineSnapshotStore(dao, cipher)
+        dao.upsert(
+            OfflineSnapshotEntity(
+                accountId = "student-a",
+                role = "STUDENT",
+                cacheKey = "homework-submissions",
+                encryptedPayload = cipher.encrypt("23".encodeToByteArray()),
+                updatedAtMillis = now - 2 * 60 * 1000L,
+            ),
+        )
+
+        val cached = store.readCached(
+            accountId = "student-a",
+            role = "STUDENT",
+            cacheKey = "homework-submissions",
+            serializer = serializer,
+            json = Json,
+            maxAgeMillis = OFFLINE_SNAPSHOT_RETENTION_MILLIS,
+        )
+
+        assertEquals(23, cached.value)
+        assertTrue(cached.servedFromCache)
+    }
+
+    @Test
     fun `offline cache never crosses account role or resource key boundaries`() = runBlocking {
         val dao = MemoryDao()
         val store = OfflineSnapshotStore(dao, FakeCipher())
