@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -41,6 +42,8 @@ object MadarChatRealtimeObserver {
         return scope.launch {
             var retryAttempt = 0
             while (isActive) {
+                // Do not spin/reconnect or spam logs while the device has no validated internet.
+                MadarNetworkMonitor.isOnline.first { it == true }
                 val realtime = client.realtime
                 val channel = realtime.channel("family-chat:$threadId:${UUID.randomUUID()}")
                 val connectedAt = System.currentTimeMillis()
@@ -78,8 +81,12 @@ object MadarChatRealtimeObserver {
                     retryAttempt = (retryAttempt + 1).coerceAtMost(8)
                     val retryDelay = (INITIAL_RETRY_DELAY_MS shl (retryAttempt - 1))
                         .coerceAtMost(MAX_RETRY_DELAY_MS)
-                    Log.w(TAG, "Realtime for thread $threadId disconnected; retrying in ${retryDelay}ms.", error)
-                    delay(retryDelay)
+                    if (MadarNetworkMonitor.isOnline.value == false) {
+                        MadarNetworkMonitor.isOnline.first { it == true }
+                    } else {
+                        Log.w(TAG, "Realtime for thread $threadId disconnected; retrying in ${retryDelay}ms.", error)
+                        delay(retryDelay)
+                    }
                 } finally {
                     runCatching { realtime.removeChannel(channel) }
                 }
