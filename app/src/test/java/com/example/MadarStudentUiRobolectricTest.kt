@@ -67,6 +67,8 @@ class MadarStudentUiRobolectricTest {
         assertEquals(0, composeRule.onAllNodesWithTag("student_teachers_row").fetchSemanticsNodes().size)
         composeRule.onNodeWithTag("student_nav_study").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_study_hub_list")
+            .performScrollToNode(hasTestTag("student_study_teachers"))
         composeRule.onNodeWithTag("student_study_teachers").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_teachers_screen").assertIsDisplayed()
@@ -127,6 +129,8 @@ class MadarStudentUiRobolectricTest {
 
         composeRule.onNodeWithTag("student_nav_study").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_study_hub_list")
+            .performScrollToNode(hasTestTag("student_study_teachers"))
         composeRule.onNodeWithTag("student_study_teachers").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("teacher_card_teacher_math_a").performScrollTo().performClick()
@@ -183,7 +187,9 @@ class MadarStudentUiRobolectricTest {
 
         composeRule.onNodeWithTag("student_nav_study").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("student_study_join_teacher").performScrollTo().performClick()
+        composeRule.onNodeWithTag("student_study_hub_list")
+            .performScrollToNode(hasTestTag("student_study_join_teacher"))
+        composeRule.onNodeWithTag("student_study_join_teacher").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_join_teacher_screen").assertIsDisplayed()
     }
@@ -204,7 +210,9 @@ class MadarStudentUiRobolectricTest {
 
         composeRule.onNodeWithTag("student_nav_study").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("student_study_planner").performScrollTo().performClick()
+        composeRule.onNodeWithTag("student_study_hub_list")
+            .performScrollToNode(hasTestTag("student_study_planner"))
+        composeRule.onNodeWithTag("student_study_planner").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("student_planner_screen").assertIsDisplayed()
