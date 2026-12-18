@@ -15,6 +15,7 @@ import androidx.work.WorkerParameters
 import com.example.data.repository.SupabaseAuthRepository
 import com.example.data.repository.SupabaseParentRepository
 import com.example.data.repository.SupabaseStudentRepository
+import com.example.data.remote.StudentPersonalItemDto
 import com.example.domain.model.AccountRole
 import com.example.domain.model.MessageAttachment
 import com.example.domain.model.ScreenUiState
@@ -153,6 +154,58 @@ class MadarOfflineSyncWorker(
                         }
                     }
 
+                    MadarOfflineOutbox.OP_SAVE_STUDENT_PERSONAL_ITEM -> {
+                        if (session.role != AccountRole.STUDENT) {
+                            error("Personal planner writes are only valid for a student session.")
+                        }
+                        val itemId = payload.personalItemId ?: error("Missing planner item id.")
+                        val itemType = payload.personalItemType ?: error("Missing planner item type.")
+                        val title = payload.personalItemTitle?.takeIf { it.isNotBlank() }
+                            ?: error("Missing planner item title.")
+                        val saved = client.postgrest.rpc(
+                            function = "save_student_personal_item",
+                            parameters = buildJsonObject {
+                                put("p_item_id", itemId)
+                                put("p_item_type", itemType)
+                                put("p_title", title)
+                                put("p_details", payload.personalItemDetails)
+                                put("p_subject_name", payload.personalItemSubjectName)
+                                put("p_due_at", payload.personalItemDueAt)
+                                put("p_remind_at", payload.personalItemRemindAt)
+                            },
+                        ).decodeList<StudentPersonalItemDto>().firstOrNull()
+                            ?: error("The server did not confirm the queued planner item.")
+                        check(saved.id == itemId) { "The server returned a different planner item id." }
+                    }
+
+                    MadarOfflineOutbox.OP_SET_STUDENT_PERSONAL_ITEM_COMPLETED -> {
+                        if (session.role != AccountRole.STUDENT) {
+                            error("Personal planner writes are only valid for a student session.")
+                        }
+                        val itemId = payload.personalItemId ?: error("Missing planner item id.")
+                        val completed = payload.personalItemCompleted
+                            ?: error("Missing planner completion state.")
+                        val updated = client.postgrest.rpc(
+                            function = "set_student_personal_item_completed",
+                            parameters = buildJsonObject {
+                                put("p_item_id", itemId)
+                                put("p_is_completed", completed)
+                            },
+                        ).decodeAs<Boolean>()
+                        check(updated) { "The queued planner item is no longer available to this student." }
+                    }
+
+                    MadarOfflineOutbox.OP_DELETE_STUDENT_PERSONAL_ITEM -> {
+                        if (session.role != AccountRole.STUDENT) {
+                            error("Personal planner writes are only valid for a student session.")
+                        }
+                        val itemId = payload.personalItemId ?: error("Missing planner item id.")
+                        client.postgrest.rpc(
+                            function = "delete_student_personal_item_idempotent",
+                            parameters = buildJsonObject { put("p_item_id", itemId) },
+                        ).decodeAs<Boolean>()
+                    }
+
                     MadarOfflineOutbox.OP_SUBMIT_STUDENT_HOMEWORK -> {
                         if (session.role != AccountRole.STUDENT) {
                             error("Homework submission is only valid for a student session.")
@@ -271,6 +324,7 @@ class MadarOfflineSyncWorker(
         requireRemoteSuccess(repository.getAnnouncements(), "student announcements")
         requireRemoteSuccess(repository.getNotifications(), "student notifications")
         requireRemoteSuccess(repository.getPaymentReceipts(), "student payment receipts")
+        requireRemoteSuccess(repository.getStudentPersonalItems(), "student personal planner")
         requireRemoteSuccess(repository.getMessageThreads(), "student messages")
     }
 
