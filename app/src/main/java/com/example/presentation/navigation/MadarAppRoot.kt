@@ -1297,7 +1297,6 @@ fun MadarAppRoot(
                                 uiState = studentUiState,
                                 isPreviewMode = sessionState.isPreviewMode,
                                 onOpenNotifications = { navController.navigate(MadarRoutes.STUDENT_NOTIFICATIONS) },
-                                onOpenTeachers = { navController.navigate(MadarRoutes.STUDENT_TEACHERS) },
                                 onOpenTeacherDetails = { tid -> navController.navigate(MadarRoutes.studentTeacherDetails(tid)) },
                                 onOpenSchedule = { navigateToRouteTab(navController, StudentBottomTab.SCHEDULE.route) },
                                 onOpenHomework = { navController.navigate(MadarRoutes.STUDENT_HOMEWORK) },
@@ -1305,10 +1304,8 @@ fun MadarAppRoot(
                                 onOpenReports = { navController.navigate(MadarRoutes.STUDENT_REPORTS) },
                                 onOpenAttendance = { navController.navigate(MadarRoutes.STUDENT_ATTENDANCE) },
                                 onOpenAnnouncements = { navController.navigate(MadarRoutes.STUDENT_ANNOUNCEMENTS) },
-                                onOpenJoinTeacher = { navController.navigate(MadarRoutes.STUDENT_JOIN_TEACHER) },
                                 onOpenMessaging = { navController.navigate(MadarRoutes.STUDENT_MESSAGING) },
                                 onOpenAttendanceCodes = { navigateToRouteTab(navController, StudentBottomTab.ACCOUNT.route) },
-                                onOpenPlanner = { navController.navigate(MadarRoutes.STUDENT_PLANNER) },
                                 onRetry = { studentDataViewModel.refresh() },
                             )
                         }
