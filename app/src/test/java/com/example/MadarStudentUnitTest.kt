@@ -57,6 +57,7 @@ class MadarStudentUnitTest {
     fun `family student QR exactly matches teacher app QR encoder contract`() {
         val studentCode = "ST-00045"
         val familyMatrix = createStudentQrBitMatrix(" $studentCode ")
+            ?: throw AssertionError("Family QR matrix should be generated")
         val teacherMatrix = MultiFormatWriter().encode(
             studentCode,
             BarcodeFormat.QR_CODE,
@@ -69,8 +70,7 @@ class MadarStudentUnitTest {
             ),
         )
 
-        assertNotNull(familyMatrix)
-        assertEquals(600, familyMatrix!!.width)
+        assertEquals(600, familyMatrix.width)
         assertEquals(600, familyMatrix.height)
         assertTrue(
             "Family QR modules must be identical to Madar Android's StudentQrDialog output.",
