@@ -1,5 +1,8 @@
 package com.example
 
+import com.example.core.components.createStudentQrBitMatrix
+import com.example.data.remote.ChildTeacherDto
+import com.example.data.repository.MadarDtoMappers
 import com.example.domain.model.AccountRole
 import com.example.domain.model.LinkCodeValidationState
 import com.example.domain.model.MessageAttachment
@@ -15,6 +18,10 @@ import com.example.preview.PreviewStudentRepository
 import com.example.presentation.state.ParentSessionViewModel
 import com.example.presentation.state.StudentDataViewModel
 import com.example.presentation.state.UiStateSimulation
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.MultiFormatWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -44,6 +51,54 @@ class MadarStudentUnitTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `family student QR exactly matches teacher app QR encoder contract`() {
+        val studentCode = "ST-00045"
+        val familyMatrix = createStudentQrBitMatrix(" $studentCode ")
+        val teacherMatrix = MultiFormatWriter().encode(
+            studentCode,
+            BarcodeFormat.QR_CODE,
+            600,
+            600,
+            mapOf(
+                EncodeHintType.CHARACTER_SET to "UTF-8",
+                EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.H,
+                EncodeHintType.MARGIN to 1,
+            ),
+        )
+
+        assertNotNull(familyMatrix)
+        assertEquals(600, familyMatrix!!.width)
+        assertEquals(600, familyMatrix.height)
+        assertTrue(
+            "Family QR modules must be identical to Madar Android's StudentQrDialog output.",
+            (0 until 600).all { y ->
+                (0 until 600).all { x ->
+                    familyMatrix.get(x, y) == teacherMatrix.get(x, y)
+                }
+            },
+        )
+        assertNull(createStudentQrBitMatrix(""))
+        assertNull(createStudentQrBitMatrix("   "))
+    }
+
+    @Test
+    fun `family teacher card keeps the exact teacher scoped student code`() {
+        val teacherCode = "ST-00045"
+        val link = MadarDtoMappers.mapTeacherLink(
+            ChildTeacherDto(
+                studentTeacherLinkId = "link_1",
+                familyStudentId = "family_student_1",
+                teacherStudentId = "teacher_student_1",
+                teacherId = "teacher_1",
+                teacherName = "مدرس الرياضيات",
+                studentCode = " $teacherCode ",
+            ),
+        )
+
+        assertEquals(teacherCode, link.studentCode)
     }
 
     @Test
