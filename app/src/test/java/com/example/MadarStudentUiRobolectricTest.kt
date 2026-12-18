@@ -109,13 +109,14 @@ class MadarStudentUiRobolectricTest {
 
     @Test
     fun `student teacher details shows academic sections and strictly excludes financial payments`() {
-        composeRule.setContent {
-            MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(
+        val sessionViewModelForTest1 = ParentSessionViewModel(
                     initialPreviewMode = true,
                     initialPreviewRole = AccountRole.STUDENT,
                     initialPreviewStudentId = "child_ahmed",
-                ),
+                )
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = sessionViewModelForTest1,
                 startDestination = MadarRoutes.STUDENT_HOME,
             )
         }
@@ -137,13 +138,14 @@ class MadarStudentUiRobolectricTest {
 
     @Test
     fun `student quick actions open homework, exams, attendance, and join teacher cleanly`() {
-        composeRule.setContent {
-            MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(
+        val sessionViewModelForTest2 = ParentSessionViewModel(
                     initialPreviewMode = true,
                     initialPreviewRole = AccountRole.STUDENT,
                     initialPreviewStudentId = "child_ahmed",
-                ),
+                )
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = sessionViewModelForTest2,
                 startDestination = MadarRoutes.STUDENT_HOME,
             )
         }
@@ -181,13 +183,14 @@ class MadarStudentUiRobolectricTest {
 
     @Test
     fun `student opens private planner and can start adding a note or reminder`() {
-        composeRule.setContent {
-            MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(
+        val sessionViewModelForTest3 = ParentSessionViewModel(
                     initialPreviewMode = true,
                     initialPreviewRole = AccountRole.STUDENT,
                     initialPreviewStudentId = "child_ahmed",
-                ),
+                )
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = sessionViewModelForTest3,
                 startDestination = MadarRoutes.STUDENT_HOME,
             )
         }
@@ -208,13 +211,14 @@ class MadarStudentUiRobolectricTest {
 
     @Test
     fun `student cannot access parent-only routes and redirects back to student home`() {
-        composeRule.setContent {
-            MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(
+        val sessionViewModelForTest4 = ParentSessionViewModel(
                     initialPreviewMode = true,
                     initialPreviewRole = AccountRole.STUDENT,
                     initialPreviewStudentId = "child_ahmed",
-                ),
+                )
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = sessionViewModelForTest4,
                 startDestination = MadarRoutes.PAYMENTS,
             )
         }
@@ -267,13 +271,14 @@ class MadarStudentUiRobolectricTest {
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h600dp")
     fun `tablet configuration renders student home and navigation rail cleanly`() {
-        composeRule.setContent {
-            MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(
+        val sessionViewModelForTest5 = ParentSessionViewModel(
                     initialPreviewMode = true,
                     initialPreviewRole = AccountRole.STUDENT,
                     initialPreviewStudentId = "child_ahmed",
-                ),
+                )
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = sessionViewModelForTest5,
                 startDestination = MadarRoutes.STUDENT_HOME,
             )
         }
@@ -283,13 +288,14 @@ class MadarStudentUiRobolectricTest {
 
     @Test
     fun `student notifications activity tab displays relocated academic overview and recent activity`() {
-        composeRule.setContent {
-            MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(
+        val sessionViewModelForTest6 = ParentSessionViewModel(
                     initialPreviewMode = true,
                     initialPreviewRole = AccountRole.STUDENT,
                     initialPreviewStudentId = "child_ahmed",
-                ),
+                )
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = sessionViewModelForTest6,
                 startDestination = MadarRoutes.STUDENT_HOME,
             )
         }
