@@ -41,7 +41,7 @@ firebaseMessaging = "24.1.0"
 googleServices = "4.5.0"
 credentials = "1.5.0"
 googleid = "1.1.1"
-supabaseBom = "3.1.4"
+supabaseBom = "3.5.0"
 ktor = "3.1.2"
 
 

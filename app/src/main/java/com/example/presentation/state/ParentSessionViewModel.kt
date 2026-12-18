@@ -971,6 +971,46 @@ class ParentSessionViewModel(
         }
     }
 
+    /**
+     * Changes the password for the currently authenticated parent or student.
+     * Supabase Auth validates the current session and applies the configured reauthentication policy.
+     */
+    fun changePassword(
+        currentPassword: String,
+        newPassword: String,
+        onResult: (String?) -> Unit,
+    ) {
+        if (_sessionState.value.isPreviewMode) {
+            onResult("تغيير كلمة المرور غير متاح في وضع المعاينة.")
+            return
+        }
+        if (currentPassword.isBlank()) {
+            onResult("أدخل كلمة المرور الحالية.")
+            return
+        }
+        if (newPassword.length < 8) {
+            onResult("يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.")
+            return
+        }
+        if (currentPassword == newPassword) {
+            onResult("اختر كلمة مرور جديدة مختلفة عن الحالية.")
+            return
+        }
+        viewModelScope.launch {
+            val result = authContract.changePasswordForCurrentUser(currentPassword, newPassword)
+            onResult(
+                when (result) {
+                    is ScreenUiState.Success -> null
+                    is ScreenUiState.Error -> result.description
+                    is ScreenUiState.DataUnavailable -> result.description
+                    is ScreenUiState.NoInternet -> result.description
+                    is ScreenUiState.NoPermission -> result.description
+                    else -> "تعذر تحديث كلمة المرور. تحقق من كلمة المرور الحالية وحاول مرة أخرى."
+                },
+            )
+        }
+    }
+
     fun clearAuthFeedback() {
         _authState.update { it.copy(feedbackTitle = null, feedbackMessage = null) }
     }
