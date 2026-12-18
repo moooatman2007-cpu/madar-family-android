@@ -45,6 +45,7 @@ fun StudentStudyHubScreen(
     onOpenAttendance: () -> Unit,
     onOpenReports: () -> Unit,
     onOpenTeachers: () -> Unit,
+    onOpenJoinTeacher: () -> Unit,
     onOpenPlanner: () -> Unit,
     onOpenMaterials: () -> Unit,
     onOpenWeeklyGoals: () -> Unit,
@@ -156,6 +157,30 @@ fun StudentStudyHubScreen(
                         onClick = onOpenMaterials,
                         tag = "student_study_materials",
                     )
+                }
+            }
+
+            item(key = "study_hub_join_teacher") {
+                Card(
+                    onClick = onOpenJoinTeacher,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("student_study_join_teacher"),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(Icons.Rounded.School, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Text(
+                            "الانضمام إلى مدرس جديد",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
                 }
             }
 
