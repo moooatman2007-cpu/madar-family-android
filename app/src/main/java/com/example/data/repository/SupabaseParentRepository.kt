@@ -137,7 +137,7 @@ class SupabaseParentRepository : ParentDataRepository {
                 role = "PARENT",
                 cacheKey = "all_teachers",
             ) {
-                client.postgrest.rpc("get_parent_teachers").decodeList<ChildTeacherDto>()
+                client.postgrest.rpc("get_parent_teachers_with_student_codes").decodeList<ChildTeacherDto>()
             }
             if (snapshot.value.isEmpty()) {
                 return ScreenUiState.Empty("لا يوجد مدرسون مرتبطون", "سيظهر هنا جميع المدرسين المرتبطين بأبنائك.")
