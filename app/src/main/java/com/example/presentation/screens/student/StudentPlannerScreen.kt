@@ -104,7 +104,9 @@ fun StudentPlannerScreen(
     val items = (uiState.personalItems as? ScreenUiState.Success)?.data.orEmpty()
 
     LaunchedEffect(uiState.personalItemNotice) {
-        if (uiState.personalItemNotice == "تم حفظ العنصر في جدولك.") {
+        if (uiState.personalItemNotice == "تم حفظ العنصر في جدولك." ||
+            uiState.personalItemNotice == "تم حفظ العنصر على الجهاز، وسيُرسل تلقائيًا عند عودة الإنترنت."
+        ) {
             showEditor = false
             editingItem = null
         }
