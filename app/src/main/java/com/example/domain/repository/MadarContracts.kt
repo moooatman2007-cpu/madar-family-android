@@ -16,6 +16,11 @@ interface AuthContract {
             description = "تعذر تعيين كلمة مرور لهذا الحساب في وضع الاتصال الحالي.",
         )
 
+    suspend fun changePasswordForCurrentUser(
+        currentPassword: String,
+        newPassword: String,
+    ): ScreenUiState<Unit> = setPasswordForCurrentUser(newPassword)
+
     suspend fun registerStudentWithInvite(email: String, password: String, inviteCode: String): ScreenUiState<String> =
         ScreenUiState.DataUnavailable(
             title = "تسجيل الطالب غير متصل",

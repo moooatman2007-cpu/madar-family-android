@@ -506,6 +506,7 @@ internal fun RenderAuditScreen(
                 onOpenPayments = {},
                 onOpenFamilyRelations = {},
                 onDeleteAccount = {},
+                onChangePassword = { _, _, onResult -> onResult(null) },
                 onSignOut = {},
                 showBack = true,
                 onBack = {},
@@ -640,6 +641,7 @@ internal fun RenderAuditScreen(
                 onOpenMessaging = {},
                 onOpenNotificationsSettings = {},
                 onDeleteAccount = {},
+                onChangePassword = { _, _, onResult -> onResult(null) },
                 onSignOut = {},
             )
         }

@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.example.core.components.MadarAvatar
+import com.example.presentation.screens.account.ChangePasswordDialog
 import com.example.core.components.MadarBadge
 import com.example.core.components.MadarBadgeTone
 import com.example.core.components.MadarCard
@@ -409,6 +410,7 @@ fun AccountSettingsScreen(
     onOpenPayments: () -> Unit,
     onOpenFamilyRelations: () -> Unit,
     onDeleteAccount: (onResult: (String?) -> Unit) -> Unit,
+    onChangePassword: (String, String, (String?) -> Unit) -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
     themeMode: MadarThemeMode = if (sessionState.isDarkTheme) MadarThemeMode.DARK else MadarThemeMode.LIGHT,
@@ -429,6 +431,7 @@ fun AccountSettingsScreen(
     var infoDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var confirmSignOut by remember { mutableStateOf(false) }
     var confirmDeleteAccount by remember { mutableStateOf(false) }
+    var showChangePasswordDialog by remember { mutableStateOf(false) }
 
     val rolePillText = when (children.size) {
         0 -> "ولي أمر"
@@ -732,6 +735,14 @@ fun AccountSettingsScreen(
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = ext.hairline)
                         GroupedSettingsRow(
                             icon = Icons.Rounded.PrivacyTip,
+                            title = "تغيير كلمة المرور",
+                            subtitle = "تحديث كلمة مرور حسابك المحمي عبر Supabase",
+                            onClick = { showChangePasswordDialog = true },
+                            tag = "settings_change_password",
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = ext.hairline)
+                        GroupedSettingsRow(
+                            icon = Icons.Rounded.PrivacyTip,
                             title = "حذف الحساب وبياناته",
                             subtitle = "طلب حذف مستقل مع إعادة التحقق من ملكية الحساب",
                             onClick = { confirmDeleteAccount = true },
@@ -775,6 +786,13 @@ fun AccountSettingsScreen(
         MadarInfoDialog(title = title, message = msg, onDismiss = { infoDialog = null })
     }
 
+
+    if (showChangePasswordDialog) {
+        ChangePasswordDialog(
+            onDismiss = { showChangePasswordDialog = false },
+            onSubmit = onChangePassword,
+        )
+    }
 
     if (confirmDeleteAccount) {
         MadarConfirmDialog(

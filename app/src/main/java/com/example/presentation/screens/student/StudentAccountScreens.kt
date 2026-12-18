@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.example.core.components.MadarAvatar
+import com.example.presentation.screens.account.ChangePasswordDialog
 import com.example.core.components.MadarBadge
 import com.example.core.components.MadarBadgeTone
 import com.example.core.components.MadarCard
@@ -298,6 +299,7 @@ fun StudentAccountSettingsScreen(
     onOpenMessaging: () -> Unit,
     onOpenNotificationsSettings: () -> Unit,
     onDeleteAccount: (onResult: (String?) -> Unit) -> Unit,
+    onChangePassword: (String, String, (String?) -> Unit) -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -307,6 +309,7 @@ fun StudentAccountSettingsScreen(
     var infoDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var confirmSignOut by remember { mutableStateOf(false) }
     var confirmDeleteAccount by remember { mutableStateOf(false) }
+    var showChangePasswordDialog by remember { mutableStateOf(false) }
     val barcodeTeachers = (uiState.teachers as? ScreenUiState.Success)?.data.orEmpty()
         .filter { !it.studentCode.isNullOrBlank() }
     val paymentReceipts = (uiState.paymentReceipts as? ScreenUiState.Success)?.data.orEmpty()
@@ -456,6 +459,13 @@ fun StudentAccountSettingsScreen(
                         tag = "student_settings_messaging",
                     )
                     StudentSettingsTile(
+                        icon = Icons.Rounded.PrivacyTip,
+                        title = "تغيير كلمة المرور",
+                        subtitle = "تحديث كلمة مرور حساب الطالب",
+                        onClick = { showChangePasswordDialog = true },
+                        tag = "student_settings_change_password",
+                    )
+                    StudentSettingsTile(
                         icon = Icons.Rounded.Notifications,
                         title = "إعدادات إشعاراتي",
                         subtitle = "تخصيص التنبيهات لكل معلم ونوع إشعار",
@@ -590,6 +600,13 @@ fun StudentAccountSettingsScreen(
         MadarInfoDialog(title = title, message = msg, onDismiss = { infoDialog = null })
     }
 
+
+    if (showChangePasswordDialog) {
+        ChangePasswordDialog(
+            onDismiss = { showChangePasswordDialog = false },
+            onSubmit = onChangePassword,
+        )
+    }
 
     if (confirmDeleteAccount) {
         MadarConfirmDialog(

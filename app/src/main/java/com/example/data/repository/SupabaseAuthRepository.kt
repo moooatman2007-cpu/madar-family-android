@@ -567,6 +567,26 @@ class SupabaseAuthRepository : AuthContract {
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر حفظ كلمة المرور الجديدة") }
     }
 
+    override suspend fun changePasswordForCurrentUser(
+        currentPassword: String,
+        newPassword: String,
+    ): ScreenUiState<Unit> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        if (currentPassword.isBlank()) {
+            return ScreenUiState.Error("أدخل كلمة المرور الحالية", "يلزم تأكيد كلمة المرور الحالية لحماية حسابك.")
+        }
+        if (newPassword.length < 8) {
+            return ScreenUiState.Error("كلمة المرور قصيرة", "يجب أن تتكون كلمة المرور الجديدة من 8 أحرف على الأقل.")
+        }
+        return runCatching {
+            SupabaseClientProvider.client.auth.updateUser {
+                password = newPassword
+                this.currentPassword = currentPassword
+            }
+            ScreenUiState.Success(Unit)
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تغيير كلمة المرور. تحقق من كلمة المرور الحالية.") }
+    }
+
     private fun signupErrorMessage(
         errorCode: String?,
         serverMessage: String?,

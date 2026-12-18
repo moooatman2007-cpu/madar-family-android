@@ -54,9 +54,10 @@ class MadarParentUiRobolectricTest {
     @Test
     fun `rtl layout direction is active by default`() {
         var detectedDirection: LayoutDirection? = null
+        val sessionViewModelForTest1 = ParentSessionViewModel(initialPreviewMode = true)
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                sessionViewModel = sessionViewModelForTest1,
                 startDestination = MadarRoutes.HOME,
             )
             MadarTheme(isRtl = true) {
@@ -69,9 +70,10 @@ class MadarParentUiRobolectricTest {
 
     @Test
     fun `parent notifications activity tab presents relocated family learning pulse`() {
+        val sessionViewModelForTest2 = ParentSessionViewModel(initialPreviewMode = true)
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                sessionViewModel = sessionViewModelForTest2,
                 startDestination = MadarRoutes.HOME,
             )
         }
@@ -99,9 +101,10 @@ class MadarParentUiRobolectricTest {
 
     @Test
     fun `parent notifications activity tab displays relocated weekly family learning report`() {
+        val sessionViewModelForTest3 = ParentSessionViewModel(initialPreviewMode = true)
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                sessionViewModel = sessionViewModelForTest3,
                 startDestination = MadarRoutes.HOME,
             )
         }
@@ -219,9 +222,10 @@ class MadarParentUiRobolectricTest {
 
     @Test
     fun `home dashboard displays multiple children and switches teachers when child changes`() {
+        val sessionViewModelForTest4 = ParentSessionViewModel(initialPreviewMode = true)
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                sessionViewModel = sessionViewModelForTest4,
                 startDestination = MadarRoutes.HOME,
             )
         }
@@ -254,9 +258,10 @@ class MadarParentUiRobolectricTest {
 
     @Test
     fun familyTeacherDirectoryCombinesAllChildrenAndOpensCorrectRelationship() {
+        val sessionViewModelForTest5 = ParentSessionViewModel(initialPreviewMode = true)
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                sessionViewModel = sessionViewModelForTest5,
                 startDestination = MadarRoutes.HOME,
             )
         }
@@ -295,9 +300,10 @@ class MadarParentUiRobolectricTest {
 
     @Test
     fun `navigating to teacher details shows isolated teacher info and back returns cleanly`() {
+        val sessionViewModelForTest6 = ParentSessionViewModel(initialPreviewMode = true)
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                sessionViewModel = sessionViewModelForTest6,
                 startDestination = MadarRoutes.HOME,
             )
         }
@@ -319,9 +325,10 @@ class MadarParentUiRobolectricTest {
 
     @Test
     fun parentCanAddAnotherTeacherToAnExistingChildWithoutCreatingADuplicate() {
+        val sessionViewModelForTest7 = ParentSessionViewModel(initialPreviewMode = true)
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                sessionViewModel = sessionViewModelForTest7,
                 startDestination = MadarRoutes.HOME,
             )
         }
@@ -366,9 +373,10 @@ class MadarParentUiRobolectricTest {
 
     @Test
     fun `bottom navigation switches between home, children, messaging, schedule, account, and bell opens notifications`() {
+        val sessionViewModelForTest8 = ParentSessionViewModel(initialPreviewMode = true)
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                sessionViewModel = sessionViewModelForTest8,
                 startDestination = MadarRoutes.HOME,
             )
         }
@@ -429,9 +437,10 @@ class MadarParentUiRobolectricTest {
 
     @Test
     fun `homework and exams screens open from quick actions and render items`() {
+        val sessionViewModelForTest9 = ParentSessionViewModel(initialPreviewMode = true)
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                sessionViewModel = sessionViewModelForTest9,
                 startDestination = MadarRoutes.HOME,
             )
         }
@@ -483,9 +492,10 @@ class MadarParentUiRobolectricTest {
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h600dp")
     fun `large tablet configuration renders home dashboard cleanly`() {
+        val sessionViewModelForTest10 = ParentSessionViewModel(initialPreviewMode = true)
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                sessionViewModel = sessionViewModelForTest10,
                 startDestination = MadarRoutes.HOME,
             )
         }
@@ -495,9 +505,10 @@ class MadarParentUiRobolectricTest {
 
     @Test
     fun `notification center renders calm header, filters, swipe-only archive icon, and empty illustration`() {
+        val sessionViewModelForTest11 = ParentSessionViewModel(initialPreviewMode = true)
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                sessionViewModel = sessionViewModelForTest11,
                 startDestination = MadarRoutes.HOME,
             )
         }
@@ -637,9 +648,10 @@ class MadarParentUiRobolectricTest {
 
     @Test
     fun `phase 2 home dashboard renders evergreen hero card, 3 KPI tiles, next session timeline, and full-width teacher cards`() {
+        val sessionViewModelForTest12 = ParentSessionViewModel(initialPreviewMode = true)
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                sessionViewModel = sessionViewModelForTest12,
                 startDestination = MadarRoutes.HOME,
             )
         }
@@ -672,9 +684,10 @@ class MadarParentUiRobolectricTest {
 
     @Test
     fun `phase 3 child profile uses 5 segmented tabs, full name bottom sheet, 3 followup sub-filters, progress ring, and payments summary`() {
+        val sessionViewModelForTest13 = ParentSessionViewModel(initialPreviewMode = true)
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                sessionViewModel = sessionViewModelForTest13,
                 startDestination = MadarRoutes.CHILDREN,
             )
         }
@@ -817,9 +830,10 @@ class MadarParentUiRobolectricTest {
 
     @Test
     fun `phase 6 account screen uses single grouped cards and 3-option theme selector without rtl switch`() {
+        val sessionViewModelForTest14 = ParentSessionViewModel(initialPreviewMode = true)
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                sessionViewModel = sessionViewModelForTest14,
                 startDestination = MadarRoutes.ACCOUNT,
             )
         }
