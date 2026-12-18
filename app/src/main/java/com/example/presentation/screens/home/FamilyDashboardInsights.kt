@@ -157,7 +157,10 @@ fun FamilyProgressOverview(
     onOpenDetails: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(modifier = modifier.fillMaxWidth().clickable(onClick = onOpenDetails), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+    val cardModifier = modifier.fillMaxWidth().let { base ->
+        if (onOpenDetails != null) base.clickable(onClick = onOpenDetails) else base
+    }
+    Surface(modifier = cardModifier, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -214,7 +217,7 @@ fun StudentAchievementCard(
     attendance: List<AttendanceRecord>,
     exams: List<ExamResult>,
     modifier: Modifier = Modifier,
-    onOpenDetails: () -> Unit,
+    onOpenDetails: (() -> Unit)? = null,
 ) {
     val completedHomework = homework.count { it.status == HomeworkStatus.COMPLETED }
     val attendedSessions = attendance.count { it.status == AttendanceStatus.PRESENT || it.status == AttendanceStatus.LATE }
