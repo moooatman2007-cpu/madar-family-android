@@ -82,6 +82,7 @@ import com.example.domain.model.MessageAttachment
 import com.example.domain.model.ScheduleSession
 import com.example.domain.model.ScreenUiState
 import com.example.presentation.state.StudentDashboardUiState
+import com.example.presentation.screens.home.StudentAchievementCard
 
 @Composable
 fun StudentAttendanceScreen(
@@ -1164,6 +1165,14 @@ fun StudentReportsScreen(
                             }
                         }
                     }
+                }
+                item(key = "st_reports_personal_achievements") {
+                    StudentAchievementCard(
+                        homework = homeworkList,
+                        attendance = attendanceList,
+                        exams = examsList,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
                 items(reports, key = { it.id }) { report ->
                     MadarCard(accentStripColor = ext.teacherAccentAt(Math.floorMod(report.id.hashCode(), 6))) {
