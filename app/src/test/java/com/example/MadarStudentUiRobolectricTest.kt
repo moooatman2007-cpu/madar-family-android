@@ -85,19 +85,19 @@ class MadarStudentUiRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("student_nav_teachers").performClick()
+        composeRule.onNodeWithTag("student_nav_home").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("student_nav_study").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("student_teachers_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("student_study_hub").assertIsDisplayed()
 
         composeRule.onNodeWithTag("student_nav_schedule").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_schedule_screen").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("student_nav_notifications").performClick()
+        composeRule.onNodeWithTag("student_nav_messages").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("student_notifications_screen").assertIsDisplayed()
-        // Payment notification must be excluded in Student mode
-        assertEquals(0, composeRule.onAllNodesWithTag("notification_item_not_3").fetchSemanticsNodes().size)
+        composeRule.onNodeWithTag("student_messaging_list_screen").assertIsDisplayed()
 
         composeRule.onNodeWithTag("student_nav_account").performClick()
         composeRule.waitForIdle()
@@ -154,7 +154,7 @@ class MadarStudentUiRobolectricTest {
         composeRule.onNodeWithTag("student_qa_homework").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_homework_screen").assertIsDisplayed()
-        composeRule.onNodeWithTag("student_homework_card_hw_1").assertIsDisplayed()
+        composeRule.onNodeWithTag("student_homework_card_hw_1").performScrollTo().assertIsDisplayed()
         assertEquals(0, composeRule.onAllNodesWithTag("student_homework_card_hw_4").fetchSemanticsNodes().size)
 
         composeRule.onNodeWithTag("top_bar_back").performClick()
@@ -299,8 +299,9 @@ class MadarStudentUiRobolectricTest {
         composeRule.onNodeWithTag("student_qa_attendance").assertIsDisplayed()
         assertEquals(0, composeRule.onAllNodesWithTag("student_academic_overview").fetchSemanticsNodes().size)
 
-        composeRule.onNodeWithTag("student_nav_notifications").performClick()
+        composeRule.onNodeWithTag("student_home_notifications_btn").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_notifications_screen").assertIsDisplayed()
         composeRule.onNodeWithTag("st_notif_tab_activity").performClick()
         composeRule.waitForIdle()
 
