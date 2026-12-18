@@ -125,7 +125,11 @@ class MadarStudentUiRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("student_home_screen")
+        composeRule.onNodeWithTag("student_nav_study").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_study_teachers").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_teachers_screen")
             .performScrollToNode(hasTestTag("teacher_card_teacher_math_a"))
         composeRule.onNodeWithTag("teacher_card_teacher_math_a").performClick()
         composeRule.waitForIdle()
@@ -135,6 +139,9 @@ class MadarStudentUiRobolectricTest {
         assertEquals(0, composeRule.onAllNodesWithText("المستحقات والمدفوعات", substring = true).fetchSemanticsNodes().size)
 
         composeRule.onNodeWithTag("top_bar_back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("student_teachers_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("student_nav_home").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_home_screen").assertIsDisplayed()
     }
