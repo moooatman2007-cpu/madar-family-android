@@ -312,7 +312,11 @@ class MadarOfflineSyncWorker(
         requireRemoteSuccess(repository.getPaymentReceipts(null), "payment receipts")
         requireRemoteSuccess(repository.getAnnouncements(null), "announcements")
         requireRemoteSuccess(repository.getNotifications(), "notifications")
-        requireRemoteSuccess(repository.getMessageThreads(null), "message threads")
+        val parentMessageThreads = repository.getMessageThreads(null)
+        requireRemoteSuccess(parentMessageThreads, "message threads")
+        (parentMessageThreads as? ScreenUiState.Success)?.data.orEmpty().take(30).forEach { thread ->
+            repository.getMessageThread(thread.id)
+        }
         requireRemoteSuccess(repository.getPendingLinkRequests(), "pending link requests")
         requireRemoteSuccess(repository.getFamilyRelations(), "family relations")
 
@@ -348,7 +352,11 @@ class MadarOfflineSyncWorker(
         requireRemoteSuccess(repository.getNotifications(), "student notifications")
         requireRemoteSuccess(repository.getPaymentReceipts(), "student payment receipts")
         requireRemoteSuccess(repository.getStudentPersonalItems(), "student personal planner")
-        requireRemoteSuccess(repository.getMessageThreads(), "student messages")
+        val studentMessageThreads = repository.getMessageThreads()
+        requireRemoteSuccess(studentMessageThreads, "student messages")
+        (studentMessageThreads as? ScreenUiState.Success)?.data.orEmpty().take(30).forEach { thread ->
+            repository.getMessageThread(thread.id).getOrThrow()
+        }
         val studentChatGroups = StudentChatGroupsRepository()
         studentChatGroups.getGroups().forEach { group ->
             studentChatGroups.getMessages(group.groupId)
