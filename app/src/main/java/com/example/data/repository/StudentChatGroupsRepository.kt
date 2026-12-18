@@ -12,7 +12,6 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.time.Instant
 import java.util.UUID
 
 @Serializable
@@ -90,32 +89,13 @@ class StudentChatGroupsRepository {
             ).decodeList<StudentChatGroupMessageDto>().reversed()
         }
         val pending = MadarOfflineCache.pendingMutations(session.userId, "STUDENT")
-            .asSequence()
-            .map { it.payload }
-            .filter {
-                it.operationType == MadarOfflineOutbox.OP_SEND_STUDENT_CHAT_GROUP_MESSAGE &&
-                    it.boundStudentId == session.boundStudentId &&
-                    it.chatGroupId == groupId &&
-                    !it.body.isNullOrBlank()
-            }
-            .map { payload ->
-                StudentChatGroupMessageDto(
-                    messageId = payload.id,
-                    groupId = groupId,
-                    senderUserId = session.userId,
-                    senderRole = "STUDENT",
-                    senderStudentId = null,
-                    senderName = "أنت",
-                    body = payload.body.orEmpty(),
-                    messageType = "text",
-                    createdAt = Instant.ofEpochMilli(payload.createdAtMillis).toString(),
-                    isPendingSync = true,
-                )
-            }
-            .toList()
-        return (snapshot.value + pending)
-            .distinctBy { it.messageId }
-            .sortedBy { it.createdAt }
+        return com.example.data.overlayPendingStudentChatGroupMessages(
+            serverMessages = snapshot.value,
+            pendingMutations = pending,
+            boundStudentId = session.boundStudentId.orEmpty(),
+            groupId = groupId,
+            senderUserId = session.userId,
+        )
     }
 
     suspend fun sendMessage(groupId: String, body: String): String {
