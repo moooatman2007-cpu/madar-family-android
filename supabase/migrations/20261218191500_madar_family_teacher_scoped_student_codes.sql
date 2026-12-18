@@ -3,8 +3,7 @@
 -- or a separate invitation code.
 BEGIN;
 
-DROP FUNCTION IF EXISTS public.get_parent_teachers(uuid);
-CREATE FUNCTION public.get_parent_teachers(p_family_student_id uuid DEFAULT NULL::uuid)
+CREATE FUNCTION public.get_parent_teachers_with_student_codes(p_family_student_id uuid DEFAULT NULL::uuid)
 RETURNS TABLE (
     student_teacher_link_id uuid,
     family_student_id uuid,
@@ -62,8 +61,7 @@ BEGIN
 END;
 $$;
 
-DROP FUNCTION IF EXISTS public.get_student_teachers();
-CREATE FUNCTION public.get_student_teachers()
+CREATE FUNCTION public.get_student_teachers_with_codes()
 RETURNS TABLE (
     student_teacher_link_id uuid,
     family_student_id uuid,
@@ -121,10 +119,10 @@ END;
 $$;
 
 -- These RPCs expose only links already authorized for the active parent/student.
-REVOKE ALL ON FUNCTION public.get_parent_teachers(uuid) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.get_student_teachers() FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.get_parent_teachers(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.get_student_teachers() TO authenticated;
+REVOKE ALL ON FUNCTION public.get_parent_teachers_with_student_codes(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.get_student_teachers_with_codes() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_parent_teachers_with_student_codes(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.get_student_teachers_with_codes() TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
 COMMIT;
