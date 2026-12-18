@@ -46,9 +46,10 @@ class MadarRedesignRegressionTest {
     @Test
     fun `splash navigates directly to welcome screen when unauthenticated`() {
         composeRule.mainClock.autoAdvance = false
+        val sessionViewModelForTest1 = ParentSessionViewModel(initialPreviewMode = false)
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(initialPreviewMode = false),
+                sessionViewModel = sessionViewModelForTest1,
                 startDestination = MadarRoutes.SPLASH,
             )
         }
@@ -151,9 +152,10 @@ class MadarRedesignRegressionTest {
 
     @Test
     fun `primary welcome action buttons meet minimum 48dp accessibility touch target`() {
+        val sessionViewModelForTest2 = ParentSessionViewModel(initialPreviewMode = false)
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(initialPreviewMode = false),
+                sessionViewModel = sessionViewModelForTest2,
                 startDestination = MadarRoutes.WELCOME,
             )
         }
@@ -172,9 +174,10 @@ class MadarRedesignRegressionTest {
 
     @Test
     fun `parent messages navigation tab opens the conversation directory`() {
+        val sessionViewModelForTest3 = ParentSessionViewModel(initialPreviewMode = true)
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                sessionViewModel = sessionViewModelForTest3,
                 startDestination = MadarRoutes.HOME,
             )
         }
@@ -189,13 +192,14 @@ class MadarRedesignRegressionTest {
 
     @Test
     fun `student messages navigation tab opens only the student conversation directory`() {
-        composeRule.setContent {
-            MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(
+        val sessionViewModelForTest4 = ParentSessionViewModel(
                     initialPreviewMode = true,
                     initialPreviewRole = AccountRole.STUDENT,
                     initialPreviewStudentId = "child_ahmed",
-                ),
+                )
+        composeRule.setContent {
+            MadarAppRoot(
+                sessionViewModel = sessionViewModelForTest4,
                 startDestination = MadarRoutes.STUDENT_HOME,
             )
         }
@@ -223,9 +227,10 @@ class MadarRedesignRegressionTest {
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h600dp")
     fun `tablet viewport renders navigation rail and parent dashboard`() {
+        val sessionViewModelForTest5 = ParentSessionViewModel(initialPreviewMode = true)
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                sessionViewModel = sessionViewModelForTest5,
                 startDestination = MadarRoutes.HOME,
             )
         }
