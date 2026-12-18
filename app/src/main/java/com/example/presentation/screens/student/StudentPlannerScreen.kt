@@ -437,6 +437,13 @@ private fun StudentPersonalItemCard(
                     Text("منبّه مفعّل • " + it.toPlannerDateLabel(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
             }
+            if (item.isPendingSync) {
+                Text(
+                    "محفوظ على الجهاز • بانتظار المزامنة",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
             if (item.isCompleted) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
