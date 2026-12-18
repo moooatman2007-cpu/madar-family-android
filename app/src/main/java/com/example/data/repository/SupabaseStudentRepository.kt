@@ -384,6 +384,7 @@ class SupabaseStudentRepository(
                     personalItemId = itemId,
                     personalItemCompleted = completed,
                 )
+                Unit
             }
         }
 
@@ -400,10 +401,12 @@ class SupabaseStudentRepository(
                 )
                 Unit
             } else try {
-                client.postgrest.rpc(
+                val deleted = client.postgrest.rpc(
                     function = "delete_student_personal_item_idempotent",
                     parameters = buildJsonObject { put("p_item_id", itemId) },
                 ).decodeAs<Boolean>()
+                check(deleted) { "تعذر تأكيد حذف العنصر." }
+                Unit
             } catch (error: Throwable) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
@@ -414,6 +417,7 @@ class SupabaseStudentRepository(
                     boundStudentId = boundStudentId,
                     personalItemId = itemId,
                 )
+                Unit
             }
         }
 
