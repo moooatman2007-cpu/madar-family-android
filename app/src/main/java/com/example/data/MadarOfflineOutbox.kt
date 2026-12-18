@@ -63,7 +63,12 @@ internal object MadarOfflineOutbox {
                 require(role == "STUDENT" && !boundStudentId.isNullOrBlank())
                 require(isUuid(personalItemId) && !personalItemType.isNullOrBlank())
                 require(!personalItemTitle.isNullOrBlank() && personalItemTitle.length <= 160)
-                require(personalItemType in setOf("NOTE", "TASK", "REMINDER", "FLASHCARD"))
+                require(
+                    personalItemType == "NOTE" ||
+                        personalItemType == "TASK" ||
+                        personalItemType == "REMINDER" ||
+                        personalItemType == "FLASHCARD"
+                )
                 require(personalItemDetails == null || personalItemDetails.length <= 4000)
                 require(personalItemSubjectName == null || personalItemSubjectName.length <= 100)
                 require(personalItemRemindAt == null || personalItemDueAt != null)
