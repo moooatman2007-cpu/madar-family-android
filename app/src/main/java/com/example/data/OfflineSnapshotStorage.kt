@@ -406,7 +406,7 @@ internal class OfflineSnapshotStore(
 object MadarOfflineCache {
     private const val DATABASE_NAME = "madar_family_offline.db"
     private const val CACHE_KEY_ALIAS = "madar_family_offline_snapshots_v1"
-    private const val DEFAULT_MAX_AGE_MILLIS = 7L * 24L * 60L * 60L * 1000L
+    private const val DEFAULT_MAX_AGE_MILLIS = OFFLINE_SNAPSHOT_RETENTION_MILLIS
 
     @Volatile
     private var database: MadarOfflineDatabase? = null
@@ -557,6 +557,9 @@ object MadarOfflineCache {
     }
 }
 
+/** Offline copies remain available for 30 days, independent of online refresh intervals. */
+internal const val OFFLINE_SNAPSHOT_RETENTION_MILLIS = 30L * 24L * 60L * 60L * 1000L
+
 /**
  * Only authenticated identities may use the local cache. Each repository supplies its role
  * and a resource key (including the bound student ID for student-scoped requests).
@@ -571,13 +574,15 @@ internal suspend inline fun <reified T> cachedRemoteSnapshot(
         ?: throw IllegalStateException("An authenticated account is required to access offline data.")
     val serializer = serializer<T>()
     if (MadarNetworkMonitor.isOnline.value == false) {
+        // A short online refresh interval must not expire the offline copy.
+        // Preserve the last known snapshot for a fixed offline-retention window instead.
         return MadarOfflineCache.readCached(
             accountId = authenticatedAccountId,
             role = role,
             cacheKey = cacheKey,
             serializer = serializer,
             json = SupabaseClientProvider.json,
-            maxAgeMillis = maxAgeMillis,
+            maxAgeMillis = maxOf(maxAgeMillis, OFFLINE_SNAPSHOT_RETENTION_MILLIS),
         )
     }
     return MadarOfflineCache.readThrough(
