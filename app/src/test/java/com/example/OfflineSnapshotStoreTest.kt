@@ -236,6 +236,32 @@ class OfflineSnapshotStoreTest {
     }
 
     @Test
+    fun `student planner edits are encrypted and survive outbox decoding`() = runBlocking {
+        val dao = MemoryDao()
+        val store = OfflineMutationStore(dao, FakeCipher(), Json)
+        val payload = OfflineMutationPayload(
+            id = "00000000-0000-0000-0000-000000000099",
+            accountId = "student-account",
+            role = "STUDENT",
+            operationType = MadarOfflineOutbox.OP_SAVE_STUDENT_PERSONAL_ITEM,
+            createdAtMillis = 900L,
+            boundStudentId = "family-student-9",
+            personalItemId = "00000000-0000-0000-0000-000000000199",
+            personalItemType = "TASK",
+            personalItemTitle = "مراجعة الدرس",
+            personalItemDetails = "حل الواجب",
+            personalItemSubjectName = "الرياضيات",
+            personalItemDueAt = "2026-12-20T18:00:00Z",
+        )
+
+        store.enqueue(payload)
+
+        val encrypted = dao.pendingMutations("student-account", "STUDENT", 10).single()
+        assertFalse(encrypted.encryptedPayload.decodeToString().contains("مراجعة الدرس"))
+        assertEquals(payload, store.pending("student-account", "STUDENT").single().payload)
+    }
+
+    @Test
     fun `clearing an account removes its encrypted queued writes`() = runBlocking {
         val dao = MemoryDao()
         val store = OfflineMutationStore(dao, FakeCipher(), Json)
