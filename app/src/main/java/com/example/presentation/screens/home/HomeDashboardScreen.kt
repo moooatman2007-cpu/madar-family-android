@@ -142,15 +142,6 @@ fun HomeDashboardScreen(
         else (uiState.exams as? ScreenUiState.Success)?.data.orEmpty()
             .filter { it.studentId == selectedChild.id }
     }
-    val latestGradedExam = remember(childExams) {
-        childExams.lastOrNull {
-            it.status == ExamStatus.GRADED && it.score != null && it.maxScore != null && it.maxScore > 0.0
-        }
-    }
-    val latestExamPercent = remember(latestGradedExam) {
-        latestGradedExam?.let { ((it.score!! / it.maxScore!!) * 100.0).toInt().coerceIn(0, 100) }
-    }
-
     val childAttendance = remember(uiState.attendance, selectedChild?.id) {
         if (selectedChild == null) emptyList()
         else (uiState.attendance as? ScreenUiState.Success)?.data.orEmpty()
@@ -184,10 +175,6 @@ fun HomeDashboardScreen(
     val visibleDuePayTotal = if (selectedChild?.canViewPayments == true) duePayTotal else 0.0
     val latestPayment = childPayments.firstOrNull().takeIf { selectedChild?.canViewPayments == true }
 
-    val weeklyInsight = remember(uiState.weeklyInsights, selectedChild?.id) {
-        (uiState.weeklyInsights as? ScreenUiState.Success)?.data?.firstOrNull { it.studentId == selectedChild?.id }
-    }
-    val selectedProgressSeries = (uiState.progressSeries as? ScreenUiState.Success)?.data.orEmpty()
     val upcomingExamCount = childExams.count { it.status == ExamStatus.UPCOMING }
     val incomingTeacherReplies = (uiState.messageThreads as? ScreenUiState.Success)?.data.orEmpty()
         .count { thread ->
