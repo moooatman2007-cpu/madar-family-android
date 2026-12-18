@@ -360,11 +360,10 @@ class SupabaseStudentRepository(
         runCatching {
             require(itemId.isNotBlank())
             try {
-                val deleted = client.postgrest.rpc(
-                    function = "delete_student_personal_item",
+                client.postgrest.rpc(
+                    function = "delete_student_personal_item_idempotent",
                     parameters = buildJsonObject { put("p_item_id", itemId) },
                 ).decodeAs<Boolean>()
-                check(deleted) { "العنصر غير موجود أو لم يعد تابعًا لحسابك." }
             } catch (error: Throwable) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
