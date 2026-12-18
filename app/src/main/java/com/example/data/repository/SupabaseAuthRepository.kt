@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import android.util.Log
 import com.example.data.SupabaseClientProvider
 import com.example.data.cachedRemoteSnapshot
 import com.example.data.remote.AccountContextDto
@@ -17,8 +18,11 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlin.coroutines.resume
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -26,7 +30,19 @@ import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
 
+@Serializable
+private data class FcmTokenRegistrationResultDto(
+    @SerialName("token_id") val tokenId: String,
+    val platform: String,
+    @SerialName("is_active") val isActive: Boolean,
+    @SerialName("last_seen_at") val lastSeenAt: String? = null,
+)
+
 class SupabaseAuthRepository : AuthContract {
+
+    private companion object {
+        const val TAG = "MadarFamilyFCM"
+    }
 
     private fun notConfiguredState(): ScreenUiState.DataUnavailable = ScreenUiState.DataUnavailable(
         title = "إعدادات Supabase غير مكتملة",
@@ -97,27 +113,62 @@ class SupabaseAuthRepository : AuthContract {
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تبديل الدور") }
     }
 
-    suspend fun registerFcmToken(deviceToken: String): Result<Unit> = runCatching {
-        if (!SupabaseClientProvider.isConfigured || deviceToken.isBlank()) return@runCatching
-        val client = SupabaseClientProvider.client
-        client.auth.awaitInitialization()
-        if (client.auth.currentUserOrNull() == null) return@runCatching
-        client.postgrest.rpc(
-            function = "register_fcm_token",
-            parameters = buildJsonObject {
-                put("p_device_token", deviceToken)
-                put("p_platform", "android")
-            },
-        )
+    suspend fun registerFcmToken(deviceToken: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            check(SupabaseClientProvider.isConfigured) { "Supabase is not configured." }
+            val cleanToken = deviceToken.trim()
+            require(cleanToken.length >= 16) { "Firebase returned an invalid device token." }
+
+            val client = SupabaseClientProvider.client
+            client.auth.awaitInitialization()
+            check(client.auth.currentUserOrNull() != null) {
+                "No authenticated Family account is available for FCM token registration."
+            }
+
+            // Confirm the database actually activated this token; an HTTP/RPC call that
+            // returns no row must not be reported as a successful device registration.
+            val registered = client.postgrest.rpc(
+                function = "register_fcm_token",
+                parameters = buildJsonObject {
+                    put("p_device_token", cleanToken)
+                    put("p_platform", "android")
+                },
+            ).decodeList<FcmTokenRegistrationResultDto>()
+
+            check(
+                registered.size == 1 &&
+                    registered.single().tokenId.isNotBlank() &&
+                    registered.single().isActive
+            ) { "Supabase did not confirm activation of this device's FCM token." }
+        }.onFailure { error ->
+            Log.w(TAG, "FCM device-token registration failed: ${error.javaClass.simpleName}", error)
+        }
     }
 
     /**
-     * Registers the current device token after a verified parent/student session is available.
-     * Token acquisition is best-effort: lack of Firebase configuration must never block sign-in.
+     * Re-registers the current device token after a verified parent/student session is available.
+     * A missing token or server rejection is a real failure, not a silent success. A short retry
+     * handles Firebase token initialization racing the first login/session restore.
      */
-    suspend fun registerCurrentFcmToken(): Result<Unit> = runCatching {
-        val token = currentFcmToken() ?: return@runCatching
-        registerFcmToken(token).getOrThrow()
+    suspend fun registerCurrentFcmToken(): Result<Unit> = withContext(Dispatchers.IO) {
+        var lastError: Throwable? = null
+
+        for (attempt in 1..3) {
+            val token = currentFcmToken()
+            if (token.isNullOrBlank()) {
+                lastError = IllegalStateException("Firebase has not provided a device token yet.")
+            } else {
+                val result = registerFcmToken(token)
+                if (result.isSuccess) return@withContext Result.success(Unit)
+                lastError = result.exceptionOrNull()
+            }
+
+            if (attempt < 3) delay(500L * attempt)
+        }
+
+        val error = lastError ?: IllegalStateException("Unable to register the FCM device token.")
+        Log.w(TAG, "FCM token registration did not succeed after retries: ${error.javaClass.simpleName}", error)
+        Result.failure(error)
     }
 
     /**
