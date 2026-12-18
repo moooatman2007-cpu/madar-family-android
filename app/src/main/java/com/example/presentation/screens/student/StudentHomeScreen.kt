@@ -103,7 +103,7 @@ fun StudentHomeScreen(
             .windowInsetsPadding(WindowInsets.systemBars)
             .testTag("student_home_screen"),
         contentPadding = PaddingValues(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // 1. Gradient Student Hero (Greeting + Notifications + Contact)
         item(key = "student_header") {
@@ -305,54 +305,6 @@ fun StudentHomeScreen(
             }
 
             // 3. Asymmetric 3-Tile Bento Grid (Homework, Attendance, Exams — NO Payments)
-            item(key = "student_personal_planner_shortcut") {
-                val personalItems = (uiState.personalItems as? ScreenUiState.Success)?.data.orEmpty()
-                val pendingPersonalItems = personalItems.count { !it.isCompleted }
-                Surface(
-                    onClick = onOpenPlanner,
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .testTag("student_personal_planner_shortcut"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Rounded.EventNote,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(23.dp),
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "جدولي الشخصي",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = ext.navyHeading,
-                            )
-                            Text(
-                                text = if (pendingPersonalItems == 0) "أضف ملاحظاتك ومهامك واضبط منبّهًا لمواعيدك"
-                                else "عندك $pendingPersonalItems عناصر لم تنتهِ منها بعد",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                        }
-                        Icon(Icons.Rounded.ChevronLeft, contentDescription = "فتح الجدول", tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
             item(key = "student_bento_grid") {
                 Column(
                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -427,109 +379,8 @@ fun StudentHomeScreen(
                 }
             }
 
-            item(key = "student_achievements") {
-                StudentAchievementCard(
-                    homework = studentHomework,
-                    attendance = studentAttendance,
-                    exams = studentExams,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    onOpenDetails = onOpenReports,
-                )
-            }
+            // Detailed achievements and the full teacher directory live in the Study Hub.
 
-            // 4. Compact Horizontal Teachers Strip + Join Teacher Action
-            item(key = "student_teachers_row") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = "مدرسوك",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = ext.navyHeading,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .align(Alignment.CenterVertically)
-                                .padding(end = 8.dp),
-                        )
-                        Row(
-                            modifier = Modifier.align(Alignment.CenterVertically),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Surface(
-                                onClick = onOpenJoinTeacher,
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = MadarSizes.minTouchTarget)
-                                    .testTag("student_qa_join_teacher"),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Add,
-                                        contentDescription = "انضمام لمعلم",
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Text(
-                                        text = "انضمام لمعلم",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = MadarSizes.minTouchTarget)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable(onClick = onOpenTeachers)
-                                    .padding(horizontal = 8.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "الكل",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                    MadarScreenStateView(
-                        state = uiState.teachers,
-                        onRetry = onRetry,
-                        onEmptyAction = onOpenJoinTeacher,
-                    ) { teachers ->
-                        LazyRow(
-                            modifier = Modifier.testTag("student_teachers_row"),
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            items(teachers, key = { it.id }) { teacher ->
-                                CompactStudentTeacherTile(
-                                    teacher = teacher,
-                                    onClick = { onOpenTeacherDetails(teacher.id) },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }
