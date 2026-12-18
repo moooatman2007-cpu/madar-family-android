@@ -274,6 +274,8 @@ data class UpcomingScheduleItem(
     val timeLabel: String,
     val isExam: Boolean,
     val accentIndex: Int,
+    val sessionDate: String? = null,
+    val sessionStatus: String? = null,
 )
 
 data class AttendanceRecord(
@@ -289,6 +291,25 @@ data class AttendanceRecord(
     val status: AttendanceStatus,
     val absenceReason: String? = null,
     val notes: String? = null,
+)
+
+data class StudentHomeworkSubmission(
+    val id: String,
+    val homeworkId: String,
+    val teacherId: String,
+    val teacherName: String,
+    val fileName: String,
+    val storageBucket: String,
+    val storagePath: String,
+    val mimeType: String,
+    val byteSize: Int,
+    val note: String? = null,
+    val status: String,
+    val score: Double? = null,
+    val maxScore: Double? = null,
+    val feedback: String? = null,
+    val submittedAt: String,
+    val reviewedAt: String? = null,
 )
 
 data class HomeworkTask(
@@ -409,6 +430,22 @@ data class ScheduleSession(
     val startTime: String,
     val endTime: String,
     val locationOrLink: String,
+    val sessionDate: String? = null,
+    val sessionType: String? = null,
+    val sessionStatus: String? = null,
+)
+
+data class StudentLearningMaterial(
+    val id: String,
+    val type: String,
+    val teacherId: String,
+    val teacherName: String,
+    val subjectName: String,
+    val title: String,
+    val content: String,
+    val resourceUrl: String? = null,
+    val materialDate: String,
+    val createdAt: String,
 )
 
 data class AnnouncementItem(

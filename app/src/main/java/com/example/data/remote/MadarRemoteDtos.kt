@@ -89,6 +89,27 @@ data class AttendanceDto(
 )
 
 @Serializable
+data class StudentHomeworkSubmissionDto(
+    val id: String,
+    @SerialName("homework_id") val homeworkId: String,
+    @SerialName("family_student_id") val familyStudentId: String,
+    @SerialName("teacher_id") val teacherId: String,
+    @SerialName("teacher_name") val teacherName: String,
+    @SerialName("file_name") val fileName: String,
+    @SerialName("storage_bucket") val storageBucket: String,
+    @SerialName("storage_path") val storagePath: String,
+    @SerialName("mime_type") val mimeType: String,
+    @SerialName("byte_size") val byteSize: Int,
+    val note: String? = null,
+    val status: String,
+    val score: Double? = null,
+    @SerialName("max_score") val maxScore: Double? = null,
+    val feedback: String? = null,
+    @SerialName("submitted_at") val submittedAt: String,
+    @SerialName("reviewed_at") val reviewedAt: String? = null,
+)
+
+@Serializable
 data class HomeworkDto(
     @SerialName("source_id") val sourceId: String,
     @SerialName("family_student_id") val familyStudentId: String,
@@ -241,6 +262,46 @@ data class ScheduleDto(
     @SerialName("start_time") val startTime: String,
     @SerialName("end_time") val endTime: String,
     val location: String? = null,
+)
+
+@Serializable
+data class StudentLessonSessionDto(
+    @SerialName("source_id") val sourceId: String,
+    @SerialName("family_student_id") val familyStudentId: String,
+    @SerialName("teacher_student_id") val teacherStudentId: String,
+    @SerialName("teacher_id") val teacherId: String,
+    @SerialName("organization_id") val organizationId: String? = null,
+    @SerialName("group_id") val groupId: String,
+    @SerialName("teacher_name") val teacherName: String,
+    @SerialName("subject_name") val subjectName: String,
+    @SerialName("group_name") val groupName: String,
+    @SerialName("session_date") val sessionDate: String,
+    @SerialName("start_time") val startTime: String,
+    @SerialName("end_time") val endTime: String,
+    val location: String? = null,
+    @SerialName("session_type") val sessionType: String,
+    @SerialName("session_status") val sessionStatus: String,
+    @SerialName("session_notes") val sessionNotes: String? = null,
+)
+
+@Serializable
+data class StudentScheduleSnapshotDto(
+    val recurring: List<ScheduleDto> = emptyList(),
+    val dated: List<StudentLessonSessionDto> = emptyList(),
+)
+
+@Serializable
+data class StudentLearningMaterialDto(
+    @SerialName("source_id") val sourceId: String,
+    @SerialName("source_type") val sourceType: String,
+    @SerialName("teacher_id") val teacherId: String,
+    @SerialName("teacher_name") val teacherName: String,
+    @SerialName("subject_name") val subjectName: String? = null,
+    val title: String,
+    val content: String? = null,
+    @SerialName("resource_url") val resourceUrl: String? = null,
+    @SerialName("material_date") val materialDate: String? = null,
+    @SerialName("created_at") val createdAt: String,
 )
 
 @Serializable

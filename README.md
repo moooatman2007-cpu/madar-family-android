@@ -26,9 +26,10 @@ MADAR FAMILY is an Android family application for parents and students, backed b
 
 1. افتح المستودع `moooatman2007-cpu/madar-family-android` في Android Studio أو اسحب آخر تغييرات `main`.
 2. التطبيق مضبوط افتراضيًا للاتصال بمشروع الإنتاج `oknpfsvmopdsgsfbbdcs` باستخدام Supabase **publishable key** عامة مخصصة للعميل. لا تحتاج إلى إدخال مفتاح يدوي للبناء العادي.
-3. يمكن تجاوز إعداد الإنتاج محليًا عبر `SUPABASE_URL` و`SUPABASE_ANON_KEY` في Gradle properties أو environment أو `local.properties` أو `.env`.
-4. لا تضع مطلقًا `SUPABASE_SERVICE_ROLE_KEY` أو كلمات مرور قاعدة البيانات أو مفاتيح Firebase الخاصة أو أسرار Cron داخل التطبيق.
-5. شغّل `./gradlew testDebugUnitTest` ثم `./gradlew assembleDebug`.
+3. إعداد Firebase Android العام موجود في `app/google-services.json` ويخص الحزمة `com.aistudio.madarfamily.xqrmkp` لتفعيل FCM. هذا الملف لا يحتوي على Service Account أو مفتاح خادم.
+4. يمكن تجاوز إعداد الإنتاج محليًا عبر `SUPABASE_URL` و`SUPABASE_ANON_KEY` في Gradle properties أو environment أو `local.properties` أو `.env`.
+5. لا تضع مطلقًا `SUPABASE_SERVICE_ROLE_KEY` أو كلمات مرور قاعدة البيانات أو مفاتيح Firebase الخاصة أو أسرار Cron داخل التطبيق.
+6. شغّل `./gradlew testDebugUnitTest` ثم `./gradlew assembleDebug`.
 
 ## تسجيل ولي أمر حقيقي | Parent signup
 

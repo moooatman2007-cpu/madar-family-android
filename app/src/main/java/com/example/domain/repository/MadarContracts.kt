@@ -49,6 +49,8 @@ interface ParentDataRepository {
     suspend fun getPaymentReceipts(studentId: String?): ScreenUiState<List<PaymentReceipt>> =
         ScreenUiState.Empty("لا توجد إيصالات", "ستظهر هنا الإيصالات المؤكدة التي يمكن لولي الأمر الاطلاع عليها.")
     suspend fun getWeeklySchedule(): ScreenUiState<List<ScheduleSession>>
+    suspend fun getStudentLearningMaterials(): ScreenUiState<List<StudentLearningMaterial>> =
+        ScreenUiState.Empty("مكتبة المواد فارغة", "ستظهر هنا المحتويات التعليمية التي ينشرها معلموك.")
     suspend fun getAnnouncements(studentId: String?): ScreenUiState<List<AnnouncementItem>>
     suspend fun getNotifications(): ScreenUiState<List<NotificationItem>>
     suspend fun getMessageThreads(studentId: String?): ScreenUiState<List<MessageThread>>
@@ -72,11 +74,15 @@ interface StudentDataRepository {
     suspend fun getUpcomingScheduleItems(): ScreenUiState<List<UpcomingScheduleItem>>
     suspend fun getAttendanceRecords(): ScreenUiState<List<AttendanceRecord>>
     suspend fun getHomeworkTasks(): ScreenUiState<List<HomeworkTask>>
+    suspend fun getStudentHomeworkSubmissions(): ScreenUiState<List<StudentHomeworkSubmission>> =
+        ScreenUiState.Empty("لا توجد تسليمات بعد", "ستظهر حالة التسليم والتصحيح هنا بعد رفع الواجبات.")
     suspend fun getExamResults(): ScreenUiState<List<ExamResult>>
     suspend fun getSubjectProgressSeries(): ScreenUiState<List<SubjectProgressSeries>>
     suspend fun getTeacherEvaluations(): ScreenUiState<List<TeacherEvaluation>>
     suspend fun getAcademicReports(): ScreenUiState<List<AcademicReport>>
     suspend fun getWeeklySchedule(): ScreenUiState<List<ScheduleSession>>
+    suspend fun getStudentLearningMaterials(): ScreenUiState<List<StudentLearningMaterial>> =
+        ScreenUiState.Empty("مكتبة المواد فارغة", "ستظهر هنا المحتويات التعليمية التي ينشرها معلموك.")
     suspend fun getAnnouncements(): ScreenUiState<List<AnnouncementItem>>
     suspend fun getNotifications(): ScreenUiState<List<NotificationItem>>
     suspend fun getPaymentReceipts(): ScreenUiState<List<PaymentReceipt>> =

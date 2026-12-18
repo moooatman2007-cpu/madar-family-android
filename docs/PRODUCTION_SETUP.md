@@ -11,6 +11,8 @@
 
 The Android Gradle build includes the production project URL and its **public Supabase publishable key** as safe client defaults. A normal Android Studio / Google AI Studio build connects to production without manually adding credentials.
 
+The public Firebase Android client configuration is tracked at `app/google-services.json` for package `com.aistudio.madarfamily.xqrmkp`. Gradle applies the Google Services plugin when this file exists, enabling FCM token generation and the `MadarFirebaseMessagingService`. The file contains client identifiers/API key only; never add Firebase service-account JSON or server credentials to the Android project.
+
 Optional environment overrides are still supported:
 
 - Gradle properties: `-PSUPABASE_URL=...` and `-PSUPABASE_ANON_KEY=...`

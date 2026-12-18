@@ -44,6 +44,7 @@ internal object MadarDtoMappers {
     fun mapNotificationType(eventType: String): Pair<NotificationType, NotificationDestination> = when (eventType.uppercase()) {
         "ATTENDANCE_RECORDED" -> NotificationType.ATTENDANCE to NotificationDestination.ATTENDANCE
         "HOMEWORK_CREATED" -> NotificationType.NEW_HOMEWORK to NotificationDestination.HOMEWORK
+        "HOMEWORK_REVIEWED" -> NotificationType.NEW_HOMEWORK to NotificationDestination.HOMEWORK
         "EXAM_CREATED" -> NotificationType.EXAM to NotificationDestination.EXAMS
         "EXAM_RESULT_PUBLISHED", "RECITATION_RECORDED", "MONTHLY_REPORT_PUBLISHED" ->
             NotificationType.RESULT to NotificationDestination.EXAMS
@@ -202,6 +203,42 @@ internal object MadarDtoMappers {
             locationOrLink = dto.location ?: dto.groupName,
         )
     }
+
+    fun mapLessonSession(dto: StudentLessonSessionDto): ScheduleSession {
+        val date = java.time.LocalDate.parse(dto.sessionDate)
+        val (dayIndex, dayLabel) = dayOfWeekToIndex(date.dayOfWeek.name)
+        return ScheduleSession(
+            id = "lesson_" + dto.sourceId,
+            studentId = dto.familyStudentId,
+            studentName = "",
+            teacherId = dto.teacherId,
+            teacherName = dto.teacherName,
+            subjectName = dto.subjectName.ifBlank { "مادة دراسية" },
+            accentIndex = accentIndexFor(dto.teacherId),
+            dayOfWeekIndex = dayIndex,
+            dayLabel = dayLabel,
+            startTime = dto.startTime.take(5),
+            endTime = dto.endTime.take(5),
+            locationOrLink = dto.location ?: dto.groupName,
+            sessionDate = dto.sessionDate,
+            sessionType = dto.sessionType,
+            sessionStatus = dto.sessionStatus,
+        )
+    }
+
+    fun mapLearningMaterial(dto: StudentLearningMaterialDto): StudentLearningMaterial =
+        StudentLearningMaterial(
+            id = dto.sourceId,
+            type = dto.sourceType,
+            teacherId = dto.teacherId,
+            teacherName = dto.teacherName,
+            subjectName = dto.subjectName ?: "مادة دراسية",
+            title = dto.title,
+            content = dto.content.orEmpty(),
+            resourceUrl = dto.resourceUrl,
+            materialDate = dto.materialDate.orEmpty(),
+            createdAt = dto.createdAt,
+        )
 
     fun mapAnnouncement(dto: AnnouncementDto): AnnouncementItem = AnnouncementItem(
         id = dto.sourceId,

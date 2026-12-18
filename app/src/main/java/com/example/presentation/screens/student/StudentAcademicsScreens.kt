@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.HorizontalDivider
@@ -344,6 +345,7 @@ fun StudentHomeworkScreen(
         ) { tasks ->
             val pendingCount = tasks.count { it.status != HomeworkStatus.COMPLETED }
             val completedCount = tasks.count { it.status == HomeworkStatus.COMPLETED }
+            val submissionRows = (uiState.homeworkSubmissions as? ScreenUiState.Success)?.data.orEmpty()
 
             val categoryOptions = HomeworkStatus.entries.map { status ->
                 val count = if (status == HomeworkStatus.ALL) tasks.size else tasks.count { it.status == status }
@@ -364,6 +366,9 @@ fun StudentHomeworkScreen(
             }
 
             LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("student_homework_list"),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -438,6 +443,9 @@ fun StudentHomeworkScreen(
                 } else {
                     items(filtered, key = { it.id }) { task ->
                         val accent = ext.teacherAccentAt(task.accentIndex)
+                        val submission = submissionRows
+                            .filter { it.homeworkId == task.id }
+                            .maxByOrNull { it.submittedAt }
                         val tone = when (task.status) {
                             HomeworkStatus.TODAY -> MadarBadgeTone.WARNING
                             HomeworkStatus.UPCOMING -> MadarBadgeTone.INFO
@@ -464,6 +472,55 @@ fun StudentHomeworkScreen(
                             Text("${task.subjectName} • ${task.teacherName}", style = MaterialTheme.typography.labelLarge, color = accent)
                             Spacer(Modifier.height(4.dp))
                             Text(task.shortDescription, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (submission != null) {
+                                Spacer(Modifier.height(10.dp))
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth().testTag("student_homework_review_${task.id}"),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        Text(
+                                            text = when (submission.status.uppercase()) {
+                                                "REVIEWED" -> "تم تصحيح الواجب"
+                                                "RETURNED" -> "الواجب يحتاج مراجعة أخرى"
+                                                else -> "تم التسليم • بانتظار تصحيح المدرس"
+                                            },
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        )
+                                        Text(
+                                            text = submission.fileName,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        )
+                                        if (submission.score != null && submission.maxScore != null) {
+                                            Text(
+                                                text = "الدرجة: ${submission.score} من ${submission.maxScore}",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            )
+                                        }
+                                        if (!submission.feedback.isNullOrBlank()) {
+                                            Text(
+                                                text = "ملاحظة المدرس: ${submission.feedback}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            )
+                                        }
+                                        if (submission.status.equals("RETURNED", ignoreCase = true)) {
+                                            Text(
+                                                "راجع ملاحظات المدرس ثم أعد تسليم الواجب.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             if (task.attachments.isNotEmpty()) {
                                 Spacer(Modifier.height(8.dp))
                                 Surface(
@@ -733,6 +790,7 @@ fun StudentScheduleScreen(
     onOpenTeacherDetails: (String) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPlanner: () -> Unit = {},
 ) {
     val ext = MadarThemeTokens.colors
     val teachers = (uiState.teachers as? ScreenUiState.Success)?.data.orEmpty()
@@ -771,6 +829,16 @@ fun StudentScheduleScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                item(key = "st_sch_personal_planner") {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = onOpenPlanner,
+                        modifier = Modifier.fillMaxWidth().testTag("student_schedule_open_planner"),
+                    ) {
+                        Icon(Icons.Rounded.EventNote, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("افتح خطة مذاكرتك وتذكيراتك")
+                    }
+                }
                 item(key = "st_sch_mode") {
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         SegmentedButton(
@@ -934,6 +1002,31 @@ private fun StudentScheduleCard(
             )
             Spacer(Modifier.height(6.dp))
             Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!session.sessionDate.isNullOrBlank()) {
+                    MadarBadge(text = session.sessionDate, tone = MadarBadgeTone.INFO)
+                    MadarBadge(
+                        text = when (session.sessionStatus?.uppercase()) {
+                            "COMPLETED" -> "تمت"
+                            "CANCELLED" -> "ملغاة"
+                            "POSTPONED" -> "مؤجلة"
+                            else -> if (session.sessionType.equals("MAKEUP", true)) "تعويضية" else "حصة فعلية"
+                        },
+                        tone = when (session.sessionStatus?.uppercase()) {
+                            "CANCELLED" -> MadarBadgeTone.DANGER
+                            "POSTPONED" -> MadarBadgeTone.WARNING
+                            "COMPLETED" -> MadarBadgeTone.POSITIVE
+                            else -> MadarBadgeTone.NEUTRAL
+                        },
+                    )
+                } else {
+                    MadarBadge(text = "موعد أسبوعي", tone = MadarBadgeTone.NEUTRAL)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -965,6 +1058,8 @@ fun StudentReportsScreen(
 ) {
     BackHandler(onBack = onBack)
     val ext = MadarThemeTokens.colors
+    val context = LocalContext.current
+    val studentName = (uiState.profile as? ScreenUiState.Success)?.data?.fullName ?: "الطالب"
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -978,13 +1073,15 @@ fun StudentReportsScreen(
         modifier = Modifier.testTag("student_reports_screen"),
     ) { padding ->
         MadarScreenStateView(
-            state = uiState.reports,
+            state = if (uiState.reports is ScreenUiState.Empty) ScreenUiState.Success(emptyList()) else uiState.reports,
             onRetry = onRetry,
             modifier = Modifier.fillMaxSize().padding(padding),
         ) { reports ->
             val examsList = (uiState.exams as? ScreenUiState.Success)?.data.orEmpty()
             val gradedCount = examsList.count { it.status == ExamStatus.GRADED }
             val homeworkList = (uiState.homework as? ScreenUiState.Success)?.data.orEmpty()
+            val submissionList = (uiState.homeworkSubmissions as? ScreenUiState.Success)?.data.orEmpty()
+            val attendanceList = (uiState.attendance as? ScreenUiState.Success)?.data.orEmpty()
             val completedHw = homeworkList.count { it.status == HomeworkStatus.COMPLETED }
             val totalHw = homeworkList.size
 
@@ -1006,6 +1103,22 @@ fun StudentReportsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        androidx.compose.material3.Button(
+                            onClick = {
+                                com.example.core.util.StudentProgressPdfExporter.share(
+                                    context = context,
+                                    studentName = studentName,
+                                    homework = homeworkList,
+                                    submissions = submissionList,
+                                    exams = examsList,
+                                    attendance = attendanceList,
+                                    reports = reports,
+                                )
+                            },
+                            modifier = Modifier.testTag("student_reports_export_pdf"),
+                        ) {
+                            Text("تصدير تقرير PDF")
+                        }
                     }
                 }
                 item(key = "st_reports_academic_overview") {

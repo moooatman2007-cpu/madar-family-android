@@ -87,10 +87,9 @@ enum class StudentBottomTab(
     val testTag: String,
 ) {
     HOME("student_home", "الرئيسية", Icons.Rounded.Home, Icons.Outlined.Home, "student_nav_home"),
-    TEACHERS("student_teachers", "مدرسوني", Icons.Rounded.School, Icons.Outlined.School, "student_nav_teachers"),
+    STUDY("student_study", "دراستي", Icons.Rounded.School, Icons.Outlined.School, "student_nav_study"),
     SCHEDULE("student_schedule", "الجدول", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarToday, "student_nav_schedule"),
-    NOTIFICATIONS("student_notifications", "الإشعارات", Icons.Rounded.Notifications, Icons.Outlined.Notifications, "student_nav_notifications"),
-    MESSAGES("student_messaging", "الرسائل", Icons.Rounded.ChatBubbleOutline, Icons.Outlined.ChatBubbleOutline, "student_nav_messages"),
+    MESSAGES("student_messaging", "التواصل", Icons.Rounded.ChatBubbleOutline, Icons.Outlined.ChatBubbleOutline, "student_nav_messages"),
     ACCOUNT("student_account", "حسابي", Icons.Rounded.Person, Icons.Outlined.PersonOutline, "student_nav_account"),
 }
 
@@ -232,7 +231,7 @@ fun StudentBottomBar(
                 selected = tab == currentTab,
                 selectedIcon = tab.selectedIcon,
                 unselectedIcon = tab.unselectedIcon,
-                unreadCount = if (tab == StudentBottomTab.NOTIFICATIONS) unreadNotificationsCount else 0,
+                unreadCount = if (tab == StudentBottomTab.HOME) unreadNotificationsCount else 0,
                 selectedColor = MaterialTheme.colorScheme.secondary,
                 indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
                 useLegacy3DIcon = true,

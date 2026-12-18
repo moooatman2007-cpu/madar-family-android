@@ -694,6 +694,8 @@ fun StudentMessagingListScreen(
     onOpenThread: (String) -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
+    onOpenTeachers: () -> Unit = {},
+    onOpenAnnouncements: () -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
     val ext = MadarThemeTokens.colors
@@ -738,6 +740,39 @@ fun StudentMessagingListScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                item(key = "student_communication_shortcuts") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Surface(
+                            onClick = onOpenTeachers,
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = "مدرسوني والمواد",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                            )
+                        }
+                        Surface(
+                            onClick = onOpenAnnouncements,
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = "إعلانات المدرسين",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                            )
+                        }
+                    }
+                }
                 item(key = "student_chat_search") {
                     MadarSearchBar(
                         query = search,

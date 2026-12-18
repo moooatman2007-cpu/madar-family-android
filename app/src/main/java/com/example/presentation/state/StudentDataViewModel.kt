@@ -38,12 +38,14 @@ data class StudentDashboardUiState(
     val upcomingItems: ScreenUiState<List<UpcomingScheduleItem>> = ScreenUiState.Loading,
     val attendance: ScreenUiState<List<AttendanceRecord>> = ScreenUiState.Loading,
     val homework: ScreenUiState<List<HomeworkTask>> = ScreenUiState.Loading,
+    val homeworkSubmissions: ScreenUiState<List<StudentHomeworkSubmission>> = ScreenUiState.Loading,
     val exams: ScreenUiState<List<ExamResult>> = ScreenUiState.Loading,
     val progressSeries: ScreenUiState<List<SubjectProgressSeries>> = ScreenUiState.Loading,
     val evaluations: ScreenUiState<List<TeacherEvaluation>> = ScreenUiState.Loading,
     val reports: ScreenUiState<List<AcademicReport>> = ScreenUiState.Loading,
     val paymentReceipts: ScreenUiState<List<PaymentReceipt>> = ScreenUiState.Loading,
     val weeklySchedule: ScreenUiState<List<ScheduleSession>> = ScreenUiState.Loading,
+    val learningMaterials: ScreenUiState<List<StudentLearningMaterial>> = ScreenUiState.Loading,
     val announcements: ScreenUiState<List<AnnouncementItem>> = ScreenUiState.Loading,
     val notifications: ScreenUiState<List<NotificationItem>> = ScreenUiState.Loading,
     val messageThreads: ScreenUiState<List<MessageThread>> = ScreenUiState.Loading,
@@ -89,12 +91,14 @@ private data class StudentDashboardLoadDetails(
     val upcoming: ScreenUiState<List<UpcomingScheduleItem>>,
     val attendance: ScreenUiState<List<AttendanceRecord>>,
     val homework: ScreenUiState<List<HomeworkTask>>,
+    val homeworkSubmissions: ScreenUiState<List<StudentHomeworkSubmission>>,
     val exams: ScreenUiState<List<ExamResult>>,
     val progress: ScreenUiState<List<SubjectProgressSeries>>,
     val evaluations: ScreenUiState<List<TeacherEvaluation>>,
     val reports: ScreenUiState<List<AcademicReport>>,
     val paymentReceipts: ScreenUiState<List<PaymentReceipt>>,
     val schedule: ScreenUiState<List<ScheduleSession>>,
+    val learningMaterials: ScreenUiState<List<StudentLearningMaterial>>,
     val announcements: ScreenUiState<List<AnnouncementItem>>,
     val notifications: ScreenUiState<List<NotificationItem>>,
     val threads: ScreenUiState<List<MessageThread>>,
@@ -167,12 +171,14 @@ class StudentDataViewModel(
                 val upcomingRequest = async { sourceRepository.getUpcomingScheduleItems() }
                 val attendanceRequest = async { sourceRepository.getAttendanceRecords() }
                 val homeworkRequest = async { sourceRepository.getHomeworkTasks() }
+                val homeworkSubmissionsRequest = async { sourceRepository.getStudentHomeworkSubmissions() }
                 val examsRequest = async { sourceRepository.getExamResults() }
                 val progressRequest = async { sourceRepository.getSubjectProgressSeries() }
                 val evaluationsRequest = async { sourceRepository.getTeacherEvaluations() }
                 val reportsRequest = async { sourceRepository.getAcademicReports() }
                 val paymentReceiptsRequest = async { sourceRepository.getPaymentReceipts() }
                 val scheduleRequest = async { sourceRepository.getWeeklySchedule() }
+                val learningMaterialsRequest = async { sourceRepository.getStudentLearningMaterials() }
                 val announcementsRequest = async { sourceRepository.getAnnouncements() }
                 val notificationsRequest = async { sourceRepository.getNotifications() }
                 val threadsRequest = async { sourceRepository.getMessageThreads() }
@@ -185,12 +191,14 @@ class StudentDataViewModel(
                     upcoming = upcomingRequest.await(),
                     attendance = attendanceRequest.await(),
                     homework = homeworkRequest.await(),
+                    homeworkSubmissions = homeworkSubmissionsRequest.await(),
                     exams = examsRequest.await(),
                     progress = progressRequest.await(),
                     evaluations = evaluationsRequest.await(),
                     reports = reportsRequest.await(),
                     paymentReceipts = paymentReceiptsRequest.await(),
                     schedule = scheduleRequest.await(),
+                    learningMaterials = learningMaterialsRequest.await(),
                     announcements = announcementsRequest.await(),
                     notifications = notificationsRequest.await(),
                     threads = threadsRequest.await(),
@@ -213,12 +221,14 @@ class StudentDataViewModel(
                     upcomingItems = applySim(details.upcoming, simulation),
                     attendance = applySim(details.attendance, simulation),
                     homework = applySim(details.homework, simulation),
+                    homeworkSubmissions = applySim(details.homeworkSubmissions, simulation),
                     exams = applySim(details.exams, simulation),
                     progressSeries = applySim(details.progress, simulation),
                     evaluations = applySim(details.evaluations, simulation),
                     reports = applySim(details.reports, simulation),
                     paymentReceipts = applySim(details.paymentReceipts, simulation),
                     weeklySchedule = applySim(details.schedule, simulation),
+                    learningMaterials = applySim(details.learningMaterials, simulation),
                     announcements = applySim(details.announcements, simulation),
                     notifications = applySim(details.notifications, simulation),
                     messageThreads = applySim(details.threads, simulation),

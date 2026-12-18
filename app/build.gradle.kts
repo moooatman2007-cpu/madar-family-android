@@ -14,9 +14,14 @@ val hasGoogleServicesConfig = listOf(
   "src/release/google-services.json"
 ).any { file(it).exists() }
 
-if (hasGoogleServicesConfig) {
-  apply(plugin = libs.plugins.google.services.get().pluginId)
+if (!hasGoogleServicesConfig) {
+  throw GradleException(
+    "Missing Firebase Android configuration. Add app/google-services.json for " +
+      "com.aistudio.madarfamily.xqrmkp so FCM token registration and notifications remain enabled."
+  )
 }
+
+apply(plugin = libs.plugins.google.services.get().pluginId)
 
 fun loadPropertiesMap(content: String?): Map<String, String> {
   if (content.isNullOrBlank()) return emptyMap()
