@@ -32,7 +32,8 @@ class MadarOfflineChatMutationsTest {
             senderRole = "TEACHER",
             senderName = "المدرس",
             body = "الدرس القادم غدًا",
-            createdAt = "2026-12-18T10:00:00Z",
+            // Same UTC instant as 10:00Z, but serialized with Cairo's +02:00 offset.
+            createdAt = "2026-12-18T12:00:00+02:00",
         )
 
         val merged = overlayPendingStudentChatGroupMessages(
