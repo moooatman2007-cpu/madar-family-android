@@ -3,6 +3,7 @@ package com.example.data.repository
 import com.example.data.SupabaseClientProvider
 import com.example.data.MadarOfflineCache
 import com.example.data.MadarOfflineOutbox
+import com.example.data.MadarNetworkMonitor
 import com.example.data.cachedRemoteSnapshot
 import com.example.data.remote.*
 import com.example.domain.model.*
@@ -291,6 +292,26 @@ class SupabaseStudentRepository(
                 subjectName = item.subjectName?.trim()?.takeIf { it.isNotEmpty() },
                 isPendingSync = false,
             )
+            if (MadarNetworkMonitor.isOnline.value == false) {
+                MadarOfflineOutbox.enqueue(
+                    id = UUID.randomUUID().toString(),
+                    role = "STUDENT",
+                    operationType = MadarOfflineOutbox.OP_SAVE_STUDENT_PERSONAL_ITEM,
+                    boundStudentId = boundStudentId,
+                    personalItemId = stableItemId,
+                    personalItemType = cleanItem.type.name,
+                    personalItemTitle = cleanItem.title,
+                    personalItemDetails = cleanItem.details,
+                    personalItemSubjectName = cleanItem.subjectName,
+                    personalItemDueAt = cleanItem.dueAt,
+                    personalItemRemindAt = cleanItem.remindAt,
+                )
+                return@runCatching cleanItem.copy(
+                    createdAt = cleanItem.createdAt.ifBlank { java.time.Instant.now().toString() },
+                    updatedAt = java.time.Instant.now().toString(),
+                    isPendingSync = true,
+                )
+            }
             try {
                 val row = client.postgrest.rpc(
                     function = "save_student_personal_item",
@@ -333,7 +354,17 @@ class SupabaseStudentRepository(
     override suspend fun setStudentPersonalItemCompleted(itemId: String, completed: Boolean): Result<Unit> =
         runCatching {
             require(itemId.isNotBlank())
-            try {
+            if (MadarNetworkMonitor.isOnline.value == false) {
+                MadarOfflineOutbox.enqueue(
+                    id = UUID.randomUUID().toString(),
+                    role = "STUDENT",
+                    operationType = MadarOfflineOutbox.OP_SET_STUDENT_PERSONAL_ITEM_COMPLETED,
+                    boundStudentId = boundStudentId,
+                    personalItemId = itemId,
+                    personalItemCompleted = completed,
+                )
+                Unit
+            } else try {
                 val updated = client.postgrest.rpc(
                     function = "set_student_personal_item_completed",
                     parameters = buildJsonObject {
@@ -359,7 +390,16 @@ class SupabaseStudentRepository(
     override suspend fun deleteStudentPersonalItem(itemId: String): Result<Unit> =
         runCatching {
             require(itemId.isNotBlank())
-            try {
+            if (MadarNetworkMonitor.isOnline.value == false) {
+                MadarOfflineOutbox.enqueue(
+                    id = UUID.randomUUID().toString(),
+                    role = "STUDENT",
+                    operationType = MadarOfflineOutbox.OP_DELETE_STUDENT_PERSONAL_ITEM,
+                    boundStudentId = boundStudentId,
+                    personalItemId = itemId,
+                )
+                Unit
+            } else try {
                 client.postgrest.rpc(
                     function = "delete_student_personal_item_idempotent",
                     parameters = buildJsonObject { put("p_item_id", itemId) },
