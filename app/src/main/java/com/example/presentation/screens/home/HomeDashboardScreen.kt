@@ -208,7 +208,7 @@ fun HomeDashboardScreen(
             .windowInsetsPadding(WindowInsets.systemBars)
             .testTag("home_dashboard_screen"),
         contentPadding = PaddingValues(bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         // 1. Editorial Warm Cream Header (NO divider, circular white bell button, Evergreen avatar)
         item(key = "header") {
@@ -385,46 +385,24 @@ fun HomeDashboardScreen(
                 }
             }
 
-            item(key = "parent_follow_up_center") {
-                ParentFollowUpCenter(
-                    absenceCount = weeklyInsight?.absentSessions ?: childAttendance.count { it.status == AttendanceStatus.ABSENT },
-                    overdueHomeworkCount = overdueHwCount,
-                    upcomingExamCount = upcomingExamCount,
-                    incomingTeacherReplies = incomingTeacherReplies,
-                    dueAmount = visibleDuePayTotal,
-                    canViewPayments = selectedChild.canViewPayments,
-                    onAttendance = { onOpenAttendance(selectedChild.id) },
-                    onHomework = onOpenHomework,
-                    onExams = { onOpenExams(selectedChild.id) },
-                    onMessages = onOpenMessaging,
-                    onPayments = onOpenPayments,
+            item(key = "family_quick_overview") {
+                Column(
                     modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
-
-            item(key = "family_weekly_progress") {
-                FamilyProgressOverview(
-                    insight = weeklyInsight,
-                    progressSeries = selectedProgressSeries,
-                    isPartial = (uiState.weeklyInsights as? ScreenUiState.Success)?.isPartial == true,
-                    onOpenDetails = { onOpenChildProfile(selectedChild.id) },
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
-
-            // 5. 3-Column Compact KPI Row (الحضور / واجبات معلقة / المستوى)
-            item(key = "kpi_row") {
-                MadarStaggeredReveal(index = 2) {
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    SectionHeader(
+                        title = "متابعة الابن",
+                        actionLabel = "الملف الكامل",
+                        onActionClick = { onOpenChildProfile(selectedChild.id) },
+                        showArrow = false,
+                    )
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .height(IntrinsicSize.Min),
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         HomeKpiCard(
                             label = "الحضور",
-                            value = displayedAttendancePct?.let { "${it}%" } ?: "—",
+                            value = attendancePercent?.let { "${it}%" } ?: "—",
                             dotColor = ext.success,
                             onClick = { onOpenAttendance(selectedChild.id) },
                             tag = "qa_attendance",
@@ -432,18 +410,31 @@ fun HomeDashboardScreen(
                         )
                         HomeKpiCard(
                             label = "واجبات معلقة",
-                            value = "$pendingHwCount",
+                            value = pendingHwCount.toString(),
                             dotColor = if (overdueHwCount > 0) ext.error else if (pendingHwCount > 0) ext.warning else ext.success,
                             onClick = onOpenHomework,
                             tag = "qa_homework",
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                         HomeKpiCard(
-                            label = "المستوى",
-                            value = latestExamPercent?.let { "$it%" } ?: "—",
-                            dotColor = ext.goldAccent,
+                            label = "اختبارات قادمة",
+                            value = upcomingExamCount.toString(),
+                            dotColor = if (upcomingExamCount > 0) ext.warning else ext.success,
                             onClick = { onOpenExams(selectedChild.id) },
                             tag = "qa_exams",
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                        HomeKpiCard(
+                            label = "ردود المدرسين",
+                            value = incomingTeacherReplies.toString(),
+                            dotColor = if (incomingTeacherReplies > 0) ext.goldAccent else ext.success,
+                            onClick = onOpenMessaging,
+                            tag = "qa_messages",
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }
@@ -472,18 +463,20 @@ fun HomeDashboardScreen(
                                 onRetry = onRetry,
                                 enablePullToRefresh = false,
                             ) { teachers ->
-                                Column(
+                                LazyRow(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("home_teachers_row"),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    teachers.forEach { teacher ->
-                                        HomeTeacherRowCard(
-                                            teacher = teacher,
-                                            onCardClick = { onOpenTeacherDetails(selectedChild.id, teacher.id) },
-                                            onMessageClick = onOpenMessaging,
-                                        )
+                                    items(teachers, key = { it.id }) { teacher ->
+                                        Box(modifier = Modifier.width(280.dp)) {
+                                            HomeTeacherRowCard(
+                                                teacher = teacher,
+                                                onCardClick = { onOpenTeacherDetails(selectedChild.id, teacher.id) },
+                                                onMessageClick = onOpenMessaging,
+                                            )
+                                        }
                                     }
                                 }
                             }
