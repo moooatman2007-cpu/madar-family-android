@@ -70,7 +70,7 @@ class MadarStudentUiRobolectricTest {
         composeRule.onNodeWithTag("student_study_teachers").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_teachers_screen").assertIsDisplayed()
-        composeRule.onNodeWithTag("teacher_card_teacher_math_a").assertIsDisplayed()
+        composeRule.onNodeWithTag("teacher_card_teacher_math_a").performScrollTo().assertIsDisplayed()
         assertEquals(0, composeRule.onAllNodesWithTag("teacher_card_teacher_sci_d").fetchSemanticsNodes().size)
     }
 
@@ -129,9 +129,7 @@ class MadarStudentUiRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_study_teachers").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("student_teachers_screen")
-            .performScrollToNode(hasTestTag("teacher_card_teacher_math_a"))
-        composeRule.onNodeWithTag("teacher_card_teacher_math_a").performClick()
+        composeRule.onNodeWithTag("teacher_card_teacher_math_a").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("student_teacher_details_screen").assertIsDisplayed()
@@ -185,7 +183,7 @@ class MadarStudentUiRobolectricTest {
 
         composeRule.onNodeWithTag("student_nav_study").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("student_study_join_teacher").performClick()
+        composeRule.onNodeWithTag("student_study_join_teacher").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_join_teacher_screen").assertIsDisplayed()
     }
@@ -206,7 +204,7 @@ class MadarStudentUiRobolectricTest {
 
         composeRule.onNodeWithTag("student_nav_study").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("student_study_planner").performClick()
+        composeRule.onNodeWithTag("student_study_planner").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("student_planner_screen").assertIsDisplayed()
