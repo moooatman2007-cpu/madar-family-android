@@ -339,9 +339,10 @@ class ResponsiveComponentsRobolectricTest {
     @Config(sdk = [36], qualifiers = "ar-ldrtl-w360dp-h800dp")
     fun `app root uses bottom bar on 360dp compact width`() {
         composeRule.mainClock.autoAdvance = false
+        val sessionViewModelForTest1 = ParentSessionViewModel(initialPreviewMode = true)
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                sessionViewModel = sessionViewModelForTest1,
                 startDestination = MadarRoutes.HOME,
             )
         }
@@ -354,9 +355,10 @@ class ResponsiveComponentsRobolectricTest {
     @Config(sdk = [36], qualifiers = "ar-ldrtl-w800dp-h600dp")
     fun `app root switches to navigation rail on 800dp expanded width`() {
         composeRule.mainClock.autoAdvance = false
+        val sessionViewModelForTest2 = ParentSessionViewModel(initialPreviewMode = true)
         composeRule.setContent {
             MadarAppRoot(
-                sessionViewModel = ParentSessionViewModel(initialPreviewMode = true),
+                sessionViewModel = sessionViewModelForTest2,
                 startDestination = MadarRoutes.HOME,
             )
         }
