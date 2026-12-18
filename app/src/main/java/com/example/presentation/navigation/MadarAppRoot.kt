@@ -118,6 +118,8 @@ import com.example.presentation.screens.student.StudentHomeworkScreen
 import com.example.presentation.screens.student.StudentJoinTeacherScreen
 import com.example.presentation.screens.student.StudentMessageThreadScreen
 import com.example.presentation.screens.student.StudentMessagingListScreen
+import com.example.presentation.screens.student.StudentChatGroupsScreen
+import com.example.presentation.screens.student.StudentChatGroupThreadScreen
 import com.example.presentation.screens.student.StudentNotificationSettingsScreen
 import com.example.presentation.screens.student.StudentNotificationsScreen
 import com.example.presentation.screens.student.StudentPlannerScreen
@@ -171,6 +173,8 @@ private val studentRoutesSet = setOf(
     MadarRoutes.STUDENT_JOIN_TEACHER,
     MadarRoutes.STUDENT_MESSAGING,
     MadarRoutes.STUDENT_MESSAGE_THREAD,
+    MadarRoutes.STUDENT_CHAT_GROUPS,
+    MadarRoutes.STUDENT_CHAT_GROUP_THREAD,
     MadarRoutes.STUDENT_PLANNER,
 )
 
@@ -431,7 +435,9 @@ fun MadarAppRoot(
                 MadarRoutes.STUDENT_TEACHERS,
                 MadarRoutes.STUDENT_ANNOUNCEMENTS,
                 MadarRoutes.STUDENT_TEACHER_DETAILS,
-                MadarRoutes.STUDENT_MESSAGE_THREAD -> StudentBottomTab.MESSAGES
+                MadarRoutes.STUDENT_MESSAGE_THREAD,
+                MadarRoutes.STUDENT_CHAT_GROUPS,
+                MadarRoutes.STUDENT_CHAT_GROUP_THREAD -> StudentBottomTab.MESSAGES
                 MadarRoutes.STUDENT_HOMEWORK,
                 MadarRoutes.STUDENT_EXAMS,
                 MadarRoutes.STUDENT_ATTENDANCE,
@@ -1618,6 +1624,36 @@ fun MadarAppRoot(
                                 onBack = { navController.popBackStack() },
                                 onOpenTeachers = { navController.navigate(MadarRoutes.STUDENT_TEACHERS) },
                                 onOpenAnnouncements = { navController.navigate(MadarRoutes.STUDENT_ANNOUNCEMENTS) },
+                                onOpenChatGroups = { navController.navigate(MadarRoutes.STUDENT_CHAT_GROUPS) },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.STUDENT_CHAT_GROUPS,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/chat-groups" }),
+                        ) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentChatGroupsScreen(
+                                onOpenGroup = { groupId -> navController.navigate(MadarRoutes.studentChatGroupThread(groupId)) },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.STUDENT_CHAT_GROUP_THREAD,
+                            arguments = listOf(navArgument("groupId") { type = NavType.StringType }),
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/chat-groups/{groupId}" }),
+                        ) { entry ->
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentChatGroupThreadScreen(
+                                groupId = entry.arguments?.getString("groupId").orEmpty(),
+                                onBack = { navController.popBackStack() },
                             )
                         }
 
