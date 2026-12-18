@@ -1,5 +1,7 @@
 -- Read-only QA checks for immediate Family push dispatch.
 DO $$
+DECLARE
+    v_definition text;
 BEGIN
     IF NOT EXISTS (
         SELECT 1
@@ -12,6 +14,13 @@ BEGIN
           AND NOT t.tgisinternal
     ) THEN
         RAISE EXCEPTION 'FAIL: immediate Family outbox trigger is missing';
+    END IF;
+
+    SELECT pg_get_functiondef('public.dispatch_family_notification_outbox_now()'::regprocedure)
+    INTO v_definition;
+
+    IF position('madar.family_notification_dispatch_queued' IN v_definition) = 0 THEN
+        RAISE EXCEPTION 'FAIL: dispatch is not coalesced with a transaction-local marker';
     END IF;
 
     IF has_function_privilege('anon', 'public.dispatch_family_notification_outbox_now()', 'EXECUTE')
@@ -40,4 +49,4 @@ $$;
 
 SELECT
     'PASS' AS result,
-    'All Family outbox inserts trigger internal immediate dispatch; client access is revoked and Cron fallback remains active.' AS detail;
+    'Immediate Family push trigger, transaction-level coalescing, permissions, dispatcher secret, and Cron fallback verified.' AS detail;
