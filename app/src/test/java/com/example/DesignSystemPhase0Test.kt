@@ -86,7 +86,7 @@ class DesignSystemPhase0Test {
         assertEquals(12.dp, MadarRadius.card)
         assertEquals(999.dp, MadarRadius.chip)
         assertEquals(20.dp, MadarRadius.bottomSheet)
-        assertEquals(0.dp, MadarElevation.card)
+        assertEquals(2.dp, MadarElevation.card)
 
         assertEquals(48.dp, MadarSizes.buttonPrimaryMinHeight)
         assertEquals(48.dp, MadarSizes.buttonSecondaryMinHeight)
