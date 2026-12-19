@@ -1746,6 +1746,7 @@ fun MadarAppRoot(
                     }
                 }
             }
+            }
         }
     }
 }
