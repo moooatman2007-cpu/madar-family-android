@@ -212,7 +212,7 @@ fun MadarTextButton(
         onClick = onClick,
         enabled = enabled,
         modifier = appliedModifier,
-        shape = RoundedCornerShape(MadarRadius.small),
+        shape = RoundedCornerShape(MadarRadius.button),
         colors = ButtonDefaults.textButtonColors(
             contentColor = MaterialTheme.colorScheme.primary,
         ),
