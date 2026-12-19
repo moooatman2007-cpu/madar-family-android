@@ -151,11 +151,32 @@ class StudentChatGroupsRepository {
 
     suspend fun markRead(groupId: String) {
         UUID.fromString(groupId)
-        requireStudentSession()
-        if (MadarNetworkMonitor.isOnline.value == false) return
-        client.postgrest.rpc(
-            function = "mark_teacher_chat_group_read",
-            parameters = buildJsonObject { put("p_group_id", groupId) },
-        )
+        val session = requireStudentSession()
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            MadarOfflineOutbox.enqueue(
+                id = UUID.randomUUID().toString(),
+                role = "STUDENT",
+                operationType = MadarOfflineOutbox.OP_MARK_STUDENT_CHAT_GROUP_READ,
+                boundStudentId = session.boundStudentId,
+                chatGroupId = groupId,
+            )
+            return
+        }
+        try {
+            client.postgrest.rpc(
+                function = "mark_teacher_chat_group_read",
+                parameters = buildJsonObject { put("p_group_id", groupId) },
+            )
+        } catch (error: Throwable) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
+            MadarOfflineOutbox.enqueue(
+                id = UUID.randomUUID().toString(),
+                role = "STUDENT",
+                operationType = MadarOfflineOutbox.OP_MARK_STUDENT_CHAT_GROUP_READ,
+                boundStudentId = session.boundStudentId,
+                chatGroupId = groupId,
+            )
+        }
     }
 }
