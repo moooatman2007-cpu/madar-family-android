@@ -234,9 +234,11 @@ fun StudentBottomBar(
                 unreadCount = if (tab == StudentBottomTab.HOME) unreadNotificationsCount else 0,
                 selectedColor = MaterialTheme.colorScheme.secondary,
                 indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                useLegacy3DIcon = true,
+                // Keep parent and student navigation visually identical.
+                // Reserve the 3D treatment for meaningful dashboard highlights.
+                useLegacy3DIcon = false,
                 iconTone = MadarBadgeTone.POSITIVE,
-                isCompact = isCompact || true,
+                isCompact = isCompact,
                 onClick = { onTabSelected(tab) },
             )
         }
