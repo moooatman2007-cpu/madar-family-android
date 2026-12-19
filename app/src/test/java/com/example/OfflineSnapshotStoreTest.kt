@@ -266,6 +266,54 @@ class OfflineSnapshotStoreTest {
     }
 
     @Test
+    fun `family and student chat read receipts remain encrypted and session scoped`() = runBlocking {
+        val dao = MemoryDao()
+        val store = OfflineMutationStore(dao, FakeCipher(), Json)
+        val parentRead = OfflineMutationPayload(
+            id = "00000000-0000-0000-0000-000000000071",
+            accountId = "parent-account",
+            role = "PARENT",
+            operationType = MadarOfflineOutbox.OP_MARK_FAMILY_THREAD_READ,
+            createdAtMillis = 710L,
+            threadId = "parent-thread",
+        )
+        val studentRead = OfflineMutationPayload(
+            id = "00000000-0000-0000-0000-000000000072",
+            accountId = "student-account",
+            role = "STUDENT",
+            operationType = MadarOfflineOutbox.OP_MARK_FAMILY_THREAD_READ,
+            createdAtMillis = 720L,
+            boundStudentId = "verified-student",
+            threadId = "student-thread",
+        )
+        val groupRead = OfflineMutationPayload(
+            id = "00000000-0000-0000-0000-000000000073",
+            accountId = "student-account",
+            role = "STUDENT",
+            operationType = MadarOfflineOutbox.OP_MARK_STUDENT_CHAT_GROUP_READ,
+            createdAtMillis = 730L,
+            boundStudentId = "verified-student",
+            chatGroupId = "00000000-0000-0000-0000-000000000073",
+        )
+
+        store.enqueue(parentRead)
+        store.enqueue(studentRead)
+        store.enqueue(groupRead)
+
+        val restoredParent = store.pending("parent-account", "PARENT").single().payload
+        val restoredStudent = store.pending("student-account", "STUDENT").map { it.payload }
+        assertEquals(parentRead, restoredParent)
+        assertEquals(listOf(studentRead, groupRead), restoredStudent)
+        assertTrue(store.pending("parent-account", "STUDENT").isEmpty())
+        assertTrue(store.pending("student-account", "PARENT").isEmpty())
+        assertFalse(
+            dao.pendingMutations("student-account", "STUDENT", 10).any {
+                it.encryptedPayload.decodeToString().contains("student-thread")
+            },
+        )
+    }
+
+    @Test
     fun `failed offline mutation is retained but never auto replayed`() = runBlocking {
         val dao = MemoryDao()
         val store = OfflineMutationStore(dao, FakeCipher(), Json)
