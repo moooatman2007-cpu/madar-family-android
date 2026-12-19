@@ -39,11 +39,12 @@ object MadarRadius {
 object MadarSizes {
     // Touch targets & interactive minimums
     val minTouchTarget: Dp = 48.dp
-    val buttonPrimaryMinHeight: Dp = 52.dp
-    val buttonSecondaryMinHeight: Dp = 50.dp
+    // One consistent 48dp minimum keeps all actions aligned and accessible.
+    val buttonPrimaryMinHeight: Dp = 48.dp
+    val buttonSecondaryMinHeight: Dp = 48.dp
     val buttonTextMinHeight: Dp = 48.dp
     val chipMinHeight: Dp = 48.dp
-    val compactChipMinHeight: Dp = 54.dp
+    val compactChipMinHeight: Dp = 48.dp
     val listRowMinHeight: Dp = 56.dp
     val textFieldMinHeight: Dp = 54.dp
     val reactionEmojiSize: Dp = 44.dp
