@@ -197,7 +197,7 @@ fun MadarStatCard(
             Spacer(Modifier.width(6.dp))
             Madar3DIcon(
                 imageVector = icon,
-                size = MadarSizes.iconHero,
+                size = MadarSizes.avatarMd,
                 tone = tone,
                 contentDescription = title,
             )
