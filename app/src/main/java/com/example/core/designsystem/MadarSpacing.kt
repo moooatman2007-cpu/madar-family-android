@@ -102,7 +102,7 @@ object MadarSizes {
 
 object MadarElevation {
     val none: Dp = 0.dp
-    val card: Dp = 0.dp
+    val card: Dp = 2.dp
     val bottomBar: Dp = 8.dp
     val fab: Dp = 6.dp
     val bottomSheet: Dp = 8.dp

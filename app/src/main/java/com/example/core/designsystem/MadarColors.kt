@@ -7,13 +7,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * MADAR FAMILY — Warm Editorial Semantic Color System (Light & Dark)
+ * MADAR FAMILY — Navy & Gold Premium Editorial Color System (Light & Dark)
  *
  * Signature Palette:
  *  - Background: Warm Cream (#F5F1E8)
  *  - Surface: Crisp White (#FFFFFF)
  *  - Tonal / Linen: Warm Sand (#EAE4D7)
- *  - Primary: Deep Evergreen (#113B32) with Soft Mint Container (#DCEBE4)
+ *  - Primary: Deep Navy (#142F52) with Soft Blue Container (#E5EDF6)
  *  - Accent / Highlights: Warm Gold (#B5842A / #9E7020 / #E0BC72)
  *  - Error: Terracotta Red (#B9382C)
  *
@@ -29,31 +29,31 @@ enum class MadarSemanticTone {
 
 object MadarPalette {
     // Neutral Warm Editorial — Light
-    val SlateBgLight = Color(0xFFF5F1E8)         // Warm Cream app background
-    val SlateSurfaceLight = Color(0xFFFFFFFF)    // Pure white card / bar surface
-    val SlateTonalLight = Color(0xFFEAE4D7)      // Warm Linen tonal container / track
-    val SlateBorderLight = Color(0xFFE6E0D4)     // Soft hairline divider
-    val SlateBorderStrongLight = Color(0xFFD5CEC0) // Crisp 1dp card / input outline
-    val SlateInkLight = Color(0xFF17221E)        // Deep evergreen ink (>14:1 on cream/white)
-    val SlateMutedLight = Color(0xFF5E594F)      // Warm stone muted text (>6:1 on white/cream)
+    val SlateBgLight = Color(0xFFF7F4EC)         // Warm Cream app background
+    val SlateSurfaceLight = Color(0xFFFFFEFC)    // Pure white card / bar surface
+    val SlateTonalLight = Color(0xFFF0E9DC)      // Warm Linen tonal container / track
+    val SlateBorderLight = Color(0xFFE7DED0)     // Soft hairline divider
+    val SlateBorderStrongLight = Color(0xFFD9CBB7) // Crisp 1dp card / input outline
+    val SlateInkLight = Color(0xFF142945)        // Deep evergreen ink (>14:1 on cream/white)
+    val SlateMutedLight = Color(0xFF5F6877)      // Warm stone muted text (>6:1 on white/cream)
 
     // Neutral Warm Editorial — Dark
-    val SlateBgDark = Color(0xFF0E1412)          // Deep forest charcoal background
-    val SlateSurfaceDark = Color(0xFF16201D)     // Dark evergreen card / bar surface
-    val SlateTonalDark = Color(0xFF1F2C27)       // Elevated dark moss container
-    val SlateBorderDark = Color(0xFF25332E)      // Hairline divider
-    val SlateBorderStrongDark = Color(0xFF33443E) // Outline variant
-    val SlateInkDark = Color(0xFFF3EFE6)         // Warm chalk ink
-    val SlateMutedDark = Color(0xFFAAB4AF)       // Muted sage-stone ink
+    val SlateBgDark = Color(0xFF091726)          // Deep forest charcoal background
+    val SlateSurfaceDark = Color(0xFF11263D)     // Dark evergreen card / bar surface
+    val SlateTonalDark = Color(0xFF17344F)       // Elevated dark moss container
+    val SlateBorderDark = Color(0xFF25435E)      // Hairline divider
+    val SlateBorderStrongDark = Color(0xFF34536C) // Outline variant
+    val SlateInkDark = Color(0xFFF4F0E7)         // Warm chalk ink
+    val SlateMutedDark = Color(0xFFB6C2CF)       // Muted sage-stone ink
 
-    // Primary (Deep Evergreen & Soft Sage Mint)
-    val IndigoPrimaryLight = Color(0xFF113B32)   // Deep Evergreen (12.2:1 with white)
-    val IndigoContainerLight = Color(0xFFDCEBE4) // Soft Sage Mint container
-    val IndigoOnContainerLight = Color(0xFF113B32) // 9.9:1 on Soft Mint
-    val IndigoPrimaryDark = Color(0xFF6ED3B6)    // Luminous mint-emerald on dark
-    val IndigoOnPrimaryDark = Color(0xFF0A231D)
-    val IndigoContainerDark = Color(0xFF19443A)
-    val IndigoOnContainerDark = Color(0xFFD8F3EA)
+    // Primary (Deep Navy & Soft Blue)
+    val IndigoPrimaryLight = Color(0xFF142F52)   // Deep Evergreen (12.2:1 with white)
+    val IndigoContainerLight = Color(0xFFE5EDF6) // Soft Sage Mint container
+    val IndigoOnContainerLight = Color(0xFF173454) // 9.9:1 on Soft Mint
+    val IndigoPrimaryDark = Color(0xFF8DBDEB)    // Luminous mint-emerald on dark
+    val IndigoOnPrimaryDark = Color(0xFF08233E)
+    val IndigoContainerDark = Color(0xFF193B5A)
+    val IndigoOnContainerDark = Color(0xFFE6F2FC)
 
     // Success (Harmonized Emerald & Mint)
     val SuccessLight = Color(0xFF14533C)
@@ -135,13 +135,13 @@ object MadarPalette {
     val MineralSoftText = SuccessOnContainerLight
     val MineralGlow = SuccessDark
 
-    val HeroStartLight = IndigoPrimaryLight
-    val HeroMidLight = Color(0xFF16473C)
-    val HeroEndLight = Color(0xFF1B5346)
+    val HeroStartLight = Color(0xFF102946)
+    val HeroMidLight = Color(0xFF16385E)
+    val HeroEndLight = Color(0xFF21466F)
 
-    val HeroStartDark = Color(0xFF113B32)
-    val HeroMidDark = Color(0xFF144237)
-    val HeroEndDark = Color(0xFF194B3F)
+    val HeroStartDark = Color(0xFF102946)
+    val HeroMidDark = Color(0xFF143656)
+    val HeroEndDark = Color(0xFF1A4164)
 
     val Citrus = WarningLight
     val CitrusWash = WarningContainerLight
@@ -197,20 +197,20 @@ object MadarPalette {
     val DarkTextPrimary = SlateInkDark
     val DarkTextSecondary = SlateMutedDark
 
-    // Calibrated Subject/Teacher Accents harmonized with Evergreen + Warm Editorial
+    // Calibrated Subject/Teacher Accents harmonized with Navy + Warm Editorial
     val TeacherAccents = listOf(
-        Color(0xFF113B32), // Deep Evergreen
+        Color(0xFF142F52), // Deep Navy
         Color(0xFF9E7020), // Warm Gold
-        Color(0xFF285E50), // Sage Moss
-        Color(0xFF6B5344), // Warm Umber
-        Color(0xFF3E5664), // Slate Teal
+        Color(0xFF285A78), // Blue Teal
+        Color(0xFF8A6A35), // Warm Gold
+        Color(0xFF496782), // Steel Blue
         Color(0xFFB9382C), // Terracotta
     )
 
     val TeacherAccentsDark = listOf(
-        Color(0xFF6ED3B6),
+        Color(0xFF8DBDEB),
         Color(0xFFE5B85C),
-        Color(0xFF7CC4AE),
+        Color(0xFF9BC9ED),
         Color(0xFFD0A98F),
         Color(0xFF8AB4C8),
         Color(0xFFF28B82),

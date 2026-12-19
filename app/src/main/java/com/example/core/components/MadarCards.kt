@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.designsystem.MadarElevation
 import com.example.core.designsystem.MadarEditorialText
 import com.example.core.designsystem.MadarSizes
 import com.example.core.designsystem.MadarThemeTokens
@@ -103,10 +104,10 @@ fun MadarCard(
         colors = CardDefaults.cardColors(containerColor = resolvedContainer),
         border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
         elevation = CardDefaults.cardElevation(
-            defaultElevation = 0.dp,
-            pressedElevation = 0.dp,
-            focusedElevation = 0.dp,
-            hoveredElevation = 0.dp,
+            defaultElevation = MadarElevation.card,
+            pressedElevation = MadarElevation.card + 1.dp,
+            focusedElevation = MadarElevation.card + 1.dp,
+            hoveredElevation = MadarElevation.card + 1.dp,
         ),
     ) {
         if (accentStripColor != null) {

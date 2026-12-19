@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.designsystem.MadarElevation
 import com.example.core.designsystem.MadarRadius
 import com.example.core.designsystem.MadarSizes
 import com.example.core.designsystem.MadarThemeTokens
@@ -256,12 +257,19 @@ private fun NavigationBarContainer(
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag(testTag),
+        shape = RoundedCornerShape(MadarRadius.heroCard),
         color = MaterialTheme.colorScheme.surface,
+        shadowElevation = MadarElevation.bottomBar,
         tonalElevation = 0.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider(thickness = spacing.hairlineThickness, color = ext.hairline)
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = spacing.space16),
+                thickness = spacing.hairlineThickness,
+                color = ext.hairline,
+            )
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()

@@ -488,9 +488,9 @@ private fun HomeEvergreenHeroCard(
     modifier: Modifier = Modifier,
 ) {
     val ext = MadarThemeTokens.colors
-    val mintMuted = Color(0xFFB9D5CC)
-    val trackGreen = Color(0xFF2A584D)
-    val avatarInnerBg = Color(0xFF1B4D42)
+    val mintMuted = Color(0xFFE8D6AD)
+    val trackGreen = Color(0xFF3D5674)
+    val avatarInnerBg = Color(0xFF193B60)
     val interactionSource = remember { MutableInteractionSource() }
 
     val statusHeadline = when {
