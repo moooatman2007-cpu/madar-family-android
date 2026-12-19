@@ -7,13 +7,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * MADAR FAMILY — Warm Editorial Semantic Color System (Light & Dark)
+ * MADAR FAMILY — Navy & Gold Premium Editorial Color System (Light & Dark)
  *
  * Signature Palette:
  *  - Background: Warm Cream (#F5F1E8)
  *  - Surface: Crisp White (#FFFFFF)
  *  - Tonal / Linen: Warm Sand (#EAE4D7)
- *  - Primary: Deep Evergreen (#113B32) with Soft Mint Container (#DCEBE4)
+ *  - Primary: Deep Navy (#142F52) with Soft Blue Container (#E5EDF6)
  *  - Accent / Highlights: Warm Gold (#B5842A / #9E7020 / #E0BC72)
  *  - Error: Terracotta Red (#B9382C)
  *
@@ -46,7 +46,7 @@ object MadarPalette {
     val SlateInkDark = Color(0xFFF4F0E7)         // Warm chalk ink
     val SlateMutedDark = Color(0xFFB6C2CF)       // Muted sage-stone ink
 
-    // Primary (Deep Evergreen & Soft Sage Mint)
+    // Primary (Deep Navy & Soft Blue)
     val IndigoPrimaryLight = Color(0xFF142F52)   // Deep Evergreen (12.2:1 with white)
     val IndigoContainerLight = Color(0xFFE5EDF6) // Soft Sage Mint container
     val IndigoOnContainerLight = Color(0xFF173454) // 9.9:1 on Soft Mint
@@ -197,7 +197,7 @@ object MadarPalette {
     val DarkTextPrimary = SlateInkDark
     val DarkTextSecondary = SlateMutedDark
 
-    // Calibrated Subject/Teacher Accents harmonized with Evergreen + Warm Editorial
+    // Calibrated Subject/Teacher Accents harmonized with Navy + Warm Editorial
     val TeacherAccents = listOf(
         Color(0xFF142F52), // Deep Navy
         Color(0xFF9E7020), // Warm Gold
