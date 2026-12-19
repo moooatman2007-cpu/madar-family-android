@@ -43,6 +43,7 @@ import com.example.core.designsystem.MadarElevation
 import com.example.core.designsystem.MadarLightColorScheme
 import com.example.core.designsystem.MadarMotionDefaults
 import com.example.core.designsystem.MadarRadius
+import com.example.core.designsystem.MadarSizes
 import com.example.core.designsystem.MadarSemanticTone
 import com.example.core.designsystem.MadarSpacingTokens
 import com.example.core.designsystem.MadarTextScale
@@ -86,6 +87,16 @@ class DesignSystemPhase0Test {
         assertEquals(999.dp, MadarRadius.chip)
         assertEquals(20.dp, MadarRadius.bottomSheet)
         assertEquals(0.dp, MadarElevation.card)
+
+        assertEquals(48.dp, MadarSizes.buttonPrimaryMinHeight)
+        assertEquals(48.dp, MadarSizes.buttonSecondaryMinHeight)
+        assertEquals(48.dp, MadarSizes.buttonTextMinHeight)
+        assertEquals(14.dp, MadarSizes.iconXs)
+        assertEquals(16.dp, MadarSizes.iconSm)
+        assertEquals(20.dp, MadarSizes.iconLg)
+        assertEquals(22.dp, MadarSizes.iconXl)
+        assertEquals(24.dp, MadarSizes.icon2xl)
+        assertEquals(28.dp, MadarSizes.iconHero)
 
         assertEquals(28f, MadarTextScale.Display.fontSize.value)
         assertEquals(20f, MadarTextScale.Title.fontSize.value)

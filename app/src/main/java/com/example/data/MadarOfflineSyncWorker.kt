@@ -93,6 +93,25 @@ class MadarOfflineSyncWorker(
                         )
                     }
 
+                    MadarOfflineOutbox.OP_MARK_FAMILY_THREAD_READ -> {
+                        val threadId = payload.threadId ?: error("Missing family message thread id.")
+                        client.postgrest.rpc(
+                            function = "mark_family_thread_read",
+                            parameters = buildJsonObject { put("p_thread_id", threadId) },
+                        )
+                    }
+
+                    MadarOfflineOutbox.OP_MARK_STUDENT_CHAT_GROUP_READ -> {
+                        if (session.role != AccountRole.STUDENT) {
+                            error("Student group read receipts are only valid for a student session.")
+                        }
+                        val groupId = payload.chatGroupId ?: error("Missing student chat group id.")
+                        client.postgrest.rpc(
+                            function = "mark_teacher_chat_group_read",
+                            parameters = buildJsonObject { put("p_group_id", groupId) },
+                        )
+                    }
+
                     MadarOfflineOutbox.OP_SEND_FAMILY_MESSAGE -> {
                         val threadId = payload.threadId ?: error("Missing message thread id.")
                         val body = payload.body?.takeIf { it.isNotBlank() }

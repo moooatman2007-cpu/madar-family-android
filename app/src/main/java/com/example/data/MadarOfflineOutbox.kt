@@ -39,6 +39,8 @@ internal object MadarOfflineOutbox {
         require(
             operationType in setOf(
                 OP_MARK_NOTIFICATION_READ,
+                OP_MARK_FAMILY_THREAD_READ,
+                OP_MARK_STUDENT_CHAT_GROUP_READ,
                 OP_SEND_FAMILY_MESSAGE,
                 OP_SUBMIT_STUDENT_HOMEWORK,
                 OP_SAVE_STUDENT_PERSONAL_ITEM,
@@ -52,6 +54,14 @@ internal object MadarOfflineOutbox {
             OP_MARK_NOTIFICATION_READ -> {
                 require(!notificationId.isNullOrBlank())
                 if (role == "STUDENT") require(!boundStudentId.isNullOrBlank())
+            }
+            OP_MARK_FAMILY_THREAD_READ -> {
+                require(!threadId.isNullOrBlank())
+                if (role == "STUDENT") require(!boundStudentId.isNullOrBlank())
+            }
+            OP_MARK_STUDENT_CHAT_GROUP_READ -> {
+                require(role == "STUDENT" && !boundStudentId.isNullOrBlank())
+                require(isUuid(chatGroupId))
             }
             OP_SEND_FAMILY_MESSAGE -> {
                 require(!threadId.isNullOrBlank() && !body.isNullOrBlank())
@@ -120,6 +130,8 @@ internal object MadarOfflineOutbox {
     }
 
     const val OP_MARK_NOTIFICATION_READ = "MARK_NOTIFICATION_READ"
+    const val OP_MARK_FAMILY_THREAD_READ = "MARK_FAMILY_THREAD_READ"
+    const val OP_MARK_STUDENT_CHAT_GROUP_READ = "MARK_STUDENT_CHAT_GROUP_READ"
     const val OP_SEND_FAMILY_MESSAGE = "SEND_FAMILY_MESSAGE"
     const val OP_SUBMIT_STUDENT_HOMEWORK = "SUBMIT_STUDENT_HOMEWORK"
     const val OP_SAVE_STUDENT_PERSONAL_ITEM = "SAVE_STUDENT_PERSONAL_ITEM"

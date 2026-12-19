@@ -137,7 +137,7 @@ fun Madar3DIcon(
             imageVector = imageVector,
             contentDescription = contentDescription,
             tint = iconTint,
-            modifier = Modifier.size(size * 0.43f),
+            modifier = Modifier.size(size * 0.58f),
         )
     }
 }

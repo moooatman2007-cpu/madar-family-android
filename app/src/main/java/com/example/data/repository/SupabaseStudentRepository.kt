@@ -805,10 +805,30 @@ class SupabaseStudentRepository(
 
     suspend fun markMessageThreadRead(threadId: String): Result<Unit> = runCatching {
         require(threadId.isNotBlank())
-        client.postgrest.rpc(
-            function = "mark_family_thread_read",
-            parameters = buildJsonObject { put("p_thread_id", threadId) },
-        )
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            MadarOfflineOutbox.enqueue(
+                id = UUID.randomUUID().toString(),
+                role = "STUDENT",
+                operationType = MadarOfflineOutbox.OP_MARK_FAMILY_THREAD_READ,
+                boundStudentId = boundStudentId,
+                threadId = threadId,
+            )
+        } else try {
+            client.postgrest.rpc(
+                function = "mark_family_thread_read",
+                parameters = buildJsonObject { put("p_thread_id", threadId) },
+            )
+        } catch (error: Throwable) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
+            MadarOfflineOutbox.enqueue(
+                id = UUID.randomUUID().toString(),
+                role = "STUDENT",
+                operationType = MadarOfflineOutbox.OP_MARK_FAMILY_THREAD_READ,
+                boundStudentId = boundStudentId,
+                threadId = threadId,
+            )
+        }
         Unit
     }
 
