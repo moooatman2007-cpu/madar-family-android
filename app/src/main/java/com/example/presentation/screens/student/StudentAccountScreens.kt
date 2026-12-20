@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -69,7 +68,6 @@ import com.example.core.components.MadarEditorialBand
 import com.example.core.components.MadarInfoDialog
 import com.example.core.components.MadarOutlinedButton
 import com.example.core.components.MadarPrimaryButton
-import com.example.core.components.MadarSectionHeader
 import com.example.core.components.MadarTopBar
 import com.example.core.components.StudentBarcodeCard
 import com.example.core.components.PaymentReceiptCard
@@ -77,7 +75,6 @@ import com.example.core.components.OtpInput
 import com.example.core.components.OtpInputMode
 import com.example.core.components.formatGroupedCode
 import com.example.core.config.MadarCodeConfig
-import com.example.core.designsystem.MadarEditorialText
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.domain.model.LinkCodeValidationState
 import com.example.domain.model.ScreenUiState

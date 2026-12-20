@@ -25,12 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material.icons.rounded.HelpOutline
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PersonAdd
@@ -51,7 +47,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
-import com.example.core.components.MadarAvatar
 import com.example.presentation.screens.account.ChangePasswordDialog
 import com.example.core.components.MadarBadge
 import com.example.core.components.MadarBadgeTone
@@ -60,7 +55,6 @@ import com.example.core.components.MadarConfirmDialog
 import com.example.core.components.MadarEditorialBand
 import com.example.core.components.MadarEmptyState
 import com.example.core.components.MadarInfoDialog
-import com.example.core.components.MadarOutlinedButton
 import com.example.core.components.MadarPrimaryButton
 import com.example.core.components.MadarScreenStateView
 import com.example.core.components.MadarSectionHeader
@@ -69,7 +63,6 @@ import com.example.core.components.OtpInput
 import com.example.core.components.OtpInputMode
 import com.example.core.components.formatGroupedCode
 import com.example.core.config.MadarCodeConfig
-import com.example.core.designsystem.MadarEditorialText
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.domain.model.LinkCodeValidationState
 import com.example.domain.model.ScreenUiState
