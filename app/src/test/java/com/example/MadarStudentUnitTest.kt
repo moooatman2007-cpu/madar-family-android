@@ -1,6 +1,6 @@
 package com.example
 
-import com.example.core.components.createStudentQrBitMatrix
+import com.example.core.components.createStudentCode128BitMatrix
 import com.example.data.remote.ChildTeacherDto
 import com.example.data.repository.MadarDtoMappers
 import com.example.domain.model.AccountRole
@@ -19,9 +19,7 @@ import com.example.presentation.state.ParentSessionViewModel
 import com.example.presentation.state.StudentDataViewModel
 import com.example.presentation.state.UiStateSimulation
 import com.google.zxing.BarcodeFormat
-import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatWriter
-import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -54,34 +52,29 @@ class MadarStudentUnitTest {
     }
 
     @Test
-    fun `family student QR exactly matches teacher app QR encoder contract`() {
+    fun familyStudentAttendanceBarcodeMatchesTeacherAppCode128Contract() {
         val studentCode = "ST-00045"
-        val familyMatrix = createStudentQrBitMatrix(" $studentCode ")
-            ?: throw AssertionError("Family QR matrix should be generated")
+        val familyMatrix = createStudentCode128BitMatrix(" $studentCode ")
+            ?: throw AssertionError("Family attendance barcode should be generated")
         val teacherMatrix = MultiFormatWriter().encode(
             studentCode,
-            BarcodeFormat.QR_CODE,
-            600,
-            600,
-            mapOf(
-                EncodeHintType.CHARACTER_SET to "UTF-8",
-                EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.H,
-                EncodeHintType.MARGIN to 1,
-            ),
+            BarcodeFormat.CODE_128,
+            500,
+            180,
         )
 
-        assertEquals(600, familyMatrix.width)
-        assertEquals(600, familyMatrix.height)
+        assertEquals(500, familyMatrix.width)
+        assertEquals(180, familyMatrix.height)
         assertTrue(
-            "Family QR modules must be identical to Madar Android's StudentQrDialog output.",
-            (0 until 600).all { y ->
-                (0 until 600).all { x ->
+            "Family barcode modules must be identical to Madar Teacher's student barcode output.",
+            (0 until 180).all { y ->
+                (0 until 500).all { x ->
                     familyMatrix.get(x, y) == teacherMatrix.get(x, y)
                 }
             },
         )
-        assertNull(createStudentQrBitMatrix(""))
-        assertNull(createStudentQrBitMatrix("   "))
+        assertNull(createStudentCode128BitMatrix(""))
+        assertNull(createStudentCode128BitMatrix("   "))
     }
 
     @Test
