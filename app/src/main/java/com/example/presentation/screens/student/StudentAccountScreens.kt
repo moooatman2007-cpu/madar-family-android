@@ -650,7 +650,7 @@ private fun StudentAccountIdentityPanel(
         Box(
             modifier = Modifier.align(Alignment.TopStart).offset(x = (-52).dp, y = (-58).dp)
                 .size(166.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.055f)),
-        )
+        ) {}
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
