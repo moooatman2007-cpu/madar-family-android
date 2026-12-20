@@ -13,6 +13,7 @@ import com.example.domain.model.AccountRole
 import com.example.presentation.navigation.MadarAppRoot
 import com.example.presentation.navigation.MadarRoutes
 import com.example.presentation.state.ParentSessionViewModel
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
