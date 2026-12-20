@@ -130,7 +130,8 @@ fun StudentHomeScreen(
         if (attendanceCodeCount > 0) {
             item(key = "student_attendance_code_shortcut") {
                 Surface(
-                    onClick = { showAttendanceCodes = true },                    shape = RoundedCornerShape(20.dp),
+                    onClick = { showAttendanceCodes = true },
+                    shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, ext.hairlineStrong),
                     modifier = Modifier
