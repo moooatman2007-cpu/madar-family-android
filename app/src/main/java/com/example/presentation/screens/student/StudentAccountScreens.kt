@@ -533,12 +533,13 @@ fun StudentAccountSettingsScreen(
             item(key = "st_acc_signout") {
                 MadarCard(
                     modifier = Modifier.fillMaxWidth().testTag("student_account_session_group"),
-                    onClick = { confirmSignOut = true },
                     shape = RoundedCornerShape(22.dp),
                     containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.62f),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable(onClick = { confirmSignOut = true })
+                            .testTag("student_settings_sign_out"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -568,7 +569,6 @@ fun StudentAccountSettingsScreen(
                         }
                         Text(
                             "خروج",
-                            modifier = Modifier.testTag("student_settings_sign_out"),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.error,
