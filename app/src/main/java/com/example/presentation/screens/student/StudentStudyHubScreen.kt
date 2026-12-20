@@ -311,7 +311,7 @@ private fun StudyHubHero(onOpenSchedule: () -> Unit) {
                 .size(174.dp)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.055f)),
-        )
+        ) {}
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -319,7 +319,7 @@ private fun StudyHubHero(onOpenSchedule: () -> Unit) {
                 .size(138.dp)
                 .clip(CircleShape)
                 .background(Color(0xFFDEB96E).copy(alpha = 0.12f)),
-        )
+        ) {}
         Column(
             modifier = Modifier
                 .fillMaxWidth()
