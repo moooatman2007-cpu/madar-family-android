@@ -318,6 +318,8 @@ class MadarStudentUiRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("student_home_screen")
+            .performScrollToNode(hasTestTag("student_today_card"))
         composeRule.onNodeWithTag("student_today_card").assertIsDisplayed()
         composeRule.onNodeWithTag("student_home_screen")
             .performScrollToNode(hasTestTag("student_qa_attendance"))

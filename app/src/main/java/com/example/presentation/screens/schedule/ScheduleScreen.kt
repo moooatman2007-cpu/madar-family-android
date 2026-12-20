@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -131,6 +132,61 @@ fun ScheduleScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    item(key = "sch_family_overview") {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().testTag("schedule_family_overview"),
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(18.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        "خريطة مواعيد الأسرة",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                    Text(
+                                        "ملخص الحصص حسب اختياراتك الحالية",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        ScheduleOverviewPill("الأبناء", filtered.map { it.studentId }.distinct().size)
+                                        ScheduleOverviewPill("المدرسون", filtered.map { it.teacherId }.distinct().size)
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Text(
+                                            filtered.size.toString(),
+                                            style = MaterialTheme.typography.headlineMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                        )
+                                        Text(
+                                            "حصة",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     item(key = "sch_mode_toggle") {
                         AppSegmentedTabs(
                             tabs = listOf(
@@ -154,19 +210,42 @@ fun ScheduleScreen(
                 }
 
                 item(key = "sch_filters") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MadarFilterChips(
-                            options = studentOptions,
-                            selected = uiState.scheduleStudentFilterId,
-                            onSelect = { onSelectFilters(it, null) },
-                            tagPrefix = "sch_student",
-                        )
-                        MadarFilterChips(
-                            options = teacherOptions,
-                            selected = uiState.scheduleTeacherFilterId,
-                            onSelect = { onSelectFilters(uiState.scheduleStudentFilterId, it) },
-                            tagPrefix = "sch_teacher",
-                        )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().testTag("schedule_filters_panel"),
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, ext.hairline),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                "تصفية المواعيد",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("الابن", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                MadarFilterChips(
+                                    options = studentOptions,
+                                    selected = uiState.scheduleStudentFilterId,
+                                    onSelect = { onSelectFilters(it, null) },
+                                    tagPrefix = "sch_student",
+                                )
+                            }
+                            HorizontalDivider(color = ext.hairline)
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("المدرس", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                MadarFilterChips(
+                                    options = teacherOptions,
+                                    selected = uiState.scheduleTeacherFilterId,
+                                    onSelect = { onSelectFilters(uiState.scheduleStudentFilterId, it) },
+                                    tagPrefix = "sch_teacher",
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -199,6 +278,32 @@ fun ScheduleScreen(
         }
     }
 }
+}
+
+@Composable
+private fun ScheduleOverviewPill(label: String, value: Int) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text(
+                value.toString(),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Composable

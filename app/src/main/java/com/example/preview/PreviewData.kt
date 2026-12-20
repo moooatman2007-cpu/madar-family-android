@@ -138,6 +138,7 @@ object MadarPreviewData {
             roomOrPlatformLabel = "قاعة رقم 4 • حضورياً",
             bioNote = "متابعة الجبر والهندسة للمرحلة الإعدادية مع تدريبات أسبوعية.",
             isMessagingEnabled = false,
+            studentCode = "ST-00020",
         ),
         TeacherLink(
             id = "teacher_eng_b",

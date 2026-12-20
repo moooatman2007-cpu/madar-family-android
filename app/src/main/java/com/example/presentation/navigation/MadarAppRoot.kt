@@ -995,9 +995,6 @@ fun MadarAppRoot(
                             AccountSettingsScreen(
                                 sessionState = sessionState,
                                 uiState = uiState,
-                                onTogglePreviewMode = { enable ->
-                                    sessionViewModel.togglePreviewModeWithinVerifiedRole(enable)
-                                },
                                 onToggleDarkTheme = { sessionViewModel.toggleDarkTheme(it) },
                                 onToggleRtl = { sessionViewModel.toggleRtl(it) },
                                 themeMode = currentThemeMode,
@@ -1017,7 +1014,6 @@ fun MadarAppRoot(
                                         }
                                     }
                                 },
-                                onSelectSimulation = { sessionViewModel.setStateSimulation(it) },
                                 onOpenLinkChild = { dataViewModel.prepareNewChildLink(); navController.navigate(MadarRoutes.LINK_CHILD) },
                                 onOpenNotificationsSettings = { navController.navigate(MadarRoutes.NOTIFICATION_SETTINGS) },
                                 onOpenMessaging = { navigateToRouteTab(navController, MadarBottomTab.MESSAGING.route) },
@@ -1333,7 +1329,7 @@ fun MadarAppRoot(
                                 onOpenAttendance = { navController.navigate(MadarRoutes.STUDENT_ATTENDANCE) },
                                 onOpenAnnouncements = { navController.navigate(MadarRoutes.STUDENT_ANNOUNCEMENTS) },
                                 onOpenMessaging = { navController.navigate(MadarRoutes.STUDENT_MESSAGING) },
-                                onOpenAttendanceCodes = { navigateToRouteTab(navController, StudentBottomTab.ACCOUNT.route) },
+                                onOpenPersonalSchedule = { navController.navigate(MadarRoutes.STUDENT_PLANNER) },
                                 onRetry = { studentDataViewModel.refresh() },
                             )
                         }
@@ -1722,12 +1718,8 @@ fun MadarAppRoot(
                             StudentAccountSettingsScreen(
                                 sessionState = sessionState,
                                 uiState = studentUiState,
-                                onTogglePreviewMode = { enable ->
-                                    sessionViewModel.togglePreviewModeWithinVerifiedRole(enable)
-                                },
                                 onToggleDarkTheme = { sessionViewModel.toggleDarkTheme(it) },
                                 onToggleRtl = { sessionViewModel.toggleRtl(it) },
-                                onSelectSimulation = { sessionViewModel.setStateSimulation(it) },
                                 onOpenJoinTeacher = { navController.navigate(MadarRoutes.STUDENT_JOIN_TEACHER) },
                                 onOpenMessaging = { navController.navigate(MadarRoutes.STUDENT_MESSAGING) },
                                 onOpenNotificationsSettings = { navController.navigate(MadarRoutes.STUDENT_NOTIFICATION_SETTINGS) },

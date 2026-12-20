@@ -494,12 +494,10 @@ internal fun RenderAuditScreen(
             ResponsiveScreenId.ACCOUNT_SETTINGS -> AccountSettingsScreen(
                 sessionState = ResponsiveAuditFixtures.buildParentSession(darkTheme),
                 uiState = parentState,
-                onTogglePreviewMode = {},
                 onToggleDarkTheme = {},
                 onToggleRtl = {},
                 themeMode = if (darkTheme) MadarThemeMode.DARK else MadarThemeMode.LIGHT,
                 onSelectThemeMode = {},
-                onSelectSimulation = {},
                 onOpenLinkChild = {},
                 onOpenNotificationsSettings = {},
                 onOpenMessaging = {},
@@ -633,10 +631,8 @@ internal fun RenderAuditScreen(
             ResponsiveScreenId.STUDENT_ACCOUNT_SETTINGS -> StudentAccountSettingsScreen(
                 sessionState = ResponsiveAuditFixtures.buildStudentSession(darkTheme),
                 uiState = studentState,
-                onTogglePreviewMode = {},
                 onToggleDarkTheme = {},
                 onToggleRtl = {},
-                onSelectSimulation = {},
                 onOpenJoinTeacher = {},
                 onOpenMessaging = {},
                 onOpenNotificationsSettings = {},
