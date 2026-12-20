@@ -631,10 +631,8 @@ internal fun RenderAuditScreen(
             ResponsiveScreenId.STUDENT_ACCOUNT_SETTINGS -> StudentAccountSettingsScreen(
                 sessionState = ResponsiveAuditFixtures.buildStudentSession(darkTheme),
                 uiState = studentState,
-                onTogglePreviewMode = {},
                 onToggleDarkTheme = {},
                 onToggleRtl = {},
-                onSelectSimulation = {},
                 onOpenJoinTeacher = {},
                 onOpenMessaging = {},
                 onOpenNotificationsSettings = {},
