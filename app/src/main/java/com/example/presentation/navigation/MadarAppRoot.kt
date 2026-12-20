@@ -1357,6 +1357,7 @@ fun MadarAppRoot(
                                 onOpenMaterials = { navController.navigate(MadarRoutes.STUDENT_MATERIALS) },
                                 onOpenWeeklyGoals = { navController.navigate(MadarRoutes.STUDENT_WEEKLY_GOALS) },
                                 onOpenFlashcards = { navController.navigate(MadarRoutes.STUDENT_FLASHCARD_PRACTICE) },
+                                onOpenSchedule = { navController.navigate(MadarRoutes.STUDENT_SCHEDULE) },
                             )
                         }
 
