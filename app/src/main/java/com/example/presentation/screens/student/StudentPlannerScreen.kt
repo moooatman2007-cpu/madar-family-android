@@ -144,28 +144,53 @@ fun StudentPlannerScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "planner_intro") {
+                val activeCount = items.count { !it.isCompleted }
+                val tasksCount = items.count { it.type == StudentPersonalItemType.TASK && !it.isCompleted }
+                val remindersCount = items.count {
+                    !it.isCompleted && (it.type == StudentPersonalItemType.REMINDER || it.remindAt != null)
+                }
                 Card(
-                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier.testTag("student_planner_summary"),
+                    shape = RoundedCornerShape(26.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Icon(
-                            Icons.Rounded.EventNote,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(34.dp),
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("مساحتك الخاصة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text(
-                                "اكتب أي معلومة، سجّل مهمة، أو اضبط منبّهًا يذكّرك في الموعد.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = RoundedCornerShape(17.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.EventNote,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.padding(12.dp).size(30.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "مساحتك الخاصة",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                                Text(
+                                    "خطّط ليومك وتابع مهامك ومواعيدك من مكان واحد.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PlannerSummaryMetric("عناصر مفتوحة", activeCount, Modifier.weight(1f))
+                            PlannerSummaryMetric("مهام", tasksCount, Modifier.weight(1f))
+                            PlannerSummaryMetric("تذكيرات", remindersCount, Modifier.weight(1f))
                         }
                     }
                 }
@@ -278,6 +303,34 @@ fun StudentPlannerScreen(
             onDismiss = { if (!uiState.isSavingPersonalItem) showEditor = false },
             onSave = onSave,
         )
+    }
+}
+
+@Composable
+private fun PlannerSummaryMetric(label: String, value: Int, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(15.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                value.toString(),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
     }
 }
 

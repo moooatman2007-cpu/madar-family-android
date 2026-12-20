@@ -1,7 +1,5 @@
 package com.example.presentation.screens.account
 
-import com.example.data.SupabaseClientProvider
-import com.example.BuildConfig
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,12 +35,10 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PrivacyTip
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -79,7 +75,6 @@ import com.example.domain.model.LinkCodeValidationState
 import com.example.domain.model.ScreenUiState
 import com.example.presentation.state.ParentDashboardUiState
 import com.example.presentation.state.ParentSessionUiState
-import com.example.presentation.state.UiStateSimulation
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -400,10 +395,8 @@ enum class MadarThemeMode(val label: String) {
 fun AccountSettingsScreen(
     sessionState: ParentSessionUiState,
     uiState: ParentDashboardUiState,
-    onTogglePreviewMode: (Boolean) -> Unit,
     onToggleDarkTheme: (Boolean) -> Unit,
     onToggleRtl: (Boolean) -> Unit,
-    onSelectSimulation: (UiStateSimulation) -> Unit,
     onOpenLinkChild: () -> Unit,
     onOpenNotificationsSettings: () -> Unit,
     onOpenMessaging: () -> Unit,
@@ -532,34 +525,6 @@ fun AccountSettingsScreen(
                 }
             }
 
-            if (BuildConfig.DEBUG && !SupabaseClientProvider.isConfigured) item(key = "acc_mode_switch") {
-                MadarCard(shape = RoundedCornerShape(20.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "وضع المعاينة (Preview Data)",
-                                style = com.example.core.designsystem.MadarTextScale.BodyStrong,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "عرض بيانات توضيحية منفصلة لاختبار جميع الشاشات",
-                                style = com.example.core.designsystem.MadarTextScale.Caption,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = sessionState.isPreviewMode,
-                            onCheckedChange = onTogglePreviewMode,
-                            modifier = Modifier.testTag("switch_preview_mode"),
-                        )
-                    }
-                }
-            }
-
             item(key = "acc_services_grouped") {
                 androidx.compose.material3.Surface(
                     modifier = Modifier
@@ -668,32 +633,6 @@ fun AccountSettingsScreen(
                                 }
                             }
                         }
-                    }
-                }
-            }
-
-            if (BuildConfig.DEBUG && !SupabaseClientProvider.isConfigured) item(key = "acc_state_inspector") {
-                MadarSectionHeader(
-                    title = "مختبر حالات الواجهة (UI States)",
-                    subtitle = "اختبر Loading / Empty / Error / NoInternet / NoPermission / PartialData",
-                    showRule = true,
-                )
-            }
-            if (BuildConfig.DEBUG && !SupabaseClientProvider.isConfigured) item(key = "acc_sim_chips") {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    UiStateSimulation.entries.forEach { sim ->
-                        AssistChip(
-                            onClick = { onSelectSimulation(sim) },
-                            label = {
-                                Text(
-                                    text = if (sessionState.stateSimulation == sim) "✓ ${sim.labelAr}" else sim.labelAr,
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            },
-                        )
                     }
                 }
             }

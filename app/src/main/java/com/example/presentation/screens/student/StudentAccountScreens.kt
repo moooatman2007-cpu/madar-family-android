@@ -1,6 +1,5 @@
 package com.example.presentation.screens.student
 
-import com.example.BuildConfig
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -36,7 +35,6 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -85,7 +83,6 @@ import com.example.domain.model.LinkCodeValidationState
 import com.example.domain.model.ScreenUiState
 import com.example.presentation.state.ParentSessionUiState
 import com.example.presentation.state.StudentDashboardUiState
-import com.example.presentation.state.UiStateSimulation
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -298,10 +295,8 @@ fun StudentJoinTeacherScreen(
 fun StudentAccountSettingsScreen(
     sessionState: ParentSessionUiState,
     uiState: StudentDashboardUiState,
-    onTogglePreviewMode: (Boolean) -> Unit,
     onToggleDarkTheme: (Boolean) -> Unit,
     onToggleRtl: (Boolean) -> Unit,
-    onSelectSimulation: (UiStateSimulation) -> Unit,
     onOpenJoinTeacher: () -> Unit,
     onOpenMessaging: () -> Unit,
     onOpenNotificationsSettings: () -> Unit,
@@ -475,59 +470,6 @@ fun StudentAccountSettingsScreen(
                                 "تابع حضورك وواجباتك واختباراتك وجدولك من قائمة دراستي، واستخدم كود الدعوة للانضمام إلى مدرسين إضافيين بنفس الحساب."
                         },
                     )
-                }
-            }
-
-            if (BuildConfig.DEBUG) {
-                item(key = "st_acc_developer_header") {
-                    StudentAccountSectionTitle("DEV", "أدوات المعاينة", "تظهر في نسخ التطوير فقط.")
-                }
-                item(key = "st_acc_developer_group") {
-                    MadarCard(
-                        modifier = Modifier.testTag("student_account_developer_group"),
-                        shape = RoundedCornerShape(24.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("وضع المعاينة", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                Text(
-                                    "تبديل مصدر العرض لنفس هوية الطالب الحالية فقط",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Switch(
-                                checked = sessionState.isPreviewMode,
-                                onCheckedChange = onTogglePreviewMode,
-                                modifier = Modifier.testTag("student_switch_preview"),
-                            )
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Spacer(Modifier.height(12.dp))
-                        Text("حالات الواجهة", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(8.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            UiStateSimulation.entries.forEach { sim ->
-                                AssistChip(
-                                    onClick = { onSelectSimulation(sim) },
-                                    label = {
-                                        Text(
-                                            text = if (sessionState.stateSimulation == sim) "✓ ${sim.labelAr}" else sim.labelAr,
-                                            style = MaterialTheme.typography.labelSmall,
-                                        )
-                                    },
-                                )
-                            }
-                        }
-                    }
                 }
             }
 
