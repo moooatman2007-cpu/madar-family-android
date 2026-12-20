@@ -455,13 +455,13 @@ private fun StudyHubFeatureCard(
             )
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = CircleShape,
+                shape = RoundedCornerShape(999.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                    modifier = Modifier.padding(5.dp).size(13.dp),
+                Text(
+                    "فتح",
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
