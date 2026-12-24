@@ -93,6 +93,35 @@ class MadarOfflineSyncWorker(
                         )
                     }
 
+                    MadarOfflineOutbox.OP_UPDATE_NOTIFICATION_PREFERENCES -> {
+                        if (session.role != AccountRole.PARENT) {
+                            error("Notification preferences can only be changed by a parent session.")
+                        }
+                        val attendance = payload.preferenceAttendanceEnabled
+                            ?: error("Missing attendance notification preference.")
+                        val homework = payload.preferenceHomeworkEnabled
+                            ?: error("Missing homework notification preference.")
+                        val exams = payload.preferenceExamsEnabled
+                            ?: error("Missing exam notification preference.")
+                        val announcements = payload.preferenceAnnouncementsEnabled
+                            ?: error("Missing announcement notification preference.")
+                        val payments = payload.preferencePaymentsEnabled
+                            ?: error("Missing payment notification preference.")
+                        val importantAlerts = payload.preferenceImportantAlertsEnabled
+                            ?: error("Missing important-alert notification preference.")
+                        client.postgrest.rpc(
+                            function = "update_notification_preferences",
+                            parameters = buildJsonObject {
+                                put("p_attendance_enabled", attendance)
+                                put("p_homework_enabled", homework)
+                                put("p_exams_enabled", exams)
+                                put("p_announcements_enabled", announcements)
+                                put("p_payments_enabled", payments)
+                                put("p_important_alerts_enabled", importantAlerts)
+                            },
+                        )
+                    }
+
                     MadarOfflineOutbox.OP_MARK_FAMILY_THREAD_READ -> {
                         val threadId = payload.threadId ?: error("Missing family message thread id.")
                         client.postgrest.rpc(
