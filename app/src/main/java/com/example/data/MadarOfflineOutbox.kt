@@ -20,6 +20,12 @@ internal object MadarOfflineOutbox {
         operationType: String,
         boundStudentId: String? = null,
         notificationId: String? = null,
+        preferenceAttendanceEnabled: Boolean? = null,
+        preferenceHomeworkEnabled: Boolean? = null,
+        preferenceExamsEnabled: Boolean? = null,
+        preferenceAnnouncementsEnabled: Boolean? = null,
+        preferencePaymentsEnabled: Boolean? = null,
+        preferenceImportantAlertsEnabled: Boolean? = null,
         threadId: String? = null,
         body: String? = null,
         homeworkId: String? = null,
@@ -39,6 +45,7 @@ internal object MadarOfflineOutbox {
         require(
             operationType in setOf(
                 OP_MARK_NOTIFICATION_READ,
+                OP_UPDATE_NOTIFICATION_PREFERENCES,
                 OP_MARK_FAMILY_THREAD_READ,
                 OP_MARK_STUDENT_CHAT_GROUP_READ,
                 OP_SEND_FAMILY_MESSAGE,
@@ -54,6 +61,15 @@ internal object MadarOfflineOutbox {
             OP_MARK_NOTIFICATION_READ -> {
                 require(!notificationId.isNullOrBlank())
                 if (role == "STUDENT") require(!boundStudentId.isNullOrBlank())
+            }
+            OP_UPDATE_NOTIFICATION_PREFERENCES -> {
+                require(role == "PARENT")
+                require(preferenceAttendanceEnabled != null)
+                require(preferenceHomeworkEnabled != null)
+                require(preferenceExamsEnabled != null)
+                require(preferenceAnnouncementsEnabled != null)
+                require(preferencePaymentsEnabled != null)
+                require(preferenceImportantAlertsEnabled != null)
             }
             OP_MARK_FAMILY_THREAD_READ -> {
                 require(!threadId.isNullOrBlank())
@@ -107,6 +123,12 @@ internal object MadarOfflineOutbox {
             createdAtMillis = System.currentTimeMillis(),
             boundStudentId = boundStudentId,
             notificationId = notificationId,
+            preferenceAttendanceEnabled = preferenceAttendanceEnabled,
+            preferenceHomeworkEnabled = preferenceHomeworkEnabled,
+            preferenceExamsEnabled = preferenceExamsEnabled,
+            preferenceAnnouncementsEnabled = preferenceAnnouncementsEnabled,
+            preferencePaymentsEnabled = preferencePaymentsEnabled,
+            preferenceImportantAlertsEnabled = preferenceImportantAlertsEnabled,
             threadId = threadId,
             body = body?.trim(),
             homeworkId = homeworkId,
@@ -130,6 +152,7 @@ internal object MadarOfflineOutbox {
     }
 
     const val OP_MARK_NOTIFICATION_READ = "MARK_NOTIFICATION_READ"
+    const val OP_UPDATE_NOTIFICATION_PREFERENCES = "UPDATE_NOTIFICATION_PREFERENCES"
     const val OP_MARK_FAMILY_THREAD_READ = "MARK_FAMILY_THREAD_READ"
     const val OP_MARK_STUDENT_CHAT_GROUP_READ = "MARK_STUDENT_CHAT_GROUP_READ"
     const val OP_SEND_FAMILY_MESSAGE = "SEND_FAMILY_MESSAGE"
