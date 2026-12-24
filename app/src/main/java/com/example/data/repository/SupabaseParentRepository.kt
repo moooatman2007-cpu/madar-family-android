@@ -974,18 +974,54 @@ class SupabaseParentRepository : ParentDataRepository {
 
     suspend fun saveNotificationPreferences(prefs: NotificationSettingsState) {
         if (!SupabaseClientProvider.isConfigured) return
-        runCatching {
+
+        val attendanceEnabled = prefs.allChildrenEnabled &&
+            (NotificationType.ATTENDANCE in prefs.enabledTypes || NotificationType.ABSENCE in prefs.enabledTypes)
+        val homeworkEnabled = prefs.allChildrenEnabled &&
+            NotificationType.NEW_HOMEWORK in prefs.enabledTypes
+        val examsEnabled = prefs.allChildrenEnabled &&
+            (NotificationType.EXAM in prefs.enabledTypes || NotificationType.RESULT in prefs.enabledTypes)
+        val announcementsEnabled = prefs.allChildrenEnabled &&
+            NotificationType.ANNOUNCEMENT in prefs.enabledTypes
+        val paymentsEnabled = prefs.allChildrenEnabled &&
+            NotificationType.PAYMENT in prefs.enabledTypes
+        val importantAlertsEnabled = prefs.allChildrenEnabled
+
+        suspend fun queuePreferences() {
+            MadarOfflineOutbox.enqueue(
+                id = UUID.randomUUID().toString(),
+                role = "PARENT",
+                operationType = MadarOfflineOutbox.OP_UPDATE_NOTIFICATION_PREFERENCES,
+                preferenceAttendanceEnabled = attendanceEnabled,
+                preferenceHomeworkEnabled = homeworkEnabled,
+                preferenceExamsEnabled = examsEnabled,
+                preferenceAnnouncementsEnabled = announcementsEnabled,
+                preferencePaymentsEnabled = paymentsEnabled,
+                preferenceImportantAlertsEnabled = importantAlertsEnabled,
+            )
+        }
+
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            queuePreferences()
+            return
+        }
+
+        try {
             client.postgrest.rpc(
                 function = "update_notification_preferences",
                 parameters = buildJsonObject {
-                    put("p_attendance_enabled", prefs.allChildrenEnabled && (NotificationType.ATTENDANCE in prefs.enabledTypes || NotificationType.ABSENCE in prefs.enabledTypes))
-                    put("p_homework_enabled", prefs.allChildrenEnabled && NotificationType.NEW_HOMEWORK in prefs.enabledTypes)
-                    put("p_exams_enabled", prefs.allChildrenEnabled && (NotificationType.EXAM in prefs.enabledTypes || NotificationType.RESULT in prefs.enabledTypes))
-                    put("p_announcements_enabled", prefs.allChildrenEnabled && NotificationType.ANNOUNCEMENT in prefs.enabledTypes)
-                    put("p_payments_enabled", prefs.allChildrenEnabled && NotificationType.PAYMENT in prefs.enabledTypes)
-                    put("p_important_alerts_enabled", prefs.allChildrenEnabled)
+                    put("p_attendance_enabled", attendanceEnabled)
+                    put("p_homework_enabled", homeworkEnabled)
+                    put("p_exams_enabled", examsEnabled)
+                    put("p_announcements_enabled", announcementsEnabled)
+                    put("p_payments_enabled", paymentsEnabled)
+                    put("p_important_alerts_enabled", importantAlertsEnabled)
                 },
             )
+        } catch (error: Throwable) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
+            queuePreferences()
         }
     }
 
