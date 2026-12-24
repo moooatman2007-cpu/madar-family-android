@@ -1301,7 +1301,7 @@ fun NotificationSettingsScreen(
                     MadarBadge(text = "تفضيلات واجهة", tone = MadarBadgeTone.INFO, showDot = true)
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "هذه الإعدادات تحفظ تفضيلات التنبيه في الواجهة حتى ربطها بخدمة الإشعارات السحابية لاحقًا.",
+                        text = "تُحفظ الإعدادات العامة وأنواع التنبيهات في حسابك وتُزامَن عند عودة الإنترنت. تخصيص كل ابن أو مدرس يظل محليًا في الواجهة حاليًا.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

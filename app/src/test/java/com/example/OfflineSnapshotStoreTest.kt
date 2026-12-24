@@ -398,4 +398,34 @@ class OfflineSnapshotStoreTest {
         }
         assertTrue(networkErrorPropagated)
     }
+    @Test
+    fun `queued notification preferences stay encrypted and parent scoped`() = runBlocking {
+        val dao = MemoryDao()
+        val cipher = FakeCipher()
+        val store = OfflineMutationStore(dao, cipher, Json)
+        val mutation = OfflineMutationPayload(
+            id = "00000000-0000-0000-0000-000000000081",
+            accountId = "parent-account",
+            role = "PARENT",
+            operationType = MadarOfflineOutbox.OP_UPDATE_NOTIFICATION_PREFERENCES,
+            createdAtMillis = 810L,
+            preferenceAttendanceEnabled = true,
+            preferenceHomeworkEnabled = false,
+            preferenceExamsEnabled = true,
+            preferenceAnnouncementsEnabled = true,
+            preferencePaymentsEnabled = false,
+            preferenceImportantAlertsEnabled = true,
+        )
+
+        store.enqueue(mutation)
+
+        val stored = dao.pendingMutations("parent-account", "PARENT", 10).single()
+        assertFalse(stored.encryptedPayload.decodeToString().contains("parent-account"))
+        assertFalse(stored.encryptedPayload.decodeToString().contains("UPDATE_NOTIFICATION_PREFERENCES"))
+
+        val restored = store.pending("parent-account", "PARENT").single().payload
+        assertEquals(mutation, restored)
+        assertTrue(store.pending("student-account", "STUDENT").isEmpty())
+    }
+
 }
