@@ -107,10 +107,10 @@ android {
     // Play upload codes are supplied by the release workflow; local builds keep a safe fallback.
     versionCode = providers.gradleProperty("VERSION_CODE").orNull?.toIntOrNull()
       ?: providers.environmentVariable("VERSION_CODE").orNull?.toIntOrNull()
-      ?: 1
+      ?: 2
     versionName = providers.gradleProperty("VERSION_NAME").orNull
       ?: providers.environmentVariable("VERSION_NAME").orNull
-      ?: "1.0"
+      ?: "1.0.1"
 
     // BuildConfig carries only the public Supabase URL and publishable client key.
     // Local overrides are resolved first; safe TeacherHub production defaults are used otherwise.
