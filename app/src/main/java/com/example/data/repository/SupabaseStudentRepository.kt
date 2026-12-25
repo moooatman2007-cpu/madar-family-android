@@ -518,6 +518,7 @@ class SupabaseStudentRepository(
                         timeLimitMinutes = dto.timeLimitMinutes,
                         targetStatus = dto.targetStatus,
                         attemptsCount = dto.attemptsCount,
+                        attemptSequence = dto.attemptSequence,
                         maxAttempts = dto.maxAttempts,
                         lastAttemptId = dto.lastAttemptId,
                         lastAttemptStatus = dto.lastAttemptStatus,
