@@ -580,12 +580,11 @@ class SupabaseStudentRepository(
                         "application/pdf" -> "pdf"
                         else -> error("نوع الملف غير مدعوم.")
                     }
-                    val contentHash = java.security.MessageDigest
+                    val sha256 = java.security.MessageDigest
                         .getInstance("SHA-256")
                         .digest(attachment.content)
-                        .take(10)
                         .joinToString("") { byte -> "%02x".format(byte) }
-                    val storagePath = "$userId/$targetId/$attemptId/${index + 1}_$contentHash.$extension"
+                    val storagePath = "$userId/$targetId/$attemptId/${index + 1}_$sha256.$extension"
                     try {
                         bucket.upload(storagePath, attachment.content)
                         uploadedPaths += storagePath
@@ -600,6 +599,7 @@ class SupabaseStudentRepository(
                         put("original_file_name", attachment.fileName.take(255))
                         put("mime_type", attachment.mimeType.lowercase())
                         put("byte_size", attachment.byteSize)
+                        put("sha256", sha256)
                     }
                 }
                 try {
