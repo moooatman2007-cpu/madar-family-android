@@ -1,6 +1,8 @@
 package com.example
 
 import com.example.domain.model.MessageAttachment
+import com.example.domain.model.OnlineAssessment
+import com.example.domain.model.canSubmitAt
 import com.example.presentation.state.madarOnlineAssessmentAttemptId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -56,5 +58,87 @@ class MadarOnlineAssessmentIdTest {
         assertEquals('-', id[23])
         assertEquals('8', id[14])
         assertTrue(id[19].lowercaseChar() in setOf('8', '9', 'a', 'b'))
+    }
+}
+
+
+class MadarOnlineAssessmentRetakePolicyTest {
+    private val start = "2026-01-01T09:00:00Z"
+    private val end = "2026-01-01T11:00:00Z"
+    private val retakeStart = "2026-01-02T09:00:00Z"
+    private val retakeEnd = "2026-01-02T12:00:00Z"
+    private val beforeStart = java.time.Instant.parse("2026-01-01T08:59:00Z").toEpochMilli()
+    private val inFirstWindow = java.time.Instant.parse("2026-01-01T10:00:00Z").toEpochMilli()
+    private val beforeRetake = java.time.Instant.parse("2026-01-02T08:59:00Z").toEpochMilli()
+    private val inRetakeWindow = java.time.Instant.parse("2026-01-02T10:00:00Z").toEpochMilli()
+    private val afterRetake = java.time.Instant.parse("2026-01-02T12:01:00Z").toEpochMilli()
+
+    private fun assessment(
+        targetStatus: String = "NOT_RECORDED",
+        attemptsCount: Int = 0,
+        maxAttempts: Int = 1,
+        lastAttemptStatus: String? = null,
+        retakesAllowed: Boolean = false,
+    ) = OnlineAssessment(
+        targetId = "target",
+        assessmentId = "assessment",
+        teacherId = "teacher",
+        title = "Essay",
+        subject = "Arabic",
+        startsAt = start,
+        endsAt = end,
+        retakesAllowed = retakesAllowed,
+        retakeStartsAt = retakeStart,
+        retakeEndsAt = retakeEnd,
+        maxScore = 20.0,
+        targetStatus = targetStatus,
+        attemptsCount = attemptsCount,
+        maxAttempts = maxAttempts,
+        lastAttemptStatus = lastAttemptStatus,
+    )
+
+    @Test
+    fun `first attempt is allowed only inside its initial time window`() {
+        val exam = assessment()
+        assertTrue(exam.canSubmitAt(inFirstWindow))
+        assertTrue(!exam.canSubmitAt(beforeStart))
+    }
+
+    @Test
+    fun `retakes stay blocked unless teacher explicitly enables them`() {
+        val noRetakes = assessment(targetStatus = "PERFORMED", attemptsCount = 1, maxAttempts = 1)
+        val enabled = assessment(targetStatus = "PERFORMED", attemptsCount = 1, maxAttempts = 2, retakesAllowed = true)
+        assertTrue(!noRetakes.canSubmitAt(inRetakeWindow))
+        assertTrue(enabled.canSubmitAt(inRetakeWindow))
+    }
+
+    @Test
+    fun `retake window is enforced on both boundaries`() {
+        val exam = assessment(targetStatus = "PERFORMED", attemptsCount = 1, maxAttempts = 2, retakesAllowed = true)
+        assertTrue(!exam.canSubmitAt(beforeRetake))
+        assertTrue(exam.canSubmitAt(inRetakeWindow))
+        assertTrue(!exam.canSubmitAt(afterRetake))
+    }
+
+    @Test
+    fun `voided only attempt can be replaced inside the original window`() {
+        val exam = assessment(
+            targetStatus = "PERFORMED",
+            attemptsCount = 0,
+            maxAttempts = 1,
+            lastAttemptStatus = "VOID",
+        )
+        assertTrue(exam.canSubmitAt(inFirstWindow))
+    }
+
+    @Test
+    fun `maximum valid attempts blocks additional retakes`() {
+        val exam = assessment(
+            targetStatus = "PERFORMED",
+            attemptsCount = 2,
+            maxAttempts = 2,
+            retakesAllowed = true,
+        )
+        assertTrue(!exam.canSubmitAt(inRetakeWindow))
     }
 }
