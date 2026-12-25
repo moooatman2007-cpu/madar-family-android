@@ -490,7 +490,7 @@ class SupabaseStudentRepository(
             val snapshot = cachedRemoteSnapshot(
                 role = "STUDENT",
                 cacheKey = "student_online_assessments:$boundStudentId",
-                maxAgeMillis = 30_000L,
+                maxAgeMillis = 0L,
             ) {
                 client.postgrest.rpc("get_student_online_assessments")
                     .decodeList<StudentOnlineAssessmentDto>()
