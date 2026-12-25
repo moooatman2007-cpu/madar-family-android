@@ -580,10 +580,7 @@ class SupabaseStudentRepository(
                         "application/pdf" -> "pdf"
                         else -> error("نوع الملف غير مدعوم.")
                     }
-                    val sha256 = java.security.MessageDigest
-                        .getInstance("SHA-256")
-                        .digest(attachment.content)
-                        .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+                    val sha256 = madarSha256Hex(attachment.content)
                     val storagePath = "$userId/$targetId/$attemptId/${index + 1}_$sha256.$extension"
                     try {
                         bucket.upload(storagePath, attachment.content)
@@ -1300,4 +1297,11 @@ private fun StudentPersonalItemDto.toDomain(): StudentPersonalItem = StudentPers
     createdAt = createdAt,
     updatedAt = updatedAt,
 )
+
+
+internal fun madarSha256Hex(content: ByteArray): String =
+    java.security.MessageDigest
+        .getInstance("SHA-256")
+        .digest(content)
+        .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
 
