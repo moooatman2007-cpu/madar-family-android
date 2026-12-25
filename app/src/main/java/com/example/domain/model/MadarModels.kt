@@ -373,6 +373,7 @@ data class OnlineAssessment(
     val timeLimitMinutes: Int? = null,
     val targetStatus: String,
     val attemptsCount: Int,
+    val attemptSequence: Int = 0,
     val maxAttempts: Int,
     val lastAttemptId: String? = null,
     val lastAttemptStatus: String? = null,
@@ -652,7 +653,8 @@ fun OnlineAssessment.canSubmitAt(nowMillis: Long): Boolean {
     }
 
     if (!retakesAllowed || targetStatus != "PERFORMED" ||
-        attemptsCount >= maxAttempts || maxAttempts < 2) {
+        attemptsCount >= maxAttempts || maxAttempts < 2 ||
+        lastAttemptStatus !in setOf("APPROVED", "VOID")) {
         return false
     }
 
