@@ -540,7 +540,7 @@ class SupabaseStudentRepository(
 
     suspend fun submitStudentOnlineAssessment(
         targetId: String,
-        attachment: MessageAttachment,
+        attachments: List<MessageAttachment>,
         attemptId: String = UUID.randomUUID().toString(),
     ): Result<String> {
         if (!SupabaseClientProvider.isConfigured) {
@@ -550,51 +550,61 @@ class SupabaseStudentRepository(
             return Result.failure(IllegalArgumentException("الامتحان المحدد غير صالح."))
         }
         val allowedTypes = setOf("application/pdf", "image/jpeg", "image/png", "image/webp")
-        if (attachment.mimeType !in allowedTypes || attachment.byteSize !in 1..(25 * 1024 * 1024)) {
-            return Result.failure(IllegalArgumentException("ارفع PDF أو JPG أو PNG أو WEBP بحجم لا يتجاوز 25 ميجابايت."))
+        val maxTotalBytes = 50 * 1024 * 1024
+        if (attachments.isEmpty() || attachments.size > 20) {
+            return Result.failure(IllegalArgumentException("ارفع من ملف واحد إلى 20 ملفًا بحد أقصى."))
+        }
+        if (attachments.any {
+                it.mimeType.lowercase() !in allowedTypes ||
+                    it.byteSize !in 1..MessageAttachment.MAX_BYTES ||
+                    it.content.size != it.byteSize
+            }
+        ) {
+            return Result.failure(IllegalArgumentException("يوجد ملف غير مدعوم أو يتجاوز 25 ميجابايت."))
+        }
+        if (attachments.sumOf { it.byteSize.toLong() } > maxTotalBytes) {
+            return Result.failure(IllegalArgumentException("إجمالي حجم الإجابات لا يتجاوز 50 ميجابايت."))
         }
         return runCatching {
             val userId = client.auth.currentUserOrNull()?.id
                 ?: error("انتهت جلسة الطالب. سجّل الدخول مرة أخرى.")
-            val extension = when (attachment.mimeType) {
-                "image/jpeg" -> "jpg"
-                "image/png" -> "png"
-                "image/webp" -> "webp"
-                "application/pdf" -> "pdf"
-                else -> error("نوع الملف غير مدعوم.")
-            }
-            val safeName = attachment.fileName
-                .replace(Regex("[^A-Za-z0-9._-]"), "_")
-                .take(100)
-                .ifBlank { "answer" }
-            val storagePath = "$userId/$targetId/$attemptId/1_$safeName.$extension"
             val bucket = client.storage.from("madar-assessment-submissions")
-            bucket.upload(storagePath, attachment.content)
+            val uploadedPaths = mutableListOf<String>()
             try {
+                val documents = attachments.mapIndexed { index, attachment ->
+                    val extension = when (attachment.mimeType.lowercase()) {
+                        "image/jpeg" -> "jpg"
+                        "image/png" -> "png"
+                        "image/webp" -> "webp"
+                        "application/pdf" -> "pdf"
+                        else -> error("نوع الملف غير مدعوم.")
+                    }
+                    val safeName = attachment.fileName
+                        .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                        .take(100)
+                        .ifBlank { "answer" }
+                    val storagePath = "$userId/$targetId/$attemptId/${index + 1}_$safeName.$extension"
+                    bucket.upload(storagePath, attachment.content)
+                    uploadedPaths += storagePath
+                    buildJsonObject {
+                        put("document_number", index + 1)
+                        put("storage_path", storagePath)
+                        put("original_file_name", attachment.fileName.take(255))
+                        put("mime_type", attachment.mimeType.lowercase())
+                        put("byte_size", attachment.byteSize)
+                    }
+                }
                 client.postgrest.rpc(
                     function = "submit_student_online_assessment",
                     parameters = buildJsonObject {
                         put("p_target_id", targetId)
                         put("p_attempt_id", attemptId)
-                        put(
-                            "p_documents",
-                            buildJsonArray {
-                                add(
-                                    buildJsonObject {
-                                        put("document_number", 1)
-                                        put("storage_path", storagePath)
-                                        put("original_file_name", attachment.fileName.take(255))
-                                        put("mime_type", attachment.mimeType)
-                                        put("byte_size", attachment.byteSize)
-                                    },
-                                )
-                            },
-                        )
+                        put("p_documents", buildJsonArray { documents.forEach { add(it) } })
                     },
                 ).decodeAs<String>()
             } catch (error: Throwable) {
                 if (!MadarOfflineCache.isConnectivityFailure(error)) {
-                    runCatching { bucket.delete(storagePath) }
+                    uploadedPaths.forEach { path -> runCatching { bucket.delete(path) } }
                 }
                 throw error
             }
