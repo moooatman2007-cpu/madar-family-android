@@ -8,6 +8,7 @@ import com.example.data.repository.MadarDtoMappers
 import com.example.data.repository.SupabaseAuthRepository
 import com.example.data.repository.SupabaseParentRepository
 import com.example.data.repository.SupabaseStudentRepository
+import com.example.data.repository.madarSha256Hex
 import com.example.domain.model.*
 import com.example.domain.repository.AuthContract
 import com.example.domain.repository.UnconfiguredAuthContract
@@ -30,6 +31,14 @@ class SupabaseIntegrationUnitTest {
         val payload = encoder.encodeToString(payloadJson.toByteArray(Charsets.UTF_8))
         val sig = encoder.encodeToString("synthetic_signature_for_unit_test".toByteArray(Charsets.UTF_8))
         return "$header.$payload.$sig"
+    }
+
+    @Test
+    fun `essay attachment SHA-256 uses all 32 bytes in lowercase hex`() {
+        val digest = madarSha256Hex("abc".toByteArray(Charsets.UTF_8))
+        assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", digest)
+        assertEquals(64, digest.length)
+        assertTrue(digest.all { it in '0'..'9' || it in 'a'..'f' })
     }
 
     @Test
