@@ -120,6 +120,7 @@ class StudentDataViewModel(
     private var lastLoadedStudentId: String? = null
     private var loadJob: Job? = null
     private var loadGeneration: Long = 0L
+    private val pendingOnlineAssessmentAttemptIds = ConcurrentHashMap<String, String>()
 
     private val _uiState = MutableStateFlow(StudentDashboardUiState())
     val uiState: StateFlow<StudentDashboardUiState> = _uiState.asStateFlow()
@@ -134,6 +135,7 @@ class StudentDataViewModel(
         val studentChanged = lastLoadedStudentId != boundStudentId
 
         if (!repoChanged && !simChanged && !studentChanged) return
+        if (studentChanged) pendingOnlineAssessmentAttemptIds.clear()
 
         repository = resolveStudentRepository(isPreviewMode, boundStudentId)
         currentSimulation = simulation
@@ -151,6 +153,7 @@ class StudentDataViewModel(
     fun clearSessionData() {
         // Invalidate and cancel in-flight work before removing the current identity.
         loadGeneration += 1
+        pendingOnlineAssessmentAttemptIds.clear()
         loadJob?.cancel()
         loadJob = null
         lastLoadedPreviewMode = null
@@ -513,13 +516,17 @@ class StudentDataViewModel(
             }
             return
         }
+        val attemptId = pendingOnlineAssessmentAttemptIds.computeIfAbsent(assessment.targetId) {
+            UUID.randomUUID().toString()
+        }
         _uiState.update {
             it.copy(isSubmittingOnlineAssessment = true, onlineAssessmentNotice = "جارٍ رفع ${attachments.size} ملفًا وتسجيل التسليم...")
         }
         viewModelScope.launch {
-            val result = repo.submitStudentOnlineAssessment(assessment.targetId, attachments)
+            val result = repo.submitStudentOnlineAssessment(assessment.targetId, attachments, attemptId)
             result.fold(
                 onSuccess = {
+                    pendingOnlineAssessmentAttemptIds.remove(assessment.targetId, attemptId)
                     _uiState.update { state ->
                         state.copy(
                             isSubmittingOnlineAssessment = false,
