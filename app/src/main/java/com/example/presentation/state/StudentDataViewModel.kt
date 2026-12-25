@@ -498,11 +498,11 @@ class StudentDataViewModel(
         }
     }
 
-    fun attemptSubmitOnlineAssessment(assessment: OnlineAssessment, attachment: MessageAttachment) {
+    fun attemptSubmitOnlineAssessment(assessment: OnlineAssessment, attachments: List<MessageAttachment>) {
         if (_uiState.value.isSubmittingOnlineAssessment) return
         if (MadarNetworkMonitor.isOnline.value == false) {
             _uiState.update {
-                it.copy(onlineAssessmentNotice = "الامتحان الإلكتروني يحتاج اتصالًا بالإنترنت لإرسال الإجابة. احتفظ بالملف وحاول عند عودة الاتصال.")
+                it.copy(onlineAssessmentNotice = "الامتحان الإلكتروني يحتاج اتصالًا بالإنترنت لإرسال الإجابة. احتفظ بالملفات وحاول عند عودة الاتصال.")
             }
             return
         }
@@ -514,10 +514,10 @@ class StudentDataViewModel(
             return
         }
         _uiState.update {
-            it.copy(isSubmittingOnlineAssessment = true, onlineAssessmentNotice = "جارٍ رفع الإجابة وتسجيل التسليم...")
+            it.copy(isSubmittingOnlineAssessment = true, onlineAssessmentNotice = "جارٍ رفع ${attachments.size} ملفًا وتسجيل التسليم...")
         }
         viewModelScope.launch {
-            val result = repo.submitStudentOnlineAssessment(assessment.targetId, attachment)
+            val result = repo.submitStudentOnlineAssessment(assessment.targetId, attachments)
             result.fold(
                 onSuccess = {
                     _uiState.update { state ->
@@ -540,6 +540,7 @@ class StudentDataViewModel(
             )
         }
     }
+
 
     fun dismissSubmissionNotice() {
         _uiState.update { it.copy(submissionBlockedNotice = null) }
