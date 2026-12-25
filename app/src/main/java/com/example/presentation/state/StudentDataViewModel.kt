@@ -530,7 +530,7 @@ class StudentDataViewModel(
         viewModelScope.launch {
             val attemptId = try {
                 withContext(Dispatchers.Default) {
-                    madarOnlineAssessmentAttemptId(assessment.targetId, attachments)
+                    madarOnlineAssessmentAttemptId(assessment.targetId, attachments, assessment.attemptSequence)
                 }
             } catch (error: Throwable) {
                 if (_uiState.value.boundStudentId == submittedStudentId) {
@@ -1114,6 +1114,7 @@ class StudentDataViewModel(
 internal fun madarOnlineAssessmentAttemptId(
     targetId: String,
     attachments: List<MessageAttachment>,
+    attemptSequence: Int = 0,
 ): String {
     require(targetId.isNotBlank()) { "الامتحان المحدد غير صالح." }
     require(attachments.isNotEmpty() && attachments.size <= 20) { "عدد ملفات التسليم غير صالح." }
@@ -1126,6 +1127,8 @@ internal fun madarOnlineAssessmentAttemptId(
 
     updatePart("MADAR-ONLINE-ASSESSMENT-v1".toByteArray(Charsets.UTF_8))
     updatePart(targetId.toByteArray(Charsets.UTF_8))
+    require(attemptSequence >= 0) { "رقم تسلسل المحاولة غير صالح." }
+    updatePart(ByteBuffer.allocate(4).putInt(attemptSequence).array())
     updatePart(ByteBuffer.allocate(4).putInt(attachments.size).array())
     attachments.forEachIndexed { index, attachment ->
         require(attachment.isAllowed()) { "يوجد ملف غير مدعوم أو غير مكتمل." }
