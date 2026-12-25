@@ -583,7 +583,7 @@ class SupabaseStudentRepository(
                     val sha256 = java.security.MessageDigest
                         .getInstance("SHA-256")
                         .digest(attachment.content)
-                        .joinToString("") { byte -> "%02x".format(byte) }
+                        .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
                     val storagePath = "$userId/$targetId/$attemptId/${index + 1}_$sha256.$extension"
                     try {
                         bucket.upload(storagePath, attachment.content)
