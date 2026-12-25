@@ -14,7 +14,9 @@ import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -480,6 +482,123 @@ class SupabaseStudentRepository(
                 "تسليمات الواجبات وتصحيح المدرسين",
             )
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل حالة تسليمات الواجبات") }
+    }
+
+    override suspend fun getStudentOnlineAssessments(): ScreenUiState<List<OnlineAssessment>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            val snapshot = cachedRemoteSnapshot(
+                role = "STUDENT",
+                cacheKey = "student_online_assessments:$boundStudentId",
+                maxAgeMillis = 30_000L,
+            ) {
+                client.postgrest.rpc("get_student_online_assessments")
+                    .decodeList<StudentOnlineAssessmentDto>()
+            }
+            if (snapshot.value.isEmpty()) {
+                return ScreenUiState.Empty(
+                    "لا توجد امتحانات إلكترونية",
+                    "ستظهر هنا الامتحانات المنشورة من المدرسين المرتبطين بحسابك.",
+                )
+            }
+            snapshot.toOfflineAwareSuccess(
+                snapshot.value.map { dto ->
+                    OnlineAssessment(
+                        targetId = dto.targetId,
+                        assessmentId = dto.assessmentId,
+                        teacherId = dto.teacherId,
+                        title = dto.title,
+                        subject = dto.subject,
+                        startsAt = dto.startsAt,
+                        endsAt = dto.endsAt,
+                        maxScore = dto.maxScore,
+                        timeLimitMinutes = dto.timeLimitMinutes,
+                        targetStatus = dto.targetStatus,
+                        attemptsCount = dto.attemptsCount,
+                        maxAttempts = dto.maxAttempts,
+                        lastAttemptId = dto.lastAttemptId,
+                        lastAttemptStatus = dto.lastAttemptStatus,
+                        lastSubmittedAt = dto.lastSubmittedAt,
+                        lastScore = dto.lastScore,
+                        questions = dto.questions.map { question ->
+                            OnlineAssessmentQuestion(
+                                id = question.id,
+                                questionNumber = question.questionNumber,
+                                questionType = question.questionType,
+                                prompt = question.prompt,
+                                maxScore = question.maxScore,
+                                options = question.options,
+                                isRequired = question.isRequired,
+                            )
+                        },
+                    )
+                },
+                "الامتحانات الإلكترونية",
+            )
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الامتحانات الإلكترونية") }
+    }
+
+    suspend fun submitStudentOnlineAssessment(
+        targetId: String,
+        attachment: MessageAttachment,
+        attemptId: String = UUID.randomUUID().toString(),
+    ): Result<String> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
+        }
+        if (targetId.isBlank()) {
+            return Result.failure(IllegalArgumentException("الامتحان المحدد غير صالح."))
+        }
+        val allowedTypes = setOf("application/pdf", "image/jpeg", "image/png", "image/webp")
+        if (attachment.mimeType !in allowedTypes || attachment.byteSize !in 1..(25 * 1024 * 1024)) {
+            return Result.failure(IllegalArgumentException("ارفع PDF أو JPG أو PNG أو WEBP بحجم لا يتجاوز 25 ميجابايت."))
+        }
+        return runCatching {
+            val userId = client.auth.currentUserOrNull()?.id
+                ?: error("انتهت جلسة الطالب. سجّل الدخول مرة أخرى.")
+            val extension = when (attachment.mimeType) {
+                "image/jpeg" -> "jpg"
+                "image/png" -> "png"
+                "image/webp" -> "webp"
+                "application/pdf" -> "pdf"
+                else -> error("نوع الملف غير مدعوم.")
+            }
+            val safeName = attachment.fileName
+                .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                .take(100)
+                .ifBlank { "answer" }
+            val storagePath = "$userId/$targetId/$attemptId/1_$safeName.$extension"
+            val bucket = client.storage.from("madar-assessment-submissions")
+            bucket.upload(storagePath, attachment.content)
+            try {
+                client.postgrest.rpc(
+                    function = "submit_student_online_assessment",
+                    parameters = buildJsonObject {
+                        put("p_target_id", targetId)
+                        put("p_attempt_id", attemptId)
+                        put(
+                            "p_documents",
+                            buildJsonArray {
+                                add(
+                                    buildJsonObject {
+                                        put("document_number", 1)
+                                        put("storage_path", storagePath)
+                                        put("original_file_name", attachment.fileName.take(255))
+                                        put("mime_type", attachment.mimeType)
+                                        put("byte_size", attachment.byteSize)
+                                    },
+                                )
+                            },
+                        )
+                    },
+                ).decodeAs<String>()
+            } catch (error: Throwable) {
+                if (!MadarOfflineCache.isConnectivityFailure(error)) {
+                    runCatching { bucket.delete(storagePath) }
+                }
+                throw error
+            }
+        }
     }
 
     override suspend fun getExamResults(): ScreenUiState<List<ExamResult>> {
