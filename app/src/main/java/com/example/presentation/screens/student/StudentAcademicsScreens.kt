@@ -910,7 +910,23 @@ private fun OnlineAssessmentsPanel(
                                 } else if (exam.lastSubmittedAt != null) {
                                     Text("إجابتك وصلت، والدرجة تنتظر اعتماد المدرس.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                val canSubmit = exam.lastSubmittedAt == null && exam.attemptsCount < exam.maxAttempts
+                                val nowMillis = System.currentTimeMillis()
+                                val startsAtMillis = runCatching {
+                                    java.time.Instant.parse(exam.startsAt).toEpochMilli()
+                                }.getOrDefault(Long.MAX_VALUE)
+                                val endsAtMillis = exam.endsAt?.let { value ->
+                                    runCatching { java.time.Instant.parse(value).toEpochMilli() }.getOrNull()
+                                }
+                                val hasStarted = nowMillis >= startsAtMillis
+                                val hasNotEnded = endsAtMillis == null || nowMillis <= endsAtMillis
+                                val canSubmit = exam.lastSubmittedAt == null &&
+                                    exam.attemptsCount < exam.maxAttempts &&
+                                    hasStarted && hasNotEnded
+                                if (exam.lastSubmittedAt == null && !hasStarted) {
+                                    Text("لم يبدأ وقت الامتحان بعد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } else if (exam.lastSubmittedAt == null && !hasNotEnded) {
+                                    Text("انتهى وقت الامتحان.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                }
                                 if (canSubmit) {
                                     Button(
                                         onClick = { onChooseFile(exam) },
