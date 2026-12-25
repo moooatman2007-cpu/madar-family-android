@@ -509,10 +509,9 @@ class StudentDataViewModel(
             }
             return
         }
-        val repo = repository as? SupabaseStudentRepository
-        if (repo == null || assessment.targetId.isBlank()) {
+        if (assessment.targetId.isBlank()) {
             _uiState.update {
-                it.copy(onlineAssessmentNotice = "تسليم الامتحان غير متاح لهذا الحساب.")
+                it.copy(onlineAssessmentNotice = "الامتحان المحدد غير صالح.")
             }
             return
         }
@@ -523,7 +522,7 @@ class StudentDataViewModel(
             it.copy(isSubmittingOnlineAssessment = true, onlineAssessmentNotice = "جارٍ رفع ${attachments.size} ملفًا وتسجيل التسليم...")
         }
         viewModelScope.launch {
-            val result = repo.submitStudentOnlineAssessment(assessment.targetId, attachments, attemptId)
+            val result = repository.submitStudentOnlineAssessment(assessment.targetId, attachments, attemptId)
             result.fold(
                 onSuccess = {
                     pendingOnlineAssessmentAttemptIds.remove(assessment.targetId, attemptId)
