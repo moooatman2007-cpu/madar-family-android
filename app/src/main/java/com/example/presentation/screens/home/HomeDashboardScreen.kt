@@ -227,13 +227,6 @@ fun HomeDashboardScreen(
             )
         }
 
-        item(key = "offline_sync_status") {
-            OfflineSyncStatusCard(
-                status = uiState.offlineSyncStatus,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-        }
-
         when {
             uiState.children is ScreenUiState.Loading -> {
                 item(key = "children_loading") {
@@ -297,15 +290,15 @@ fun HomeDashboardScreen(
                     }
                 }
 
-                if (selectedChild != null) {
-                    item(key = "selected_child") {
-                        ParentSelectedChildCard(
-                            child = selectedChild,
-                            onClick = { onOpenChildProfile(selectedChild.id) },
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
-                    }
-                }
+            }
+        }
+
+        if (selectedChild == null) {
+            item(key = "offline_sync_status") {
+                OfflineSyncStatusCard(
+                    status = uiState.offlineSyncStatus,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
             }
         }
 
@@ -313,6 +306,8 @@ fun HomeDashboardScreen(
             item(key = "today_block") {
                 MadarStaggeredReveal(index = 0) {
                     ParentDailyHeroCard(
+                        childName = selectedChild.fullName,
+                        childGrade = selectedChild.gradeLevel,
                         statusHeadline = statusHeadline,
                         date = todayArabicDate,
                         nextTitle = nextItem?.title ?: "لا توجد حصة قادمة مسجلة",
@@ -556,8 +551,8 @@ private fun ParentBrandHeader(
         shadowElevation = 4.dp,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(17.dp),
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 13.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -587,8 +582,8 @@ private fun ParentBrandHeader(
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                         Text(
-                            text = "مدار",
-                            fontSize = 23.sp,
+                            text = "مدار Family",
+                            fontSize = 19.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White,
                             lineHeight = 25.sp,
@@ -653,14 +648,14 @@ private fun ParentBrandHeader(
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
                     text = "$greeting، $parentName",
-                    style = MadarTextScale.Title.copy(fontSize = 22.sp, lineHeight = 29.sp),
+                    style = MadarTextScale.Title.copy(fontSize = 20.sp, lineHeight = 25.sp),
                     color = Color.White,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "تابع كل ما يخص أبنائك في مكان واحد",
-                    style = MadarTextScale.Body,
+                    text = "كل ما يخص أبنائك في مكان واحد",
+                    style = MadarTextScale.Caption,
                     color = Color.White.copy(alpha = 0.82f),
                 )
                 Row(
@@ -694,87 +689,9 @@ private fun ParentBrandHeader(
 }
 
 @Composable
-private fun ParentSelectedChildCard(
-    child: ChildStudent,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val ext = MadarThemeTokens.colors
-    Surface(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth().testTag("home_selected_child_card"),
-        shape = RoundedCornerShape(23.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, ext.goldAccent.copy(alpha = 0.38f)),
-        shadowElevation = 2.dp,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 15.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Avatar(
-                name = child.fullName,
-                accentIndex = child.avatarColorIndex,
-                size = 52.dp,
-                showOnlineIndicator = true,
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                borderColor = ext.goldAccent.copy(alpha = 0.65f),
-                borderWidth = 1.dp,
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text(
-                    text = "الطالب المحدد",
-                    style = MadarTextScale.Caption,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = child.fullName,
-                    style = MadarTextScale.Title.copy(fontSize = 18.sp),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = child.gradeLevel,
-                    style = MadarTextScale.Caption,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = ext.goldAccent.copy(alpha = 0.12f),
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.School,
-                        contentDescription = null,
-                        tint = ext.goldLink,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = "الملف",
-                        style = MadarTextScale.CaptionStrong,
-                        color = ext.goldLink,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ParentDailyHeroCard(
+    childName: String,
+    childGrade: String,
     statusHeadline: String,
     date: String,
     nextTitle: String,
@@ -794,8 +711,8 @@ private fun ParentDailyHeroCard(
         shadowElevation = 4.dp,
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.padding(15.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -810,7 +727,7 @@ private fun ParentDailyHeroCard(
                         color = Color(0xFFE6BD69),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -828,8 +745,15 @@ private fun ParentDailyHeroCard(
                         }
                     }
                     Text(
+                        text = listOf(childName, childGrade).filter { it.isNotBlank() }.joinToString(" · "),
+                        style = MadarTextScale.CaptionStrong,
+                        color = Color(0xFFE6BD69),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
                         text = "يومك الدراسي",
-                        style = MadarTextScale.Title.copy(fontSize = 25.sp, lineHeight = 31.sp),
+                        style = MadarTextScale.Title.copy(fontSize = 22.sp, lineHeight = 27.sp),
                         color = Color.White,
                     )
                     Text(
@@ -869,7 +793,7 @@ private fun ParentDailyHeroCard(
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -926,7 +850,7 @@ private fun ParentDailyHeroCard(
                 ) {
                     Text(
                         text = "واجبات معلقة: $pendingHomeworkCount",
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         style = MadarTextScale.Caption,
                         color = Color.White,
                     )
