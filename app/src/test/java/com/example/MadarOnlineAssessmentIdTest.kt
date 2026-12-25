@@ -108,14 +108,14 @@ class MadarOnlineAssessmentRetakePolicyTest {
     @Test
     fun `retakes stay blocked unless teacher explicitly enables them`() {
         val noRetakes = assessment(targetStatus = "PERFORMED", attemptsCount = 1, maxAttempts = 1)
-        val enabled = assessment(targetStatus = "PERFORMED", attemptsCount = 1, maxAttempts = 2, retakesAllowed = true)
+        val enabled = assessment(targetStatus = "PERFORMED", attemptsCount = 1, maxAttempts = 2, lastAttemptStatus = "APPROVED", retakesAllowed = true)
         assertTrue(!noRetakes.canSubmitAt(inRetakeWindow))
         assertTrue(enabled.canSubmitAt(inRetakeWindow))
     }
 
     @Test
     fun `retake window is enforced on both boundaries`() {
-        val exam = assessment(targetStatus = "PERFORMED", attemptsCount = 1, maxAttempts = 2, retakesAllowed = true)
+        val exam = assessment(targetStatus = "PERFORMED", attemptsCount = 1, maxAttempts = 2, lastAttemptStatus = "APPROVED", retakesAllowed = true)
         assertTrue(!exam.canSubmitAt(beforeRetake))
         assertTrue(exam.canSubmitAt(inRetakeWindow))
         assertTrue(!exam.canSubmitAt(afterRetake))
