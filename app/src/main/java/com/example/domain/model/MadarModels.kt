@@ -348,6 +348,36 @@ data class ExamResult(
     val detailsNote: String? = null,
 )
 
+data class OnlineAssessmentQuestion(
+    val id: String,
+    val questionNumber: Int,
+    val questionType: String,
+    val prompt: String,
+    val maxScore: Double,
+    val options: List<String> = emptyList(),
+    val isRequired: Boolean = true,
+)
+
+data class OnlineAssessment(
+    val targetId: String,
+    val assessmentId: String,
+    val teacherId: String,
+    val title: String,
+    val subject: String,
+    val startsAt: String,
+    val endsAt: String? = null,
+    val maxScore: Double,
+    val timeLimitMinutes: Int? = null,
+    val targetStatus: String,
+    val attemptsCount: Int,
+    val maxAttempts: Int,
+    val lastAttemptId: String? = null,
+    val lastAttemptStatus: String? = null,
+    val lastSubmittedAt: String? = null,
+    val lastScore: Double? = null,
+    val questions: List<OnlineAssessmentQuestion> = emptyList(),
+)
+
 data class SubjectProgressSeries(
     val teacherId: String,
     val teacherName: String,
