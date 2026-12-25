@@ -41,6 +41,7 @@ data class StudentDashboardUiState(
     val homework: ScreenUiState<List<HomeworkTask>> = ScreenUiState.Loading,
     val homeworkSubmissions: ScreenUiState<List<StudentHomeworkSubmission>> = ScreenUiState.Loading,
     val exams: ScreenUiState<List<ExamResult>> = ScreenUiState.Loading,
+    val onlineAssessments: ScreenUiState<List<OnlineAssessment>> = ScreenUiState.Loading,
     val progressSeries: ScreenUiState<List<SubjectProgressSeries>> = ScreenUiState.Loading,
     val evaluations: ScreenUiState<List<TeacherEvaluation>> = ScreenUiState.Loading,
     val reports: ScreenUiState<List<AcademicReport>> = ScreenUiState.Loading,
@@ -80,6 +81,8 @@ data class StudentDashboardUiState(
     val attachmentUrlToOpen: String? = null,
     val submissionBlockedNotice: String? = null,
     val isSubmittingHomework: Boolean = false,
+    val isSubmittingOnlineAssessment: Boolean = false,
+    val onlineAssessmentNotice: String? = null,
 ) {
     val unreadNotificationsCount: Int
         get() = (notifications as? ScreenUiState.Success)?.data?.count { !it.isRead && !it.isArchived } ?: 0
@@ -94,6 +97,7 @@ private data class StudentDashboardLoadDetails(
     val homework: ScreenUiState<List<HomeworkTask>>,
     val homeworkSubmissions: ScreenUiState<List<StudentHomeworkSubmission>>,
     val exams: ScreenUiState<List<ExamResult>>,
+    val onlineAssessments: ScreenUiState<List<OnlineAssessment>>,
     val progress: ScreenUiState<List<SubjectProgressSeries>>,
     val evaluations: ScreenUiState<List<TeacherEvaluation>>,
     val reports: ScreenUiState<List<AcademicReport>>,
@@ -174,6 +178,7 @@ class StudentDataViewModel(
                 val homeworkRequest = async { sourceRepository.getHomeworkTasks() }
                 val homeworkSubmissionsRequest = async { sourceRepository.getStudentHomeworkSubmissions() }
                 val examsRequest = async { sourceRepository.getExamResults() }
+                val onlineAssessmentsRequest = async { sourceRepository.getStudentOnlineAssessments() }
                 val progressRequest = async { sourceRepository.getSubjectProgressSeries() }
                 val evaluationsRequest = async { sourceRepository.getTeacherEvaluations() }
                 val reportsRequest = async { sourceRepository.getAcademicReports() }
@@ -194,6 +199,7 @@ class StudentDataViewModel(
                     homework = homeworkRequest.await(),
                     homeworkSubmissions = homeworkSubmissionsRequest.await(),
                     exams = examsRequest.await(),
+                    onlineAssessments = onlineAssessmentsRequest.await(),
                     progress = progressRequest.await(),
                     evaluations = evaluationsRequest.await(),
                     reports = reportsRequest.await(),
@@ -224,6 +230,7 @@ class StudentDataViewModel(
                     homework = applySim(details.homework, simulation),
                     homeworkSubmissions = applySim(details.homeworkSubmissions, simulation),
                     exams = applySim(details.exams, simulation),
+                    onlineAssessments = applySim(details.onlineAssessments, simulation),
                     progressSeries = applySim(details.progress, simulation),
                     evaluations = applySim(details.evaluations, simulation),
                     reports = applySim(details.reports, simulation),
@@ -488,6 +495,49 @@ class StudentDataViewModel(
                     )
                 }
             }
+        }
+    }
+
+    fun attemptSubmitOnlineAssessment(assessment: OnlineAssessment, attachment: MessageAttachment) {
+        if (_uiState.value.isSubmittingOnlineAssessment) return
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            _uiState.update {
+                it.copy(onlineAssessmentNotice = "الامتحان الإلكتروني يحتاج اتصالًا بالإنترنت لإرسال الإجابة. احتفظ بالملف وحاول عند عودة الاتصال.")
+            }
+            return
+        }
+        val repo = repository as? SupabaseStudentRepository
+        if (repo == null || assessment.targetId.isBlank()) {
+            _uiState.update {
+                it.copy(onlineAssessmentNotice = "تسليم الامتحان غير متاح لهذا الحساب.")
+            }
+            return
+        }
+        _uiState.update {
+            it.copy(isSubmittingOnlineAssessment = true, onlineAssessmentNotice = "جارٍ رفع الإجابة وتسجيل التسليم...")
+        }
+        viewModelScope.launch {
+            val result = repo.submitStudentOnlineAssessment(assessment.targetId, attachment)
+            result.fold(
+                onSuccess = {
+                    _uiState.update { state ->
+                        state.copy(
+                            isSubmittingOnlineAssessment = false,
+                            onlineAssessmentNotice = "تم إرسال الإجابة. الدرجة لن تظهر إلا بعد مراجعة المدرس واعتمادها.",
+                        )
+                    }
+                    refresh()
+                },
+                onFailure = { error ->
+                    _uiState.update { state ->
+                        state.copy(
+                            isSubmittingOnlineAssessment = false,
+                            onlineAssessmentNotice = error.message
+                                ?: "تعذر إرسال الإجابة. تحقق من الاتصال وحاول مرة أخرى.",
+                        )
+                    }
+                },
+            )
         }
     }
 
