@@ -700,7 +700,7 @@ fun StudentExamsScreen(
                 onRetry = onRetry,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 340.dp),
+                    .heightIn(max = 240.dp),
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Box(modifier = Modifier.weight(1f)) {
@@ -715,6 +715,7 @@ fun StudentExamsScreen(
                     val evaluations = (uiState.evaluations as? ScreenUiState.Success)?.data.orEmpty()
 
                     LazyColumn(
+                        modifier = Modifier.testTag("student_exam_results_list"),
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
@@ -877,7 +878,7 @@ private fun OnlineAssessmentsPanel(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 215.dp),
+                            .heightIn(max = 130.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(state.data, key = { it.targetId }) { exam ->
