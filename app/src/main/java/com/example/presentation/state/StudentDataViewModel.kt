@@ -27,6 +27,7 @@ import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 data class StudentNotificationSettingsState(
     val allEnabled: Boolean = true,
