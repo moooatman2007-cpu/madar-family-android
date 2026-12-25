@@ -898,7 +898,8 @@ private fun OnlineAssessmentsPanel(
                                             exam.lastAttemptStatus == "APPROVED" -> "تم التصحيح"
                                             exam.lastAttemptStatus == "VOID" && exam.attemptsCount == 0 -> "أعيدت المحاولة للطالب"
                                             exam.attemptsCount >= exam.maxAttempts -> "اكتملت المحاولات"
-                                            exam.retakesAllowed && exam.attemptsCount > 0 -> "إعادة متاحة"
+                                            exam.retakesAllowed && exam.attemptsCount > 0 &&
+                                                exam.lastAttemptStatus in setOf("APPROVED", "VOID") -> "إعادة متاحة"
                                             exam.lastSubmittedAt != null -> "تم التسليم"
                                             else -> "متاح"
                                         },
