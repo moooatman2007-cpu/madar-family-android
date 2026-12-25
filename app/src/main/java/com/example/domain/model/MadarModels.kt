@@ -366,6 +366,9 @@ data class OnlineAssessment(
     val subject: String,
     val startsAt: String,
     val endsAt: String? = null,
+    val retakesAllowed: Boolean = false,
+    val retakeStartsAt: String? = null,
+    val retakeEndsAt: String? = null,
     val maxScore: Double,
     val timeLimitMinutes: Int? = null,
     val targetStatus: String,
@@ -629,3 +632,31 @@ data class LinkCodePreviewResult(
     /** Exact teacher-to-family relationship created by the backend. */
     val studentTeacherLinkId: String? = null,
 )
+
+
+/** Checks whether the signed-in student may start another upload at the supplied clock time. */
+fun OnlineAssessment.canSubmitAt(nowMillis: Long): Boolean {
+    fun parseInstant(value: String?): Long? {
+        if (value.isNullOrBlank()) return null
+        return runCatching { java.time.Instant.parse(value).toEpochMilli() }.getOrNull()
+    }
+
+    val firstStart = parseInstant(startsAt) ?: return false
+    val firstEnd = if (endsAt == null) null else parseInstant(endsAt) ?: return false
+    val hasFirstWindow = nowMillis >= firstStart && (firstEnd == null || nowMillis <= firstEnd)
+
+    if (attemptsCount == 0) {
+        val initialTarget = targetStatus == "NOT_RECORDED" ||
+            (targetStatus == "PERFORMED" && lastAttemptStatus == "VOID")
+        return initialTarget && hasFirstWindow
+    }
+
+    if (!retakesAllowed || targetStatus != "PERFORMED" ||
+        attemptsCount >= maxAttempts || maxAttempts < 2) {
+        return false
+    }
+
+    val retakeStart = if (retakeStartsAt == null) firstStart else parseInstant(retakeStartsAt) ?: return false
+    val retakeEnd = if (retakeEndsAt == null) firstEnd else parseInstant(retakeEndsAt) ?: return false
+    return nowMillis >= retakeStart && (retakeEnd == null || nowMillis <= retakeEnd)
+}
