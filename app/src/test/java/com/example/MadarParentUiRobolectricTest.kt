@@ -657,6 +657,13 @@ class MadarParentUiRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        // Parent preview data is loaded asynchronously by the ViewModel. Compose can be
+        // idle while the repository coroutine is still resolving the selected child.
+        // Wait for the real dashboard hero instead of racing the initial loading frame.
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            composeRule.onAllNodesWithTag("home_today_card").fetchSemanticsNodes().isNotEmpty()
+        }
+
         val hasTimeGreeting =
             composeRule.onAllNodesWithText("صباح الخير", substring = true).fetchSemanticsNodes().isNotEmpty() ||
                 composeRule.onAllNodesWithText("مساء الخير", substring = true).fetchSemanticsNodes().isNotEmpty()
