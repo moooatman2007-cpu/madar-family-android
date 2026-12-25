@@ -7,8 +7,9 @@
 - The student identity is not accepted from the UI as a free-form student ID. The backend binds the call to the signed-in active Family student.
 - A student may choose one PDF or up to 20 ordered PDF/image files in one submission, with per-file and aggregate size checks.
 - Submissions use the private `madar-assessment-submissions` bucket and the server-side `submit_student_online_assessment` RPC.
-- The same attempt UUID is retained in the ViewModel after retryable failures so an ambiguous network result does not deliberately create a second attempt.
+- The attempt UUID is deterministic for target + ordered file contents + server-reported attempt sequence. A retry after a timeout keeps the same ID while no attempt was committed; a deliberate retake after an approved/voided attempt gets a new ID, even when the same files are selected.
 - A result is not displayed as final until the teacher approves it.
+- Retakes are enabled only when the teacher configured them, within the retake start/end window, and only after the previous attempt was approved or voided. Pending review cannot be bypassed by creating another attempt.
 
 ## Required shared backend contract
 
