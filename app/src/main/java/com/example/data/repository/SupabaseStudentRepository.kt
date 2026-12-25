@@ -570,6 +570,7 @@ class SupabaseStudentRepository(
                 ?: error("انتهت جلسة الطالب. سجّل الدخول مرة أخرى.")
             val bucket = client.storage.from("madar-assessment-submissions")
             val uploadedPaths = mutableListOf<String>()
+            var uploadError: Throwable? = null
             try {
                 val documents = attachments.mapIndexed { index, attachment ->
                     val extension = when (attachment.mimeType.lowercase()) {
@@ -579,13 +580,20 @@ class SupabaseStudentRepository(
                         "application/pdf" -> "pdf"
                         else -> error("نوع الملف غير مدعوم.")
                     }
-                    val safeName = attachment.fileName
-                        .replace(Regex("[^A-Za-z0-9._-]"), "_")
-                        .take(100)
-                        .ifBlank { "answer" }
-                    val storagePath = "$userId/$targetId/$attemptId/${index + 1}_$safeName.$extension"
-                    bucket.upload(storagePath, attachment.content)
-                    uploadedPaths += storagePath
+                    val contentHash = java.security.MessageDigest
+                        .getInstance("SHA-256")
+                        .digest(attachment.content)
+                        .take(10)
+                        .joinToString("") { byte -> "%02x".format(byte) }
+                    val storagePath = "$userId/$targetId/$attemptId/${index + 1}_$contentHash.$extension"
+                    try {
+                        bucket.upload(storagePath, attachment.content)
+                        uploadedPaths += storagePath
+                    } catch (error: Throwable) {
+                        // A prior retry may already have uploaded this deterministic object.
+                        // Let the idempotent RPC verify that every referenced object exists.
+                        if (uploadError == null) uploadError = error
+                    }
                     buildJsonObject {
                         put("document_number", index + 1)
                         put("storage_path", storagePath)
@@ -594,14 +602,25 @@ class SupabaseStudentRepository(
                         put("byte_size", attachment.byteSize)
                     }
                 }
-                client.postgrest.rpc(
-                    function = "submit_student_online_assessment",
-                    parameters = buildJsonObject {
-                        put("p_target_id", targetId)
-                        put("p_attempt_id", attemptId)
-                        put("p_documents", buildJsonArray { documents.forEach { add(it) } })
-                    },
-                ).decodeAs<String>()
+                try {
+                    client.postgrest.rpc(
+                        function = "submit_student_online_assessment",
+                        parameters = buildJsonObject {
+                            put("p_target_id", targetId)
+                            put("p_attempt_id", attemptId)
+                            put("p_documents", buildJsonArray { documents.forEach { add(it) } })
+                        },
+                    ).decodeAs<String>()
+                } catch (error: Throwable) {
+                    val failedUpload = uploadError
+                    if (failedUpload != null && MadarOfflineCache.isConnectivityFailure(failedUpload)) {
+                        throw failedUpload
+                    }
+                    if (!MadarOfflineCache.isConnectivityFailure(error)) {
+                        uploadedPaths.forEach { path -> runCatching { bucket.delete(path) } }
+                    }
+                    throw error
+                }
             } catch (error: Throwable) {
                 if (!MadarOfflineCache.isConnectivityFailure(error)) {
                     uploadedPaths.forEach { path -> runCatching { bucket.delete(path) } }
