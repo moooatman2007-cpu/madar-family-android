@@ -538,10 +538,10 @@ class SupabaseStudentRepository(
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الامتحانات الإلكترونية") }
     }
 
-    suspend fun submitStudentOnlineAssessment(
+    override suspend fun submitStudentOnlineAssessment(
         targetId: String,
         attachments: List<MessageAttachment>,
-        attemptId: String = UUID.randomUUID().toString(),
+        attemptId: String,
     ): Result<String> {
         if (!SupabaseClientProvider.isConfigured) {
             return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
