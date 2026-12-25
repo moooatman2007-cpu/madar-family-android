@@ -920,7 +920,8 @@ private fun OnlineAssessmentsPanel(
                                 }
                                 val hasStarted = nowMillis >= startsAtMillis
                                 val hasNotEnded = endsAtMillis == null || nowMillis <= endsAtMillis
-                                val canSubmit = exam.lastSubmittedAt == null &&
+                                val canSubmit = exam.targetStatus == "NOT_RECORDED" &&
+                                    exam.lastSubmittedAt == null &&
                                     exam.attemptsCount < exam.maxAttempts &&
                                     hasStarted && hasNotEnded
                                 if (exam.lastSubmittedAt == null && !hasStarted) {
