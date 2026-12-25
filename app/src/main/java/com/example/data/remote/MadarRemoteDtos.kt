@@ -173,6 +173,7 @@ data class StudentOnlineAssessmentDto(
     @SerialName("time_limit_minutes") val timeLimitMinutes: Int? = null,
     @SerialName("target_status") val targetStatus: String,
     @SerialName("attempts_count") val attemptsCount: Int,
+    @SerialName("attempt_sequence") val attemptSequence: Int = 0,
     @SerialName("max_attempts") val maxAttempts: Int,
     @SerialName("last_attempt_id") val lastAttemptId: String? = null,
     @SerialName("last_attempt_status") val lastAttemptStatus: String? = null,
