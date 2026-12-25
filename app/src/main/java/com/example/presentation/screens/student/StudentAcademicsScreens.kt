@@ -600,7 +600,7 @@ fun StudentHomeworkScreen(
 @Composable
 fun StudentExamsScreen(
     uiState: StudentDashboardUiState,
-    onSubmitOnlineAssessment: (OnlineAssessment, MessageAttachment) -> Unit,
+    onSubmitOnlineAssessment: (OnlineAssessment, List<MessageAttachment>) -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -612,51 +612,58 @@ fun StudentExamsScreen(
     var selectedOnlineAssessment by remember { mutableStateOf<OnlineAssessment?>(null) }
     val context = LocalContext.current
     val onlineExamPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri ->
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
         val assessment = selectedOnlineAssessment
         selectedOnlineAssessment = null
-        if (uri != null && assessment != null) {
+        if (uris.isNotEmpty() && assessment != null) {
             runCatching {
+                require(uris.size <= 20) { "الحد الأقصى 20 صفحة/ملفًا في التسليم الواحد." }
                 val resolver = context.contentResolver
-                val mimeType = resolver.getType(uri)?.lowercase().orEmpty()
-                require(mimeType in MessageAttachment.HOMEWORK_ALLOWED_MIME_TYPES) {
-                    "اختر ملف PDF أو صورة JPG أو PNG أو WEBP."
-                }
-                val fileName = resolver.query(
-                    uri,
-                    arrayOf(OpenableColumns.DISPLAY_NAME),
-                    null,
-                    null,
-                    null,
-                )?.use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0) else null
-                } ?: "exam-answer"
-                val bytes = resolver.openInputStream(uri)?.use { input ->
-                    val output = java.io.ByteArrayOutputStream()
-                    val buffer = ByteArray(16_384)
-                    var total = 0
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        total += read
-                        require(total <= MessageAttachment.MAX_BYTES) {
-                            "حجم الإجابة أكبر من 25 ميجابايت."
-                        }
-                        output.write(buffer, 0, read)
+                var totalBytes = 0L
+                val attachments = uris.mapIndexed { index, uri ->
+                    val mimeType = resolver.getType(uri)?.lowercase().orEmpty()
+                    require(mimeType in MessageAttachment.HOMEWORK_ALLOWED_MIME_TYPES) {
+                        "الملف رقم ${index + 1}: اختر PDF أو صورة JPG أو PNG أو WEBP."
                     }
-                    output.toByteArray()
-                } ?: error("تعذر قراءة الملف المحدد.")
-                require(bytes.isNotEmpty()) { "الملف المحدد فارغ." }
-                MessageAttachment(fileName, mimeType, bytes.size, bytes)
-            }.onSuccess { attachment ->
-                onSubmitOnlineAssessment(assessment, attachment)
+                    val fileName = resolver.query(
+                        uri,
+                        arrayOf(OpenableColumns.DISPLAY_NAME),
+                        null,
+                        null,
+                        null,
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    } ?: "exam-answer-${index + 1}"
+                    val bytes = resolver.openInputStream(uri)?.use { input ->
+                        val output = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(16_384)
+                        var currentBytes = 0
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            currentBytes += read
+                            require(currentBytes <= MessageAttachment.MAX_BYTES) {
+                                "الملف رقم ${index + 1} أكبر من 25 ميجابايت."
+                            }
+                            totalBytes += read
+                            require(totalBytes <= 50L * 1024 * 1024) {
+                                "إجمالي حجم الملفات لا يتجاوز 50 ميجابايت."
+                            }
+                            output.write(buffer, 0, read)
+                        }
+                        output.toByteArray()
+                    } ?: error("تعذر قراءة الملف رقم ${index + 1}.")
+                    require(bytes.isNotEmpty()) { "الملف رقم ${index + 1} فارغ." }
+                    MessageAttachment(fileName, mimeType, bytes.size, bytes)
+                }
+                attachments
+            }.onSuccess { attachments ->
+                onSubmitOnlineAssessment(assessment, attachments)
             }.onFailure { error ->
-                // Reuse the view's transient submission notice without changing the source exam.
-                selectedOnlineAssessment = null
                 android.widget.Toast.makeText(
                     context,
-                    error.message ?: "تعذر تجهيز ملف الإجابة.",
+                    error.message ?: "تعذر تجهيز ملفات الإجابة.",
                     android.widget.Toast.LENGTH_LONG,
                 ).show()
             }
