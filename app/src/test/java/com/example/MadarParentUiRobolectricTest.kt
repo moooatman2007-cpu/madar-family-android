@@ -657,11 +657,17 @@ class MadarParentUiRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        composeRule.waitForIdle()
+
         val hasTimeGreeting =
             composeRule.onAllNodesWithText("صباح الخير", substring = true).fetchSemanticsNodes().isNotEmpty() ||
                 composeRule.onAllNodesWithText("مساء الخير", substring = true).fetchSemanticsNodes().isNotEmpty()
         assertTrue("Expected time-aware greeting on home header", hasTimeGreeting)
 
+        // The dashboard is a LazyColumn: the hero may be outside the initial viewport
+        // on compact devices and therefore is not composed until the list scrolls to it.
+        composeRule.onNodeWithTag("home_dashboard_screen")
+            .performScrollToNode(hasTestTag("home_today_card"))
         composeRule.onNodeWithTag("home_today_card").assertIsDisplayed()
 
         composeRule.onNodeWithTag("home_dashboard_screen")

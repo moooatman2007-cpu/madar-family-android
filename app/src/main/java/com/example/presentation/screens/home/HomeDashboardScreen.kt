@@ -35,6 +35,10 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
@@ -188,6 +192,19 @@ fun HomeDashboardScreen(
         else all.firstOrNull { it.studentId == selectedChild.id } ?: all.firstOrNull()
     }
 
+    val firstName = selectedChild?.fullName
+        ?.trim()
+        ?.substringBefore(" ")
+        ?.ifBlank { selectedChild.fullName }
+        .orEmpty()
+    val statusHeadline = when {
+        selectedChild == null -> "تابع يوم أبنائك الدراسي من مكان واحد"
+        overdueHwCount > 0 -> "$firstName لديه $overdueHwCount واجبات متأخرة"
+        selectedChild.todayAttendanceLabel.contains("حاضر") -> "$firstName حضر حصته النهارده"
+        attendancePercent == null -> "بانتظار تسجيل الحضور لـ $firstName"
+        else -> "كل حاجة تمام — يوم مستقر لـ $firstName"
+    }
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -195,180 +212,156 @@ fun HomeDashboardScreen(
             .windowInsetsPadding(WindowInsets.systemBars)
             .testTag("home_dashboard_screen"),
         contentPadding = PaddingValues(bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // 1. Editorial Warm Cream Header (NO divider, circular white bell button, Evergreen avatar)
         item(key = "header") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Avatar(
-                    name = parentName,
-                    accentIndex = 0,
-                    size = 44.dp,
-                    onClick = onOpenAccount,
-                    contentDescription = "حسابي والإعدادات",
-                    tag = "home_account_avatar",
-                    containerColor = ext.heroGradientStart,
-                    contentColor = Color.White,
-                    borderColor = ext.goldAccent,
-                    borderWidth = 1.5.dp,
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isPreviewMode) "$todayArabicDate · وضع المعاينة" else todayArabicDate,
-                        style = MadarTextScale.Caption,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "$greetingPrefix، $parentName",
-                        style = MadarTextScale.Title,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+            ParentBrandHeader(
+                parentName = parentName,
+                greeting = greetingPrefix,
+                date = todayArabicDate,
+                isPreviewMode = isPreviewMode,
+                unreadNotificationsCount = uiState.unreadNotificationsCount,
+                onOpenNotifications = onOpenNotifications,
+                onOpenAccount = onOpenAccount,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
+
+        when {
+            uiState.children is ScreenUiState.Loading -> {
+                item(key = "children_loading") {
+                    SkeletonLoader(
+                        variant = MadarSkeletonVariant.CARD,
+                        itemCount = 1,
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, ext.hairlineStrong),
-                    shadowElevation = 0.dp,
-                ) {
-                    IconButton(
-                        onClick = onOpenNotifications,
-                        modifier = Modifier
-                            .size(MadarSizes.minTouchTarget)
-                            .testTag("home_notifications_button"),
+            }
+
+            uiState.children !is ScreenUiState.Success || familyChildren.isEmpty() -> {
+                item(key = "children_state") {
+                    Surface(
+                        modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, ext.hairlineStrong),
+                        shadowElevation = 1.dp,
                     ) {
-                        BadgedBox(
-                            badge = {
-                                if (uiState.unreadNotificationsCount > 0) {
-                                    Badge(containerColor = ext.error) {
-                                        Text(
-                                            text = uiState.unreadNotificationsCount.toString(),
-                                            style = MadarTextScale.CaptionStrong,
-                                        )
-                                    }
-                                }
-                            },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Notifications,
-                                contentDescription = "الإشعارات",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
+                        Box(Modifier.padding(8.dp)) {
+                            MadarScreenStateView(
+                                state = uiState.children,
+                                onRetry = onRetry,
+                                onEmptyAction = onOpenLinkChild,
+                            ) { }
                         }
                     }
                 }
             }
-        }
 
-        item(key = "offline_sync_status") {
-            OfflineSyncStatusCard(status = uiState.offlineSyncStatus, modifier = Modifier.padding(horizontal = 16.dp))
-        }
-
-        // 2. Children Loading / Empty / Multi-child Switcher
-        if (uiState.children is ScreenUiState.Loading) {
-            item(key = "children_loading") {
-                SkeletonLoader(variant = MadarSkeletonVariant.CARD, itemCount = 2)
-            }
-        } else if (uiState.children !is ScreenUiState.Success || familyChildren.isEmpty()) {
-            item(key = "children_state") {
-                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    MadarScreenStateView(
-                        state = uiState.children,
-                        onRetry = onRetry,
-                        onEmptyAction = onOpenLinkChild,
-                    ) { }
-                }
-            }
-        } else if (familyChildren.size > 1) {
-            item(key = "children_selector") {
-                LazyRow(
-                    modifier = Modifier.testTag("home_children_row"),
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(familyChildren, key = { it.id }) { child ->
-                        CompactChildSwitcherChip(
-                            child = child,
-                            isSelected = child.id == selectedChild?.id,
-                            onClick = { onSelectChild(child.id) },
-                        )
-                    }
-                    item(key = "add_child_tile") {
-                        CompactAddChildChip(onClick = onOpenLinkChild)
+            else -> {
+                if (familyChildren.size > 1) {
+                    item(key = "children_selector") {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            SectionHeader(
+                                title = "أبنائي",
+                                actionLabel = "إدارة الأبناء",
+                                onActionClick = onOpenChildren,
+                                showArrow = false,
+                            )
+                            LazyRow(
+                                modifier = Modifier.testTag("home_children_row"),
+                                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                            ) {
+                                items(familyChildren, key = { it.id }) { child ->
+                                    CompactChildSwitcherChip(
+                                        child = child,
+                                        isSelected = child.id == selectedChild?.id,
+                                        onClick = { onSelectChild(child.id) },
+                                    )
+                                }
+                                item(key = "add_child_tile") {
+                                    CompactAddChildChip(onClick = onOpenLinkChild)
+                                }
+                            }
+                        }
                     }
                 }
+
+            }
+        }
+
+        if (selectedChild == null) {
+            item(key = "offline_sync_status") {
+                OfflineSyncStatusCard(
+                    status = uiState.offlineSyncStatus,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
             }
         }
 
         if (selectedChild != null) {
-            val firstName = selectedChild.fullName.trim().substringBefore(" ").ifBlank { selectedChild.fullName }
-            val displayedAttendancePct = attendancePercent
-
-            // 3. Dark Evergreen Hero Card
             item(key = "today_block") {
                 MadarStaggeredReveal(index = 0) {
-                    HomeEvergreenHeroCard(
-                        child = selectedChild,
-                        firstName = firstName,
-                        attendancePercent = displayedAttendancePct,
-                        canViewPayments = selectedChild.canViewPayments,
-                        overdueHwCount = overdueHwCount,
-                        pendingHwCount = pendingHwCount,
-                        duePayTotal = duePayTotal,
-                        onClick = { onOpenChildProfile(selectedChild.id) },
+                    ParentDailyHeroCard(
+                        childName = selectedChild.fullName,
+                        childGrade = selectedChild.gradeLevel,
+                        statusHeadline = statusHeadline,
+                        date = todayArabicDate,
+                        nextTitle = nextItem?.title ?: "لا توجد حصة قادمة مسجلة",
+                        nextSubtitle = nextItem?.let { "${it.subjectName} · ${it.teacherName}" }
+                            ?: "ستظهر مواعيد المدرسين هنا عند توفرها",
+                        nextTime = nextItem?.timeLabel.orEmpty(),
+                        pendingHomeworkCount = pendingHwCount,
+                        upcomingExamCount = upcomingExamCount,
+                        onOpenSchedule = onOpenSchedule,
+                        onOpenNext = {
+                            if (nextItem != null) {
+                                if (nextItem.isExam) onOpenExams(selectedChild.id)
+                                else onOpenTeacherDetails(selectedChild.id, nextItem.teacherId)
+                            } else {
+                                onOpenSchedule()
+                            }
+                        },
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
             }
 
-            // 4. "حصص النهارده" Timeline + gold "الجدول"
-            item(key = "today_timeline") {
-                MadarStaggeredReveal(index = 1) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        SectionHeader(
-                            title = "حصص النهارده",
-                            actionLabel = "الجدول",
-                            onActionClick = onOpenSchedule,
-                            showArrow = false,
-                        )
-                        HomeTodayTimeline(
-                            child = selectedChild,
-                            latestAttendanceTitle = latestAttendance?.sessionTitle ?: "حضور اليوم",
-                            latestAttendanceSub = latestAttendance?.let {
-                                "${it.teacherName} · ${it.status.labelAr}"
-                            } ?: selectedChild.todayAttendanceLabel,
-                            latestAttendanceTime = latestAttendance?.dateLabel ?: "اليوم",
-                            nextTitle = nextItem?.title ?: "الحصة القادمة",
-                            nextSub = nextItem?.let { "${it.subjectName} · ${it.teacherName}" } ?: "لا توجد حصص مجدولة",
-                            nextTime = nextItem?.timeLabel ?: "",
-                            onNextClick = {
-                                if (nextItem != null) {
-                                    if (nextItem.isExam) onOpenExams(selectedChild.id)
-                                    else onOpenTeacherDetails(selectedChild.id, nextItem.teacherId)
-                                } else {
-                                    onOpenSchedule()
-                                }
-                            },
-                            latestPaymentTitle = if (selectedChild.canViewPayments) latestPayment?.title ?: "حالة المصروفات" else "التحصيلات",
-                            latestPaymentSub = if (!selectedChild.canViewPayments) "بيانات التحصيل غير متاحة لهذا الحساب" else latestPayment?.let {
-                                "${it.teacherName} · ${it.status.labelAr}"
-                            } ?: if (visibleDuePayTotal <= 0.0) "لا توجد مبالغ مستحقة" else "مستحق ${visibleDuePayTotal.toInt()} ج.م",
-                            latestPaymentAmount = latestPayment?.let { "${it.amountSar.toInt()} ج.م" } ?: "",
-                            onPaymentClick = onOpenPayments,
-                        )
-                    }
+            item(key = "quick_actions") {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ParentShortcutCard(
+                        title = "الواجبات",
+                        subtitle = if (pendingHwCount > 0) "$pendingHwCount مهام معلقة" else "متابعة الدراسة",
+                        icon = Icons.Rounded.MenuBook,
+                        accent = Color(0xFF2463C5),
+                        onClick = onOpenHomework,
+                        tag = "home_quick_homework",
+                        modifier = Modifier.weight(1f),
+                    )
+                    ParentShortcutCard(
+                        title = "الرسائل",
+                        subtitle = if (incomingTeacherReplies > 0) "$incomingTeacherReplies ردود جديدة" else "تواصل مع المدرسين",
+                        icon = Icons.Rounded.ChatBubbleOutline,
+                        accent = Color(0xFF0B8A70),
+                        onClick = onOpenMessaging,
+                        tag = "home_quick_messages",
+                        modifier = Modifier.weight(1f),
+                    )
+                    ParentShortcutCard(
+                        title = "الإعلانات",
+                        subtitle = "أخبار المدرسين",
+                        icon = Icons.Outlined.Notifications,
+                        accent = Color(0xFFB27A1E),
+                        onClick = onOpenAnnouncements,
+                        tag = "home_quick_announcements",
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
 
@@ -378,18 +371,18 @@ fun HomeDashboardScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     SectionHeader(
-                        title = "متابعة الابن",
+                        title = "متابعة الطالب",
                         actionLabel = "الملف الكامل",
                         onActionClick = { onOpenChildProfile(selectedChild.id) },
                         showArrow = false,
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
                         HomeKpiCard(
                             label = "الحضور",
-                            value = attendancePercent?.let { "${it}%" } ?: "—",
+                            value = attendancePercent?.let { "$it%" } ?: "—",
                             dotColor = ext.success,
                             onClick = { onOpenAttendance(selectedChild.id) },
                             tag = "qa_attendance",
@@ -403,11 +396,6 @@ fun HomeDashboardScreen(
                             tag = "qa_homework",
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
                         HomeKpiCard(
                             label = "اختبارات قادمة",
                             value = upcomingExamCount.toString(),
@@ -416,19 +404,89 @@ fun HomeDashboardScreen(
                             tag = "qa_exams",
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
-                        HomeKpiCard(
-                            label = "ردود المدرسين",
-                            value = incomingTeacherReplies.toString(),
-                            dotColor = if (incomingTeacherReplies > 0) ext.goldAccent else ext.success,
-                            onClick = onOpenMessaging,
-                            tag = "qa_messages",
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
                     }
                 }
             }
 
-            // 6. "المدرسون" + gold "الكل" — Full-width editorial teacher cards with "رسالة" pill
+            if (selectedChild.canViewPayments) {
+                item(key = "payment_summary") {
+                    ParentPaymentSummaryCard(
+                        dueAmount = visibleDuePayTotal,
+                        latestPaymentTitle = latestPayment?.title,
+                        latestPaymentStatus = latestPayment?.status?.labelAr,
+                        onClick = onOpenPayments,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+            }
+
+            item(key = "today_timeline") {
+                MadarStaggeredReveal(index = 2) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(11.dp),
+                    ) {
+                        SectionHeader(
+                            title = "آخر المتابعات",
+                            actionLabel = "الجدول",
+                            onActionClick = onOpenSchedule,
+                            showArrow = false,
+                        )
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(22.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, ext.hairline),
+                            shadowElevation = 1.dp,
+                        ) {
+                            Column(Modifier.padding(16.dp)) {
+                                HomeTodayTimeline(
+                                    child = selectedChild,
+                                    latestAttendanceTitle = latestAttendance?.sessionTitle ?: "حضور اليوم",
+                                    latestAttendanceSub = latestAttendance?.let {
+                                        "${it.teacherName} · ${it.status.labelAr}"
+                                    } ?: selectedChild.todayAttendanceLabel,
+                                    latestAttendanceTime = latestAttendance?.dateLabel ?: "اليوم",
+                                    nextTitle = nextItem?.title ?: "الحصة القادمة",
+                                    nextSub = nextItem?.let {
+                                        "${it.subjectName} · ${it.teacherName}"
+                                    } ?: "لا توجد حصص مجدولة",
+                                    nextTime = nextItem?.timeLabel ?: "",
+                                    onNextClick = {
+                                        if (nextItem != null) {
+                                            if (nextItem.isExam) onOpenExams(selectedChild.id)
+                                            else onOpenTeacherDetails(selectedChild.id, nextItem.teacherId)
+                                        } else {
+                                            onOpenSchedule()
+                                        }
+                                    },
+                                    latestPaymentTitle = if (selectedChild.canViewPayments) {
+                                        latestPayment?.title ?: "حالة المصروفات"
+                                    } else {
+                                        "التحصيلات"
+                                    },
+                                    latestPaymentSub = if (!selectedChild.canViewPayments) {
+                                        "بيانات التحصيل غير متاحة لهذا الحساب"
+                                    } else {
+                                        latestPayment?.let {
+                                            "${it.teacherName} · ${it.status.labelAr}"
+                                        } ?: if (visibleDuePayTotal <= 0.0) {
+                                            "لا توجد مبالغ مستحقة"
+                                        } else {
+                                            "مستحق ${visibleDuePayTotal.toInt()} ج.م"
+                                        }
+                                    },
+                                    latestPaymentAmount = latestPayment?.let {
+                                        "${it.amountSar.toInt()} ج.م"
+                                    } ?: "",
+                                    onPaymentClick = onOpenPayments,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             item(key = "teachers_list") {
                 MadarStaggeredReveal(index = 3) {
                     Column(
@@ -436,8 +494,8 @@ fun HomeDashboardScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         SectionHeader(
-                            title = "المدرسون",
-                            actionLabel = "الكل",
+                            title = "مدرسو الابن",
+                            actionLabel = "عرض الكل",
                             onActionClick = onOpenAllTeachers,
                             actionTag = "home_all_teachers_btn",
                             showArrow = false,
@@ -470,6 +528,505 @@ fun HomeDashboardScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ParentBrandHeader(
+    parentName: String,
+    greeting: String,
+    date: String,
+    isPreviewMode: Boolean,
+    unreadNotificationsCount: Int,
+    onOpenNotifications: () -> Unit,
+    onOpenAccount: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 30.dp, bottomEnd = 30.dp),
+        color = Color(0xFF0C2D55),
+        shadowElevation = 4.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 13.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(15.dp),
+                        color = Color(0xFFE6BD69),
+                        shadowElevation = 2.dp,
+                    ) {
+                        Box(
+                            modifier = Modifier.size(42.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.School,
+                                contentDescription = null,
+                                tint = Color(0xFF0C2D55),
+                                modifier = Modifier.size(25.dp),
+                            )
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                        Text(
+                            text = "مدار Family",
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            lineHeight = 25.sp,
+                        )
+                        Text(
+                            text = "FAMILY",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 2.sp,
+                            color = Color(0xFFE6BD69),
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.10f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.13f)),
+                    ) {
+                        IconButton(
+                            onClick = onOpenNotifications,
+                            modifier = Modifier.size(48.dp).testTag("home_notifications_button"),
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (unreadNotificationsCount > 0) {
+                                        Badge(containerColor = Color(0xFFE24457)) {
+                                            Text(
+                                                text = unreadNotificationsCount.toString(),
+                                                style = MadarTextScale.CaptionStrong,
+                                            )
+                                        }
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Notifications,
+                                    contentDescription = "الإشعارات",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+                    }
+                    Avatar(
+                        name = parentName,
+                        accentIndex = 0,
+                        size = 44.dp,
+                        onClick = onOpenAccount,
+                        contentDescription = "حسابي والإعدادات",
+                        tag = "home_account_avatar",
+                        containerColor = Color(0xFF244D7A),
+                        contentColor = Color.White,
+                        borderColor = Color(0xFFE6BD69),
+                        borderWidth = 1.5.dp,
+                    )
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                    text = "$greeting، $parentName",
+                    style = MadarTextScale.Title.copy(fontSize = 20.sp, lineHeight = 25.sp),
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "كل ما يخص أبنائك في مكان واحد",
+                    style = MadarTextScale.Caption,
+                    color = Color.White.copy(alpha = 0.82f),
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = date,
+                        style = MadarTextScale.Caption,
+                        color = Color(0xFFD8E5F4),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (isPreviewMode) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.12f),
+                        ) {
+                            Text(
+                                text = "وضع المعاينة",
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                style = MadarTextScale.CaptionStrong,
+                                color = Color(0xFFE6BD69),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ParentDailyHeroCard(
+    childName: String,
+    childGrade: String,
+    statusHeadline: String,
+    date: String,
+    nextTitle: String,
+    nextSubtitle: String,
+    nextTime: String,
+    pendingHomeworkCount: Int,
+    upcomingExamCount: Int,
+    onOpenSchedule: () -> Unit,
+    onOpenNext: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth().testTag("home_today_card"),
+        shape = RoundedCornerShape(27.dp),
+        color = Color(0xFF10345F),
+        border = BorderStroke(1.dp, Color(0xFFD9B25D).copy(alpha = 0.65f)),
+        shadowElevation = 4.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(15.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xFFE6BD69),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CalendarMonth,
+                                contentDescription = null,
+                                tint = Color(0xFF17385D),
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "ملخص اليوم",
+                                style = MadarTextScale.CaptionStrong,
+                                color = Color(0xFF17385D),
+                            )
+                        }
+                    }
+                    Text(
+                        text = listOf(childName, childGrade).filter { it.isNotBlank() }.joinToString(" · "),
+                        style = MadarTextScale.CaptionStrong,
+                        color = Color(0xFFE6BD69),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "يومك الدراسي",
+                        style = MadarTextScale.Title.copy(fontSize = 22.sp, lineHeight = 27.sp),
+                        color = Color.White,
+                    )
+                    Text(
+                        text = statusHeadline,
+                        style = MadarTextScale.BodyStrong,
+                        color = Color(0xFFE2ECF7),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color(0xFF244F7C),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                ) {
+                    Box(
+                        modifier = Modifier.size(66.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CalendarMonth,
+                            contentDescription = null,
+                            tint = Color(0xFFE6BD69),
+                            modifier = Modifier.size(37.dp),
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = Color.White.copy(alpha = 0.15f))
+
+            Surface(
+                onClick = onOpenNext,
+                modifier = Modifier.fillMaxWidth().testTag("home_next_session_card"),
+                shape = RoundedCornerShape(17.dp),
+                color = Color.White.copy(alpha = 0.08f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = "الحصة القادمة",
+                            style = MadarTextScale.Caption,
+                            color = Color(0xFFE6BD69),
+                        )
+                        Text(
+                            text = nextTitle,
+                            style = MadarTextScale.BodyStrong,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = nextSubtitle,
+                            style = MadarTextScale.Caption,
+                            color = Color(0xFFD2E0EF),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (nextTime.isNotBlank()) {
+                        Text(
+                            text = nextTime,
+                            style = MadarTextScale.CaptionStrong,
+                            color = Color(0xFFE6BD69),
+                            maxLines = 1,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.CalendarMonth,
+                            contentDescription = null,
+                            tint = Color(0xFFE6BD69),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = Color.White.copy(alpha = 0.09f),
+                ) {
+                    Text(
+                        text = "واجبات معلقة: $pendingHomeworkCount",
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        style = MadarTextScale.Caption,
+                        color = Color.White,
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = Color.White.copy(alpha = 0.09f),
+                ) {
+                    Text(
+                        text = "اختبارات قادمة: $upcomingExamCount",
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        style = MadarTextScale.Caption,
+                        color = Color.White,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Surface(
+                    onClick = onOpenSchedule,
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFFE6BD69),
+                    shadowElevation = 1.dp,
+                    modifier = Modifier.testTag("home_schedule_cta"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Text(
+                            text = "عرض الجدول",
+                            style = MadarTextScale.CaptionStrong,
+                            color = Color(0xFF17385D),
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.CalendarMonth,
+                            contentDescription = null,
+                            tint = Color(0xFF17385D),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ParentShortcutCard(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: Color,
+    onClick: () -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
+        modifier = modifier
+            .defaultMinSize(minHeight = 112.dp)
+            .madarPressScale(interactionSource)
+            .clip(RoundedCornerShape(19.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
+                onClick = onClick,
+            )
+            .testTag(tag),
+        shape = RoundedCornerShape(19.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 2.dp,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(13.dp),
+                color = accent.copy(alpha = 0.12f),
+            ) {
+                Box(
+                    modifier = Modifier.size(37.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(21.dp),
+                    )
+                }
+            }
+            Text(
+                text = title,
+                style = MadarTextScale.BodyStrong,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MadarTextScale.Caption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ParentPaymentSummaryCard(
+    dueAmount: Double,
+    latestPaymentTitle: String?,
+    latestPaymentStatus: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ext = MadarThemeTokens.colors
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().testTag("qa_payments"),
+        shape = RoundedCornerShape(20.dp),
+        color = Color(0xFFFFF8E9),
+        border = BorderStroke(1.dp, Color(0xFFE8D7AC)),
+        shadowElevation = 1.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 15.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(13.dp),
+                color = Color(0xFFEEDFB8),
+            ) {
+                Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.School,
+                        contentDescription = null,
+                        tint = Color(0xFF805711),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "التحصيلات والمصروفات",
+                    style = MadarTextScale.BodyStrong,
+                    color = Color(0xFF3D3019),
+                )
+                Text(
+                    text = listOfNotNull(latestPaymentTitle, latestPaymentStatus).joinToString(" · ")
+                        .ifBlank { "متابعة مستحقات المدرسين" },
+                    style = MadarTextScale.Caption,
+                    color = Color(0xFF77613A),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = if (dueAmount > 0.0) "${dueAmount.toInt()} ج.م" else "لا يوجد مستحق",
+                    style = MadarTextScale.BodyStrong,
+                    color = Color(0xFF805711),
+                    maxLines = 1,
+                )
+                Text(
+                    text = "عرض التفاصيل",
+                    style = MadarTextScale.CaptionStrong,
+                    color = ext.goldLink,
+                )
             }
         }
     }
