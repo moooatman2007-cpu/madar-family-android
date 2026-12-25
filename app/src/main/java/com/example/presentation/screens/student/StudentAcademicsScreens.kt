@@ -83,6 +83,7 @@ import com.example.domain.model.HomeworkStatus
 import com.example.domain.model.HomeworkTask
 import com.example.domain.model.MessageAttachment
 import com.example.domain.model.OnlineAssessment
+import com.example.domain.model.canSubmitAt
 import com.example.domain.model.ScheduleSession
 import com.example.domain.model.ScreenUiState
 import com.example.presentation.state.StudentDashboardUiState
@@ -895,11 +896,17 @@ private fun OnlineAssessmentsPanel(
                                     MadarBadge(
                                         text = when {
                                             exam.lastAttemptStatus == "APPROVED" -> "تم التصحيح"
-                                            exam.lastSubmittedAt != null -> "تم التسليم"
+                                            exam.lastAttemptStatus == "VOID" && exam.attemptsCount == 0 -> "أعيدت المحاولة للطالب"
                                             exam.attemptsCount >= exam.maxAttempts -> "اكتملت المحاولات"
+                                            exam.retakesAllowed && exam.attemptsCount > 0 -> "إعادة متاحة"
+                                            exam.lastSubmittedAt != null -> "تم التسليم"
                                             else -> "متاح"
                                         },
-                                        tone = if (exam.lastSubmittedAt != null) MadarBadgeTone.POSITIVE else MadarBadgeTone.WARNING,
+                                        tone = when {
+                                            exam.lastAttemptStatus == "APPROVED" || exam.lastSubmittedAt != null -> MadarBadgeTone.POSITIVE
+                                            exam.lastAttemptStatus == "VOID" -> MadarBadgeTone.WARNING
+                                            else -> MadarBadgeTone.WARNING
+                                        },
                                     )
                                 }
                                 exam.questions.forEach { question ->
@@ -908,26 +915,35 @@ private fun OnlineAssessmentsPanel(
                                 }
                                 if (exam.lastAttemptStatus == "APPROVED" && exam.lastScore != null) {
                                     Text("درجتك: ${exam.lastScore} من ${exam.maxScore}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                                } else if (exam.lastSubmittedAt != null) {
-                                    Text("إجابتك وصلت، والدرجة تنتظر اعتماد المدرس.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } else if (exam.lastAttemptStatus == "VOID") {
+                                    Text("ألغى المدرس المحاولة السابقة؛ ${if (exam.attemptsCount < exam.maxAttempts) "يمكنك إعادة التسليم وفق الموعد المتاح." else "لا توجد محاولات متبقية."}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } else if (exam.lastAttemptStatus == "RECORDED") {
+                                    Text("إجابتك وصلت، والدرجة تنتظر مراجعة واعتماد المدرس.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 val nowMillis = System.currentTimeMillis()
+                                val canSubmit = exam.canSubmitAt(nowMillis)
                                 val startsAtMillis = runCatching {
                                     java.time.Instant.parse(exam.startsAt).toEpochMilli()
                                 }.getOrDefault(Long.MAX_VALUE)
                                 val endsAtMillis = exam.endsAt?.let { value ->
                                     runCatching { java.time.Instant.parse(value).toEpochMilli() }.getOrNull()
                                 }
-                                val hasStarted = nowMillis >= startsAtMillis
-                                val hasNotEnded = endsAtMillis == null || nowMillis <= endsAtMillis
-                                val canSubmit = exam.targetStatus == "NOT_RECORDED" &&
-                                    exam.lastSubmittedAt == null &&
-                                    exam.attemptsCount < exam.maxAttempts &&
-                                    hasStarted && hasNotEnded
-                                if (exam.lastSubmittedAt == null && !hasStarted) {
+                                val retakeStartsAtMillis = exam.retakeStartsAt?.let { value ->
+                                    runCatching { java.time.Instant.parse(value).toEpochMilli() }.getOrNull()
+                                } ?: startsAtMillis
+                                val retakeEndsAtMillis = exam.retakeEndsAt?.let { value ->
+                                    runCatching { java.time.Instant.parse(value).toEpochMilli() }.getOrNull()
+                                } ?: endsAtMillis
+                                if (!canSubmit && exam.attemptsCount == 0 && nowMillis < startsAtMillis) {
                                     Text("لم يبدأ وقت الامتحان بعد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                } else if (exam.lastSubmittedAt == null && !hasNotEnded) {
+                                } else if (!canSubmit && exam.attemptsCount == 0 && endsAtMillis != null && nowMillis > endsAtMillis) {
                                     Text("انتهى وقت الامتحان.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                } else if (!canSubmit && exam.attemptsCount > 0 && exam.retakesAllowed &&
+                                    retakeStartsAtMillis != null && nowMillis < retakeStartsAtMillis) {
+                                    Text("موعد إعادة المحاولة لم يبدأ بعد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } else if (!canSubmit && exam.attemptsCount > 0 && exam.retakesAllowed &&
+                                    retakeEndsAtMillis != null && nowMillis > retakeEndsAtMillis) {
+                                    Text("انتهت نافذة إعادة المحاولة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                                 }
                                 if (canSubmit) {
                                     Button(
