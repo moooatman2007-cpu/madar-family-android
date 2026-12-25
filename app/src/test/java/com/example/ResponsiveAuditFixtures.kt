@@ -568,6 +568,7 @@ internal fun RenderAuditScreen(
             )
             ResponsiveScreenId.STUDENT_EXAMS -> StudentExamsScreen(
                 uiState = studentState,
+                onSubmitOnlineAssessment = { _, _ -> },
                 onRetry = {},
                 onBack = {},
             )
