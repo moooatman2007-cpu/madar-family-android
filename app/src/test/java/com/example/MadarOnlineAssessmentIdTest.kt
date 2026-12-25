@@ -43,6 +43,7 @@ class MadarOnlineAssessmentIdTest {
         assertNotEquals(base, madarOnlineAssessmentAttemptId("target-2", listOf(pageOne, pageTwo)))
         assertNotEquals(base, madarOnlineAssessmentAttemptId("target-1", listOf(pageTwo, pageOne)))
         assertNotEquals(base, madarOnlineAssessmentAttemptId("target-1", listOf(pageOne, attachment("2.jpg", "image/jpeg", "changed"))))
+        assertNotEquals(base, madarOnlineAssessmentAttemptId("target-1", listOf(pageOne, pageTwo), attemptSequence = 1))
     }
 
     @Test
@@ -129,6 +130,18 @@ class MadarOnlineAssessmentRetakePolicyTest {
             lastAttemptStatus = "VOID",
         )
         assertTrue(exam.canSubmitAt(inFirstWindow))
+    }
+
+    @Test
+    fun `a pending review cannot be bypassed by starting another retake`() {
+        val exam = assessment(
+            targetStatus = "PERFORMED",
+            attemptsCount = 1,
+            maxAttempts = 2,
+            lastAttemptStatus = "RECORDED",
+            retakesAllowed = true,
+        )
+        assertTrue(!exam.canSubmitAt(inRetakeWindow))
     }
 
     @Test
