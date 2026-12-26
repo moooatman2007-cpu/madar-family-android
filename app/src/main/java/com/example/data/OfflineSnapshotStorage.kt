@@ -285,6 +285,58 @@ internal data class OfflineMutationRecord(
     val attemptCount: Int,
 )
 
+internal class EncryptedAssessmentDocumentStore(
+    private val rootDirectory: java.io.File,
+    private val cipher: AtRestCipher,
+) {
+    fun save(attemptId: String, documentNumber: Int, bytes: ByteArray) {
+        require(runCatching { java.util.UUID.fromString(attemptId) }.isSuccess)
+        require(documentNumber in 1..20 && bytes.isNotEmpty() && bytes.size <= 25 * 1024 * 1024)
+        val directory = java.io.File(rootDirectory, attemptId)
+        if (!directory.exists() && !directory.mkdirs()) {
+            error("Unable to create encrypted submission storage.")
+        }
+        val target = java.io.File(directory, "$documentNumber.enc")
+        if (target.isFile) {
+            val existing = cipher.decrypt(target.readBytes())
+            require(existing.contentEquals(bytes)) {
+                "An attempt already has a different document at this position."
+            }
+            return
+        }
+        val temporary = java.io.File(
+            directory,
+            documentNumber.toString() + "." + java.util.UUID.randomUUID().toString() + ".tmp",
+        )
+        try {
+            temporary.writeBytes(cipher.encrypt(bytes))
+            if (!temporary.renameTo(target)) {
+                error("Unable to commit encrypted submission document.")
+            }
+        } finally {
+            temporary.delete()
+        }
+    }
+
+    fun read(attemptId: String, documentNumber: Int): ByteArray {
+        require(runCatching { java.util.UUID.fromString(attemptId) }.isSuccess)
+        require(documentNumber in 1..20)
+        val encryptedFile = java.io.File(
+            rootDirectory,
+            attemptId + "/" + documentNumber + ".enc",
+        )
+        require(encryptedFile.isFile && encryptedFile.length() in 1..(26L * 1024 * 1024)) {
+            "Encrypted queued assessment document is missing or invalid."
+        }
+        return cipher.decrypt(encryptedFile.readBytes())
+    }
+
+    fun delete(attemptId: String) {
+        if (runCatching { java.util.UUID.fromString(attemptId) }.isFailure) return
+        java.io.File(rootDirectory, attemptId).deleteRecursively()
+    }
+}
+
 internal class OfflineMutationStore(
     private val dao: OfflineSnapshotDao,
     private val cipher: AtRestCipher,
@@ -526,39 +578,27 @@ object MadarOfflineCache {
     }
 
     internal fun persistPendingAssessmentDocument(attemptId: String, documentNumber: Int, bytes: ByteArray) {
-        require(runCatching { java.util.UUID.fromString(attemptId) }.isSuccess)
-        require(documentNumber in 1..20 && bytes.isNotEmpty() && bytes.size <= 25 * 1024 * 1024)
         val context = requireNotNull(applicationContext) { "Madar offline cache is not initialized." }
-        val directory = java.io.File(context.noBackupFilesDir, "offline-assessment-submissions/$attemptId")
-        if (!directory.exists() && !directory.mkdirs()) error("Unable to create encrypted submission storage.")
-        val target = java.io.File(directory, "$documentNumber.enc")
-        val temporary = java.io.File(directory, documentNumber.toString() + "." + java.util.UUID.randomUUID().toString() + ".tmp")
-        try {
-            temporary.writeBytes(cipher.encrypt(bytes))
-            if (!temporary.renameTo(target)) error("Unable to commit encrypted submission document.")
-        } finally {
-            temporary.delete()
-        }
+        EncryptedAssessmentDocumentStore(
+            java.io.File(context.noBackupFilesDir, "offline-assessment-submissions"),
+            cipher,
+        ).save(attemptId, documentNumber, bytes)
     }
 
     internal fun readPendingAssessmentDocument(attemptId: String, documentNumber: Int): ByteArray {
-        require(runCatching { java.util.UUID.fromString(attemptId) }.isSuccess)
-        require(documentNumber in 1..20)
         val context = requireNotNull(applicationContext) { "Madar offline cache is not initialized." }
-        val encryptedFile = java.io.File(
-            context.noBackupFilesDir,
-            "offline-assessment-submissions/" + attemptId + "/" + documentNumber + ".enc",
-        )
-        require(encryptedFile.isFile && encryptedFile.length() in 1..(26L * 1024 * 1024)) {
-            "Encrypted queued assessment document is missing or invalid."
-        }
-        return cipher.decrypt(encryptedFile.readBytes())
+        return EncryptedAssessmentDocumentStore(
+            java.io.File(context.noBackupFilesDir, "offline-assessment-submissions"),
+            cipher,
+        ).read(attemptId, documentNumber)
     }
 
     internal fun deletePendingAssessmentDocuments(attemptId: String) {
-        if (runCatching { java.util.UUID.fromString(attemptId) }.isFailure) return
         val context = applicationContext ?: return
-        java.io.File(context.noBackupFilesDir, "offline-assessment-submissions/" + attemptId).deleteRecursively()
+        EncryptedAssessmentDocumentStore(
+            java.io.File(context.noBackupFilesDir, "offline-assessment-submissions"),
+            cipher,
+        ).delete(attemptId)
     }
 
     internal suspend fun enqueueMutation(payload: OfflineMutationPayload) {
