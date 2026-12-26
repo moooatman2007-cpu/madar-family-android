@@ -127,6 +127,55 @@ internal object MadarDtoMappers {
         detailsNote = dto.percentage?.let { "النسبة: $it%" },
     )
 
+    fun mapOnlineRecitation(dto: OnlineRecitationDto): OnlineRecitation {
+        val statusRaw = dto.lastAttemptStatus ?: dto.attemptStatus ?: dto.targetStatus
+        val isApproved = statusRaw.equals("APPROVED", ignoreCase = true)
+        return OnlineRecitation(
+            targetId = dto.targetId,
+            recitationId = dto.recitationId,
+            teacherId = dto.teacherId,
+            teacherName = dto.teacherName.orEmpty(),
+            subjectName = dto.subjectName?.takeIf { it.isNotBlank() } ?: dto.subject.orEmpty().ifBlank { "مادة دراسية" },
+            title = dto.title,
+            contentReference = dto.contentReference?.takeIf { it.isNotBlank() } ?: dto.content.orEmpty(),
+            maxScore = dto.maxScore,
+            startsAt = dto.startsAt,
+            endsAt = dto.endsAt,
+            targetStatus = dto.targetStatus ?: "NOT_RECORDED",
+            attemptsCount = dto.attemptsCount,
+            maxAttempts = dto.maxAttempts.coerceAtLeast(1),
+            attemptId = dto.attemptId ?: dto.lastAttemptId,
+            storagePrefix = dto.storagePrefix,
+            lastAttemptStatus = dto.lastAttemptStatus ?: dto.attemptStatus,
+            lastSubmittedAt = dto.lastSubmittedAt,
+            // Never expose score or teacher notes unless the server reports APPROVED.
+            approvedScore = if (isApproved) (dto.score ?: dto.lastScore) else null,
+            teacherNote = if (isApproved) dto.teacherNote else null,
+            studentNote = dto.studentNote,
+            durationSeconds = dto.durationSeconds,
+        )
+    }
+
+    fun mapOnlineRecitationResult(dto: OnlineRecitationResultDto): OnlineRecitationResult? {
+        if (!dto.status.equals("APPROVED", ignoreCase = true)) return null
+        return OnlineRecitationResult(
+            attemptId = dto.attemptId,
+            targetId = dto.targetId,
+            recitationId = dto.recitationId,
+            studentId = dto.familyStudentId.orEmpty(),
+            teacherId = dto.teacherId.orEmpty(),
+            teacherName = dto.teacherName.orEmpty(),
+            subjectName = dto.subjectName?.takeIf { it.isNotBlank() } ?: dto.subject.orEmpty().ifBlank { "مادة دراسية" },
+            title = dto.title,
+            contentReference = dto.contentReference.orEmpty(),
+            score = dto.score,
+            maxScore = dto.maxScore,
+            teacherNote = dto.teacherNote,
+            status = dto.status,
+            approvedAt = dto.approvedAt,
+        )
+    }
+
     fun mapProgressSeries(items: List<AcademicProgressDto>): List<SubjectProgressSeries> =
         items.groupBy { it.teacherId }.map { (teacherId, rows) ->
             val first = rows.first()

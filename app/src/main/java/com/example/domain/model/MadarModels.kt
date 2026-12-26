@@ -380,7 +380,173 @@ data class OnlineAssessment(
     val lastSubmittedAt: String? = null,
     val lastScore: Double? = null,
     val questions: List<OnlineAssessmentQuestion> = emptyList(),
+    val teacherName: String = "",
+    val instructions: String = "",
 )
+
+data class OnlineAssessmentStartResult(
+    val attemptId: String,
+    val attemptStatus: String = "IN_PROGRESS",
+    val startedAt: String? = null,
+    val expiresAt: String? = null,
+)
+
+enum class OnlineRecitationStatus(val labelAr: String) {
+    NOT_RECORDED("متاح للتسميع"),
+    IN_PROGRESS("قيد التسجيل"),
+    RECORDED("بانتظار المراجعة"),
+    APPROVED("معتمد"),
+    VOID("ملغى / أعيد"),
+    ;
+
+    companion object {
+        fun fromRaw(raw: String?): OnlineRecitationStatus = when (raw?.trim()?.uppercase()) {
+            "IN_PROGRESS" -> IN_PROGRESS
+            "RECORDED", "SUBMITTED", "PENDING_REVIEW" -> RECORDED
+            "APPROVED" -> APPROVED
+            "VOID", "CANCELLED" -> VOID
+            else -> NOT_RECORDED
+        }
+    }
+}
+
+data class OnlineRecitation(
+    val targetId: String,
+    val recitationId: String,
+    val teacherId: String,
+    val teacherName: String = "",
+    val subjectName: String,
+    val title: String,
+    val contentReference: String = "",
+    val maxScore: Double,
+    val startsAt: String? = null,
+    val endsAt: String? = null,
+    val targetStatus: String = "NOT_RECORDED",
+    val attemptsCount: Int = 0,
+    val maxAttempts: Int = 1,
+    val attemptId: String? = null,
+    val storagePrefix: String? = null,
+    val lastAttemptStatus: String? = null,
+    val lastSubmittedAt: String? = null,
+    val approvedScore: Double? = null,
+    val teacherNote: String? = null,
+    val studentNote: String? = null,
+    val durationSeconds: Int? = null,
+) {
+    val effectiveStatus: OnlineRecitationStatus
+        get() = OnlineRecitationStatus.fromRaw(lastAttemptStatus ?: targetStatus)
+
+    /** Scores are strictly hidden from students until the teacher approves the attempt. */
+    val visibleScore: Double?
+        get() = if (effectiveStatus == OnlineRecitationStatus.APPROVED) approvedScore else null
+
+    /** Teacher feedback notes are strictly hidden from students until the attempt is approved. */
+    val visibleTeacherNote: String?
+        get() = if (effectiveStatus == OnlineRecitationStatus.APPROVED) {
+            teacherNote?.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
+
+    fun canStartAt(nowMillis: Long): Boolean {
+        if (effectiveStatus == OnlineRecitationStatus.RECORDED) return false
+        if (effectiveStatus == OnlineRecitationStatus.APPROVED && attemptsCount >= maxAttempts) return false
+        if (attemptsCount >= maxAttempts && effectiveStatus != OnlineRecitationStatus.IN_PROGRESS && effectiveStatus != OnlineRecitationStatus.VOID) {
+            return false
+        }
+        val startMillis = startsAt?.takeIf { it.isNotBlank() }?.let {
+            runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
+        }
+        val endMillis = endsAt?.takeIf { it.isNotBlank() }?.let {
+            runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
+        }
+        if (startMillis != null && nowMillis < startMillis) return false
+        if (endMillis != null && nowMillis > endMillis) return false
+        return true
+    }
+
+    fun isExpiredAt(nowMillis: Long): Boolean {
+        val endMillis = endsAt?.takeIf { it.isNotBlank() }?.let {
+            runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
+        } ?: return false
+        return nowMillis > endMillis
+    }
+
+    fun isUpcomingAt(nowMillis: Long): Boolean {
+        val startMillis = startsAt?.takeIf { it.isNotBlank() }?.let {
+            runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
+        } ?: return false
+        return nowMillis < startMillis
+    }
+}
+
+data class OnlineRecitationStartResult(
+    val attemptId: String,
+    val storagePrefix: String,
+    val attemptStatus: String = "IN_PROGRESS",
+)
+
+data class OnlineRecitationResult(
+    val attemptId: String,
+    val targetId: String,
+    val recitationId: String,
+    val studentId: String = "",
+    val teacherId: String = "",
+    val teacherName: String = "",
+    val subjectName: String,
+    val title: String,
+    val contentReference: String = "",
+    val score: Double,
+    val maxScore: Double,
+    val teacherNote: String? = null,
+    val status: String = "APPROVED",
+    val approvedAt: String? = null,
+) {
+    val isApproved: Boolean
+        get() = status.equals("APPROVED", ignoreCase = true)
+}
+
+object OnlineRecitationValidation {
+    const val STORAGE_BUCKET = "madar-recitation-submissions"
+    const val RECORDING_MIME_TYPE = "audio/mp4"
+    const val RECORDING_FILE_NAME = "recording.m4a"
+    const val MAX_DURATION_SECONDS = 15 * 60 // 15 minutes
+    const val MAX_DURATION_MILLIS = MAX_DURATION_SECONDS * 1000L
+    const val MAX_FILE_BYTES = 25 * 1024 * 1024 // 25 MiB = 26,214,400 bytes
+
+    val ALLOWED_MIME_TYPES = setOf(
+        "audio/mp4",
+        "audio/m4a",
+        "audio/x-m4a",
+        "audio/aac",
+        "audio/aacp",
+        "audio/mpeg",
+        "audio/mp3",
+        "audio/ogg",
+        "audio/webm",
+        "audio/3gpp",
+        "audio/amr",
+    )
+
+    fun normalizeMimeType(mimeType: String?): String =
+        mimeType?.trim()?.lowercase()?.substringBefore(';').orEmpty()
+
+    fun isMimeTypeAllowed(mimeType: String?): Boolean =
+        normalizeMimeType(mimeType) in ALLOWED_MIME_TYPES
+
+    fun validateAudio(
+        mimeType: String?,
+        byteSize: Long,
+        durationSeconds: Int,
+    ): String? = when {
+        byteSize <= 0L -> "الملف الصوتي فارغ أو غير صالح."
+        byteSize > MAX_FILE_BYTES -> "حجم الملف يتجاوز الحد الأقصى المسموح (25 ميجابايت)."
+        !isMimeTypeAllowed(mimeType) -> "صيغة الملف الصوتي غير مدعومة. اختر ملف M4A أو MP4 أو AAC أو MP3 أو OGG أو WEBM."
+        durationSeconds < 0 -> "مدة التسجيل غير صالحة."
+        durationSeconds > MAX_DURATION_SECONDS -> "مدة التسجيل تتجاوز الحد الأقصى المسموح (15 دقيقة)."
+        else -> null
+    }
+}
 
 data class SubjectProgressSeries(
     val teacherId: String,

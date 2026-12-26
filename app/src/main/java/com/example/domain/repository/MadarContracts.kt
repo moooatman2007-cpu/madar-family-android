@@ -47,6 +47,8 @@ interface ParentDataRepository {
     suspend fun getAttendanceRecords(studentId: String): ScreenUiState<List<AttendanceRecord>>
     suspend fun getHomeworkTasks(studentId: String?): ScreenUiState<List<HomeworkTask>>
     suspend fun getExamResults(studentId: String): ScreenUiState<List<ExamResult>>
+    suspend fun getParentOnlineRecitationResults(studentId: String): ScreenUiState<List<OnlineRecitationResult>> =
+        ScreenUiState.Empty("لا توجد نتائج تسميع معتمدة", "ستظهر نتائج التسميع المعتمدة من المدرس هنا.")
     suspend fun getSubjectProgressSeries(studentId: String): ScreenUiState<List<SubjectProgressSeries>>
     suspend fun getTeacherEvaluations(studentId: String): ScreenUiState<List<TeacherEvaluation>>
     suspend fun getAcademicReports(studentId: String): ScreenUiState<List<AcademicReport>>
@@ -83,8 +85,27 @@ interface StudentDataRepository {
         ScreenUiState.Empty("لا توجد تسليمات بعد", "ستظهر حالة التسليم والتصحيح هنا بعد رفع الواجبات.")
     suspend fun getStudentOnlineAssessments(): ScreenUiState<List<OnlineAssessment>> =
         ScreenUiState.Empty("لا توجد امتحانات إلكترونية", "ستظهر هنا الاختبارات المنشورة من مدرسيك.")
+    suspend fun startStudentOnlineAssessment(targetId: String, idempotencyKey: String): Result<OnlineAssessmentStartResult> =
+        Result.failure(IllegalStateException("بدء الامتحان الإلكتروني غير متاح في هذا الوضع."))
     suspend fun submitStudentOnlineAssessment(targetId: String, attachments: List<MessageAttachment>, attemptId: String): Result<String> =
         Result.failure(IllegalStateException("تسليم الامتحانات الإلكترونية غير متاح في هذا الوضع."))
+    suspend fun getStudentOnlineRecitations(): ScreenUiState<List<OnlineRecitation>> =
+        ScreenUiState.Empty("لا توجد مهام تسميع", "ستظهر هنا مهام التسميع الأونلاين المسندة من مدرسيك.")
+    suspend fun startStudentOnlineRecitation(targetId: String, idempotencyKey: String): Result<OnlineRecitationStartResult> =
+        Result.failure(IllegalStateException("بدء التسميع الأونلاين غير متاح في هذا الوضع."))
+    suspend fun submitStudentOnlineRecitation(
+        attemptId: String,
+        storagePrefix: String,
+        fileBytes: ByteArray,
+        fileName: String,
+        mimeType: String,
+        durationSeconds: Int,
+        studentNote: String?,
+        onProgress: (Float) -> Unit = {},
+    ): Result<String> =
+        Result.failure(IllegalStateException("رفع التسميع غير متاح في هذا الوضع."))
+    suspend fun getStudentOnlineRecitationResults(): ScreenUiState<List<OnlineRecitationResult>> =
+        ScreenUiState.Empty("لا توجد نتائج تسميع معتمدة", "ستظهر الدرجات المعتمدة فقط بعد مراجعة المدرس.")
     suspend fun getExamResults(): ScreenUiState<List<ExamResult>>
     suspend fun getSubjectProgressSeries(): ScreenUiState<List<SubjectProgressSeries>>
     suspend fun getTeacherEvaluations(): ScreenUiState<List<TeacherEvaluation>>

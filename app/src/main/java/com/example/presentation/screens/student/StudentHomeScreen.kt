@@ -88,6 +88,8 @@ fun StudentHomeScreen(
     modifier: Modifier = Modifier,
     onOpenMessaging: () -> Unit = {},
     onOpenPersonalSchedule: () -> Unit = {},
+    onOpenOnlineExams: () -> Unit = {},
+    onOpenOnlineRecitations: () -> Unit = {},
 ) {
     val ext = MadarThemeTokens.colors
     val profile = (uiState.profile as? ScreenUiState.Success)?.data
@@ -226,6 +228,15 @@ fun StudentHomeScreen(
                 upcomingExamCount = upcomingExamCount,
             )
             val personalItems = (uiState.personalItems as? ScreenUiState.Success)?.data.orEmpty()
+
+            item(key = "student_online_feature_cards") {
+                StudentOnlineFeatureCards(
+                    availableExamsCount = uiState.availableOnlineExamsCount,
+                    pendingRecitationsCount = uiState.pendingOnlineRecitationsCount,
+                    onOpenOnlineExams = onOpenOnlineExams,
+                    onOpenOnlineRecitations = onOpenOnlineRecitations,
+                )
+            }
 
             item(key = "student_personal_schedule") {
                 StudentPersonalScheduleFeatureCard(

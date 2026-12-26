@@ -523,7 +523,9 @@ class SupabaseStudentRepository(
                         lastAttemptId = dto.lastAttemptId,
                         lastAttemptStatus = dto.lastAttemptStatus,
                         lastSubmittedAt = dto.lastSubmittedAt,
-                        lastScore = dto.lastScore,
+                        lastScore = if (dto.lastAttemptStatus.equals("APPROVED", ignoreCase = true)) dto.lastScore else null,
+                        teacherName = dto.teacherName.orEmpty(),
+                        instructions = dto.instructions.orEmpty(),
                         questions = dto.questions.map { question ->
                             OnlineAssessmentQuestion(
                                 id = question.id,
@@ -540,6 +542,194 @@ class SupabaseStudentRepository(
                 "الامتحانات الإلكترونية",
             )
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الامتحانات الإلكترونية") }
+    }
+
+    override suspend fun startStudentOnlineAssessment(
+        targetId: String,
+        idempotencyKey: String,
+    ): Result<OnlineAssessmentStartResult> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
+        }
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            return Result.failure(IllegalStateException("بدء الامتحان يتطلب اتصالًا بالإنترنت لتأكيد المحاولة من الخادم."))
+        }
+        if (targetId.isBlank() || idempotencyKey.isBlank()) {
+            return Result.failure(IllegalArgumentException("بيانات بدء الامتحان غير صالحة."))
+        }
+        return runCatching {
+            val response = client.postgrest.rpc(
+                function = "start_student_online_assessment",
+                parameters = buildJsonObject {
+                    put("p_target_id", targetId)
+                    put("p_idempotency_key", idempotencyKey)
+                },
+            )
+            // Support either a JSON object, a single-row JSON array, or a plain UUID string.
+            val dto = runCatching { response.decodeAs<StartOnlineAssessmentDto>() }.getOrNull()
+                ?: runCatching { response.decodeList<StartOnlineAssessmentDto>().firstOrNull() }.getOrNull()
+            if (dto != null && dto.attemptId.isNotBlank()) {
+                OnlineAssessmentStartResult(
+                    attemptId = dto.attemptId,
+                    attemptStatus = dto.attemptStatus ?: "IN_PROGRESS",
+                    startedAt = dto.startedAt,
+                    expiresAt = dto.expiresAt,
+                )
+            } else {
+                val rawAttemptId = response.decodeAs<String>().trim().trim('"')
+                check(rawAttemptId.isNotBlank()) { "لم يُرجع الخادم رقم محاولة صالحًا." }
+                OnlineAssessmentStartResult(attemptId = rawAttemptId)
+            }
+        }
+    }
+
+    override suspend fun getStudentOnlineRecitations(): ScreenUiState<List<OnlineRecitation>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            val snapshot = cachedRemoteSnapshot(
+                role = "STUDENT",
+                cacheKey = "student_online_recitations:$boundStudentId",
+                maxAgeMillis = 0L,
+            ) {
+                client.postgrest.rpc("get_student_online_recitations")
+                    .decodeList<OnlineRecitationDto>()
+            }
+            if (snapshot.value.isEmpty()) {
+                return ScreenUiState.Empty(
+                    "لا توجد مهام تسميع",
+                    "ستظهر هنا مهام التسميع الأونلاين المسندة لك من مدرسيك.",
+                )
+            }
+            snapshot.toOfflineAwareSuccess(
+                snapshot.value.map(MadarDtoMappers::mapOnlineRecitation),
+                "التسميع الأونلاين",
+            )
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل مهام التسميع الأونلاين") }
+    }
+
+    override suspend fun startStudentOnlineRecitation(
+        targetId: String,
+        idempotencyKey: String,
+    ): Result<OnlineRecitationStartResult> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
+        }
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            return Result.failure(IllegalStateException("بدء محاولة تسميع جديدة يتطلب اتصالًا بالإنترنت لتأكيد الخادم."))
+        }
+        if (targetId.isBlank() || idempotencyKey.isBlank()) {
+            return Result.failure(IllegalArgumentException("معرّف مهمة التسميع أو مفتاح التكرار غير صالح."))
+        }
+        return runCatching {
+            val response = client.postgrest.rpc(
+                function = "start_student_online_recitation",
+                parameters = buildJsonObject {
+                    put("p_target_id", targetId)
+                    put("p_idempotency_key", idempotencyKey)
+                },
+            )
+            val dto = runCatching { response.decodeAs<StartOnlineRecitationDto>() }.getOrNull()
+                ?: response.decodeList<StartOnlineRecitationDto>().firstOrNull()
+                ?: error("لم يُرجع الخادم بيانات محاولة التسميع.")
+            check(dto.attemptId.isNotBlank() && dto.storagePrefix.isNotBlank()) {
+                "بيانات مساحة رفع التسجيل غير مكتملة من الخادم."
+            }
+            OnlineRecitationStartResult(
+                attemptId = dto.attemptId,
+                storagePrefix = dto.storagePrefix.trim().trimEnd('/'),
+                attemptStatus = dto.attemptStatus ?: "IN_PROGRESS",
+            )
+        }
+    }
+
+    override suspend fun submitStudentOnlineRecitation(
+        attemptId: String,
+        storagePrefix: String,
+        fileBytes: ByteArray,
+        fileName: String,
+        mimeType: String,
+        durationSeconds: Int,
+        studentNote: String?,
+        onProgress: (Float) -> Unit,
+    ): Result<String> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
+        }
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            return Result.failure(IllegalStateException("لا يوجد اتصال بالإنترنت. حُفظ التسجيل محليًا بأمان ويمكنك إرساله عند عودة الشبكة."))
+        }
+        val normalizedMime = OnlineRecitationValidation.normalizeMimeType(mimeType)
+        val validationError = OnlineRecitationValidation.validateAudio(
+            mimeType = normalizedMime,
+            byteSize = fileBytes.size.toLong(),
+            durationSeconds = durationSeconds,
+        )
+        if (validationError != null) {
+            return Result.failure(IllegalArgumentException(validationError))
+        }
+        if (attemptId.isBlank() || storagePrefix.isBlank()) {
+            return Result.failure(IllegalArgumentException("بيانات محاولة التسميع غير مكتملة. أعد بدء المحاولة."))
+        }
+        return runCatching {
+            val cleanPrefix = storagePrefix.trim().trimEnd('/')
+            val storagePath = "$cleanPrefix/${OnlineRecitationValidation.RECORDING_FILE_NAME}"
+            val sha256 = madarSha256Hex(fileBytes)
+            onProgress(0.15f)
+            val bucket = client.storage.from(OnlineRecitationValidation.STORAGE_BUCKET)
+            // Authenticated private upload only; never generate or use a public URL.
+            try {
+                bucket.upload(storagePath, fileBytes) {
+                    upsert = true
+                    contentType = io.ktor.http.ContentType.parse(normalizedMime)
+                }
+            } catch (uploadError: Throwable) {
+                throw uploadError
+            }
+            onProgress(0.72f)
+            // Do NOT send student_id from the client — DB binds the authenticated student account.
+            val rpcResponse = client.postgrest.rpc(
+                function = "submit_student_online_recitation",
+                parameters = buildJsonObject {
+                    put("p_attempt_id", attemptId)
+                    put("p_storage_path", storagePath)
+                    put("p_original_file_name", fileName.take(255).ifBlank { OnlineRecitationValidation.RECORDING_FILE_NAME })
+                    put("p_mime_type", normalizedMime)
+                    put("p_byte_size", fileBytes.size)
+                    put("p_sha256", sha256)
+                    put("p_duration_seconds", durationSeconds)
+                    put("p_student_note", studentNote?.trim()?.takeIf { it.isNotEmpty() }?.let(::JsonPrimitive) ?: JsonNull)
+                },
+            )
+            onProgress(1f)
+            val confirmedId = runCatching { rpcResponse.decodeAs<String>().trim().trim('"') }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?: attemptId
+            confirmedId
+        }
+    }
+
+    override suspend fun getStudentOnlineRecitationResults(): ScreenUiState<List<OnlineRecitationResult>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            val snapshot = cachedRemoteSnapshot(
+                role = "STUDENT",
+                cacheKey = "student_online_recitation_results:$boundStudentId",
+                maxAgeMillis = 0L,
+            ) {
+                client.postgrest.rpc("get_student_online_recitation_results")
+                    .decodeList<OnlineRecitationResultDto>()
+            }
+            // Defensively enforce APPROVED-only visibility even before rendering.
+            val approvedOnly = snapshot.value.mapNotNull(MadarDtoMappers::mapOnlineRecitationResult)
+            if (approvedOnly.isEmpty()) {
+                return ScreenUiState.Empty(
+                    "لا توجد نتائج تسميع معتمدة بعد",
+                    "لن تظهر الدرجة أو ملاحظات المدرس إلا بعد مراجعة واعتماد التسجيل.",
+                )
+            }
+            snapshot.toOfflineAwareSuccess(approvedOnly, "نتائج التسميع المعتمدة")
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل نتائج التسميع المعتمدة") }
     }
 
     override suspend fun submitStudentOnlineAssessment(

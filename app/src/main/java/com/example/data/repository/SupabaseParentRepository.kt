@@ -289,6 +289,34 @@ class SupabaseParentRepository : ParentDataRepository {
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الاختبارات") }
     }
 
+    override suspend fun getParentOnlineRecitationResults(studentId: String): ScreenUiState<List<OnlineRecitationResult>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        if (studentId.isBlank()) return ScreenUiState.Empty("لا توجد نتائج تسميع معتمدة", "اختر طالبًا لعرض نتائجه.")
+        return runCatching {
+            val snapshot = cachedRemoteSnapshot(
+                role = "PARENT",
+                cacheKey = "parent_online_recitation_results:$studentId",
+                maxAgeMillis = 0L,
+            ) {
+                client.postgrest.rpc(
+                    function = "get_parent_online_recitation_results",
+                    parameters = buildJsonObject {
+                        put("p_family_student_id", studentId)
+                    },
+                ).decodeList<OnlineRecitationResultDto>()
+            }
+            // Never surface drafts or unapproved attempts to parents.
+            val approvedOnly = snapshot.value.mapNotNull(MadarDtoMappers::mapOnlineRecitationResult)
+            if (approvedOnly.isEmpty()) {
+                return ScreenUiState.Empty(
+                    "لا توجد نتائج تسميع معتمدة",
+                    "ستظهر درجات التسميع الأونلاين فقط بعد اعتمادها من المدرس.",
+                )
+            }
+            snapshot.toOfflineAwareSuccess(approvedOnly, "نتائج التسميع المعتمدة")
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل نتائج التسميع المعتمدة") }
+    }
+
     override suspend fun getSubjectProgressSeries(studentId: String): ScreenUiState<List<SubjectProgressSeries>> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         if (studentId.isBlank()) return ScreenUiState.Empty("لا توجد بيانات تطور", "اختر طالباً لعرض منحنى التقدم.")

@@ -12,6 +12,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.core.util.OnlineExamFocusController
 import com.example.data.SupabaseClientProvider
 import com.example.data.repository.SupabaseAuthRepository
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -69,12 +70,15 @@ class MadarFirebaseMessagingService : FirebaseMessagingService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        val channelId = OnlineExamFocusController.resolveChannelId(this)
+        val priority = OnlineExamFocusController.resolveNotificationPriority(this)
+        val notification = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(priority)
+            .setSilent(channelId == OnlineExamFocusController.SILENT_CHANNEL_ID)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
@@ -102,22 +106,13 @@ class MadarFirebaseMessagingService : FirebaseMessagingService() {
     }
 
     private fun ensureNotificationChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_ID,
-                "تحديثات مدار للأسرة",
-                NotificationManager.IMPORTANCE_HIGH,
-            ).apply {
-                description = "إشعارات الرسائل والإعلانات والحضور"
-            },
-        )
+        OnlineExamFocusController.ensureChannels(this)
     }
 
     private fun stableRequestCode(value: String): Int = value.hashCode() and Int.MAX_VALUE
 
     companion object {
-        const val CHANNEL_ID = "madar_family_updates"
+        const val CHANNEL_ID = OnlineExamFocusController.DEFAULT_CHANNEL_ID
+        const val SILENT_EXAM_CHANNEL_ID = OnlineExamFocusController.SILENT_CHANNEL_ID
     }
 }

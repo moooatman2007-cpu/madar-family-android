@@ -117,7 +117,12 @@ import com.example.presentation.screens.student.StudentWeeklyGoalsScreen
 import com.example.presentation.screens.student.StudentFlashcardPracticeScreen
 import com.example.presentation.screens.student.StudentHomeworkScreen
 import com.example.presentation.screens.student.StudentJoinTeacherScreen
+import com.example.core.util.OnlineExamFocusController
 import com.example.presentation.screens.student.StudentMessageThreadScreen
+import com.example.presentation.screens.student.StudentOnlineExamSessionScreen
+import com.example.presentation.screens.student.StudentOnlineExamsScreen
+import com.example.presentation.screens.student.StudentOnlineRecitationsScreen
+import com.example.presentation.screens.student.StudentRecitationStudioScreen
 import com.example.presentation.screens.student.StudentMessagingListScreen
 import com.example.presentation.screens.student.StudentChatGroupsScreen
 import com.example.presentation.screens.student.StudentChatGroupThreadScreen
@@ -168,6 +173,10 @@ private val studentRoutesSet = setOf(
     MadarRoutes.STUDENT_ATTENDANCE,
     MadarRoutes.STUDENT_HOMEWORK,
     MadarRoutes.STUDENT_EXAMS,
+    MadarRoutes.STUDENT_ONLINE_EXAMS,
+    MadarRoutes.STUDENT_ONLINE_EXAM_SESSION,
+    MadarRoutes.STUDENT_ONLINE_RECITATIONS,
+    MadarRoutes.STUDENT_RECITATION_STUDIO,
     MadarRoutes.STUDENT_REPORTS,
     MadarRoutes.STUDENT_ANNOUNCEMENTS,
     MadarRoutes.STUDENT_NOTIFICATION_SETTINGS,
@@ -204,6 +213,10 @@ fun MadarAppRoot(
     val context = LocalContext.current
     val isNetworkOnline by MadarNetworkMonitor.isOnline.collectAsStateWithLifecycle()
     val wasOffline = remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        OnlineExamFocusController.restore(context)
+    }
 
     LaunchedEffect(
         sessionState.isAuthenticatedOrPreview,
@@ -278,7 +291,8 @@ fun MadarAppRoot(
     
         }
         if (!sessionState.isAuthenticatedOrPreview) {
-            // A signed-out session must not retain either role's previously loaded data.
+            // A signed-out session must not retain either role's previously loaded data or exam focus state.
+            OnlineExamFocusController.deactivate(context)
             dataViewModel.clearSessionData()
             studentDataViewModel.clearSessionData()
             return@LaunchedEffect
@@ -441,6 +455,8 @@ fun MadarAppRoot(
                 MadarRoutes.STUDENT_CHAT_GROUP_THREAD -> StudentBottomTab.MESSAGES
                 MadarRoutes.STUDENT_HOMEWORK,
                 MadarRoutes.STUDENT_EXAMS,
+                MadarRoutes.STUDENT_ONLINE_EXAMS,
+                MadarRoutes.STUDENT_ONLINE_RECITATIONS,
                 MadarRoutes.STUDENT_ATTENDANCE,
                 MadarRoutes.STUDENT_REPORTS,
                 MadarRoutes.STUDENT_STUDY,
@@ -501,7 +517,8 @@ fun MadarAppRoot(
                         .padding(innerPadding)
                         .consumeWindowInsets(innerPadding),
                 ) {
-                    if (sessionState.isAuthenticatedOrPreview && isNetworkOnline == false) {
+                    val isFocusedExamRoute = currentRoute == MadarRoutes.STUDENT_ONLINE_EXAM_SESSION
+                    if (sessionState.isAuthenticatedOrPreview && isNetworkOnline == false && !isFocusedExamRoute) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             color = MaterialTheme.colorScheme.secondaryContainer,
@@ -1330,6 +1347,8 @@ fun MadarAppRoot(
                                 onOpenAnnouncements = { navController.navigate(MadarRoutes.STUDENT_ANNOUNCEMENTS) },
                                 onOpenMessaging = { navController.navigate(MadarRoutes.STUDENT_MESSAGING) },
                                 onOpenPersonalSchedule = { navController.navigate(MadarRoutes.STUDENT_PLANNER) },
+                                onOpenOnlineExams = { navController.navigate(MadarRoutes.STUDENT_ONLINE_EXAMS) },
+                                onOpenOnlineRecitations = { navController.navigate(MadarRoutes.STUDENT_ONLINE_RECITATIONS) },
                                 onRetry = { studentDataViewModel.refresh() },
                             )
                         }
@@ -1530,6 +1549,101 @@ fun MadarAppRoot(
                                     studentDataViewModel.attemptSubmitOnlineAssessment(assessment, attachment)
                                 },
                                 onRetry = { studentDataViewModel.refresh() },
+                                onBack = { navController.popBackStack() },
+                                onOpenOnlineExams = { navController.navigate(MadarRoutes.STUDENT_ONLINE_EXAMS) },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.STUDENT_ONLINE_EXAMS,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/online-exams" }),
+                        ) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentOnlineExamsScreen(
+                                uiState = studentUiState,
+                                onStartExam = { assessment, idemKey, onStarted ->
+                                    studentDataViewModel.startOnlineAssessment(assessment, idemKey, onStarted)
+                                },
+                                onOpenExamSession = { targetId ->
+                                    navController.navigate(MadarRoutes.studentOnlineExamSession(targetId))
+                                },
+                                onRefresh = { studentDataViewModel.refreshOnlineAssessments() },
+                                onDismissNotice = { studentDataViewModel.clearOnlineAssessmentNotice() },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.STUDENT_ONLINE_EXAM_SESSION,
+                            arguments = listOf(navArgument("targetId") { type = NavType.StringType }),
+                        ) { entry ->
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            val targetId = android.net.Uri.decode(entry.arguments?.getString("targetId").orEmpty())
+                            StudentOnlineExamSessionScreen(
+                                targetId = targetId,
+                                uiState = studentUiState,
+                                onSubmitAnswer = { assessment, attachments ->
+                                    studentDataViewModel.attemptSubmitOnlineAssessment(assessment, attachments)
+                                },
+                                onDismissNotice = { studentDataViewModel.clearOnlineAssessmentNotice() },
+                                onExitSession = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.STUDENT_ONLINE_RECITATIONS,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/online-recitations" }),
+                        ) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentOnlineRecitationsScreen(
+                                uiState = studentUiState,
+                                onOpenStudio = { targetId ->
+                                    navController.navigate(MadarRoutes.studentRecitationStudio(targetId))
+                                },
+                                onRefresh = { studentDataViewModel.refreshOnlineRecitations() },
+                                onDismissNotice = { studentDataViewModel.dismissRecitationNotice() },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.STUDENT_RECITATION_STUDIO,
+                            arguments = listOf(navArgument("targetId") { type = NavType.StringType }),
+                        ) { entry ->
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            val targetId = android.net.Uri.decode(entry.arguments?.getString("targetId").orEmpty())
+                            StudentRecitationStudioScreen(
+                                targetId = targetId,
+                                uiState = studentUiState,
+                                onStartRecitationAttempt = { recitation, idemKey, onStarted ->
+                                    studentDataViewModel.startOnlineRecitation(recitation, idemKey, onStarted)
+                                },
+                                onSubmitRecitation = { attemptId, prefix, file, fileName, mime, dur, note, onConfirmed ->
+                                    studentDataViewModel.submitOnlineRecitation(
+                                        attemptId = attemptId,
+                                        storagePrefix = prefix,
+                                        audioFile = file,
+                                        fileName = fileName,
+                                        mimeType = mime,
+                                        durationSeconds = dur,
+                                        studentNote = note,
+                                        onConfirmed = onConfirmed,
+                                    )
+                                },
+                                onDismissNotice = { studentDataViewModel.dismissRecitationNotice() },
+                                onClearSessionState = { studentDataViewModel.clearRecitationSessionState() },
                                 onBack = { navController.popBackStack() },
                             )
                         }

@@ -50,6 +50,7 @@ import com.example.domain.model.AcademicReport
 import com.example.domain.model.ExamResult
 import com.example.domain.model.ExamStatus
 import com.example.domain.model.HomeworkStatus
+import com.example.domain.model.OnlineRecitationResult
 import com.example.domain.model.ReportCategory
 import com.example.domain.model.ScreenUiState
 import com.example.presentation.state.ParentDashboardUiState
@@ -93,6 +94,8 @@ fun ExamsAndResultsScreen(
             val seriesList = (uiState.progressSeries as? ScreenUiState.Success)?.data.orEmpty()
             val evaluations = (uiState.evaluations as? ScreenUiState.Success)?.data.orEmpty()
                 .filter { it.studentId == studentId }
+            val approvedRecitations = (uiState.onlineRecitationResults as? ScreenUiState.Success)?.data.orEmpty()
+                .filter { it.isApproved }
 
             LazyColumn(
                 contentPadding = PaddingValues(16.dp),
@@ -169,6 +172,19 @@ fun ExamsAndResultsScreen(
                 } else {
                     items(graded, key = { it.id }) { ex ->
                         ExamCard(exam = ex, onClick = { selectedExam = ex })
+                    }
+                }
+
+                if (approvedRecitations.isNotEmpty()) {
+                    item(key = "ex_recitations_hdr") {
+                        MadarSectionHeader(
+                            title = "نتائج التسميع الأونلاين المعتمدة (${approvedRecitations.size})",
+                            overline = "تسميع صوتي معتمد",
+                            showRule = true,
+                        )
+                    }
+                    items(approvedRecitations, key = { it.attemptId }) { rec ->
+                        ParentApprovedRecitationCard(result = rec)
                     }
                 }
 
@@ -515,3 +531,70 @@ fun ReportsScreen(
         )
     }
 }
+
+@Composable
+private fun ParentApprovedRecitationCard(result: OnlineRecitationResult) {
+    if (!result.isApproved) return
+    val ext = MadarThemeTokens.colors
+    MadarCard(
+        accentStripColor = MaterialTheme.colorScheme.secondary,
+        modifier = Modifier.testTag("parent_approved_recitation_card_${result.attemptId}"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = result.title.ifBlank { "تسميع أونلاين" },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = ext.navyHeading,
+                )
+                val meta = listOf(result.teacherName, result.subjectName)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" • ")
+                if (meta.isNotBlank()) {
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            MadarBadge(
+                text = "${formatRecitationNum(result.score)} / ${formatRecitationNum(result.maxScore)}",
+                tone = MadarBadgeTone.POSITIVE,
+            )
+        }
+        if (result.contentReference.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "المقرر: ${result.contentReference}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        val note = result.teacherNote?.takeIf { it.isNotBlank() }
+        if (note != null) {
+            Spacer(Modifier.height(6.dp))
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = ext.linenSurface,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "ملاحظة المدرس: $note",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(10.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun formatRecitationNum(value: Double): String {
+    return if (value % 1.0 == 0.0) value.toInt().toString() else String.format(java.util.Locale.US, "%.1f", value)
+}
+

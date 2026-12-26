@@ -4,6 +4,7 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Button
@@ -604,6 +606,7 @@ fun StudentExamsScreen(
     onSubmitOnlineAssessment: (OnlineAssessment, List<MessageAttachment>) -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
+    onOpenOnlineExams: () -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
 
@@ -688,21 +691,62 @@ fun StudentExamsScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            OnlineAssessmentsPanel(
-                state = uiState.onlineAssessments,
-                isSubmitting = uiState.isSubmittingOnlineAssessment,
-                notice = uiState.onlineAssessmentNotice,
-                onChooseFile = { assessment ->
-                    selectedOnlineAssessment = assessment
-                    onlineExamPicker.launch(
-                        arrayOf("application/pdf", "image/jpeg", "image/png", "image/webp"),
-                    )
-                },
-                onRetry = onRetry,
+            val availableOnlineCount = uiState.availableOnlineExamsCount
+            val totalOnlineCount = (uiState.onlineAssessments as? ScreenUiState.Success)?.data?.size ?: 0
+            Surface(
+                onClick = onOpenOnlineExams,
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, ext.hairlineStrong),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 240.dp),
-            )
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .testTag("student_exams_open_online_card"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Quiz,
+                            contentDescription = "امتحانات أونلاين",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "امتحانات أونلاين",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = ext.navyHeading,
+                        )
+                        Text(
+                            text = when {
+                                availableOnlineCount > 0 -> "$availableOnlineCount امتحان متاح الآن في شاشة مستقلة"
+                                totalOnlineCount > 0 -> "$totalOnlineCount امتحانات مسجلة • استعرض التفاصيل والمحاولات"
+                                else -> "افتح صفحة الامتحانات الرقمية ووضع التركيز"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    MadarBadge(
+                        text = if (availableOnlineCount > 0) "$availableOnlineCount متاح" else "فتح",
+                        tone = if (availableOnlineCount > 0) MadarBadgeTone.NAVY else MadarBadgeTone.NEUTRAL,
+                    )
+                }
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Box(modifier = Modifier.weight(1f)) {
                 MadarScreenStateView(

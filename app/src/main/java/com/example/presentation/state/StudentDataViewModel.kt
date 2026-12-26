@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.UUID
@@ -46,6 +47,8 @@ data class StudentDashboardUiState(
     val homeworkSubmissions: ScreenUiState<List<StudentHomeworkSubmission>> = ScreenUiState.Loading,
     val exams: ScreenUiState<List<ExamResult>> = ScreenUiState.Loading,
     val onlineAssessments: ScreenUiState<List<OnlineAssessment>> = ScreenUiState.Loading,
+    val onlineRecitations: ScreenUiState<List<OnlineRecitation>> = ScreenUiState.Loading,
+    val onlineRecitationResults: ScreenUiState<List<OnlineRecitationResult>> = ScreenUiState.Loading,
     val progressSeries: ScreenUiState<List<SubjectProgressSeries>> = ScreenUiState.Loading,
     val evaluations: ScreenUiState<List<TeacherEvaluation>> = ScreenUiState.Loading,
     val reports: ScreenUiState<List<AcademicReport>> = ScreenUiState.Loading,
@@ -86,10 +89,35 @@ data class StudentDashboardUiState(
     val submissionBlockedNotice: String? = null,
     val isSubmittingHomework: Boolean = false,
     val isSubmittingOnlineAssessment: Boolean = false,
+    val isStartingOnlineAssessment: Boolean = false,
     val onlineAssessmentNotice: String? = null,
+    val isStartingOnlineRecitation: Boolean = false,
+    val isUploadingOnlineRecitation: Boolean = false,
+    val recitationUploadProgress: Float = 0f,
+    val recitationNotice: String? = null,
+    val recitationSuccessMessage: String? = null,
+    val onlineRecitationError: String? = null,
+    val activeRecitationAttempt: OnlineRecitationStartResult? = null,
 ) {
     val unreadNotificationsCount: Int
         get() = (notifications as? ScreenUiState.Success)?.data?.count { !it.isRead && !it.isArchived } ?: 0
+
+    val availableOnlineExamsCount: Int
+        get() = (onlineAssessments as? ScreenUiState.Success)?.data?.count { item ->
+            val lastSt = item.lastAttemptStatus?.uppercase().orEmpty()
+            val targetSt = item.targetStatus.uppercase()
+            val isClosed = targetSt == "CLOSED" || targetSt == "LOCKED" || targetSt == "EXPIRED"
+            val isDone = lastSt == "APPROVED" || lastSt == "SUBMITTED" || lastSt == "GRADED" || lastSt == "PENDING_REVIEW"
+            val hasAttemptsLeft = item.attemptsCount < item.maxAttempts || lastSt == "IN_PROGRESS" || item.retakesAllowed
+            !isClosed && !isDone && hasAttemptsLeft
+        } ?: 0
+
+    val pendingOnlineRecitationsCount: Int
+        get() = (onlineRecitations as? ScreenUiState.Success)?.data?.count { item ->
+            item.effectiveStatus == OnlineRecitationStatus.NOT_RECORDED ||
+                item.effectiveStatus == OnlineRecitationStatus.IN_PROGRESS ||
+                item.effectiveStatus == OnlineRecitationStatus.RECORDED
+        } ?: 0
 }
 
 private data class StudentDashboardLoadDetails(
@@ -102,6 +130,8 @@ private data class StudentDashboardLoadDetails(
     val homeworkSubmissions: ScreenUiState<List<StudentHomeworkSubmission>>,
     val exams: ScreenUiState<List<ExamResult>>,
     val onlineAssessments: ScreenUiState<List<OnlineAssessment>>,
+    val onlineRecitations: ScreenUiState<List<OnlineRecitation>>,
+    val onlineRecitationResults: ScreenUiState<List<OnlineRecitationResult>>,
     val progress: ScreenUiState<List<SubjectProgressSeries>>,
     val evaluations: ScreenUiState<List<TeacherEvaluation>>,
     val reports: ScreenUiState<List<AcademicReport>>,
@@ -183,6 +213,8 @@ class StudentDataViewModel(
                 val homeworkSubmissionsRequest = async { sourceRepository.getStudentHomeworkSubmissions() }
                 val examsRequest = async { sourceRepository.getExamResults() }
                 val onlineAssessmentsRequest = async { sourceRepository.getStudentOnlineAssessments() }
+                val onlineRecitationsRequest = async { sourceRepository.getStudentOnlineRecitations() }
+                val onlineRecitationResultsRequest = async { sourceRepository.getStudentOnlineRecitationResults() }
                 val progressRequest = async { sourceRepository.getSubjectProgressSeries() }
                 val evaluationsRequest = async { sourceRepository.getTeacherEvaluations() }
                 val reportsRequest = async { sourceRepository.getAcademicReports() }
@@ -204,6 +236,8 @@ class StudentDataViewModel(
                     homeworkSubmissions = homeworkSubmissionsRequest.await(),
                     exams = examsRequest.await(),
                     onlineAssessments = onlineAssessmentsRequest.await(),
+                    onlineRecitations = onlineRecitationsRequest.await(),
+                    onlineRecitationResults = onlineRecitationResultsRequest.await(),
                     progress = progressRequest.await(),
                     evaluations = evaluationsRequest.await(),
                     reports = reportsRequest.await(),
@@ -235,6 +269,8 @@ class StudentDataViewModel(
                     homeworkSubmissions = applySim(details.homeworkSubmissions, simulation),
                     exams = applySim(details.exams, simulation),
                     onlineAssessments = applySim(details.onlineAssessments, simulation),
+                    onlineRecitations = applySim(details.onlineRecitations, simulation),
+                    onlineRecitationResults = applySim(details.onlineRecitationResults, simulation),
                     progressSeries = applySim(details.progress, simulation),
                     evaluations = applySim(details.evaluations, simulation),
                     reports = applySim(details.reports, simulation),
@@ -578,6 +614,298 @@ class StudentDataViewModel(
 
     fun dismissSubmissionNotice() {
         _uiState.update { it.copy(submissionBlockedNotice = null) }
+    }
+
+    fun clearOnlineAssessmentNotice() {
+        _uiState.update { it.copy(onlineAssessmentNotice = null) }
+    }
+
+    fun refreshOnlineAssessments() {
+        val requestStudentId = _uiState.value.boundStudentId
+        val sourceRepository = repository
+        if (requestStudentId.isBlank() || sourceRepository.boundStudentId != requestStudentId) return
+        viewModelScope.launch {
+            val result = sourceRepository.getStudentOnlineAssessments()
+            _uiState.update { state ->
+                if (state.boundStudentId != requestStudentId || lastLoadedStudentId != requestStudentId) {
+                    return@update state
+                }
+                state.copy(onlineAssessments = result)
+            }
+        }
+    }
+
+    fun startOnlineAssessment(
+        assessment: OnlineAssessment,
+        idempotencyKey: String,
+        onStarted: (OnlineAssessmentStartResult) -> Unit = {},
+    ) {
+        if (_uiState.value.isStartingOnlineAssessment) return
+        if (assessment.targetId.isBlank() || idempotencyKey.isBlank()) {
+            _uiState.update {
+                it.copy(onlineAssessmentNotice = "تعذر بدء الامتحان: بيانات الجلسة غير مكتملة.")
+            }
+            return
+        }
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            _uiState.update {
+                it.copy(onlineAssessmentNotice = "يلزم الاتصال بالإنترنت لبدء جلسة الامتحان من الخادم.")
+            }
+            return
+        }
+        val sourceRepository = repository
+        val submittedStudentId = lastLoadedStudentId ?: sourceRepository.boundStudentId
+        _uiState.update {
+            it.copy(
+                isStartingOnlineAssessment = true,
+                onlineAssessmentNotice = null,
+            )
+        }
+        viewModelScope.launch {
+            val result = sourceRepository.startStudentOnlineAssessment(assessment.targetId, idempotencyKey)
+            if (_uiState.value.boundStudentId != submittedStudentId || lastLoadedStudentId != submittedStudentId) {
+                return@launch
+            }
+            result.fold(
+                onSuccess = { startResult ->
+                    _uiState.update {
+                        it.copy(
+                            isStartingOnlineAssessment = false,
+                            onlineAssessmentNotice = null,
+                        )
+                    }
+                    onStarted(startResult)
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isStartingOnlineAssessment = false,
+                            onlineAssessmentNotice = error.message
+                                ?: "تعذر بدء الامتحان حاليًا. تحقق من الاتصال وحاول مرة أخرى.",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun refreshOnlineRecitations() {
+        val requestStudentId = _uiState.value.boundStudentId
+        val sourceRepository = repository
+        if (requestStudentId.isBlank() || sourceRepository.boundStudentId != requestStudentId) return
+        viewModelScope.launch {
+            val (recitationsState, resultsState) = coroutineScope {
+                val recitationsReq = async { sourceRepository.getStudentOnlineRecitations() }
+                val resultsReq = async { sourceRepository.getStudentOnlineRecitationResults() }
+                recitationsReq.await() to resultsReq.await()
+            }
+            _uiState.update { state ->
+                if (state.boundStudentId != requestStudentId || lastLoadedStudentId != requestStudentId) {
+                    return@update state
+                }
+                state.copy(
+                    onlineRecitations = recitationsState,
+                    onlineRecitationResults = resultsState,
+                )
+            }
+        }
+    }
+
+    fun startOnlineRecitation(
+        recitation: OnlineRecitation,
+        idempotencyKey: String,
+        onStarted: (OnlineRecitationStartResult) -> Unit = {},
+    ) {
+        if (_uiState.value.isStartingOnlineRecitation) return
+        if (recitation.targetId.isBlank() || idempotencyKey.isBlank()) {
+            _uiState.update {
+                it.copy(onlineRecitationError = "بيانات مهمة التسميع غير مكتملة.")
+            }
+            return
+        }
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            _uiState.update {
+                it.copy(onlineRecitationError = "لا يمكن بدء محاولة تسميع جديدة دون اتصال بالإنترنت. يمكنك التسجيل والاحتفاظ بالملف على الجهاز.")
+            }
+            return
+        }
+        val sourceRepository = repository
+        val submittedStudentId = lastLoadedStudentId ?: sourceRepository.boundStudentId
+        _uiState.update {
+            it.copy(
+                isStartingOnlineRecitation = true,
+                onlineRecitationError = null,
+                recitationNotice = null,
+                recitationSuccessMessage = null,
+            )
+        }
+        viewModelScope.launch {
+            val result = sourceRepository.startStudentOnlineRecitation(recitation.targetId, idempotencyKey)
+            if (_uiState.value.boundStudentId != submittedStudentId || lastLoadedStudentId != submittedStudentId) {
+                return@launch
+            }
+            result.fold(
+                onSuccess = { startResult ->
+                    _uiState.update {
+                        it.copy(
+                            isStartingOnlineRecitation = false,
+                            activeRecitationAttempt = startResult,
+                            onlineRecitationError = null,
+                        )
+                    }
+                    onStarted(startResult)
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isStartingOnlineRecitation = false,
+                            onlineRecitationError = error.message
+                                ?: "تعذر بدء محاولة التسميع. تحقق من الاتصال وحاول مرة أخرى.",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun submitOnlineRecitation(
+        attemptId: String,
+        storagePrefix: String,
+        audioFile: File,
+        fileName: String,
+        mimeType: String,
+        durationSeconds: Int,
+        studentNote: String,
+        onConfirmed: () -> Unit = {},
+    ) {
+        if (_uiState.value.isUploadingOnlineRecitation) return
+        if (attemptId.isBlank() || storagePrefix.isBlank()) {
+            _uiState.update {
+                it.copy(onlineRecitationError = "تعذر العثور على معرّف المحاولة. أعد المحاولة بعد التحقق من الاتصال.")
+            }
+            return
+        }
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            _uiState.update {
+                it.copy(
+                    onlineRecitationError = "أنت غير متصل بالإنترنت. تم الاحتفاظ بالتسجيل على جهازك ويمكنك رفعه فور عودة الاتصال.",
+                )
+            }
+            return
+        }
+        if (!audioFile.exists() || audioFile.length() <= 0L) {
+            _uiState.update {
+                it.copy(onlineRecitationError = "ملف التسجيل الصوتي غير موجود أو فارغ.")
+            }
+            return
+        }
+        val validationError = OnlineRecitationValidation.validateAudio(
+            byteSize = audioFile.length(),
+            durationSeconds = durationSeconds,
+            mimeType = mimeType,
+        )
+        if (validationError != null) {
+            _uiState.update { it.copy(onlineRecitationError = validationError) }
+            return
+        }
+
+        val sourceRepository = repository
+        val submittedStudentId = lastLoadedStudentId ?: sourceRepository.boundStudentId
+        _uiState.update {
+            it.copy(
+                isUploadingOnlineRecitation = true,
+                recitationUploadProgress = 0.08f,
+                onlineRecitationError = null,
+                recitationSuccessMessage = null,
+                recitationNotice = "جارٍ تجهيز التسجيل الصوتي ورفعه بأمان إلى الخادم...",
+            )
+        }
+        viewModelScope.launch {
+            val fileBytes = try {
+                withContext(Dispatchers.IO) { audioFile.readBytes() }
+            } catch (error: Throwable) {
+                if (_uiState.value.boundStudentId == submittedStudentId && lastLoadedStudentId == submittedStudentId) {
+                    _uiState.update {
+                        it.copy(
+                            isUploadingOnlineRecitation = false,
+                            recitationUploadProgress = 0f,
+                            recitationNotice = null,
+                            onlineRecitationError = error.message ?: "تعذر قراءة الملف الصوتي من الجهاز.",
+                        )
+                    }
+                }
+                return@launch
+            }
+            val result = sourceRepository.submitStudentOnlineRecitation(
+                attemptId = attemptId,
+                storagePrefix = storagePrefix,
+                fileBytes = fileBytes,
+                fileName = fileName,
+                mimeType = mimeType,
+                durationSeconds = durationSeconds,
+                studentNote = studentNote.trim().ifBlank { null },
+                onProgress = { progress ->
+                    if (_uiState.value.boundStudentId == submittedStudentId && lastLoadedStudentId == submittedStudentId) {
+                        _uiState.update { it.copy(recitationUploadProgress = progress.coerceIn(0f, 1f)) }
+                    }
+                },
+            )
+            if (_uiState.value.boundStudentId != submittedStudentId || lastLoadedStudentId != submittedStudentId) {
+                return@launch
+            }
+            result.fold(
+                onSuccess = {
+                    _uiState.update {
+                        it.copy(
+                            isUploadingOnlineRecitation = false,
+                            recitationUploadProgress = 1f,
+                            recitationNotice = null,
+                            onlineRecitationError = null,
+                            recitationSuccessMessage = "تم رفع التسجيل الصوتي وتأكيد تسليمه من الخادم بنجاح. ستظهر الدرجة وملاحظة المدرس بعد المراجعة والاعتماد.",
+                            activeRecitationAttempt = null,
+                        )
+                    }
+                    refreshOnlineRecitations()
+                    onConfirmed()
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isUploadingOnlineRecitation = false,
+                            recitationUploadProgress = 0f,
+                            recitationNotice = null,
+                            recitationSuccessMessage = null,
+                            onlineRecitationError = error.message
+                                ?: "تعذر رفع التسجيل الصوتي أو تأكيده من الخادم. تم الاحتفاظ بملفك محليًا؛ حاول الإرسال مرة أخرى.",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun dismissRecitationNotice() {
+        _uiState.update {
+            it.copy(
+                recitationNotice = null,
+                recitationSuccessMessage = null,
+                onlineRecitationError = null,
+            )
+        }
+    }
+
+    fun clearRecitationSessionState() {
+        _uiState.update {
+            it.copy(
+                isStartingOnlineRecitation = false,
+                isUploadingOnlineRecitation = false,
+                recitationUploadProgress = 0f,
+                recitationNotice = null,
+                recitationSuccessMessage = null,
+                onlineRecitationError = null,
+                activeRecitationAttempt = null,
+            )
+        }
     }
 
     private fun mergeMessageThread(

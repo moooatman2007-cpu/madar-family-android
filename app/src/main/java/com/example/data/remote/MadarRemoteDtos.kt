@@ -162,8 +162,10 @@ data class StudentOnlineAssessmentDto(
     @SerialName("target_id") val targetId: String,
     @SerialName("assessment_id") val assessmentId: String,
     @SerialName("teacher_id") val teacherId: String,
+    @SerialName("teacher_name") val teacherName: String? = null,
     val title: String,
     val subject: String,
+    val instructions: String? = null,
     @SerialName("starts_at") val startsAt: String,
     @SerialName("ends_at") val endsAt: String? = null,
     @SerialName("retakes_allowed") val retakesAllowed: Boolean = false,
@@ -180,6 +182,70 @@ data class StudentOnlineAssessmentDto(
     @SerialName("last_submitted_at") val lastSubmittedAt: String? = null,
     @SerialName("last_score") val lastScore: Double? = null,
     val questions: List<OnlineAssessmentQuestionDto> = emptyList(),
+)
+
+@Serializable
+data class StartOnlineAssessmentDto(
+    @SerialName("attempt_id") val attemptId: String,
+    @SerialName("attempt_status") val attemptStatus: String? = "IN_PROGRESS",
+    @SerialName("started_at") val startedAt: String? = null,
+    @SerialName("expires_at") val expiresAt: String? = null,
+)
+
+@Serializable
+data class OnlineRecitationDto(
+    @SerialName("target_id") val targetId: String,
+    @SerialName("recitation_id") val recitationId: String,
+    @SerialName("teacher_id") val teacherId: String = "",
+    @SerialName("teacher_name") val teacherName: String? = null,
+    @SerialName("subject_name") val subjectName: String? = null,
+    val subject: String? = null,
+    val title: String,
+    @SerialName("content_reference") val contentReference: String? = null,
+    val content: String? = null,
+    @SerialName("max_score") val maxScore: Double = 0.0,
+    @SerialName("starts_at") val startsAt: String? = null,
+    @SerialName("ends_at") val endsAt: String? = null,
+    @SerialName("target_status") val targetStatus: String? = "NOT_RECORDED",
+    @SerialName("attempts_count") val attemptsCount: Int = 0,
+    @SerialName("max_attempts") val maxAttempts: Int = 1,
+    @SerialName("attempt_id") val attemptId: String? = null,
+    @SerialName("last_attempt_id") val lastAttemptId: String? = null,
+    @SerialName("storage_prefix") val storagePrefix: String? = null,
+    @SerialName("last_attempt_status") val lastAttemptStatus: String? = null,
+    @SerialName("attempt_status") val attemptStatus: String? = null,
+    @SerialName("last_submitted_at") val lastSubmittedAt: String? = null,
+    @SerialName("last_score") val lastScore: Double? = null,
+    val score: Double? = null,
+    @SerialName("teacher_note") val teacherNote: String? = null,
+    @SerialName("student_note") val studentNote: String? = null,
+    @SerialName("duration_seconds") val durationSeconds: Int? = null,
+)
+
+@Serializable
+data class StartOnlineRecitationDto(
+    @SerialName("attempt_id") val attemptId: String,
+    @SerialName("storage_prefix") val storagePrefix: String,
+    @SerialName("attempt_status") val attemptStatus: String? = "IN_PROGRESS",
+)
+
+@Serializable
+data class OnlineRecitationResultDto(
+    @SerialName("attempt_id") val attemptId: String,
+    @SerialName("target_id") val targetId: String = "",
+    @SerialName("recitation_id") val recitationId: String = "",
+    @SerialName("family_student_id") val familyStudentId: String? = null,
+    @SerialName("teacher_id") val teacherId: String? = null,
+    @SerialName("teacher_name") val teacherName: String? = null,
+    @SerialName("subject_name") val subjectName: String? = null,
+    val subject: String? = null,
+    val title: String,
+    @SerialName("content_reference") val contentReference: String? = null,
+    val score: Double,
+    @SerialName("max_score") val maxScore: Double,
+    @SerialName("teacher_note") val teacherNote: String? = null,
+    val status: String = "APPROVED",
+    @SerialName("approved_at") val approvedAt: String? = null,
 )
 
 @Serializable
