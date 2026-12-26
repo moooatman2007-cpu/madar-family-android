@@ -20,6 +20,29 @@ import java.util.UUID
 
 internal class InaccessibleMessageThreadException : SecurityException("المحادثة غير متاحة لهذا الحساب.")
 
+internal fun mergeParentExamResults(
+    traditional: List<ExamDto>,
+    onlineEssay: List<ExamDto>,
+): List<ExamDto> = (traditional + onlineEssay)
+    .distinctBy { it.sourceId }
+    .sortedByDescending { it.examDate }
+
+internal suspend fun <T> fetchParentExamPages(
+    pageSize: Int = 50,
+    maxPages: Int = 40,
+    fetchPage: suspend (limit: Int, offset: Int) -> List<T>,
+): List<T> {
+    require(pageSize in 1..100) { "Invalid parent result page size" }
+    require(maxPages in 1..100) { "Invalid parent result page count" }
+    val result = mutableListOf<T>()
+    repeat(maxPages) {
+        val page = fetchPage(pageSize, result.size)
+        result.addAll(page)
+        if (page.size < pageSize) return result
+    }
+    return result
+}
+
 class SupabaseParentRepository : ParentDataRepository {
     override val isPreviewSource: Boolean = false
 
@@ -273,16 +296,38 @@ class SupabaseParentRepository : ParentDataRepository {
         return runCatching {
             val snapshot = cachedRemoteSnapshot(
                 role = "PARENT",
-                cacheKey = "exams:$studentId",
+                // Version the cache so legacy-only snapshots cannot hide newly available essay results.
+                cacheKey = "exams_v3:$studentId",
             ) {
-                client.postgrest.rpc(
-                    function = "get_parent_exams",
-                    parameters = buildJsonObject {
-                        put("p_family_student_id", studentId)
-                        put("p_limit", 50)
-                        put("p_offset", 0)
-                    },
-                ).decodeList<ExamDto>()
+                suspend fun loadPages(functionName: String): List<ExamDto> =
+                    fetchParentExamPages(pageSize = 50, maxPages = 40) { limit, offset ->
+                        client.postgrest.rpc(
+                            function = functionName,
+                            parameters = buildJsonObject {
+                                put("p_family_student_id", studentId)
+                                put("p_limit", limit)
+                                put("p_offset", offset)
+                            },
+                        ).decodeList<ExamDto>()
+                    }
+
+                val traditional = loadPages("get_parent_exams")
+
+                // The additive essay RPC returns approved attempts only. Keep traditional
+                // results visible during rollout if the new RPC has not been deployed yet.
+                val onlineEssay = try {
+                    loadPages("get_parent_online_assessment_results")
+                } catch (rpcError: Exception) {
+                    val detail = rpcError.message.orEmpty()
+                    val missingEssayRpc =
+                        detail.contains("PGRST202", ignoreCase = true) ||
+                            detail.contains("42883", ignoreCase = true) ||
+                            (detail.contains("get_parent_online_assessment_results", ignoreCase = true) &&
+                                detail.contains("schema cache", ignoreCase = true))
+                    if (missingEssayRpc) emptyList() else throw rpcError
+                }
+
+                mergeParentExamResults(traditional, onlineEssay)
             }
             if (snapshot.value.isEmpty()) return ScreenUiState.Empty("لا توجد اختبارات مسجلة", "لم تُرصد نتائج اختبارات بعد.")
             snapshot.toOfflineAwareSuccess(snapshot.value.map(MadarDtoMappers::mapExam), "الاختبارات والنتائج")
