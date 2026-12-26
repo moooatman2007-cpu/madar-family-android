@@ -602,6 +602,7 @@ fun StudentHomeworkScreen(
 fun StudentExamsScreen(
     uiState: StudentDashboardUiState,
     onSubmitOnlineAssessment: (OnlineAssessment, List<MessageAttachment>) -> Unit,
+    onStartOnlineAssessment: (OnlineAssessment, (Result<String?>) -> Unit) -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
 ) {
