@@ -273,16 +273,39 @@ class SupabaseParentRepository : ParentDataRepository {
         return runCatching {
             val snapshot = cachedRemoteSnapshot(
                 role = "PARENT",
-                cacheKey = "exams:$studentId",
+                // Version the cache so legacy-only snapshots cannot hide newly available essay results.
+                cacheKey = "exams_v2:$studentId",
             ) {
-                client.postgrest.rpc(
+                val parameters = buildJsonObject {
+                    put("p_family_student_id", studentId)
+                    put("p_limit", 50)
+                    put("p_offset", 0)
+                }
+                val traditional = client.postgrest.rpc(
                     function = "get_parent_exams",
-                    parameters = buildJsonObject {
-                        put("p_family_student_id", studentId)
-                        put("p_limit", 50)
-                        put("p_offset", 0)
-                    },
+                    parameters = parameters,
                 ).decodeList<ExamDto>()
+
+                // The essay RPC is additive and returns approved attempts only. Keep traditional
+                // results visible during rollout if the additive backend migration is not deployed yet.
+                val onlineEssay = try {
+                    client.postgrest.rpc(
+                        function = "get_parent_online_assessment_results",
+                        parameters = parameters,
+                    ).decodeList<ExamDto>()
+                } catch (rpcError: Exception) {
+                    val detail = rpcError.message.orEmpty()
+                    val missingEssayRpc =
+                        detail.contains("PGRST202", ignoreCase = true) ||
+                            detail.contains("42883", ignoreCase = true) ||
+                            (detail.contains("get_parent_online_assessment_results", ignoreCase = true) &&
+                                detail.contains("schema cache", ignoreCase = true))
+                    if (missingEssayRpc) emptyList() else throw rpcError
+                }
+
+                (traditional + onlineEssay)
+                    .distinctBy { it.sourceId }
+                    .sortedByDescending { it.examDate }
             }
             if (snapshot.value.isEmpty()) return ScreenUiState.Empty("لا توجد اختبارات مسجلة", "لم تُرصد نتائج اختبارات بعد.")
             snapshot.toOfflineAwareSuccess(snapshot.value.map(MadarDtoMappers::mapExam), "الاختبارات والنتائج")
