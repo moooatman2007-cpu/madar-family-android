@@ -504,12 +504,6 @@ class StudentDataViewModel(
 
     fun attemptSubmitOnlineAssessment(assessment: OnlineAssessment, attachments: List<MessageAttachment>) {
         if (_uiState.value.isSubmittingOnlineAssessment) return
-        if (MadarNetworkMonitor.isOnline.value == false) {
-            _uiState.update {
-                it.copy(onlineAssessmentNotice = "الامتحان الإلكتروني يحتاج اتصالًا بالإنترنت. احتفظ بالملفات وأعد اختيار نفس الملفات عند عودة الاتصال.")
-            }
-            return
-        }
         if (assessment.targetId.isBlank() || attachments.isEmpty() || attachments.size > 20) {
             _uiState.update {
                 it.copy(onlineAssessmentNotice = "الامتحان أو ملفات الإجابة غير صالحة.")
@@ -553,14 +547,19 @@ class StudentDataViewModel(
             if (_uiState.value.boundStudentId != submittedStudentId) return@launch
 
             result.fold(
-                onSuccess = {
+                onSuccess = { submissionId ->
+                    val queuedOffline = submissionId.startsWith("queued:")
                     _uiState.update { state ->
                         state.copy(
                             isSubmittingOnlineAssessment = false,
-                            onlineAssessmentNotice = "تم إرسال الإجابة. الدرجة لن تظهر إلا بعد مراجعة المدرس واعتمادها.",
+                            onlineAssessmentNotice = if (queuedOffline) {
+                                "حُفظت الإجابة مشفّرة على الجهاز. لم تُرسل للخادم بعد؛ سيبدأ رفعها تلقائيًا عند عودة الإنترنت."
+                            } else {
+                                "تم إرسال الإجابة. الدرجة لن تظهر إلا بعد مراجعة المدرس واعتمادها."
+                            },
                         )
                     }
-                    refresh()
+                    if (!queuedOffline) refresh()
                 },
                 onFailure = { error ->
                     _uiState.update { state ->
