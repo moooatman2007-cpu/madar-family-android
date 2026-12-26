@@ -27,6 +27,22 @@ internal fun mergeParentExamResults(
     .distinctBy { it.sourceId }
     .sortedByDescending { it.examDate }
 
+internal suspend fun <T> fetchParentExamPages(
+    pageSize: Int = 50,
+    maxPages: Int = 40,
+    fetchPage: suspend (limit: Int, offset: Int) -> List<T>,
+): List<T> {
+    require(pageSize in 1..100) { "Invalid parent result page size" }
+    require(maxPages in 1..100) { "Invalid parent result page count" }
+    val result = mutableListOf<T>()
+    repeat(maxPages) {
+        val page = fetchPage(pageSize, result.size)
+        result.addAll(page)
+        if (page.size < pageSize) return result
+    }
+    return result
+}
+
 class SupabaseParentRepository : ParentDataRepository {
     override val isPreviewSource: Boolean = false
 
@@ -281,25 +297,26 @@ class SupabaseParentRepository : ParentDataRepository {
             val snapshot = cachedRemoteSnapshot(
                 role = "PARENT",
                 // Version the cache so legacy-only snapshots cannot hide newly available essay results.
-                cacheKey = "exams_v2:$studentId",
+                cacheKey = "exams_v3:$studentId",
             ) {
-                val parameters = buildJsonObject {
-                    put("p_family_student_id", studentId)
-                    put("p_limit", 50)
-                    put("p_offset", 0)
-                }
-                val traditional = client.postgrest.rpc(
-                    function = "get_parent_exams",
-                    parameters = parameters,
-                ).decodeList<ExamDto>()
+                suspend fun loadPages(functionName: String): List<ExamDto> =
+                    fetchParentExamPages(pageSize = 50, maxPages = 40) { limit, offset ->
+                        client.postgrest.rpc(
+                            function = functionName,
+                            parameters = buildJsonObject {
+                                put("p_family_student_id", studentId)
+                                put("p_limit", limit)
+                                put("p_offset", offset)
+                            },
+                        ).decodeList<ExamDto>()
+                    }
 
-                // The essay RPC is additive and returns approved attempts only. Keep traditional
-                // results visible during rollout if the additive backend migration is not deployed yet.
+                val traditional = loadPages("get_parent_exams")
+
+                // The additive essay RPC returns approved attempts only. Keep traditional
+                // results visible during rollout if the new RPC has not been deployed yet.
                 val onlineEssay = try {
-                    client.postgrest.rpc(
-                        function = "get_parent_online_assessment_results",
-                        parameters = parameters,
-                    ).decodeList<ExamDto>()
+                    loadPages("get_parent_online_assessment_results")
                 } catch (rpcError: Exception) {
                     val detail = rpcError.message.orEmpty()
                     val missingEssayRpc =
