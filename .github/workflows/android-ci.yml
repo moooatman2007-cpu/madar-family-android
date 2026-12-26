@@ -117,7 +117,7 @@ jobs:
   build-debug-apk:
     # Build a downloadable APK only for an explicit release branch push.
     # Feature PR CI remains test/lint/compile-only.
-    if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.number == 55) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')) }}
+    if: ${{ (github.event_name == 'pull_request' && startsWith(github.head_ref, 'feat/family-parent-essay-results-')) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')) }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
