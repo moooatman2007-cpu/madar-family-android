@@ -293,7 +293,7 @@ fun StudentOnlineExamSessionScreen(
     LaunchedEffect(isOnline, sessionState?.attemptId, sessionState?.pendingServerSync,
         sessionState?.timedOut, submittedConfirmed) {
         val current = sessionState ?: return@LaunchedEffect
-        if (!isOnline || submittedConfirmed || current.attemptId.isBlank() || !current.pendingServerSync) {
+        if (isOnline != true || submittedConfirmed || current.attemptId.isBlank() || current.pendingServerSync != true) {
             return@LaunchedEffect
         }
         if (current.timedOut) {
