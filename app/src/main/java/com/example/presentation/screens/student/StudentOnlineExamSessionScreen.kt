@@ -47,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.data.MadarNetworkMonitor
 import com.example.core.audio.formatDurationMmSs
 import com.example.core.components.MadarBadge
 import com.example.core.components.MadarBadgeTone
@@ -124,6 +126,7 @@ fun StudentOnlineExamSessionScreen(
     ) -> Unit = { _, _, _, _, _, _, _, _ -> },
 ) {
     val context = LocalContext.current
+    val isOnline by MadarNetworkMonitor.isOnline.collectAsState()
     val ext = MadarThemeTokens.colors
     val studentId = uiState.boundStudentId
 
@@ -282,6 +285,25 @@ fun StudentOnlineExamSessionScreen(
             }
             if (rem == null) break
             delay(1_000L)
+        }
+    }
+
+    // Recover V2 drafts automatically when connectivity returns. Timeout retries reuse the
+    // persisted attempt/idempotency identifiers; they never create a new attempt.
+    LaunchedEffect(isOnline, sessionState?.attemptId, sessionState?.pendingServerSync,
+        sessionState?.timedOut, submittedConfirmed) {
+        val current = sessionState ?: return@LaunchedEffect
+        if (!isOnline || submittedConfirmed || current.attemptId.isBlank() || !current.pendingServerSync) {
+            return@LaunchedEffect
+        }
+        if (current.timedOut) {
+            if (current.autoSubmitTriggered) performSubmit(ExamSubmitReason.AUTO_TIMEOUT)
+        } else if (!current.answersByQuestionId.isEmpty()) {
+            onSyncDraftV2(
+                current.attemptId,
+                current.currentQuestionIndex,
+                current.answersByQuestionId.values.toList(),
+            )
         }
     }
 
