@@ -1565,7 +1565,7 @@ fun MadarAppRoot(
                             StudentOnlineExamsScreen(
                                 uiState = studentUiState,
                                 onStartExam = { assessment, idemKey, onStarted ->
-                                    studentDataViewModel.startOnlineAssessment(assessment, idemKey, onStarted)
+                                    studentDataViewModel.startOnlineAssessmentV2(assessment, idemKey, onStarted)
                                 },
                                 onOpenExamSession = { targetId ->
                                     navController.navigate(MadarRoutes.studentOnlineExamSession(targetId))
