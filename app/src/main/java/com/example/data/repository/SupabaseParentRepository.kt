@@ -20,6 +20,13 @@ import java.util.UUID
 
 internal class InaccessibleMessageThreadException : SecurityException("المحادثة غير متاحة لهذا الحساب.")
 
+internal fun mergeParentExamResults(
+    traditional: List<ExamDto>,
+    onlineEssay: List<ExamDto>,
+): List<ExamDto> = (traditional + onlineEssay)
+    .distinctBy { it.sourceId }
+    .sortedByDescending { it.examDate }
+
 class SupabaseParentRepository : ParentDataRepository {
     override val isPreviewSource: Boolean = false
 
@@ -303,9 +310,7 @@ class SupabaseParentRepository : ParentDataRepository {
                     if (missingEssayRpc) emptyList() else throw rpcError
                 }
 
-                (traditional + onlineEssay)
-                    .distinctBy { it.sourceId }
-                    .sortedByDescending { it.examDate }
+                mergeParentExamResults(traditional, onlineEssay)
             }
             if (snapshot.value.isEmpty()) return ScreenUiState.Empty("لا توجد اختبارات مسجلة", "لم تُرصد نتائج اختبارات بعد.")
             snapshot.toOfflineAwareSuccess(snapshot.value.map(MadarDtoMappers::mapExam), "الاختبارات والنتائج")
