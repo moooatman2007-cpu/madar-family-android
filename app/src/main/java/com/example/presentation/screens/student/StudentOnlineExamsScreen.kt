@@ -70,6 +70,7 @@ import com.example.core.util.OnlineExamV2AutosaveStore
 import com.example.core.util.PersistedExamDraft
 import com.example.core.util.PersistedExamSessionV2
 import com.example.domain.model.OnlineAssessmentAttemptSnapshotV2
+import com.example.domain.model.OnlineAssessment
 import com.example.domain.model.OnlineAssessmentDisplayStatus
 import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.ScreenUiState
