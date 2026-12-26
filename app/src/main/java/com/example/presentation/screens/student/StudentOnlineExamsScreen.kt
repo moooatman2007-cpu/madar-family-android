@@ -69,9 +69,8 @@ import com.example.core.util.OnlineExamFocusController
 import com.example.core.util.OnlineExamV2AutosaveStore
 import com.example.core.util.PersistedExamDraft
 import com.example.core.util.PersistedExamSessionV2
-import com.example.domain.model.OnlineAssessment
+import com.example.domain.model.OnlineAssessmentAttemptSnapshotV2
 import com.example.domain.model.OnlineAssessmentDisplayStatus
-import com.example.domain.model.OnlineAssessmentStartResult
 import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.ScreenUiState
 import com.example.domain.model.toV2Model
@@ -92,7 +91,7 @@ private enum class OnlineExamFilter(val label: String) {
 @Composable
 fun StudentOnlineExamsScreen(
     uiState: StudentDashboardUiState,
-    onStartExam: (OnlineAssessment, String, (OnlineAssessmentStartResult) -> Unit) -> Unit,
+    onStartExam: (OnlineAssessmentV2, String, (OnlineAssessmentAttemptSnapshotV2) -> Unit) -> Unit,
     onOpenExamSession: (String) -> Unit,
     onRefresh: () -> Unit,
     onDismissNotice: () -> Unit,
@@ -394,32 +393,14 @@ fun StudentOnlineExamsScreen(
                                     } else {
                                         UUID.randomUUID().toString()
                                     }
-                                    val legacyArg = v1ByTarget[assessment.targetId] ?: OnlineAssessment(
-                                        targetId = assessment.targetId,
-                                        assessmentId = assessment.assessmentId,
-                                        teacherId = assessment.teacherId,
-                                        title = assessment.title,
-                                        subject = assessment.subject,
-                                        startsAt = assessment.startsAt,
-                                        endsAt = assessment.endsAt,
-                                        retakesAllowed = assessment.retakesAllowed,
-                                        maxScore = assessment.maxScore,
-                                        timeLimitMinutes = assessment.timeLimitMinutes,
-                                        targetStatus = assessment.publicationStatus,
-                                        attemptsCount = assessment.attemptsCount,
-                                        attemptSequence = assessment.attemptSequence,
-                                        maxAttempts = assessment.effectiveMaxAttempts,
-                                        teacherName = assessment.teacherName,
-                                        instructions = assessment.instructions,
-                                    )
-                                    onStartExam(legacyArg, idempotencyKey) { startResult ->
+                                    onStartExam(assessment, idempotencyKey) { startResult ->
                                         startingTargetId = null
                                         val startedAtMs = parseIsoMillis(startResult.startedAt) ?: System.currentTimeMillis()
                                         val expiresAtMs = parseIsoMillis(startResult.expiresAt)
                                             ?: computeV2DeadlineMillis(startedAtMs, assessment)
                                         val serverRemainingMs = OnlineExamV2AutosaveStore.computeServerRemainingAtAnchorMs(
                                             serverExpiresAtIso = startResult.expiresAt ?: assessment.endsAt,
-                                            serverNowIso = assessment.serverNowAt,
+                                            serverNowIso = startResult.serverNowAt ?: assessment.serverNowAt,
                                             serverStartedAtIso = startResult.startedAt,
                                             timeLimitMinutes = assessment.timeLimitMinutes,
                                         )
