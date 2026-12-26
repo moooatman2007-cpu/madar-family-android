@@ -542,6 +542,28 @@ class SupabaseStudentRepository(
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الامتحانات الإلكترونية") }
     }
 
+    override suspend fun startStudentOnlineAssessment(targetId: String): Result<String> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("إعدادات الاتصال بالخادم غير مكتملة."))
+        }
+        if (!runCatching { UUID.fromString(targetId) }.isSuccess ||
+            !runCatching { UUID.fromString(boundStudentId) }.isSuccess
+        ) {
+            return Result.failure(IllegalArgumentException("معرّف الامتحان أو الطالب غير صالح."))
+        }
+        return runCatching {
+            val started = client.postgrest.rpc(
+                function = "start_student_online_assessment",
+                parameters = buildJsonObject { put("p_target_id", targetId) },
+            ).decodeList<StudentOnlineAssessmentStartDto>().firstOrNull()
+                ?: error("لم يُرجع الخادم بيانات بداية المحاولة.")
+            require(started.attemptId.isNotBlank() && started.status == "IN_PROGRESS") {
+                "استجابة بداية المحاولة غير صالحة."
+            }
+            started.attemptId
+        }
+    }
+
     override suspend fun submitStudentOnlineAssessment(
         targetId: String,
         attachments: List<MessageAttachment>,
