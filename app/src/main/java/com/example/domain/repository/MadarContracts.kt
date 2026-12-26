@@ -49,6 +49,12 @@ interface ParentDataRepository {
     suspend fun getExamResults(studentId: String): ScreenUiState<List<ExamResult>>
     suspend fun getParentOnlineRecitationResults(studentId: String): ScreenUiState<List<OnlineRecitationResult>> =
         ScreenUiState.Empty("لا توجد نتائج تسميع معتمدة", "ستظهر نتائج التسميع المعتمدة من المدرس هنا.")
+    suspend fun getParentOnlineAssessmentResults(
+        studentId: String,
+        limit: Int = 50,
+        offset: Int = 0,
+    ): ScreenUiState<List<ParentOnlineAssessmentResult>> =
+        ScreenUiState.Empty("لا توجد نتائج امتحانات أونلاين معتمدة", "ستظهر النتائج النهائية المعتمدة من المدرس هنا.")
     suspend fun getSubjectProgressSeries(studentId: String): ScreenUiState<List<SubjectProgressSeries>>
     suspend fun getTeacherEvaluations(studentId: String): ScreenUiState<List<TeacherEvaluation>>
     suspend fun getAcademicReports(studentId: String): ScreenUiState<List<AcademicReport>>

@@ -2,16 +2,22 @@ package com.example.data
 
 import android.util.Base64
 import com.example.domain.model.MessageAttachment
+import com.example.domain.model.OnlineAssessmentV2
 import io.github.jan.supabase.auth.auth
-import java.util.UUID
 import java.security.MessageDigest
+import java.util.UUID
 
 /**
  * Durable client outbox for idempotent, user-owned writes.
  *
- * Payloads (including message text and attachment bytes) are encrypted before Room storage.
- * The authenticated Supabase user and role are captured at enqueue time and rechecked by the
- * worker before dispatch. Server-side RPC/RLS checks remain authoritative.
+ * Payloads (including message text, attachment bytes, and V2 exam answers/metadata) are encrypted
+ * via Android Keystore AES-256-GCM before Room storage. The authenticated Supabase user and role
+ * are captured at enqueue time and rechecked by the worker before dispatch. Server-side RPC/RLS
+ * checks remain authoritative.
+ *
+ * V2 Online Essay Exam operations (`OP_SAVE_ONLINE_ASSESSMENT_ANSWERS_V2` and
+ * `OP_SUBMIT_ONLINE_ASSESSMENT_V2`) are strictly separate from V1
+ * (`OP_SUBMIT_STUDENT_ONLINE_ASSESSMENT`) and are NEVER converted between versions.
  */
 internal object MadarOfflineOutbox {
 
@@ -43,6 +49,12 @@ internal object MadarOfflineOutbox {
         onlineAssessmentTargetId: String? = null,
         onlineAssessmentAttemptId: String? = null,
         onlineAssessmentAttachments: List<MessageAttachment> = emptyList(),
+        v2AssessmentId: String? = null,
+        v2IdempotencyKey: String? = null,
+        v2SubmitReason: String? = null,
+        v2CurrentQuestionIndex: Int? = null,
+        v2AnswersJson: String? = null,
+        v2EssayPagesJson: String? = null,
     ): String {
         require(runCatching { UUID.fromString(id) }.isSuccess) { "Invalid offline mutation id." }
         require(role == "PARENT" || role == "STUDENT") { "Unsupported offline account role." }
@@ -59,6 +71,8 @@ internal object MadarOfflineOutbox {
                 OP_DELETE_STUDENT_PERSONAL_ITEM,
                 OP_SEND_STUDENT_CHAT_GROUP_MESSAGE,
                 OP_SUBMIT_STUDENT_ONLINE_ASSESSMENT,
+                OP_SAVE_ONLINE_ASSESSMENT_ANSWERS_V2,
+                OP_SUBMIT_ONLINE_ASSESSMENT_V2,
             ),
         ) { "Unsupported offline operation." }
 
@@ -127,6 +141,26 @@ internal object MadarOfflineOutbox {
                 })
                 require(onlineAssessmentAttachments.sumOf { it.byteSize.toLong() } <= ONLINE_ASSESSMENT_MAX_TOTAL_BYTES)
             }
+            OP_SAVE_ONLINE_ASSESSMENT_ANSWERS_V2 -> {
+                require(role == "STUDENT" && !boundStudentId.isNullOrBlank())
+                require(isUuid(onlineAssessmentAttemptId))
+                require(!v2AnswersJson.isNullOrBlank())
+                val answers = ExamV2PhotoStorageBridge.decodeJson<List<ExamV2PhotoStorageBridge.OutboxAnswerV2>>(v2AnswersJson)
+                validateOutboxAnswersV2(answers)
+            }
+            OP_SUBMIT_ONLINE_ASSESSMENT_V2 -> {
+                require(role == "STUDENT" && !boundStudentId.isNullOrBlank())
+                require(isUuid(onlineAssessmentTargetId) && isUuid(onlineAssessmentAttemptId))
+                require(isUuid(v2IdempotencyKey))
+                require(v2SubmitReason == "MANUAL" || v2SubmitReason == "AUTO_TIMEOUT")
+                require(!v2AnswersJson.isNullOrBlank())
+                val answers = ExamV2PhotoStorageBridge.decodeJson<List<ExamV2PhotoStorageBridge.OutboxAnswerV2>>(v2AnswersJson)
+                validateOutboxAnswersV2(answers)
+                if (!v2EssayPagesJson.isNullOrBlank()) {
+                    val pages = ExamV2PhotoStorageBridge.decodeJson<List<ExamV2PhotoStorageBridge.OutboxEssayPageV2>>(v2EssayPagesJson)
+                    validateOutboxEssayPagesV2(pages)
+                }
+            }
         }
 
         val accountId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
@@ -181,6 +215,12 @@ internal object MadarOfflineOutbox {
             onlineAssessmentTargetId = onlineAssessmentTargetId,
             onlineAssessmentAttemptId = onlineAssessmentAttemptId,
             onlineAssessmentDocuments = queuedAssessmentDocuments,
+            v2AssessmentId = v2AssessmentId,
+            v2IdempotencyKey = v2IdempotencyKey,
+            v2SubmitReason = v2SubmitReason,
+            v2CurrentQuestionIndex = v2CurrentQuestionIndex,
+            v2AnswersJson = v2AnswersJson,
+            v2EssayPagesJson = v2EssayPagesJson,
             fileName = attachment?.fileName,
             mimeType = attachment?.mimeType,
             fileContentBase64 = attachment?.let {
@@ -198,6 +238,48 @@ internal object MadarOfflineOutbox {
         return id
     }
 
+    internal fun validateOutboxAnswersV2(answers: List<ExamV2PhotoStorageBridge.OutboxAnswerV2>) {
+        answers.forEach { a ->
+            require(a.questionId.isNotBlank()) { "V2_MISSING_QUESTION_ID" }
+            require(a.shortAnswerText.length <= OnlineAssessmentV2.MAX_SHORT_ANSWER_LENGTH) {
+                "V2_TEXT_TOO_LONG"
+            }
+            require(a.selectedOptionId.isNullOrBlank() || a.shortAnswerText.isBlank()) {
+                "V2_MUTUAL_EXCLUSION_VIOLATION"
+            }
+        }
+    }
+
+    internal fun validateOutboxEssayPagesV2(pages: List<ExamV2PhotoStorageBridge.OutboxEssayPageV2>) {
+        require(pages.size <= OnlineAssessmentV2.MAX_ESSAY_PAGES_PER_SUBMISSION) {
+            "V2_TOO_MANY_ESSAY_PAGES"
+        }
+        require(pages.sumOf { it.byteSize } <= OnlineAssessmentV2.MAX_ESSAY_TOTAL_BYTES) {
+            "V2_ESSAY_TOTAL_BYTES_EXCEEDED"
+        }
+        pages.groupBy { it.questionId }.forEach { (_, qPages) ->
+            require(qPages.size <= OnlineAssessmentV2.MAX_ESSAY_PAGES_PER_QUESTION) {
+                "V2_TOO_MANY_PAGES_PER_QUESTION"
+            }
+            val orders = qPages.map { it.pageOrder }
+            require(orders.size == orders.toSet().size) { "V2_DUPLICATE_PAGE_ORDER" }
+            qPages.forEach { p ->
+                require(p.pageOrder in 1..OnlineAssessmentV2.MAX_ESSAY_PAGES_PER_QUESTION) {
+                    "V2_INVALID_PAGE_ORDER"
+                }
+                require(p.mimeType.lowercase() == "image/jpeg") { "V2_INVALID_MIME_TYPE" }
+                require(p.byteSize in 1L..OnlineAssessmentV2.MAX_ESSAY_PAGE_BYTES) {
+                    "V2_INVALID_PAGE_SIZE"
+                }
+                if (p.sha256.isNotBlank()) {
+                    require(p.sha256.matches(Regex("^[0-9a-fA-F]{64}$"))) {
+                        "V2_INVALID_SHA256"
+                    }
+                }
+            }
+        }
+    }
+
     const val OP_MARK_NOTIFICATION_READ = "MARK_NOTIFICATION_READ"
     const val OP_UPDATE_NOTIFICATION_PREFERENCES = "UPDATE_NOTIFICATION_PREFERENCES"
     const val OP_MARK_FAMILY_THREAD_READ = "MARK_FAMILY_THREAD_READ"
@@ -209,6 +291,8 @@ internal object MadarOfflineOutbox {
     const val OP_DELETE_STUDENT_PERSONAL_ITEM = "DELETE_STUDENT_PERSONAL_ITEM"
     const val OP_SEND_STUDENT_CHAT_GROUP_MESSAGE = "SEND_STUDENT_CHAT_GROUP_MESSAGE"
     const val OP_SUBMIT_STUDENT_ONLINE_ASSESSMENT = "SUBMIT_STUDENT_ONLINE_ASSESSMENT"
+    const val OP_SAVE_ONLINE_ASSESSMENT_ANSWERS_V2 = "SAVE_ONLINE_ASSESSMENT_ANSWERS_V2"
+    const val OP_SUBMIT_ONLINE_ASSESSMENT_V2 = "SUBMIT_ONLINE_ASSESSMENT_V2"
 
     private val ONLINE_ASSESSMENT_ALLOWED_TYPES = setOf(
         "application/pdf", "image/jpeg", "image/png", "image/webp",

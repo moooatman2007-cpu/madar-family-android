@@ -69,8 +69,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import coil.compose.AsyncImage
 import com.example.core.camera.EssayAnswerImageCompressor
+import com.example.data.ExamV2PhotoStorageBridge
 import com.example.domain.model.EssayAnswerPage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -94,6 +94,8 @@ fun EssayAnswerCameraScreen(
     existingPagesCount: Int,
     onPagesConfirmed: (List<EssayAnswerPage>) -> Unit,
     onDismiss: () -> Unit,
+    onPageCapturedImmediately: (EssayAnswerPage) -> Result<Unit> = { Result.success(Unit) },
+    onPageDeletedImmediately: (EssayAnswerPage) -> Unit = {},
 ) {
     BackHandler(onBack = onDismiss)
 
@@ -327,8 +329,8 @@ fun EssayAnswerCameraScreen(
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(Color.DarkGray),
                             ) {
-                                AsyncImage(
-                                    model = File(page.localPath),
+                                EncryptedEssayAsyncImage(
+                                    localPath = page.localPath,
                                     contentDescription = "صورة صفحة ${existingPagesCount + idx + 1}",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),
@@ -349,7 +351,8 @@ fun EssayAnswerCameraScreen(
                                 }
                                 IconButton(
                                     onClick = {
-                                        runCatching { File(page.localPath).delete() }
+                                        ExamV2PhotoStorageBridge.deleteSingleEncryptedPage(page.localPath)
+                                        onPageDeletedImmediately(page)
                                         capturedPages.removeAt(idx)
                                     },
                                     modifier = Modifier
@@ -414,16 +417,28 @@ fun EssayAnswerCameraScreen(
                                                     deleteSourceAfterSave = true,
                                                 )
                                             }
-                                            isCapturing = false
                                             res.onSuccess { page ->
-                                                capturedPages.add(page)
+                                                // Immediately commit encrypted metadata to session store
+                                                // BEFORE showing the thumbnail as saved — survives Force Stop!
+                                                val persisted = withContext(Dispatchers.IO) {
+                                                    onPageCapturedImmediately(page)
+                                                }
+                                                isCapturing = false
+                                                persisted.onSuccess {
+                                                    capturedPages.add(page)
+                                                }.onFailure { err ->
+                                                    ExamV2PhotoStorageBridge.deleteSingleEncryptedPage(page.localPath)
+                                                    captureError = err.message ?: "تعذر حفظ بيانات الصورة المشفّرة."
+                                                }
                                             }.onFailure { err ->
-                                                captureError = err.message ?: "تعذر حفظ الصورة المضغوطة."
+                                                isCapturing = false
+                                                captureError = err.message ?: "تعذر تشفير وحفظ الصورة."
                                             }
                                         }
                                     }
 
                                     override fun onError(exception: ImageCaptureException) {
+                                        if (tempFile.exists()) runCatching { tempFile.delete() }
                                         isCapturing = false
                                         captureError = "تعذر التقاط الصورة. حاول مرة أخرى."
                                     }

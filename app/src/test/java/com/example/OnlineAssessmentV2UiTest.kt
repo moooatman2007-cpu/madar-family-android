@@ -17,6 +17,8 @@ import com.example.core.designsystem.MadarTheme
 import com.example.core.util.OnlineExamFocusController
 import com.example.core.util.OnlineExamV2AutosaveStore
 import com.example.core.util.PersistedExamSessionV2
+import com.example.data.AtRestCipher
+import com.example.data.ExamV2CryptoProvider
 import com.example.domain.model.EssayAnswerPage
 import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.OnlineQuestionOptionV2
@@ -29,6 +31,7 @@ import com.example.presentation.state.StudentDashboardUiState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,11 +46,24 @@ class OnlineAssessmentV2UiTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
+    private class TestXorCipher(private val mask: Int) : AtRestCipher {
+        override fun encrypt(plainText: ByteArray): ByteArray =
+            plainText.map { (it.toInt() xor mask).toByte() }.toByteArray()
+
+        override fun decrypt(cipherText: ByteArray): ByteArray = encrypt(cipherText)
+    }
+
+    @Before
+    fun setUp() {
+        ExamV2CryptoProvider.setTestCiphers(TestXorCipher(0x5A), TestXorCipher(0xA5))
+    }
+
     @After
     fun tearDown() {
         val ctx: Context = ApplicationProvider.getApplicationContext()
         OnlineExamFocusController.deactivate(ctx)
         OnlineExamV2AutosaveStore.clearAfterServerConfirmation(ctx, "stu-v2", "t-v2", "att-v2", true)
+        ExamV2CryptoProvider.resetTestCiphers()
     }
 
     private fun sampleV2Exam(): OnlineAssessmentV2 = OnlineAssessmentV2(

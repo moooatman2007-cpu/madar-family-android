@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.util.OnlineExamV2AutosaveStore
 import com.example.core.util.PersistedExamSessionV2
+import com.example.data.AtRestCipher
+import com.example.data.ExamV2CryptoProvider
 import com.example.data.remote.StudentOnlineAssessmentAttemptResultV2Dto
 import com.example.data.remote.StudentOnlineAssessmentV2Dto
 import com.example.data.remote.toDomain
@@ -15,11 +17,13 @@ import com.example.domain.model.OnlineQuestionType
 import com.example.domain.model.QuestionAnswerDraft
 import com.example.domain.model.StudentQuestionNavStatus
 import kotlinx.serialization.json.Json
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -32,6 +36,23 @@ import java.time.Instant
 class OnlineAssessmentV2UnitTest {
 
     private val json = Json { ignoreUnknownKeys = true }
+
+    private class TestXorCipher(private val mask: Int) : AtRestCipher {
+        override fun encrypt(plainText: ByteArray): ByteArray =
+            plainText.map { (it.toInt() xor mask).toByte() }.toByteArray()
+
+        override fun decrypt(cipherText: ByteArray): ByteArray = encrypt(cipherText)
+    }
+
+    @Before
+    fun setUpCipher() {
+        ExamV2CryptoProvider.setTestCiphers(TestXorCipher(0x5A), TestXorCipher(0xA5))
+    }
+
+    @After
+    fun tearDownCipher() {
+        ExamV2CryptoProvider.resetTestCiphers()
+    }
 
     @Test
     fun `V2 DTO drops answer_key rubric and is_correct and excludes DRAFT assessments`() {

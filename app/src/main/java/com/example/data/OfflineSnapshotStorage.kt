@@ -274,6 +274,13 @@ internal data class OfflineMutationPayload(
     val onlineAssessmentTargetId: String? = null,
     val onlineAssessmentAttemptId: String? = null,
     val onlineAssessmentDocuments: List<OfflineAssessmentDocument> = emptyList(),
+    // Distinct V2 Online Essay Exam fields (stored strictly inside encrypted Room BLOB; never converted from V1).
+    val v2AssessmentId: String? = null,
+    val v2IdempotencyKey: String? = null,
+    val v2SubmitReason: String? = null,
+    val v2CurrentQuestionIndex: Int? = null,
+    val v2AnswersJson: String? = null,
+    val v2EssayPagesJson: String? = null,
     val fileName: String? = null,
     val mimeType: String? = null,
     /** Base64 is used only inside the encrypted Room payload, never in a plaintext column. */

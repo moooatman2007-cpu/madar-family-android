@@ -88,8 +88,17 @@ data class EssayAnswerPage(
     val sha256: String = "",
     val originalFileName: String = "",
     val uploadedStoragePath: String? = null,
+    val isUploaded: Boolean = false,
     val uploadConfirmed: Boolean = false,
-)
+    val syncState: String = SYNC_STATE_LOCAL_ENCRYPTED,
+) {
+    companion object {
+        const val SYNC_STATE_LOCAL_ENCRYPTED = "LOCAL_ENCRYPTED"
+        const val SYNC_STATE_UPLOADED = "UPLOADED"
+        const val SYNC_STATE_CONFIRMED = "CONFIRMED"
+        const val SYNC_STATE_FAILED = "FAILED"
+    }
+}
 
 @Serializable
 data class QuestionAnswerDraft(
@@ -109,6 +118,28 @@ data class QuestionAnswerDraft(
         essayPages.isNotEmpty() -> StudentQuestionNavStatus.HAS_IMAGES
         !selectedOptionId.isNullOrBlank() || shortAnswerText.trim().isNotEmpty() -> StudentQuestionNavStatus.ANSWERED
         else -> StudentQuestionNavStatus.UNANSWERED
+    }
+
+    /**
+     * Enforces server V2 mutual-exclusion rules:
+     * - MCQ cannot carry `short_answer_text` or essay pages.
+     * - Non-MCQ cannot carry `selected_option_id`.
+     * - Text is clamped to 20,000 characters.
+     */
+    fun sanitizedForQuestionType(type: OnlineQuestionType): QuestionAnswerDraft = when (type) {
+        OnlineQuestionType.MCQ -> copy(
+            shortAnswerText = "",
+            essayPages = emptyList(),
+        )
+        OnlineQuestionType.SHORT_ANSWER -> copy(
+            selectedOptionId = null,
+            shortAnswerText = shortAnswerText.take(OnlineAssessmentV2.MAX_SHORT_ANSWER_LENGTH),
+            essayPages = emptyList(),
+        )
+        OnlineQuestionType.ESSAY -> copy(
+            selectedOptionId = null,
+            shortAnswerText = shortAnswerText.take(OnlineAssessmentV2.MAX_SHORT_ANSWER_LENGTH),
+        )
     }
 }
 
@@ -215,12 +246,163 @@ data class OnlineAssessmentV2(
 
     companion object {
         const val MAX_ALLOWED_ATTEMPTS = 2
+        const val MAX_SHORT_ANSWER_LENGTH = 20_000
+        const val MAX_ESSAY_PAGES_PER_SUBMISSION = 50
+        const val MAX_ESSAY_PAGES_PER_QUESTION = 30
+        const val MAX_ESSAY_PAGE_BYTES = 25L * 1024L * 1024L
+        const val MAX_ESSAY_TOTAL_BYTES = 50L * 1024L * 1024L
+        const val AUTO_TIMEOUT_GRACE_MILLIS = 15L * 60L * 1000L
         const val PRIVATE_SUBMISSION_BUCKET = "madar-assessment-submissions"
+
+        fun buildEssayStoragePath(
+            actorUserId: String,
+            targetId: String,
+            attemptId: String,
+            questionId: String,
+            pageOrder: Int,
+            sha256: String,
+        ): String = "$actorUserId/$targetId/$attemptId/q_$questionId/page_${pageOrder}_$sha256.jpg"
+
+        fun isPastAutoTimeoutGraceWindow(serverNowMs: Long, serverExpiresAtMs: Long): Boolean =
+            (serverNowMs - serverExpiresAtMs) > AUTO_TIMEOUT_GRACE_MILLIS
 
         internal fun parseIsoSafe(raw: String?): Long? =
             raw?.takeIf { it.isNotBlank() }?.let {
                 runCatching { Instant.parse(it).toEpochMilli() }.getOrNull()
             }
+    }
+}
+
+/**
+ * Distinct lifecycle states preventing submitted/pending attempts from ever being mapped to UPCOMING.
+ */
+enum class OnlineAssessmentResultState(val labelAr: String) {
+    UPCOMING("قادم"),
+    IN_PROGRESS("قيد الحل"),
+    SUBMITTED("تم التسليم"),
+    PENDING_REVIEW("بانتظار المراجعة"),
+    PRELIMINARY_RESULT("نتيجة مبدئية"),
+    APPROVED("معتمد"),
+    FINAL("نهائي"),
+}
+
+/**
+ * Parent-facing approved final result returned strictly by `get_parent_online_assessment_results`.
+ *
+ * Security invariant: NO `provisional_score` or `show_preliminary_to_parent` field exists here.
+ */
+data class ParentOnlineAssessmentResult(
+    val attemptId: String,
+    val targetId: String,
+    val assessmentId: String,
+    val studentId: String,
+    val teacherId: String,
+    val teacherName: String = "",
+    val subject: String = "",
+    val title: String,
+    val finalScore: Double,
+    val maxScore: Double,
+    val approvedAt: String,
+    val status: OnlineAssessmentResultState = OnlineAssessmentResultState.APPROVED,
+) {
+    val isApprovedAndFinal: Boolean
+        get() = approvedAt.isNotBlank() &&
+            (status == OnlineAssessmentResultState.APPROVED || status == OnlineAssessmentResultState.FINAL)
+}
+
+sealed interface ExamTimerState {
+    data object NoLimit : ExamTimerState
+    data class Active(val remainingSeconds: Int) : ExamTimerState
+    data object Expired : ExamTimerState
+    data class NeedsServerResync(val reason: String) : ExamTimerState
+}
+
+/**
+ * Client-side contract validator matching `save_student_online_assessment_answers_v2` and
+ * `submit_student_online_assessment_v2` server rules.
+ */
+object OnlineAssessmentV2Validation {
+    private val SHA256_REGEX = Regex("^[0-9a-fA-F]{64}$")
+
+    fun validateAnswersForSave(
+        frozenQuestions: List<OnlineQuestionV2>,
+        answers: List<QuestionAnswerDraft>,
+    ): Result<List<QuestionAnswerDraft>> = runCatching {
+        if (frozenQuestions.isEmpty()) {
+            // Still enforce max text cap & basic mutual exclusion even without snapshot.
+            return@runCatching answers.map { draft ->
+                require(draft.shortAnswerText.length <= OnlineAssessmentV2.MAX_SHORT_ANSWER_LENGTH) {
+                    "نص الإجابة يتجاوز الحد المسموح (20,000 حرف)."
+                }
+                require(draft.selectedOptionId.isNullOrBlank() || draft.shortAnswerText.isBlank()) {
+                    "لا يمكن إرسال اختيار من متعدد مع نص إجابة في نفس السؤال."
+                }
+                draft
+            }
+        }
+        val questionById = frozenQuestions.associateBy { it.questionId }
+        answers.map { draft ->
+            val q = questionById[draft.questionId]
+                ?: throw IllegalArgumentException("السؤال غير موجود ضمن لقطة المحاولة المجمدة.")
+            require(draft.shortAnswerText.length <= OnlineAssessmentV2.MAX_SHORT_ANSWER_LENGTH) {
+                "نص الإجابة للسؤال ${q.questionNumber} يتجاوز الحد المسموح (20,000 حرف)."
+            }
+            when (q.questionType) {
+                OnlineQuestionType.MCQ -> {
+                    require(draft.shortAnswerText.isBlank()) {
+                        "لا يُسمح بنص إجابة في سؤال اختيار من متعدد."
+                    }
+                    if (!draft.selectedOptionId.isNullOrBlank() && q.options.isNotEmpty()) {
+                        require(q.options.any { it.optionId == draft.selectedOptionId }) {
+                            "الاختيار المحدد لا ينتمي للسؤال ${q.questionNumber}."
+                        }
+                    }
+                }
+                OnlineQuestionType.SHORT_ANSWER,
+                OnlineQuestionType.ESSAY -> {
+                    require(draft.selectedOptionId.isNullOrBlank()) {
+                        "لا يُسمح بخيار اختيار من متعدد في سؤال نصي أو مقالي."
+                    }
+                }
+            }
+            draft
+        }
+    }
+
+    fun validateEssayPagesForSubmit(essayPages: List<EssayAnswerPage>): Result<Unit> = runCatching {
+        require(essayPages.size <= OnlineAssessmentV2.MAX_ESSAY_PAGES_PER_SUBMISSION) {
+            "عدد صفحات المقال يتجاوز الحد الأقصى للتسليم (${OnlineAssessmentV2.MAX_ESSAY_PAGES_PER_SUBMISSION})."
+        }
+        val totalBytes = essayPages.sumOf { it.byteSize }
+        require(totalBytes <= OnlineAssessmentV2.MAX_ESSAY_TOTAL_BYTES) {
+            "الحجم الإجمالي لصور الإجابة يتجاوز 50 ميجابايت."
+        }
+        val byQuestion = essayPages.groupBy { it.questionId }
+        byQuestion.forEach { (_, pages) ->
+            require(pages.size <= OnlineAssessmentV2.MAX_ESSAY_PAGES_PER_QUESTION) {
+                "عدد صفحات السؤال الواحد يتجاوز الحد الأقصى (${OnlineAssessmentV2.MAX_ESSAY_PAGES_PER_QUESTION})."
+            }
+            val orders = pages.map { it.pageOrder }
+            require(orders.size == orders.toSet().size) {
+                "يوجد تكرار في ترتيب صفحات أحد الأسئلة المقالية."
+            }
+            pages.forEach { p ->
+                require(p.pageOrder in 1..OnlineAssessmentV2.MAX_ESSAY_PAGES_PER_QUESTION) {
+                    "ترتيب الصفحة خارج النطاق المسموح (1..30)."
+                }
+                require(p.mimeType.lowercase() == "image/jpeg") {
+                    "صيغة صورة المقال يجب أن تكون image/jpeg فقط."
+                }
+                require(p.byteSize in 1L..OnlineAssessmentV2.MAX_ESSAY_PAGE_BYTES) {
+                    "حجم إحدى صور الإجابة غير صالح أو يتجاوز 25 ميجابايت."
+                }
+                if (p.sha256.isNotBlank()) {
+                    require(SHA256_REGEX.matches(p.sha256)) {
+                        "بصمة التحقق (SHA-256) لإحدى الصور غير صالحة."
+                    }
+                }
+            }
+        }
     }
 }
 

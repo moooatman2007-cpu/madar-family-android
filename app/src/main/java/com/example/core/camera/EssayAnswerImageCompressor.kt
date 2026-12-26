@@ -6,22 +6,29 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import com.example.core.util.OnlineAttemptPersistence
-import com.example.core.util.OnlineExamV2AutosaveStore
+import com.example.data.ExamV2PhotoStorageBridge
 import com.example.domain.model.EssayAnswerPage
+import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.util.UUID
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Compresses CameraX-captured essay answer photos into app-private storage while preserving
- * handwriting legibility (max side 1600px, JPEG 82%, EXIF orientation corrected).
+ * Compresses CameraX-captured essay answer photos in memory, computes SHA-256 over the final
+ * compressed JPEG bytes, encrypts them with Android Keystore AES-256-GCM, and atomically writes
+ * ONLY the encrypted `.enc` file into `context.noBackupFilesDir/exam_answers_v2/...`.
+ *
+ * Security invariants:
+ * - Zero persistent plaintext JPEG copies remain on disk.
+ * - Temporary raw capture file is ALWAYS deleted in `finally`.
+ * - Compressed bytes are validated against 25 MiB per-page cap.
  */
 object EssayAnswerImageCompressor {
 
     const val MAX_DIMENSION_PX = 1600
     const val JPEG_QUALITY = 82
+    private const val MAX_PLAIN_JPEG_BYTES = 25 * 1024 * 1024
 
     fun compressCapturedFileToQuestionPage(
         context: Context,
@@ -30,55 +37,70 @@ object EssayAnswerImageCompressor {
         attemptId: String,
         questionId: String,
         pageOrder: Int,
+        pageId: String = UUID.randomUUID().toString(),
         deleteSourceAfterSave: Boolean = true,
-    ): Result<EssayAnswerPage> = runCatching {
-        require(sourceFile.exists() && sourceFile.length() > 0L) { "لم يتم حفظ الصورة الملتقطة." }
+    ): Result<EssayAnswerPage> = try {
+        runCatching {
+            require(sourceFile.exists() && sourceFile.length() > 0L) { "لم يتم حفظ الصورة الملتقطة." }
 
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(sourceFile.absolutePath, bounds)
-        val srcW = bounds.outWidth
-        val srcH = bounds.outHeight
-        require(srcW > 0 && srcH > 0) { "تعذر قراءة أبعاد الصورة." }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(sourceFile.absolutePath, bounds)
+            val srcW = bounds.outWidth
+            val srcH = bounds.outHeight
+            require(srcW > 0 && srcH > 0) { "تعذر قراءة أبعاد الصورة." }
 
-        val sampleSize = computeInSampleSize(srcW, srcH, MAX_DIMENSION_PX)
-        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        val decoded = BitmapFactory.decodeFile(sourceFile.absolutePath, decodeOpts)
-            ?: error("تعذر معالجة الصورة الملتقطة.")
+            val sampleSize = computeInSampleSize(srcW, srcH, MAX_DIMENSION_PX)
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val decoded = BitmapFactory.decodeFile(sourceFile.absolutePath, decodeOpts)
+                ?: error("تعذر معالجة الصورة الملتقطة.")
 
-        val rotated = applyExifRotation(decoded, sourceFile.absolutePath)
-        val scaled = scaleDownIfNeeded(rotated, MAX_DIMENSION_PX)
+            val rotated = applyExifRotation(decoded, sourceFile.absolutePath)
+            val scaled = scaleDownIfNeeded(rotated, MAX_DIMENSION_PX)
 
-        val targetDir = OnlineExamV2AutosaveStore.essayPagesDir(context, studentId, attemptId, questionId)
-        val pageId = UUID.randomUUID().toString()
-        val fileName = "page_${pageOrder}_${pageId.take(8)}.jpg"
-        val destFile = File(targetDir, fileName)
+            val jpegBytes = try {
+                ByteArrayOutputStream().use { out ->
+                    val ok = scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+                    check(ok) { "تعذر ضغط الصورة الملتقطة." }
+                    out.toByteArray()
+                }
+            } finally {
+                if (scaled !== rotated) scaled.recycle()
+                if (rotated !== decoded) rotated.recycle()
+                decoded.recycle()
+            }
 
-        FileOutputStream(destFile).use { out ->
-            val ok = scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
-            check(ok) { "تعذر حفظ الصورة المضغوطة." }
-            out.flush()
+            require(jpegBytes.isNotEmpty() && jpegBytes.size <= MAX_PLAIN_JPEG_BYTES) {
+                "حجم الصورة المضغوطة يتجاوز الحد المسموح (25 ميجابايت)."
+            }
+
+            val sha256 = OnlineAttemptPersistence.sha256Hex(jpegBytes)
+            val encryptedFile = ExamV2PhotoStorageBridge.saveEncryptedPageBytes(
+                context = context,
+                studentId = studentId,
+                attemptId = attemptId,
+                questionId = questionId,
+                pageId = pageId,
+                plainJpegBytes = jpegBytes,
+            ).getOrThrow()
+
+            EssayAnswerPage(
+                pageId = pageId,
+                questionId = questionId,
+                localPath = encryptedFile.absolutePath,
+                pageOrder = pageOrder,
+                mimeType = "image/jpeg",
+                byteSize = jpegBytes.size.toLong(),
+                sha256 = sha256,
+                originalFileName = "q_${questionId.take(8)}_page_$pageOrder.jpg",
+                isUploaded = false,
+                uploadConfirmed = false,
+                syncState = EssayAnswerPage.SYNC_STATE_LOCAL_ENCRYPTED,
+            )
         }
-
-        if (scaled !== rotated) scaled.recycle()
-        if (rotated !== decoded) rotated.recycle()
-        decoded.recycle()
-
-        if (deleteSourceAfterSave && sourceFile.absolutePath != destFile.absolutePath) {
+    } finally {
+        if (deleteSourceAfterSave && sourceFile.exists()) {
             runCatching { sourceFile.delete() }
         }
-
-        val sha256 = OnlineAttemptPersistence.sha256Hex(destFile)
-        EssayAnswerPage(
-            pageId = pageId,
-            questionId = questionId,
-            localPath = destFile.absolutePath,
-            pageOrder = pageOrder,
-            mimeType = "image/jpeg",
-            byteSize = destFile.length(),
-            sha256 = sha256,
-            originalFileName = "q_${questionId.take(8)}_page_$pageOrder.jpg",
-            uploadConfirmed = false,
-        )
     }
 
     private fun computeInSampleSize(width: Int, height: Int, maxDim: Int): Int {

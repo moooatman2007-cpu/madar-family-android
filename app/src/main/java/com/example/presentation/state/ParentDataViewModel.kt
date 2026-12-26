@@ -40,6 +40,7 @@ data class ParentDashboardUiState(
     val homework: ScreenUiState<List<HomeworkTask>> = ScreenUiState.Loading,
     val exams: ScreenUiState<List<ExamResult>> = ScreenUiState.Loading,
     val onlineRecitationResults: ScreenUiState<List<OnlineRecitationResult>> = ScreenUiState.Loading,
+    val onlineAssessmentResults: ScreenUiState<List<ParentOnlineAssessmentResult>> = ScreenUiState.Loading,
     val progressSeries: ScreenUiState<List<SubjectProgressSeries>> = ScreenUiState.Loading,
     val evaluations: ScreenUiState<List<TeacherEvaluation>> = ScreenUiState.Loading,
     val reports: ScreenUiState<List<AcademicReport>> = ScreenUiState.Loading,
@@ -101,6 +102,7 @@ private data class ParentDashboardLoadDetails(
     val homework: ScreenUiState<List<HomeworkTask>>,
     val exams: ScreenUiState<List<ExamResult>>,
     val onlineRecitationResults: ScreenUiState<List<OnlineRecitationResult>>,
+    val onlineAssessmentResults: ScreenUiState<List<ParentOnlineAssessmentResult>>,
     val progress: ScreenUiState<List<SubjectProgressSeries>>,
     val evaluations: ScreenUiState<List<TeacherEvaluation>>,
     val reports: ScreenUiState<List<AcademicReport>>,
@@ -193,6 +195,10 @@ class ParentDataViewModel(
                     if (studentId.isNotEmpty()) sourceRepository.getParentOnlineRecitationResults(studentId)
                     else ScreenUiState.Success(emptyList())
                 }
+                val onlineAssessmentResultsRequest = async {
+                    if (studentId.isNotEmpty()) sourceRepository.getParentOnlineAssessmentResults(studentId)
+                    else ScreenUiState.Success(emptyList())
+                }
                 val progressRequest = async { sourceRepository.getSubjectProgressSeries(studentId) }
                 val evaluationsRequest = async { sourceRepository.getTeacherEvaluations(studentId) }
                 val reportsRequest = async { sourceRepository.getAcademicReports(studentId) }
@@ -213,6 +219,7 @@ class ParentDataViewModel(
                     homework = homeworkRequest.await(),
                     exams = examsRequest.await(),
                     onlineRecitationResults = onlineRecitationResultsRequest.await(),
+                    onlineAssessmentResults = onlineAssessmentResultsRequest.await(),
                     progress = progressRequest.await(),
                     evaluations = evaluationsRequest.await(),
                     reports = reportsRequest.await(),
@@ -256,6 +263,7 @@ class ParentDataViewModel(
                     homework = applySim(details.homework, simulation),
                     exams = applySim(details.exams, simulation),
                     onlineRecitationResults = applySim(details.onlineRecitationResults, simulation),
+                    onlineAssessmentResults = applySim(details.onlineAssessmentResults, simulation),
                     progressSeries = applySim(details.progress, simulation),
                     evaluations = applySim(details.evaluations, simulation),
                     reports = applySim(details.reports, simulation),

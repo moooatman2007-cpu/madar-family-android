@@ -33,6 +33,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,9 +51,41 @@ import com.example.core.audio.formatFileSizeReadable
 import com.example.core.components.MadarOutlinedButton
 import com.example.core.components.MadarPrimaryButton
 import com.example.core.designsystem.MadarThemeTokens
+import com.example.data.ExamV2PhotoStorageBridge
 import com.example.domain.model.EssayAnswerPage
 import com.example.domain.model.OnlineQuestionOptionV2
-import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Renders an encrypted `.enc` essay answer page by decrypting bytes strictly in memory on IO
+ * dispatcher for Coil `AsyncImage`. Zero plaintext image files are written to disk.
+ */
+@Composable
+internal fun EncryptedEssayAsyncImage(
+    localPath: String,
+    contentDescription: String,
+    contentScale: ContentScale,
+    modifier: Modifier = Modifier,
+) {
+    val imageBytes by produceState<ByteArray?>(initialValue = null, key1 = localPath) {
+        value = withContext(Dispatchers.IO) {
+            ExamV2PhotoStorageBridge.readPageBytesInMemory(localPath).getOrNull()
+        }
+    }
+    if (imageBytes != null) {
+        AsyncImage(
+            model = imageBytes,
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = modifier,
+        )
+    } else {
+        Box(
+            modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
+        )
+    }
+}
 
 /**
  * Large mobile-friendly MCQ option cards keyed strictly by stable [OnlineQuestionOptionV2.optionId].
@@ -254,8 +288,8 @@ fun EssayAnswerSection(
                             .testTag("exam_essay_thumb_${page.pageId}"),
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
-                            AsyncImage(
-                                model = File(page.localPath),
+                            EncryptedEssayAsyncImage(
+                                localPath = page.localPath,
                                 contentDescription = "صفحة ${idx + 1} للسؤال $questionNumber",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
@@ -297,8 +331,8 @@ fun EssayAnswerSection(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            AsyncImage(
-                                model = File(page.localPath),
+                            EncryptedEssayAsyncImage(
+                                localPath = page.localPath,
                                 contentDescription = "معاينة صفحة ${idx + 1}",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
@@ -316,7 +350,7 @@ fun EssayAnswerSection(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = "${formatFileSizeReadable(page.byteSize)} • محفوظة محلياً",
+                                    text = "${formatFileSizeReadable(page.byteSize)} • مشفّرة محلياً",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -386,8 +420,8 @@ fun EssayPagePreviewDialog(
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.94f)),
         ) {
-            AsyncImage(
-                model = File(page.localPath),
+            EncryptedEssayAsyncImage(
+                localPath = page.localPath,
                 contentDescription = "معاينة $pageIndexLabel",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier

@@ -51,6 +51,7 @@ import com.example.domain.model.ExamResult
 import com.example.domain.model.ExamStatus
 import com.example.domain.model.HomeworkStatus
 import com.example.domain.model.OnlineRecitationResult
+import com.example.domain.model.ParentOnlineAssessmentResult
 import com.example.domain.model.ReportCategory
 import com.example.domain.model.ScreenUiState
 import com.example.presentation.state.ParentDashboardUiState
@@ -96,6 +97,8 @@ fun ExamsAndResultsScreen(
                 .filter { it.studentId == studentId }
             val approvedRecitations = (uiState.onlineRecitationResults as? ScreenUiState.Success)?.data.orEmpty()
                 .filter { it.isApproved }
+            val approvedOnlineExams = (uiState.onlineAssessmentResults as? ScreenUiState.Success)?.data.orEmpty()
+                .filter { it.isApprovedAndFinal && it.studentId == studentId }
 
             LazyColumn(
                 contentPadding = PaddingValues(16.dp),
@@ -172,6 +175,19 @@ fun ExamsAndResultsScreen(
                 } else {
                     items(graded, key = { it.id }) { ex ->
                         ExamCard(exam = ex, onClick = { selectedExam = ex })
+                    }
+                }
+
+                if (approvedOnlineExams.isNotEmpty()) {
+                    item(key = "ex_online_approved_hdr") {
+                        MadarSectionHeader(
+                            title = "نتائج الامتحانات الإلكترونية المعتمدة (${approvedOnlineExams.size})",
+                            overline = "درجات نهائية معتمدة",
+                            showRule = true,
+                        )
+                    }
+                    items(approvedOnlineExams, key = { "online_approved_${it.attemptId}" }) { res ->
+                        ParentApprovedOnlineExamCard(result = res)
                     }
                 }
 
@@ -597,4 +613,49 @@ private fun ParentApprovedRecitationCard(result: OnlineRecitationResult) {
 private fun formatRecitationNum(value: Double): String {
     return if (value % 1.0 == 0.0) value.toInt().toString() else String.format(java.util.Locale.US, "%.1f", value)
 }
+
+@Composable
+private fun ParentApprovedOnlineExamCard(result: ParentOnlineAssessmentResult) {
+    val ext = MadarThemeTokens.colors
+    MadarCard(
+        accentStripColor = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.testTag("parent_approved_online_exam_card_${result.attemptId}"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = result.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = ext.navyHeading,
+                )
+                val meta = listOf(result.teacherName, result.subject)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" • ")
+                if (meta.isNotBlank()) {
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            MadarBadge(
+                text = "${formatRecitationNum(result.finalScore)} / ${formatRecitationNum(result.maxScore)}",
+                tone = MadarBadgeTone.POSITIVE,
+                showDot = true,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "نتيجة نهائية معتمدة • ${result.approvedAt.take(10)}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.secondary,
+        )
+    }
+}
+
 

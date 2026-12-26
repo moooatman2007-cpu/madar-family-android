@@ -657,34 +657,21 @@ class SupabaseStudentRepository(
             return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
         }
         if (MadarNetworkMonitor.isOnline.value == false) {
-            return Result.failure(IllegalStateException("بدء الامتحان يتطلب اتصالًا بالإنترنت لتأكيد المحاولة من الخادم."))
+            return Result.failure(IllegalStateException("بدء أو استعادة المحاولة يتطلب اتصالًا بالإنترنت لتأكيد الوقت والأسئلة من الخادم."))
         }
         if (targetId.isBlank() || idempotencyKey.isBlank()) {
             return Result.failure(IllegalArgumentException("بيانات بدء الامتحان غير صالحة."))
         }
+        // Strictly V2: never fall back to V1 or create a substitute attempt when server refuses restore.
         return runCatching {
-            val response = try {
-                client.postgrest.rpc(
-                    function = "start_student_online_assessment_v2",
-                    parameters = buildJsonObject {
-                        put("p_target_id", targetId)
-                        put("p_assessment_id", assessmentId)
-                        put("p_idempotency_key", idempotencyKey)
-                    },
-                )
-            } catch (error: Throwable) {
-                if (error is kotlinx.coroutines.CancellationException) throw error
-                if (!isV2RpcMissing(error)) throw error
-                val v1 = startStudentOnlineAssessment(targetId, idempotencyKey).getOrThrow()
-                return@runCatching OnlineAssessmentAttemptSnapshotV2(
-                    attemptId = v1.attemptId,
-                    assessmentId = assessmentId,
-                    targetId = targetId,
-                    attemptStatus = v1.attemptStatus,
-                    startedAt = v1.startedAt,
-                    expiresAt = v1.expiresAt,
-                )
-            }
+            val response = client.postgrest.rpc(
+                function = "start_student_online_assessment_v2",
+                parameters = buildJsonObject {
+                    put("p_target_id", targetId)
+                    put("p_assessment_id", assessmentId)
+                    put("p_idempotency_key", idempotencyKey)
+                },
+            )
             val dto = runCatching { response.decodeAs<StartOnlineAssessmentV2Dto>() }.getOrNull()
                 ?: runCatching { response.decodeList<StartOnlineAssessmentV2Dto>().firstOrNull() }.getOrNull()
                 ?: error("لم يُرجع الخادم بيانات محاولة صالحة.")
@@ -700,11 +687,15 @@ class SupabaseStudentRepository(
         if (!SupabaseClientProvider.isConfigured) {
             return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
         }
-        if (MadarNetworkMonitor.isOnline.value == false) {
-            return Result.failure(IllegalStateException("لا يوجد اتصال بالإنترنت. حُفظت إجاباتك محليًا بأمان."))
-        }
         if (attemptId.isBlank()) {
             return Result.failure(IllegalArgumentException("معرّف المحاولة غير صالح."))
+        }
+        // Client-side contract enforcement (mutual exclusion & 20,000-char limit).
+        OnlineAssessmentV2Validation.validateAnswersForSave(emptyList(), answers).getOrElse {
+            return Result.failure(it)
+        }
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            return Result.failure(java.io.IOException("OFFLINE_PENDING_SYNC"))
         }
         return runCatching {
             client.postgrest.rpc(
@@ -721,9 +712,12 @@ class SupabaseStudentRepository(
                                         put("question_id", draft.questionId)
                                         put(
                                             "selected_option_id",
-                                            draft.selectedOptionId?.let(::JsonPrimitive) ?: JsonNull,
+                                            draft.selectedOptionId?.takeIf { it.isNotBlank() }?.let(::JsonPrimitive) ?: JsonNull,
                                         )
-                                        put("short_answer_text", draft.shortAnswerText)
+                                        put(
+                                            "short_answer_text",
+                                            if (!draft.selectedOptionId.isNullOrBlank()) "" else draft.shortAnswerText,
+                                        )
                                         put("flagged_for_review", draft.flaggedForReview)
                                     },
                                 )
@@ -747,79 +741,98 @@ class SupabaseStudentRepository(
         if (!SupabaseClientProvider.isConfigured) {
             return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
         }
-        if (MadarNetworkMonitor.isOnline.value == false) {
-            return Result.failure(IllegalStateException("لا يوجد اتصال بالإنترنت. تم الاحتفاظ بإجاباتك وصورك محليًا بانتظار تأكيد الخادم."))
+        if (attemptId.isBlank() || targetId.isBlank() || idempotencyKey.isBlank()) {
+            return Result.failure(IllegalArgumentException("معرّف المحاولة أو الامتحان أو مفتاح التكرار غير صالح."))
         }
-        if (attemptId.isBlank() || targetId.isBlank()) {
-            return Result.failure(IllegalArgumentException("معرّف المحاولة أو الامتحان غير صالح."))
+        OnlineAssessmentV2Validation.validateAnswersForSave(emptyList(), answers).getOrElse {
+            return Result.failure(it)
+        }
+        OnlineAssessmentV2Validation.validateEssayPagesForSubmit(essayPages).getOrElse {
+            return Result.failure(it)
+        }
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            return Result.failure(java.io.IOException("OFFLINE_PENDING_SYNC"))
         }
         return runCatching {
             val userId = client.auth.currentUserOrNull()?.id
                 ?: error("انتهت جلسة الطالب. سجّل الدخول مرة أخرى.")
             val bucket = client.storage.from(OnlineAssessmentV2.PRIVATE_SUBMISSION_BUCKET)
             val essayPayload = mutableListOf<kotlinx.serialization.json.JsonObject>()
-            val uploadedPaths = mutableListOf<String>()
 
+            // Decrypt in memory, verify SHA-256, upload deterministically before calling submit RPC.
             essayPages.sortedWith(compareBy<EssayAnswerPage> { it.questionId }.thenBy { it.pageOrder })
                 .forEach { page ->
-                    val file = java.io.File(page.localPath)
-                    require(file.exists() && file.length() > 0L) {
-                        "إحدى صور الإجابة غير موجودة على الجهاز للسؤال."
+                    val plainBytes = com.example.data.ExamV2PhotoStorageBridge
+                        .readPageBytesAndVerifySha256(page.localPath, page.sha256)
+                        .getOrThrow()
+                    val sha256 = page.sha256.ifBlank { madarSha256Hex(plainBytes) }
+                    val storagePath = page.uploadedStoragePath?.takeIf { it.isNotBlank() }
+                        ?: OnlineAssessmentV2.buildEssayStoragePath(
+                            actorUserId = userId,
+                            targetId = targetId,
+                            attemptId = attemptId,
+                            questionId = page.questionId,
+                            pageOrder = page.pageOrder,
+                            sha256 = sha256,
+                        )
+                    if (!page.isUploaded) {
+                        try {
+                            bucket.upload(storagePath, plainBytes) {
+                                upsert = false
+                                contentType = io.ktor.http.ContentType.Image.JPEG
+                            }
+                        } catch (uploadError: Throwable) {
+                            val msg = (uploadError.message.orEmpty() + " " + uploadError.cause?.message.orEmpty()).lowercase()
+                            val alreadyExists = msg.contains("already exists") ||
+                                msg.contains("resource already exists") ||
+                                msg.contains("object already exists")
+                            if (!alreadyExists) throw uploadError
+                        }
                     }
-                    val bytes = file.readBytes()
-                    val sha256 = page.sha256.ifBlank { madarSha256Hex(bytes) }
-                    val storagePath = "$userId/$targetId/$attemptId/q_${page.questionId}/page_${page.pageOrder}_$sha256.jpg"
-                    bucket.upload(storagePath, bytes) {
-                        upsert = true
-                        contentType = io.ktor.http.ContentType.parse(page.mimeType.ifBlank { "image/jpeg" })
-                    }
-                    uploadedPaths += storagePath
                     essayPayload += buildJsonObject {
                         put("question_id", page.questionId)
                         put("page_order", page.pageOrder)
                         put("storage_path", storagePath)
                         put("original_file_name", page.originalFileName.ifBlank { "page_${page.pageOrder}.jpg" }.take(255))
-                        put("mime_type", page.mimeType.ifBlank { "image/jpeg" })
-                        put("byte_size", bytes.size)
+                        put("mime_type", "image/jpeg")
+                        put("byte_size", plainBytes.size)
                         put("sha256", sha256)
                     }
                 }
 
-            val rpcResponse = try {
-                client.postgrest.rpc(
-                    function = "submit_student_online_assessment_v2",
-                    parameters = buildJsonObject {
-                        put("p_target_id", targetId)
-                        put("p_attempt_id", attemptId)
-                        put("p_idempotency_key", idempotencyKey)
-                        put("p_submit_reason", reason.wireValue)
-                        put(
-                            "p_answers",
-                            buildJsonArray {
-                                answers.forEach { draft ->
-                                    add(
-                                        buildJsonObject {
-                                            put("question_id", draft.questionId)
-                                            put(
-                                                "selected_option_id",
-                                                draft.selectedOptionId?.let(::JsonPrimitive) ?: JsonNull,
-                                            )
-                                            put("short_answer_text", draft.shortAnswerText)
-                                            put("flagged_for_review", draft.flaggedForReview)
-                                        },
-                                    )
-                                }
-                            },
-                        )
-                        put("p_essay_pages", buildJsonArray { essayPayload.forEach { add(it) } })
-                    },
-                )
-            } catch (error: Throwable) {
-                if (!MadarOfflineCache.isConnectivityFailure(error)) {
-                    uploadedPaths.forEach { path -> runCatching { bucket.delete(path) } }
-                }
-                throw error
-            }
+            // Never delete uploaded objects or local encrypted photos if submit RPC fails:
+            // retries reuse the exact same path, payload, and idempotency key.
+            val rpcResponse = client.postgrest.rpc(
+                function = "submit_student_online_assessment_v2",
+                parameters = buildJsonObject {
+                    put("p_target_id", targetId)
+                    put("p_attempt_id", attemptId)
+                    put("p_idempotency_key", idempotencyKey)
+                    put("p_submit_reason", reason.wireValue)
+                    put(
+                        "p_answers",
+                        buildJsonArray {
+                            answers.forEach { draft ->
+                                add(
+                                    buildJsonObject {
+                                        put("question_id", draft.questionId)
+                                        put(
+                                            "selected_option_id",
+                                            draft.selectedOptionId?.takeIf { it.isNotBlank() }?.let(::JsonPrimitive) ?: JsonNull,
+                                        )
+                                        put(
+                                            "short_answer_text",
+                                            if (!draft.selectedOptionId.isNullOrBlank()) "" else draft.shortAnswerText,
+                                        )
+                                        put("flagged_for_review", draft.flaggedForReview)
+                                    },
+                                )
+                            }
+                        },
+                    )
+                    put("p_essay_pages", buildJsonArray { essayPayload.forEach { add(it) } })
+                },
+            )
             runCatching { rpcResponse.decodeAs<String>().trim().trim('"') }
                 .getOrNull()
                 ?.takeIf { it.isNotBlank() }

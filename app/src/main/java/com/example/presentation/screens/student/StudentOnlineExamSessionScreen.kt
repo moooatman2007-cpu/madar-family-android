@@ -75,14 +75,18 @@ import com.example.core.components.MadarInfoDialog
 import com.example.core.components.MadarOutlinedButton
 import com.example.core.components.MadarPrimaryButton
 import com.example.core.designsystem.MadarThemeTokens
+import com.example.core.util.ExamSessionLoadResult
 import com.example.core.util.OnlineAttemptPersistence
 import com.example.core.util.OnlineExamFocusController
 import com.example.core.util.OnlineExamV2AutosaveStore
 import com.example.core.util.PersistedExamSessionV2
+import com.example.data.ExamV2PhotoStorageBridge
 import com.example.domain.model.EssayAnswerPage
 import com.example.domain.model.ExamSubmitReason
+import com.example.domain.model.ExamTimerState
 import com.example.domain.model.MessageAttachment
 import com.example.domain.model.OnlineAssessment
+import com.example.domain.model.OnlineAssessmentAttemptSnapshotV2
 import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.OnlineQuestionType
 import com.example.domain.model.QuestionAnswerDraft
@@ -90,7 +94,6 @@ import com.example.domain.model.ScreenUiState
 import com.example.domain.model.toV2Model
 import com.example.presentation.state.StudentDashboardUiState
 import kotlinx.coroutines.delay
-import java.io.File
 import java.util.UUID
 
 /**
@@ -124,6 +127,12 @@ fun StudentOnlineExamSessionScreen(
         onServerConfirmed: () -> Unit,
         onPendingConfirmation: () -> Unit,
     ) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onResyncAfterReboot: (
+        assessment: OnlineAssessmentV2,
+        idempotencyKey: String,
+        onResynced: (OnlineAssessmentAttemptSnapshotV2) -> Unit,
+        onFailed: (String) -> Unit,
+    ) -> Unit = { _, _, _, _ -> },
 ) {
     val context = LocalContext.current
     val isOnline by MadarNetworkMonitor.isOnline.collectAsState()
@@ -137,47 +146,69 @@ fun StudentOnlineExamSessionScreen(
             ?.data?.firstOrNull { it.targetId == targetId }?.toV2Model()
     }
 
-    // Restore or initialize durable session state scoped strictly to (studentId, targetId).
+    val currentBootCount = remember(context) { OnlineExamV2AutosaveStore.readBootCount(context) }
+
+    // Restore or initialize durable encrypted session state scoped strictly to (studentId, targetId).
+    // NEVER silently treat a corrupted/unreadable encrypted session as empty!
+    val initialLoadResult = remember(studentId, targetId, assessmentV2?.assessmentId) {
+        if (studentId.isNotBlank()) {
+            OnlineExamV2AutosaveStore.loadSessionResult(context, studentId, targetId)
+        } else {
+            ExamSessionLoadResult.Missing
+        }
+    }
+    val corruptedSessionError = (initialLoadResult as? ExamSessionLoadResult.Corrupted)
+
     var sessionState by remember(studentId, targetId, assessmentV2?.assessmentId) {
-        val existing = if (studentId.isNotBlank()) {
-            OnlineExamV2AutosaveStore.load(context, studentId, targetId)
-        } else null
-        val resolved = existing ?: if (assessmentV2 != null) {
-            val legacyDraft = if (studentId.isNotBlank()) {
-                OnlineAttemptPersistence.loadExamDraft(context, studentId, targetId)
-            } else null
-            val idempotency = legacyDraft?.idempotencyKey
-                ?: if (studentId.isNotBlank()) {
-                    OnlineAttemptPersistence.getOrCreateExamIdempotencyKey(
-                        context = context,
-                        studentId = studentId,
-                        targetId = targetId,
-                        attemptSequence = assessmentV2.attemptSequence,
-                    )
-                } else {
-                    UUID.randomUUID().toString()
-                }
-            val serverRemainingMs = OnlineExamV2AutosaveStore.computeServerRemainingAtAnchorMs(
-                serverExpiresAtIso = assessmentV2.endsAt,
-                serverNowIso = assessmentV2.serverNowAt,
-                serverStartedAtIso = null,
-                timeLimitMinutes = assessmentV2.timeLimitMinutes,
-            )
-            PersistedExamSessionV2(
-                studentId = studentId,
-                targetId = targetId,
-                assessmentId = assessmentV2.assessmentId,
-                attemptId = legacyDraft?.attemptId ?: assessmentV2.lastAttemptId.orEmpty(),
-                idempotencyKey = idempotency,
-                serverExpiresAtIso = assessmentV2.endsAt,
-                serverRemainingAtAnchorMs = serverRemainingMs,
-                monotonicAnchorElapsedMs = if (serverRemainingMs != null) SystemClock.elapsedRealtime() else 0L,
-            )
-        } else null
+        val existing = (initialLoadResult as? ExamSessionLoadResult.Loaded)?.session
+        val resolved = when {
+            corruptedSessionError != null -> null
+            existing != null -> existing
+            assessmentV2 != null -> {
+                val legacyDraft = if (studentId.isNotBlank()) {
+                    OnlineAttemptPersistence.loadExamDraft(context, studentId, targetId)
+                } else null
+                val idempotency = legacyDraft?.idempotencyKey
+                    ?: if (studentId.isNotBlank()) {
+                        OnlineAttemptPersistence.getOrCreateExamIdempotencyKey(
+                            context = context,
+                            studentId = studentId,
+                            targetId = targetId,
+                            attemptSequence = assessmentV2.attemptSequence,
+                        )
+                    } else {
+                        UUID.randomUUID().toString()
+                    }
+                val serverRemainingMs = OnlineExamV2AutosaveStore.computeServerRemainingAtAnchorMs(
+                    serverExpiresAtIso = assessmentV2.endsAt,
+                    serverNowIso = assessmentV2.serverNowAt,
+                    serverStartedAtIso = null,
+                    timeLimitMinutes = assessmentV2.timeLimitMinutes,
+                )
+                PersistedExamSessionV2(
+                    studentId = studentId,
+                    targetId = targetId,
+                    assessmentId = assessmentV2.assessmentId,
+                    attemptId = legacyDraft?.attemptId ?: assessmentV2.lastAttemptId.orEmpty(),
+                    idempotencyKey = idempotency,
+                    serverExpiresAtIso = assessmentV2.endsAt,
+                    serverNowIso = assessmentV2.serverNowAt,
+                    serverRemainingAtAnchorMs = serverRemainingMs,
+                    monotonicAnchorElapsedMs = if (serverRemainingMs != null) SystemClock.elapsedRealtime() else 0L,
+                    bootCount = currentBootCount,
+                    frozenQuestions = assessmentV2.questions,
+                )
+            }
+            else -> null
+        }
         mutableStateOf(resolved)
     }
 
-    val questions = assessmentV2?.questions.orEmpty()
+    // Frozen question snapshot invariant: ALWAYS render the attempt's frozen snapshot when present
+    // so mid-attempt teacher edits/reorders/deletions never mutate the active exam.
+    val questions = remember(sessionState?.frozenQuestions, assessmentV2?.questions) {
+        sessionState?.frozenQuestions?.takeIf { it.isNotEmpty() } ?: assessmentV2?.questions.orEmpty()
+    }
     val safeIndex = (sessionState?.currentQuestionIndex ?: 0).coerceIn(0, (questions.size - 1).coerceAtLeast(0))
     val currentQuestion = questions.getOrNull(safeIndex)
 
@@ -188,11 +219,30 @@ fun StudentOnlineExamSessionScreen(
     var previewingPage by remember { mutableStateOf<Pair<EssayAnswerPage, String>?>(null) }
     var pendingServerConfirmationBanner by remember { mutableStateOf(false) }
     var submittedConfirmed by remember { mutableStateOf(sessionState?.submissionConfirmed == true) }
+    var resyncErrorMessage by remember { mutableStateOf<String?>(null) }
+    var isResyncingTime by remember { mutableStateOf(false) }
+
+    val timerState = remember(
+        sessionState?.attemptId,
+        sessionState?.serverRemainingAtAnchorMs,
+        sessionState?.monotonicAnchorElapsedMs,
+        sessionState?.bootCount,
+        sessionState?.needsServerTimeSync,
+        currentBootCount,
+    ) {
+        sessionState?.computeTimerState(
+            currentElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+            currentBootCount = currentBootCount,
+        ) ?: ExamTimerState.NoLimit
+    }
+    val needsServerTimeResync = timerState is ExamTimerState.NeedsServerResync
 
     val isEditableSession = assessmentV2 != null &&
+        corruptedSessionError == null &&
         (assessmentV2.canStartNewAttempt() || !sessionState?.attemptId.isNullOrBlank()) &&
         !submittedConfirmed &&
-        sessionState?.timedOut != true
+        sessionState?.timedOut != true &&
+        !needsServerTimeResync
 
     val persistSession: (PersistedExamSessionV2) -> Unit = { updated ->
         sessionState = updated
@@ -219,9 +269,64 @@ fun StudentOnlineExamSessionScreen(
         )
     }
 
-    // Server-authoritative monotonic countdown tick.
-    var remainingSeconds by remember(sessionState?.attemptId, sessionState?.serverRemainingAtAnchorMs) {
-        mutableStateOf(sessionState?.computeRemainingSeconds())
+    // Server-authoritative reboot-safe monotonic countdown tick.
+    var remainingSeconds by remember(
+        sessionState?.attemptId,
+        sessionState?.serverRemainingAtAnchorMs,
+        sessionState?.bootCount,
+        currentBootCount,
+    ) {
+        mutableStateOf(
+            sessionState?.computeRemainingSeconds(
+                currentElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+                currentBootCount = currentBootCount,
+            ),
+        )
+    }
+
+    val triggerServerResync: () -> Unit = {
+        val exam = assessmentV2
+        val active = sessionState
+        if (exam != null && active != null && !isResyncingTime && !submittedConfirmed) {
+            isResyncingTime = true
+            resyncErrorMessage = null
+            onResyncAfterReboot(
+                exam,
+                active.idempotencyKey,
+                { snap ->
+                    isResyncingTime = false
+                    val freshRem = OnlineExamV2AutosaveStore.computeServerRemainingAtAnchorMs(
+                        serverExpiresAtIso = snap.expiresAt ?: exam.endsAt,
+                        serverNowIso = snap.serverNowAt ?: exam.serverNowAt,
+                        serverStartedAtIso = snap.startedAt,
+                        timeLimitMinutes = exam.timeLimitMinutes,
+                    )
+                    val refreshed = active.copy(
+                        attemptId = snap.attemptId.ifBlank { active.attemptId },
+                        serverStartedAtIso = snap.startedAt ?: active.serverStartedAtIso,
+                        serverExpiresAtIso = snap.expiresAt ?: active.serverExpiresAtIso,
+                        serverNowIso = snap.serverNowAt ?: active.serverNowIso,
+                        serverRemainingAtAnchorMs = freshRem,
+                        monotonicAnchorElapsedMs = SystemClock.elapsedRealtime(),
+                        bootCount = OnlineExamV2AutosaveStore.readBootCount(context),
+                        needsServerTimeSync = false,
+                        frozenQuestions = active.frozenQuestions.ifEmpty { snap.questions.ifEmpty { exam.questions } },
+                    )
+                    persistSession(refreshed)
+                },
+                { errMsg ->
+                    isResyncingTime = false
+                    resyncErrorMessage = errMsg
+                },
+            )
+        }
+    }
+
+    // Automatically request server time resync when reboot / clock reset is detected.
+    LaunchedEffect(needsServerTimeResync, sessionState?.idempotencyKey) {
+        if (needsServerTimeResync && sessionState != null && !submittedConfirmed) {
+            triggerServerResync()
+        }
     }
 
     val performSubmit: (ExamSubmitReason) -> Unit = { reason ->
@@ -229,14 +334,23 @@ fun StudentOnlineExamSessionScreen(
         val active = sessionState
         if (exam != null && active != null && !submittedConfirmed) {
             val allAnswers = questions.map { q ->
-                active.answersByQuestionId[q.questionId] ?: QuestionAnswerDraft(questionId = q.questionId)
+                val raw = active.answersByQuestionId[q.questionId] ?: QuestionAnswerDraft(questionId = q.questionId)
+                raw.sanitizedForQuestionType(q.questionType)
             }
             val allEssayPages = active.answersByQuestionId.values
                 .flatMap { it.essayPages }
                 .sortedWith(compareBy<EssayAnswerPage> { it.questionId }.thenBy { it.pageOrder })
 
             if (reason == ExamSubmitReason.AUTO_TIMEOUT) {
-                persistSession(active.copy(timedOut = true, autoSubmitTriggered = true, pendingServerSync = true))
+                persistSession(
+                    active.copy(
+                        timedOut = true,
+                        autoSubmitTriggered = true,
+                        pendingServerSync = true,
+                        submissionReason = reason.wireValue,
+                        syncStatus = PersistedExamSessionV2.SYNC_QUEUED_OUTBOX,
+                    ),
+                )
             }
             onSubmitExamV2(
                 exam,
@@ -262,28 +376,55 @@ fun StudentOnlineExamSessionScreen(
                 },
                 {
                     pendingServerConfirmationBanner = true
-                    // NEVER delete local essay photos or answers here.
-                    persistSession(active.copy(timedOut = reason == ExamSubmitReason.AUTO_TIMEOUT || active.timedOut, pendingServerSync = true))
+                    // NEVER delete encrypted local essay photos or answers here.
+                    persistSession(
+                        active.copy(
+                            timedOut = reason == ExamSubmitReason.AUTO_TIMEOUT || active.timedOut,
+                            pendingServerSync = true,
+                            submissionReason = reason.wireValue,
+                            syncStatus = PersistedExamSessionV2.SYNC_QUEUED_OUTBOX,
+                        ),
+                    )
                 },
             )
         }
     }
 
-    LaunchedEffect(sessionState?.serverRemainingAtAnchorMs, sessionState?.monotonicAnchorElapsedMs, submittedConfirmed) {
+    LaunchedEffect(
+        sessionState?.serverRemainingAtAnchorMs,
+        sessionState?.monotonicAnchorElapsedMs,
+        sessionState?.bootCount,
+        currentBootCount,
+        submittedConfirmed,
+    ) {
         if (submittedConfirmed) return@LaunchedEffect
         while (true) {
             val current = sessionState ?: break
-            val rem = current.computeRemainingSeconds()
-            remainingSeconds = rem
-            if (rem != null && rem <= 0) {
-                if (!current.autoSubmitTriggered && !submittedConfirmed) {
-                    performSubmit(ExamSubmitReason.AUTO_TIMEOUT)
-                } else if (!current.timedOut) {
-                    persistSession(current.copy(timedOut = true))
+            when (val st = current.computeTimerState(SystemClock.elapsedRealtime(), currentBootCount)) {
+                ExamTimerState.NoLimit -> {
+                    remainingSeconds = null
+                    break
                 }
-                break
+                is ExamTimerState.NeedsServerResync -> {
+                    remainingSeconds = null
+                    if (!current.needsServerTimeSync) {
+                        persistSession(current.copy(needsServerTimeSync = true))
+                    }
+                    break
+                }
+                ExamTimerState.Expired -> {
+                    remainingSeconds = 0
+                    if (!current.autoSubmitTriggered && !submittedConfirmed) {
+                        performSubmit(ExamSubmitReason.AUTO_TIMEOUT)
+                    } else if (!current.timedOut) {
+                        persistSession(current.copy(timedOut = true))
+                    }
+                    break
+                }
+                is ExamTimerState.Active -> {
+                    remainingSeconds = st.remainingSeconds
+                }
             }
-            if (rem == null) break
             delay(1_000L)
         }
     }
@@ -353,6 +494,8 @@ fun StudentOnlineExamSessionScreen(
     val activeCameraQuestion = showCameraForQuestionId?.let { qid ->
         questions.firstOrNull { it.questionId == qid }
     }
+    // Full-screen in-app CameraX overlay bound strictly to ONE questionId.
+    // Every captured photo is encrypted AND recorded immediately inside onImageSaved!
     if (activeCameraQuestion != null && sessionState != null) {
         val existingPages = sessionState?.answersByQuestionId?.get(activeCameraQuestion.questionId)?.essayPages.orEmpty()
         EssayAnswerCameraScreen(
@@ -361,15 +504,36 @@ fun StudentOnlineExamSessionScreen(
             questionId = activeCameraQuestion.questionId,
             questionNumber = activeCameraQuestion.questionNumber,
             existingPagesCount = existingPages.size,
-            onPagesConfirmed = { newPages ->
+            onPageCapturedImmediately = { newPage ->
+                val cur = sessionState ?: return@EssayAnswerCameraScreen Result.failure(
+                    IllegalStateException("SESSION_UNAVAILABLE"),
+                )
+                val updated = OnlineExamV2AutosaveStore.upsertEssayPageImmediately(
+                    session = cur,
+                    questionId = activeCameraQuestion.questionId,
+                    page = newPage,
+                )
+                val saveResult = if (studentId.isNotBlank()) {
+                    OnlineExamV2AutosaveStore.save(context, updated)
+                } else {
+                    Result.success(Unit)
+                }
+                if (saveResult.isSuccess) {
+                    sessionState = updated
+                }
+                saveResult
+            },
+            onPageDeletedImmediately = { removedPage ->
                 val cur = sessionState ?: return@EssayAnswerCameraScreen
+                val currentPages = cur.answersByQuestionId[activeCameraQuestion.questionId]?.essayPages.orEmpty()
+                val (remaining, _) = OnlineExamV2AutosaveStore.removeEssayPage(currentPages, removedPage.pageId)
                 val updated = OnlineExamV2AutosaveStore.updateQuestionDraft(cur, activeCameraQuestion.questionId) { d ->
-                    val combined = (d.essayPages + newPages).mapIndexed { idx, p ->
-                        p.copy(questionId = activeCameraQuestion.questionId, pageOrder = idx + 1)
-                    }
-                    d.copy(essayPages = combined)
+                    d.copy(essayPages = remaining)
                 }
                 persistSession(updated)
+            },
+            onPagesConfirmed = {
+                // Pages are already encrypted and persisted immediately on capture.
                 showCameraForQuestionId = null
             },
             onDismiss = { showCameraForQuestionId = null },
@@ -661,7 +825,37 @@ fun StudentOnlineExamSessionScreen(
             }
         },
     ) { padding ->
-        if (assessmentV2 == null) {
+        if (corruptedSessionError != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(16.dp)
+                    .testTag("exam_session_corrupted_banner"),
+                contentAlignment = Alignment.Center,
+            ) {
+                MadarCard(accentStripColor = MaterialTheme.colorScheme.error) {
+                    Text(
+                        text = "تعذر قراءة المسودة المشفّرة على الجهاز",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "لحماية إجاباتك، لم يحذف التطبيق البيانات المحلية ولم ينشئ محاولة بديلة. تحقق من الاتصال أو تواصل مع المدرس قبل المتابعة.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    MadarOutlinedButton(
+                        text = "العودة لقائمة الامتحانات",
+                        onClick = exitAndRestore,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        } else if (assessmentV2 == null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -685,6 +879,44 @@ fun StudentOnlineExamSessionScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                // Reboot / clock reset server time resync banner (locks untrusted timer & editing)
+                if (needsServerTimeResync && !submittedConfirmed) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("exam_timer_resync_banner"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "بانتظار استعادة الوقت من الخادم",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                            Text(
+                                text = resyncErrorMessage
+                                    ?: "أُعيد تشغيل الجهاز أو تغيّرت ساعة النظام. إجاباتك المشفّرة محفوظة بأمان، وتم إيقاف التعديل مؤقتاً حتى تأكيد الوقت المتبقي من الخادم.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                            MadarOutlinedButton(
+                                text = if (isResyncingTime) "جارٍ الاتصال بالخادم..." else "إعادة مزامنة الوقت",
+                                onClick = triggerServerResync,
+                                enabled = !isResyncingTime,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("exam_timer_resync_btn"),
+                            )
+                        }
+                    }
+                }
+
                 // Timeout / pending server confirmation banner
                 if (sessionState?.timedOut == true || pendingServerConfirmationBanner) {
                     Surface(
@@ -703,8 +935,9 @@ fun StudentOnlineExamSessionScreen(
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                             )
                             Text(
-                                text = "تم تجميد تعديل الإجابات. إجاباتك وصورك محفوظة بأمان على جهازك ولن تُحذف إلا بعد تأكيد الخادم.",
+                                text = "إجاباتك محفوظة على الجهاز وتنتظر تأكيد الخادم",
                                 style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                             )
                         }
@@ -864,7 +1097,7 @@ fun StudentOnlineExamSessionScreen(
                                 onSelectOption = { optionId ->
                                     val cur = sessionState ?: return@McqAnswerSection
                                     val updated = OnlineExamV2AutosaveStore.updateQuestionDraft(cur, currentQuestion.questionId) { d ->
-                                        d.copy(selectedOptionId = optionId)
+                                        d.copy(selectedOptionId = optionId).sanitizedForQuestionType(OnlineQuestionType.MCQ)
                                     }
                                     persistSession(updated)
                                 },
@@ -876,7 +1109,7 @@ fun StudentOnlineExamSessionScreen(
                                 onTextChange = { text ->
                                     val cur = sessionState ?: return@ShortAnswerSection
                                     val updated = OnlineExamV2AutosaveStore.updateQuestionDraft(cur, currentQuestion.questionId) { d ->
-                                        d.copy(shortAnswerText = text)
+                                        d.copy(shortAnswerText = text).sanitizedForQuestionType(OnlineQuestionType.SHORT_ANSWER)
                                     }
                                     persistSession(updated)
                                 },
@@ -893,7 +1126,7 @@ fun StudentOnlineExamSessionScreen(
                                 onDeletePage = { page ->
                                     val cur = sessionState ?: return@EssayAnswerSection
                                     val (remaining, removed) = OnlineExamV2AutosaveStore.removeEssayPage(draft.essayPages, page.pageId)
-                                    removed?.let { runCatching { File(it.localPath).delete() } }
+                                    removed?.let { ExamV2PhotoStorageBridge.deleteSingleEncryptedPage(it.localPath) }
                                     val updated = OnlineExamV2AutosaveStore.updateQuestionDraft(cur, currentQuestion.questionId) { d ->
                                         d.copy(essayPages = remaining)
                                     }

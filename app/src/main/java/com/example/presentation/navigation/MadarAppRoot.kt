@@ -1567,6 +1567,9 @@ fun MadarAppRoot(
                                 onStartExam = { assessment, idemKey, onStarted ->
                                     studentDataViewModel.startOnlineAssessmentV2(assessment, idemKey, onStarted)
                                 },
+                                onStartExamV2 = { assessmentV2, idemKey, onStarted ->
+                                    studentDataViewModel.startOnlineAssessmentV2(assessmentV2, idemKey, onStarted)
+                                },
                                 onOpenExamSession = { targetId ->
                                     navController.navigate(MadarRoutes.studentOnlineExamSession(targetId))
                                 },
@@ -1595,6 +1598,14 @@ fun MadarAppRoot(
                                 onExitSession = { navController.popBackStack() },
                                 onSyncDraftV2 = { attemptId, currentIdx, answers ->
                                     studentDataViewModel.syncExamDraftAnswersV2(attemptId, currentIdx, answers)
+                                },
+                                onResyncAfterReboot = { assessmentV2, idempotencyKey, onResynced, onFailed ->
+                                    studentDataViewModel.resyncExamAttemptAfterReboot(
+                                        assessment = assessmentV2,
+                                        idempotencyKey = idempotencyKey,
+                                        onResynced = onResynced,
+                                        onFailed = onFailed,
+                                    )
                                 },
                                 onSubmitExamV2 = { assessmentV2, attemptId, idempotencyKey, reason, answers, essayPages, onConfirmed, onPending ->
                                     studentDataViewModel.submitOnlineAssessmentV2(

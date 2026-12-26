@@ -17,14 +17,19 @@ import com.example.data.repository.SupabaseParentRepository
 import com.example.data.repository.SupabaseStudentRepository
 import com.example.data.repository.StudentChatGroupsRepository
 import com.example.data.remote.StudentPersonalItemDto
+import com.example.core.util.OnlineExamV2AutosaveStore
 import com.example.domain.model.AccountRole
 import com.example.domain.model.MessageAttachment
+import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.ScreenUiState
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.storage.storage
+import io.ktor.http.ContentType
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -401,6 +406,211 @@ class MadarOfflineSyncWorker(
                         ).decodeAs<String>()
                     }
 
+                    MadarOfflineOutbox.OP_SAVE_ONLINE_ASSESSMENT_ANSWERS_V2 -> {
+                        if (session.role != AccountRole.STUDENT) {
+                            error("V2 exam answer save is only valid for a student session.")
+                        }
+                        val attemptId = payload.onlineAssessmentAttemptId
+                            ?: error("Missing V2 attempt id.")
+                        val answersRaw = payload.v2AnswersJson
+                            ?: error("Missing V2 answers payload.")
+                        val answers = ExamV2PhotoStorageBridge
+                            .decodeJson<List<ExamV2PhotoStorageBridge.OutboxAnswerV2>>(answersRaw)
+                        MadarOfflineOutbox.validateOutboxAnswersV2(answers)
+
+                        client.postgrest.rpc(
+                            function = "save_student_online_assessment_answers_v2",
+                            parameters = buildJsonObject {
+                                put("p_attempt_id", attemptId)
+                                put("p_current_question_index", payload.v2CurrentQuestionIndex ?: 0)
+                                put(
+                                    "p_answers",
+                                    buildJsonArray {
+                                        answers.forEach { a ->
+                                            add(
+                                                buildJsonObject {
+                                                    put("question_id", a.questionId)
+                                                    put(
+                                                        "selected_option_id",
+                                                        a.selectedOptionId?.takeIf { it.isNotBlank() }?.let(::JsonPrimitive)
+                                                            ?: JsonNull,
+                                                    )
+                                                    put(
+                                                        "short_answer_text",
+                                                        if (!a.selectedOptionId.isNullOrBlank()) "" else a.shortAnswerText,
+                                                    )
+                                                    put("flagged_for_review", a.flaggedForReview)
+                                                },
+                                            )
+                                        }
+                                    },
+                                )
+                            },
+                        )
+                    }
+
+                    MadarOfflineOutbox.OP_SUBMIT_ONLINE_ASSESSMENT_V2 -> {
+                        if (session.role != AccountRole.STUDENT) {
+                            error("V2 exam submission is only valid for a student session.")
+                        }
+                        val studentId = session.boundStudentId
+                            ?: error("Missing verified student binding.")
+                        val targetId = payload.onlineAssessmentTargetId
+                            ?: error("Missing V2 target id.")
+                        val attemptId = payload.onlineAssessmentAttemptId
+                            ?: error("Missing V2 attempt id.")
+                        val idempotencyKey = payload.v2IdempotencyKey
+                            ?: error("Missing V2 idempotency key.")
+                        val submitReason = payload.v2SubmitReason
+                            ?.takeIf { it == "MANUAL" || it == "AUTO_TIMEOUT" }
+                            ?: error("Invalid V2 submit reason.")
+                        require(payload.boundStudentId == studentId) {
+                            "Queued V2 exam belongs to a different student."
+                        }
+                        val answers = ExamV2PhotoStorageBridge
+                            .decodeJson<List<ExamV2PhotoStorageBridge.OutboxAnswerV2>>(
+                                payload.v2AnswersJson ?: error("Missing V2 answers payload."),
+                            )
+                        MadarOfflineOutbox.validateOutboxAnswersV2(answers)
+
+                        val essayPages = payload.v2EssayPagesJson
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { raw ->
+                                ExamV2PhotoStorageBridge
+                                    .decodeJson<List<ExamV2PhotoStorageBridge.OutboxEssayPageV2>>(raw)
+                            }.orEmpty()
+                        MadarOfflineOutbox.validateOutboxEssayPagesV2(essayPages)
+
+                        // Best-effort draft save before final submit when MANUAL.
+                        // Never abort AUTO_TIMEOUT if server rejects late draft save.
+                        if (submitReason == "MANUAL") {
+                            runCatching {
+                                client.postgrest.rpc(
+                                    function = "save_student_online_assessment_answers_v2",
+                                    parameters = buildJsonObject {
+                                        put("p_attempt_id", attemptId)
+                                        put("p_current_question_index", payload.v2CurrentQuestionIndex ?: 0)
+                                        put(
+                                            "p_answers",
+                                            buildJsonArray {
+                                                answers.forEach { a ->
+                                                    add(
+                                                        buildJsonObject {
+                                                            put("question_id", a.questionId)
+                                                            put(
+                                                                "selected_option_id",
+                                                                a.selectedOptionId?.takeIf { it.isNotBlank() }
+                                                                    ?.let(::JsonPrimitive) ?: JsonNull,
+                                                            )
+                                                            put(
+                                                                "short_answer_text",
+                                                                if (!a.selectedOptionId.isNullOrBlank()) "" else a.shortAnswerText,
+                                                            )
+                                                            put("flagged_for_review", a.flaggedForReview)
+                                                        },
+                                                    )
+                                                }
+                                            },
+                                        )
+                                    },
+                                )
+                            }
+                        }
+
+                        // Upload every encrypted essay photo strictly from memory (no plaintext temp file!).
+                        val bucket = client.storage.from(OnlineAssessmentV2.PRIVATE_SUBMISSION_BUCKET)
+                        val essayJsonPayload = buildJsonArray {
+                            essayPages
+                                .sortedWith(compareBy<ExamV2PhotoStorageBridge.OutboxEssayPageV2> { it.questionId }.thenBy { it.pageOrder })
+                                .forEach { page ->
+                                    val plainBytes = ExamV2PhotoStorageBridge
+                                        .readPageBytesAndVerifySha256(page.localPath, page.sha256)
+                                        .getOrThrow()
+                                    val sha256 = page.sha256.ifBlank {
+                                        EncryptedEssayPhotoStore.sha256Hex(plainBytes)
+                                    }
+                                    val storagePath = page.storagePath.ifBlank {
+                                        OnlineAssessmentV2.buildEssayStoragePath(
+                                            actorUserId = session.userId,
+                                            targetId = targetId,
+                                            attemptId = attemptId,
+                                            questionId = page.questionId,
+                                            pageOrder = page.pageOrder,
+                                            sha256 = sha256,
+                                        )
+                                    }
+                                    if (!page.isUploaded) {
+                                        try {
+                                            bucket.upload(storagePath, plainBytes) {
+                                                upsert = false
+                                                contentType = ContentType.Image.JPEG
+                                            }
+                                        } catch (uploadError: Throwable) {
+                                            if (!isAlreadyUploadedObject(uploadError)) throw uploadError
+                                        }
+                                    }
+                                    add(
+                                        buildJsonObject {
+                                            put("question_id", page.questionId)
+                                            put("page_order", page.pageOrder)
+                                            put("storage_path", storagePath)
+                                            put(
+                                                "original_file_name",
+                                                page.originalFileName.ifBlank { "page_${page.pageOrder}.jpg" }.take(255),
+                                            )
+                                            put("mime_type", "image/jpeg")
+                                            put("byte_size", plainBytes.size)
+                                            put("sha256", sha256)
+                                        },
+                                    )
+                                }
+                        }
+
+                        // Submit with exact frozen payload and exact original idempotency key.
+                        // Never delete encrypted files if RPC fails!
+                        client.postgrest.rpc(
+                            function = "submit_student_online_assessment_v2",
+                            parameters = buildJsonObject {
+                                put("p_target_id", targetId)
+                                put("p_attempt_id", attemptId)
+                                put("p_idempotency_key", idempotencyKey)
+                                put("p_submit_reason", submitReason)
+                                put(
+                                    "p_answers",
+                                    buildJsonArray {
+                                        answers.forEach { a ->
+                                            add(
+                                                buildJsonObject {
+                                                    put("question_id", a.questionId)
+                                                    put(
+                                                        "selected_option_id",
+                                                        a.selectedOptionId?.takeIf { it.isNotBlank() }
+                                                            ?.let(::JsonPrimitive) ?: JsonNull,
+                                                    )
+                                                    put(
+                                                        "short_answer_text",
+                                                        if (!a.selectedOptionId.isNullOrBlank()) "" else a.shortAnswerText,
+                                                    )
+                                                    put("flagged_for_review", a.flaggedForReview)
+                                                },
+                                            )
+                                        }
+                                    },
+                                )
+                                put("p_essay_pages", essayJsonPayload)
+                            },
+                        )
+
+                        // Server explicitly confirmed receipt — ONLY now remove encrypted local files!
+                        OnlineExamV2AutosaveStore.clearAfterServerConfirmation(
+                            context = applicationContext,
+                            studentId = studentId,
+                            targetId = targetId,
+                            attemptId = attemptId,
+                            serverConfirmedReceipt = true,
+                        )
+                    }
+
                     else -> error("Unsupported queued operation: " + payload.operationType)
                 }
 
@@ -450,6 +660,7 @@ class MadarOfflineSyncWorker(
             requireRemoteSuccess(repository.getAttendanceRecords(child.id), "attendance")
             requireRemoteSuccess(repository.getHomeworkTasks(child.id), "homework")
             requireRemoteSuccess(repository.getExamResults(child.id), "exams")
+            requireRemoteSuccess(repository.getParentOnlineAssessmentResults(child.id), "online assessment results")
             requireRemoteSuccess(repository.getSubjectProgressSeries(child.id), "academic progress")
             requireRemoteSuccess(repository.getTeacherEvaluations(child.id), "teacher evaluations")
             requireRemoteSuccess(repository.getAcademicReports(child.id), "academic reports")

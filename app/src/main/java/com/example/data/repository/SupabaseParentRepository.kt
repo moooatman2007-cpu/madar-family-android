@@ -362,6 +362,42 @@ class SupabaseParentRepository : ParentDataRepository {
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل نتائج التسميع المعتمدة") }
     }
 
+    override suspend fun getParentOnlineAssessmentResults(
+        studentId: String,
+        limit: Int,
+        offset: Int,
+    ): ScreenUiState<List<ParentOnlineAssessmentResult>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        if (studentId.isBlank()) {
+            return ScreenUiState.Empty("لا توجد نتائج امتحانات أونلاين معتمدة", "اختر طالبًا لعرض نتائجه المعتمدة.")
+        }
+        return runCatching {
+            val snapshot = cachedRemoteSnapshot(
+                role = "PARENT",
+                cacheKey = "parent_online_assessment_results:$studentId",
+                maxAgeMillis = 0L,
+            ) {
+                client.postgrest.rpc(
+                    function = "get_parent_online_assessment_results",
+                    parameters = buildJsonObject {
+                        put("p_family_student_id", studentId)
+                        put("p_limit", limit.coerceIn(1, 100))
+                        put("p_offset", offset.coerceAtLeast(0))
+                    },
+                ).decodeList<ParentOnlineAssessmentResultDto>()
+            }
+            // Security invariant: NEVER surface provisional_score, unapproved attempts, or sibling rows.
+            val approvedOnly = snapshot.value.mapNotNull { it.toApprovedDomainOrNull(studentId) }
+            if (approvedOnly.isEmpty()) {
+                return ScreenUiState.Empty(
+                    "لا توجد نتائج امتحانات أونلاين معتمدة",
+                    "ستظهر النتائج النهائية هنا فقط بعد اعتماد المدرس. لا تُعرض النتائج المبدئية لولي الأمر.",
+                )
+            }
+            snapshot.toOfflineAwareSuccess(approvedOnly, "نتائج الامتحانات الإلكترونية المعتمدة")
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل نتائج الامتحانات الإلكترونية المعتمدة") }
+    }
+
     override suspend fun getSubjectProgressSeries(studentId: String): ScreenUiState<List<SubjectProgressSeries>> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         if (studentId.isBlank()) return ScreenUiState.Empty("لا توجد بيانات تطور", "اختر طالباً لعرض منحنى التقدم.")

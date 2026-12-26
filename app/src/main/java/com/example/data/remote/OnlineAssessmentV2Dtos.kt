@@ -189,3 +189,62 @@ internal fun StudentOnlineAssessmentAttemptResultV2Dto.toDomain(): OnlineAssessm
         approvedAt = approvedAt,
     )
 }
+
+/**
+ * Parent-facing DTO for `get_parent_online_assessment_results`.
+ *
+ * Security invariant: `provisional_score`, `mcq_auto_score`, and any non-approved metadata are
+ * INTENTIONALLY omitted — structurally discarded when decoded with `ignoreUnknownKeys = true`.
+ * Production has NO `show_preliminary_to_parent` column.
+ */
+@Serializable
+data class ParentOnlineAssessmentResultDto(
+    @SerialName("attempt_id") val attemptId: String = "",
+    @SerialName("target_id") val targetId: String = "",
+    @SerialName("assessment_id") val assessmentId: String = "",
+    @SerialName("family_student_id") val familyStudentId: String = "",
+    @SerialName("teacher_id") val teacherId: String = "",
+    @SerialName("teacher_name") val teacherName: String? = null,
+    val subject: String = "",
+    val title: String = "",
+    @SerialName("final_score") val finalScore: Double? = null,
+    @SerialName("max_score") val maxScore: Double = 0.0,
+    @SerialName("approved_at") val approvedAt: String? = null,
+    val status: String = "",
+)
+
+/**
+ * Defensively gates parent results strictly to `APPROVED` / `FINAL` with non-blank `approved_at`
+ * and non-null `final_score` scoped to [expectedStudentId].
+ */
+internal fun ParentOnlineAssessmentResultDto.toApprovedDomainOrNull(
+    expectedStudentId: String,
+): com.example.domain.model.ParentOnlineAssessmentResult? {
+    val normalizedStatus = status.trim().uppercase()
+    if (normalizedStatus !in setOf("APPROVED", "FINAL")) return null
+    val approvedTimestamp = approvedAt?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val score = finalScore ?: return null
+    if (attemptId.isBlank()) return null
+    if (familyStudentId.isNotBlank() && expectedStudentId.isNotBlank() && familyStudentId != expectedStudentId) {
+        return null
+    }
+    return com.example.domain.model.ParentOnlineAssessmentResult(
+        attemptId = attemptId,
+        targetId = targetId,
+        assessmentId = assessmentId,
+        studentId = familyStudentId.ifBlank { expectedStudentId },
+        teacherId = teacherId,
+        teacherName = teacherName.orEmpty(),
+        subject = subject,
+        title = title.ifBlank { "امتحان أونلاين" },
+        finalScore = score,
+        maxScore = maxScore,
+        approvedAt = approvedTimestamp,
+        status = if (normalizedStatus == "FINAL") {
+            com.example.domain.model.OnlineAssessmentResultState.FINAL
+        } else {
+            com.example.domain.model.OnlineAssessmentResultState.APPROVED
+        },
+    )
+}
+
