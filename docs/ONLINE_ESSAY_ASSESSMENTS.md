@@ -1,32 +1,25 @@
-# MADAR Family — Online Essay Assessments
+# MADAR Family — Online Assessments
 
-## What this branch adds
+## Student assessment flow
 
-- The existing Student Exams screen now includes an additional "امتحانات أونلاين" section; the existing exam results remain below it.
-- Online assessments are loaded using the student-scoped `get_student_online_assessments` RPC.
-- The student identity is not accepted from the UI as a free-form student ID. The backend binds the call to the signed-in active Family student.
-- A student may choose one PDF or up to 20 ordered PDF/image files in one submission, with per-file and aggregate size checks.
-- Submissions use the private `madar-assessment-submissions` bucket and the server-side `submit_student_online_assessment` RPC.
-- The attempt UUID is deterministic for target + ordered file contents + server-reported attempt sequence. A retry after a timeout keeps the same ID while no attempt was committed; a deliberate retake after an approved/voided attempt gets a new ID, even when the same files are selected.
-- A result is not displayed as final until the teacher approves it.
-- Retakes are enabled only when the teacher configured them, within the retake start/end window, and only after the previous attempt was approved or voided. Pending review cannot be bypassed by creating another attempt.
+- The current student navigation uses the online assessment V2 screens and the server-issued attempt snapshot.
+- Attempt start is idempotent and bound to the authenticated Family student. The app does not choose or submit an arbitrary student identity.
+- Answers and essay pages are associated with the active attempt and question. The server remains authoritative for timing, MCQ scoring, submission state, and the final approved score.
+- A provisional MCQ score is not presented as a final grade. The final result becomes available only after teacher approval.
 
-## Required shared backend contract
+## Parent result flow
 
-This Family branch depends on the additive migration from the Desktop branch:
+- Parent exam history combines the existing `get_parent_exams` feed with `get_parent_online_assessment_results(p_family_student_id, p_limit, p_offset)`.
+- The client paginates the feeds, merges by `source_id`, and sorts the combined rows by exam date.
+- The online result RPC requires an active parent session and a verified active relationship to the requested child. It returns only attempts selected in `assessment_final_results` whose attempt is `APPROVED` and has `approved_at`.
+- Answer keys, rubrics, OCR candidates, and unapproved AI suggestions are not part of the parent result payload.
 
-`supabase/migrations/20261225183000_madar_online_essay_exam_pipeline.sql`
+## Production backend
 
-Apply it to a staging copy of the shared MADAR Supabase project first. Do not apply it to Production until RLS, Storage, RPC, and teacher/Family end-to-end checks pass.
+- The parent online-result RPC is present in TeacherHub Production under migration `20261226124258_madar_online_essay_parent_results_and_atomic_creation`.
+- The migration history and deployed function definition were checked against Production on 2026-12-26.
+- Existing traditional exam results remain available alongside the online essay results.
 
-## Offline behavior
+## Verification boundary
 
-Existing offline exam results continue to render from the current Family snapshot. Starting or submitting a timed online exam requires an internet connection; the UI does not claim that a submission was recorded while offline.
-
-## Important limitations in this branch
-
-- This is a student upload and receipt flow, not automatic handwriting transcription.
-- No OCR text is fabricated or shown until a handwriting worker is connected and validated.
-- It does not automatically grade or set a final score.
-- The teacher remains responsible for opening the private files and approving the grade in Desktop.
-- PDF page count is recorded by the future processing worker; this upload contract preserves each submitted document and its order.
+Automated Android CI and APK assembly verify compilation and configured tests. They do not replace a real two-account test using separate student and parent sessions, nor a complete teacher-to-student-to-parent exam run.
