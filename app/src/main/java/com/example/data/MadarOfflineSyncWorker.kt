@@ -22,8 +22,11 @@ import com.example.domain.model.MessageAttachment
 import com.example.domain.model.ScreenUiState
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.storage.storage
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
@@ -324,6 +327,78 @@ class MadarOfflineSyncWorker(
                             }
                             throw error
                         }
+                    }
+
+                    MadarOfflineOutbox.OP_SUBMIT_STUDENT_ONLINE_ASSESSMENT -> {
+                        if (session.role != AccountRole.STUDENT) {
+                            error("Online assessment submission is only valid for a student session.")
+                        }
+                        val studentId = session.boundStudentId
+                            ?: error("Missing verified student binding.")
+                        val targetId = payload.onlineAssessmentTargetId
+                            ?: error("Missing online assessment target id.")
+                        val attemptId = payload.onlineAssessmentAttemptId
+                            ?: error("Missing online assessment attempt id.")
+                        require(payload.boundStudentId == studentId) {
+                            "Queued online assessment belongs to a different student."
+                        }
+                        require(payload.id == attemptId) {
+                            "Queued online assessment attempt id does not match its idempotency key."
+                        }
+                        val metadata = payload.onlineAssessmentDocuments
+                        require(metadata.size in 1..20) { "Invalid queued online assessment document count." }
+                        require(metadata.sumOf { it.byteSize.toLong() } <= 50L * 1024L * 1024L) {
+                            "Queued online assessment exceeds the total upload limit."
+                        }
+                        val bucket = client.storage.from("madar-assessment-submissions")
+                        val documents = metadata.mapIndexed { index, document ->
+                            require(document.byteSize in 1..MessageAttachment.MAX_BYTES) {
+                                "Invalid queued online assessment document size."
+                            }
+                            require(document.sha256.matches(Regex("^[0-9a-f]{64}$"))) {
+                                "Invalid queued online assessment document hash."
+                            }
+                            val bytes = MadarOfflineCache.readPendingAssessmentDocument(attemptId, index + 1)
+                            require(bytes.size == document.byteSize) {
+                                "Queued online assessment document size changed."
+                            }
+                            val digest = MessageDigest.getInstance("SHA-256")
+                                .digest(bytes)
+                                .joinToString("") { byte -> "%02x".format(byte) }
+                            require(digest == document.sha256) {
+                                "Queued online assessment document integrity check failed."
+                            }
+                            val extension = when (document.mimeType.lowercase()) {
+                                "image/jpeg" -> "jpg"
+                                "image/png" -> "png"
+                                "image/webp" -> "webp"
+                                "application/pdf" -> "pdf"
+                                else -> error("Unsupported queued online assessment document type.")
+                            }
+                            val storagePath = session.userId + "/" + targetId + "/" + attemptId +
+                                "/" + (index + 1) + "_" + digest + "." + extension
+                            try {
+                                bucket.upload(storagePath, bytes)
+                            } catch (error: Throwable) {
+                                if (!isAlreadyUploadedObject(error)) throw error
+                            }
+                            buildJsonObject {
+                                put("document_number", index + 1)
+                                put("storage_path", storagePath)
+                                put("original_file_name", document.fileName.take(255))
+                                put("mime_type", document.mimeType.lowercase())
+                                put("byte_size", bytes.size)
+                                put("sha256", digest)
+                            }
+                        }
+                        client.postgrest.rpc(
+                            function = "submit_student_online_assessment",
+                            parameters = buildJsonObject {
+                                put("p_target_id", targetId)
+                                put("p_attempt_id", attemptId)
+                                put("p_documents", buildJsonArray { documents.forEach { add(it) } })
+                            },
+                        ).decodeAs<String>()
                     }
 
                     else -> error("Unsupported queued operation: " + payload.operationType)
