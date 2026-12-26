@@ -569,6 +569,27 @@ class SupabaseStudentRepository(
         if (attachments.sumOf { it.byteSize.toLong() } > maxTotalBytes) {
             return Result.failure(IllegalArgumentException("إجمالي حجم الإجابات لا يتجاوز 50 ميجابايت."))
         }
+        if (!runCatching { UUID.fromString(attemptId) }.isSuccess ||
+            !runCatching { UUID.fromString(targetId) }.isSuccess ||
+            !runCatching { UUID.fromString(boundStudentId) }.isSuccess
+        ) {
+            return Result.failure(IllegalArgumentException("معرّفات الامتحان والطالب والمحاولة غير صالحة."))
+        }
+        suspend fun queueOfflineAssessment(): String {
+            MadarOfflineOutbox.enqueue(
+                id = attemptId,
+                role = "STUDENT",
+                operationType = MadarOfflineOutbox.OP_SUBMIT_STUDENT_ONLINE_ASSESSMENT,
+                boundStudentId = boundStudentId,
+                onlineAssessmentTargetId = targetId,
+                onlineAssessmentAttemptId = attemptId,
+                onlineAssessmentAttachments = attachments,
+            )
+            return "queued:$attemptId"
+        }
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            return runCatching { queueOfflineAssessment() }
+        }
         return runCatching {
             val userId = client.auth.currentUserOrNull()?.id
                 ?: error("انتهت جلسة الطالب. سجّل الدخول مرة أخرى.")
@@ -628,6 +649,9 @@ class SupabaseStudentRepository(
                 }
                 throw error
             }
+        }.recoverCatching { error ->
+            if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
+            queueOfflineAssessment()
         }
     }
 
