@@ -187,7 +187,14 @@ internal object MadarOfflineOutbox {
                 Base64.encodeToString(it.content, Base64.NO_WRAP)
             },
         )
-        MadarOfflineCache.enqueueMutation(payload)
+        try {
+            MadarOfflineCache.enqueueMutation(payload)
+        } catch (error: Throwable) {
+            if (operationType == OP_SUBMIT_STUDENT_ONLINE_ASSESSMENT) {
+                MadarOfflineCache.deletePendingAssessmentDocuments(id)
+            }
+            throw error
+        }
         return id
     }
 
