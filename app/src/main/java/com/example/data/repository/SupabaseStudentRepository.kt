@@ -560,9 +560,10 @@ class SupabaseStudentRepository(
         return runCatching {
             val response = client.postgrest.rpc(
                 function = "start_student_online_assessment",
+                // The deployed V1 compatibility RPC accepts p_target_id only. It resumes
+                // an existing unconsumed attempt server-side; V2 receives the idempotency key.
                 parameters = buildJsonObject {
                     put("p_target_id", targetId)
-                    put("p_idempotency_key", idempotencyKey)
                 },
             )
             // Support either a JSON object, a single-row JSON array, or a plain UUID string.
