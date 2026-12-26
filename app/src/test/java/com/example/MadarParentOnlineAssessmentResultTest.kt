@@ -4,8 +4,35 @@ import com.example.data.remote.ExamDto
 import com.example.domain.model.ExamStatus
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 class MadarParentOnlineAssessmentResultTest {
+    @Test
+    fun `parent assessment result pages are fetched until the final short page`() = runBlocking {
+        val calls = mutableListOf<Pair<Int, Int>>()
+        val rows = fetchParentExamPages(pageSize = 2, maxPages = 5) { limit, offset ->
+            calls += limit to offset
+            when (offset) {
+                0 -> listOf("one", "two")
+                2 -> listOf("three", "four")
+                4 -> listOf("five")
+                else -> emptyList()
+            }
+        }
+
+        assertEquals(listOf("one", "two", "three", "four", "five"), rows)
+        assertEquals(listOf(0, 2, 4), calls.map { it.second })
+        assertEquals(listOf(2, 2, 2), calls.map { it.first })
+    }
+
+    @Test
+    fun `parent assessment result paging has a finite safety bound`() = runBlocking {
+        val rows = fetchParentExamPages(pageSize = 1, maxPages = 2) { _, offset ->
+            listOf("row-$offset")
+        }
+        assertEquals(listOf("row-0", "row-1"), rows)
+    }
+
     private fun row(
         id: String,
         date: String,
