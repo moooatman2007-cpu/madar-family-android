@@ -285,6 +285,27 @@ fun StudentOnlineExamSessionScreen(
         }
     }
 
+    // Debounced server autosave mirrors the durable local save after every answer/page edit.
+    // Offline changes remain in the private local store and are retried when the user changes
+    // question or submits; the database remains authoritative for the attempt deadline.
+    LaunchedEffect(
+        sessionState?.attemptId,
+        sessionState?.currentQuestionIndex,
+        sessionState?.answersByQuestionId,
+        sessionState?.timedOut,
+        submittedConfirmed,
+    ) {
+        val draft = sessionState ?: return@LaunchedEffect
+        if (draft.attemptId.isBlank() || draft.answersByQuestionId.isEmpty() ||
+            draft.timedOut || submittedConfirmed) return@LaunchedEffect
+        delay(700L)
+        onSyncDraftV2(
+            draft.attemptId,
+            draft.currentQuestionIndex,
+            draft.answersByQuestionId.values.toList(),
+        )
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             // Keep Focus Mode active across configuration changes / backgrounding.
