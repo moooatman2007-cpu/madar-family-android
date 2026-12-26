@@ -83,6 +83,8 @@ interface StudentDataRepository {
         ScreenUiState.Empty("لا توجد تسليمات بعد", "ستظهر حالة التسليم والتصحيح هنا بعد رفع الواجبات.")
     suspend fun getStudentOnlineAssessments(): ScreenUiState<List<OnlineAssessment>> =
         ScreenUiState.Empty("لا توجد امتحانات إلكترونية", "ستظهر هنا الاختبارات المنشورة من مدرسيك.")
+    suspend fun startStudentOnlineAssessment(targetId: String): Result<String> =
+        Result.failure(IllegalStateException("بدء الامتحان الإلكتروني غير متاح في هذا الوضع."))
     suspend fun submitStudentOnlineAssessment(targetId: String, attachments: List<MessageAttachment>, attemptId: String): Result<String> =
         Result.failure(IllegalStateException("تسليم الامتحانات الإلكترونية غير متاح في هذا الوضع."))
     suspend fun getExamResults(): ScreenUiState<List<ExamResult>>
