@@ -237,6 +237,14 @@ data class OfflineSyncStatus(
 )
 
 @Serializable
+internal data class OfflineAssessmentDocument(
+    val fileName: String,
+    val mimeType: String,
+    val byteSize: Int,
+    val sha256: String,
+)
+
+@Serializable
 internal data class OfflineMutationPayload(
     val id: String,
     val accountId: String,
@@ -263,6 +271,9 @@ internal data class OfflineMutationPayload(
     val personalItemRemindAt: String? = null,
     val personalItemCompleted: Boolean? = null,
     val chatGroupId: String? = null,
+    val onlineAssessmentTargetId: String? = null,
+    val onlineAssessmentAttemptId: String? = null,
+    val onlineAssessmentDocuments: List<OfflineAssessmentDocument> = emptyList(),
     val fileName: String? = null,
     val mimeType: String? = null,
     /** Base64 is used only inside the encrypted Room payload, never in a plaintext column. */
@@ -505,8 +516,49 @@ object MadarOfflineCache {
     }
 
     suspend fun clearAccount(accountId: String) {
+        listOf("PARENT", "STUDENT").forEach { role ->
+            pendingMutations(accountId, role).forEach { record ->
+                deletePendingAssessmentDocuments(record.payload.id)
+            }
+        }
         database?.offlineSnapshotDao()?.deleteAccount(accountId)
         database?.offlineSnapshotDao()?.deleteMutationsForAccount(accountId)
+    }
+
+    internal fun persistPendingAssessmentDocument(attemptId: String, documentNumber: Int, bytes: ByteArray) {
+        require(runCatching { java.util.UUID.fromString(attemptId) }.isSuccess)
+        require(documentNumber in 1..20 && bytes.isNotEmpty() && bytes.size <= 25 * 1024 * 1024)
+        val context = requireNotNull(applicationContext) { "Madar offline cache is not initialized." }
+        val directory = java.io.File(context.noBackupFilesDir, "offline-assessment-submissions/$attemptId")
+        if (!directory.exists() && !directory.mkdirs()) error("Unable to create encrypted submission storage.")
+        val target = java.io.File(directory, "$documentNumber.enc")
+        val temporary = java.io.File(directory, documentNumber.toString() + "." + java.util.UUID.randomUUID().toString() + ".tmp")
+        try {
+            temporary.writeBytes(cipher.encrypt(bytes))
+            if (!temporary.renameTo(target)) error("Unable to commit encrypted submission document.")
+        } finally {
+            temporary.delete()
+        }
+    }
+
+    internal fun readPendingAssessmentDocument(attemptId: String, documentNumber: Int): ByteArray {
+        require(runCatching { java.util.UUID.fromString(attemptId) }.isSuccess)
+        require(documentNumber in 1..20)
+        val context = requireNotNull(applicationContext) { "Madar offline cache is not initialized." }
+        val encryptedFile = java.io.File(
+            context.noBackupFilesDir,
+            "offline-assessment-submissions/" + attemptId + "/" + documentNumber + ".enc",
+        )
+        require(encryptedFile.isFile && encryptedFile.length() in 1..(26L * 1024 * 1024)) {
+            "Encrypted queued assessment document is missing or invalid."
+        }
+        return cipher.decrypt(encryptedFile.readBytes())
+    }
+
+    internal fun deletePendingAssessmentDocuments(attemptId: String) {
+        if (runCatching { java.util.UUID.fromString(attemptId) }.isFailure) return
+        val context = applicationContext ?: return
+        java.io.File(context.noBackupFilesDir, "offline-assessment-submissions/" + attemptId).deleteRecursively()
     }
 
     internal suspend fun enqueueMutation(payload: OfflineMutationPayload) {
@@ -527,6 +579,7 @@ object MadarOfflineCache {
 
     internal suspend fun completeMutation(id: String) {
         database?.offlineSnapshotDao()?.deleteMutation(id)
+        deletePendingAssessmentDocuments(id)
     }
 
     internal suspend fun retryMutation(id: String) {
@@ -535,6 +588,7 @@ object MadarOfflineCache {
 
     internal suspend fun failMutation(id: String, errorCode: String) {
         database?.offlineSnapshotDao()?.failMutation(id, errorCode.take(80))
+        deletePendingAssessmentDocuments(id)
     }
 
     internal fun isConnectivityFailure(error: Throwable): Boolean {
