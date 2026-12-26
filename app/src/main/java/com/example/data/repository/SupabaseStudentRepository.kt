@@ -616,7 +616,28 @@ class SupabaseStudentRepository(
                     is ScreenUiState.DataUnavailable -> v1
                 }
             }
-            val publishedOnly = v2Dtos.mapNotNull { it.toDomainOrNull() }
+            // Question media lives in a private bucket. Resolve scoped, short-lived URLs
+            // before mapping to Compose so the student never receives a public object URL.
+            val mediaBucket = client.storage.from("madar-assessment-question-media")
+            val withSignedQuestionMedia = v2Dtos.map { exam ->
+                exam.copy(
+                    questions = exam.questions.map { question ->
+                        question.copy(
+                            media = question.media.map { media ->
+                                val storagePath = media.storagePath
+                                if (storagePath.isNullOrBlank()) media
+                                else {
+                                    val signed = runCatching {
+                                        mediaBucket.createSignedUrl(storagePath, expiresIn = 5.minutes)
+                                    }.getOrNull()
+                                    media.copy(url = signed)
+                                }
+                            },
+                        )
+                    },
+                )
+            }
+            val publishedOnly = withSignedQuestionMedia.mapNotNull { it.toDomainOrNull() }
             if (publishedOnly.isEmpty()) {
                 return ScreenUiState.Empty(
                     "لا توجد امتحانات منشورة",
