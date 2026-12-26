@@ -583,6 +583,249 @@ class SupabaseStudentRepository(
         }
     }
 
+    private fun isV2RpcMissing(error: Throwable): Boolean {
+        val msg = (error.message.orEmpty() + " " + error.cause?.message.orEmpty()).lowercase()
+        return msg.contains("pgrst202") ||
+            msg.contains("could not find the function") ||
+            msg.contains("does not exist") ||
+            msg.contains("42883")
+    }
+
+    override suspend fun getStudentOnlineAssessmentsV2(): ScreenUiState<List<OnlineAssessmentV2>> {
+        if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
+        return runCatching {
+            val v2Dtos = try {
+                client.postgrest.rpc("get_student_online_assessments_v2")
+                    .decodeList<StudentOnlineAssessmentV2Dto>()
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                if (!isV2RpcMissing(error)) throw error
+                // Graceful fallback ONLY when V2 RPC is not yet deployed on backend.
+                return when (val v1 = getStudentOnlineAssessments()) {
+                    is ScreenUiState.Success -> ScreenUiState.Success(
+                        data = v1.data.map { it.toV2Model() }.filterNot { it.isDraft },
+                        isPartial = v1.isPartial,
+                        partialNotice = v1.partialNotice,
+                    )
+                    is ScreenUiState.Empty -> v1
+                    is ScreenUiState.Loading -> v1
+                    is ScreenUiState.Error -> v1
+                    is ScreenUiState.NoInternet -> v1
+                    is ScreenUiState.NoPermission -> v1
+                    is ScreenUiState.DataUnavailable -> v1
+                }
+            }
+            val publishedOnly = v2Dtos.mapNotNull { it.toDomainOrNull() }
+            if (publishedOnly.isEmpty()) {
+                return ScreenUiState.Empty(
+                    "لا توجد امتحانات منشورة",
+                    "ستظهر هنا الامتحانات المنشورة من مدرسيك فور إتاحتها.",
+                )
+            }
+            ScreenUiState.Success(publishedOnly)
+        }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الامتحانات الإلكترونية") }
+    }
+
+    override suspend fun startStudentOnlineAssessmentV2(
+        targetId: String,
+        assessmentId: String,
+        idempotencyKey: String,
+    ): Result<OnlineAssessmentAttemptSnapshotV2> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
+        }
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            return Result.failure(IllegalStateException("بدء الامتحان يتطلب اتصالًا بالإنترنت لتأكيد المحاولة من الخادم."))
+        }
+        if (targetId.isBlank() || idempotencyKey.isBlank()) {
+            return Result.failure(IllegalArgumentException("بيانات بدء الامتحان غير صالحة."))
+        }
+        return runCatching {
+            val response = try {
+                client.postgrest.rpc(
+                    function = "start_student_online_assessment_v2",
+                    parameters = buildJsonObject {
+                        put("p_target_id", targetId)
+                        put("p_assessment_id", assessmentId)
+                        put("p_idempotency_key", idempotencyKey)
+                    },
+                )
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                if (!isV2RpcMissing(error)) throw error
+                val v1 = startStudentOnlineAssessment(targetId, idempotencyKey).getOrThrow()
+                return@runCatching OnlineAssessmentAttemptSnapshotV2(
+                    attemptId = v1.attemptId,
+                    assessmentId = assessmentId,
+                    targetId = targetId,
+                    attemptStatus = v1.attemptStatus,
+                    startedAt = v1.startedAt,
+                    expiresAt = v1.expiresAt,
+                )
+            }
+            val dto = runCatching { response.decodeAs<StartOnlineAssessmentV2Dto>() }.getOrNull()
+                ?: runCatching { response.decodeList<StartOnlineAssessmentV2Dto>().firstOrNull() }.getOrNull()
+                ?: error("لم يُرجع الخادم بيانات محاولة صالحة.")
+            dto.toDomain(fallbackTargetId = targetId, fallbackAssessmentId = assessmentId)
+        }
+    }
+
+    override suspend fun saveStudentOnlineAssessmentAnswersV2(
+        attemptId: String,
+        currentQuestionIndex: Int,
+        answers: List<QuestionAnswerDraft>,
+    ): Result<Unit> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
+        }
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            return Result.failure(IllegalStateException("لا يوجد اتصال بالإنترنت. حُفظت إجاباتك محليًا بأمان."))
+        }
+        if (attemptId.isBlank()) {
+            return Result.failure(IllegalArgumentException("معرّف المحاولة غير صالح."))
+        }
+        return runCatching {
+            client.postgrest.rpc(
+                function = "save_student_online_assessment_answers_v2",
+                parameters = buildJsonObject {
+                    put("p_attempt_id", attemptId)
+                    put("p_current_question_index", currentQuestionIndex)
+                    put(
+                        "p_answers",
+                        buildJsonArray {
+                            answers.forEach { draft ->
+                                add(
+                                    buildJsonObject {
+                                        put("question_id", draft.questionId)
+                                        put(
+                                            "selected_option_id",
+                                            draft.selectedOptionId?.let(::JsonPrimitive) ?: JsonNull,
+                                        )
+                                        put("short_answer_text", draft.shortAnswerText)
+                                        put("flagged_for_review", draft.flaggedForReview)
+                                    },
+                                )
+                            }
+                        },
+                    )
+                },
+            )
+            Unit
+        }
+    }
+
+    override suspend fun submitStudentOnlineAssessmentV2(
+        targetId: String,
+        attemptId: String,
+        idempotencyKey: String,
+        reason: ExamSubmitReason,
+        answers: List<QuestionAnswerDraft>,
+        essayPages: List<EssayAnswerPage>,
+    ): Result<String> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
+        }
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            return Result.failure(IllegalStateException("لا يوجد اتصال بالإنترنت. تم الاحتفاظ بإجاباتك وصورك محليًا بانتظار تأكيد الخادم."))
+        }
+        if (attemptId.isBlank() || targetId.isBlank()) {
+            return Result.failure(IllegalArgumentException("معرّف المحاولة أو الامتحان غير صالح."))
+        }
+        return runCatching {
+            val userId = client.auth.currentUserOrNull()?.id
+                ?: error("انتهت جلسة الطالب. سجّل الدخول مرة أخرى.")
+            val bucket = client.storage.from(OnlineAssessmentV2.PRIVATE_SUBMISSION_BUCKET)
+            val essayPayload = mutableListOf<kotlinx.serialization.json.JsonObject>()
+            val uploadedPaths = mutableListOf<String>()
+
+            essayPages.sortedWith(compareBy<EssayAnswerPage> { it.questionId }.thenBy { it.pageOrder })
+                .forEach { page ->
+                    val file = java.io.File(page.localPath)
+                    require(file.exists() && file.length() > 0L) {
+                        "إحدى صور الإجابة غير موجودة على الجهاز للسؤال."
+                    }
+                    val bytes = file.readBytes()
+                    val sha256 = page.sha256.ifBlank { madarSha256Hex(bytes) }
+                    val storagePath = "$userId/$targetId/$attemptId/q_${page.questionId}/page_${page.pageOrder}_$sha256.jpg"
+                    bucket.upload(storagePath, bytes) {
+                        upsert = true
+                        contentType = io.ktor.http.ContentType.parse(page.mimeType.ifBlank { "image/jpeg" })
+                    }
+                    uploadedPaths += storagePath
+                    essayPayload += buildJsonObject {
+                        put("question_id", page.questionId)
+                        put("page_order", page.pageOrder)
+                        put("storage_path", storagePath)
+                        put("original_file_name", page.originalFileName.ifBlank { "page_${page.pageOrder}.jpg" }.take(255))
+                        put("mime_type", page.mimeType.ifBlank { "image/jpeg" })
+                        put("byte_size", bytes.size)
+                        put("sha256", sha256)
+                    }
+                }
+
+            val rpcResponse = try {
+                client.postgrest.rpc(
+                    function = "submit_student_online_assessment_v2",
+                    parameters = buildJsonObject {
+                        put("p_target_id", targetId)
+                        put("p_attempt_id", attemptId)
+                        put("p_idempotency_key", idempotencyKey)
+                        put("p_submit_reason", reason.wireValue)
+                        put(
+                            "p_answers",
+                            buildJsonArray {
+                                answers.forEach { draft ->
+                                    add(
+                                        buildJsonObject {
+                                            put("question_id", draft.questionId)
+                                            put(
+                                                "selected_option_id",
+                                                draft.selectedOptionId?.let(::JsonPrimitive) ?: JsonNull,
+                                            )
+                                            put("short_answer_text", draft.shortAnswerText)
+                                            put("flagged_for_review", draft.flaggedForReview)
+                                        },
+                                    )
+                                }
+                            },
+                        )
+                        put("p_essay_pages", buildJsonArray { essayPayload.forEach { add(it) } })
+                    },
+                )
+            } catch (error: Throwable) {
+                if (!MadarOfflineCache.isConnectivityFailure(error)) {
+                    uploadedPaths.forEach { path -> runCatching { bucket.delete(path) } }
+                }
+                throw error
+            }
+            runCatching { rpcResponse.decodeAs<String>().trim().trim('"') }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?: attemptId
+        }
+    }
+
+    override suspend fun getStudentOnlineAssessmentAttemptResultsV2(
+        attemptId: String,
+    ): Result<OnlineAssessmentAttemptResultV2> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
+        }
+        if (attemptId.isBlank()) {
+            return Result.failure(IllegalArgumentException("معرّف المحاولة غير صالح."))
+        }
+        return runCatching {
+            val response = client.postgrest.rpc(
+                function = "get_student_online_assessment_attempt_results_v2",
+                parameters = buildJsonObject { put("p_attempt_id", attemptId) },
+            )
+            val dto = runCatching { response.decodeAs<StudentOnlineAssessmentAttemptResultV2Dto>() }.getOrNull()
+                ?: response.decodeList<StudentOnlineAssessmentAttemptResultV2Dto>().firstOrNull()
+                ?: error("لم يُرجع الخادم نتيجة لهذه المحاولة.")
+            dto.toDomain()
+        }
+    }
+
     override suspend fun getStudentOnlineRecitations(): ScreenUiState<List<OnlineRecitation>> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {

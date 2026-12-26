@@ -1,5 +1,6 @@
 package com.example.presentation.screens.student
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.rounded.Assignment
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
@@ -64,15 +66,21 @@ import com.example.core.designsystem.MadarEditorialText
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.core.util.OnlineAttemptPersistence
 import com.example.core.util.OnlineExamFocusController
+import com.example.core.util.OnlineExamV2AutosaveStore
 import com.example.core.util.PersistedExamDraft
+import com.example.core.util.PersistedExamSessionV2
 import com.example.domain.model.OnlineAssessment
+import com.example.domain.model.OnlineAssessmentDisplayStatus
 import com.example.domain.model.OnlineAssessmentStartResult
+import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.ScreenUiState
+import com.example.domain.model.toV2Model
 import com.example.presentation.state.StudentDashboardUiState
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.UUID
 
 private enum class OnlineExamFilter(val label: String) {
     ALL("الكل"),
@@ -98,12 +106,56 @@ fun StudentOnlineExamsScreen(
     var startingTargetId by remember { mutableStateOf<String?>(null) }
     val activeFocusState = remember { OnlineExamFocusController.restore(context) }
 
+    // Prefer V2 list when loaded; fall back seamlessly to V1 mapped into V2 model.
+    // Draft assessments are ALWAYS excluded defensively.
+    val resolvedState: ScreenUiState<List<OnlineAssessmentV2>> = remember(
+        uiState.onlineAssessmentsV2,
+        uiState.onlineAssessments,
+    ) {
+        val mapV1ToV2: (ScreenUiState<List<OnlineAssessment>>) -> ScreenUiState<List<OnlineAssessmentV2>> = { v1 ->
+            when (v1) {
+                is ScreenUiState.Success -> ScreenUiState.Success(
+                    data = v1.data.map { it.toV2Model() }.filterNot { it.isDraft },
+                    isPartial = v1.isPartial,
+                    partialNotice = v1.partialNotice,
+                )
+                is ScreenUiState.Empty -> v1
+                is ScreenUiState.Loading -> v1
+                is ScreenUiState.Error -> v1
+                is ScreenUiState.NoInternet -> v1
+                is ScreenUiState.NoPermission -> v1
+                is ScreenUiState.DataUnavailable -> v1
+            }
+        }
+        when (val v2 = uiState.onlineAssessmentsV2) {
+            is ScreenUiState.Success -> ScreenUiState.Success(
+                data = v2.data.filterNot { it.isDraft },
+                isPartial = v2.isPartial,
+                partialNotice = v2.partialNotice,
+            )
+            is ScreenUiState.Empty -> when (uiState.onlineAssessments) {
+                is ScreenUiState.Success -> mapV1ToV2(uiState.onlineAssessments)
+                else -> v2
+            }
+            else -> when (uiState.onlineAssessments) {
+                is ScreenUiState.Success -> mapV1ToV2(uiState.onlineAssessments)
+                is ScreenUiState.Loading -> v2
+                else -> mapV1ToV2(uiState.onlineAssessments)
+            }
+        }
+    }
+
+    val v1ByTarget = remember(uiState.onlineAssessments) {
+        (uiState.onlineAssessments as? ScreenUiState.Success)?.data
+            ?.associateBy { it.targetId }.orEmpty()
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             MadarTopBar(
-                title = "امتحانات أونلاين",
-                subtitle = "اختباراتك الرقمية مع وضع التركيز",
+                title = "امتحاناتي",
+                subtitle = "اختباراتك الإلكترونية مع وضع التركيز",
                 showBack = true,
                 onBackClick = onBack,
                 actions = {
@@ -122,22 +174,59 @@ fun StudentOnlineExamsScreen(
         modifier = Modifier.testTag("student_online_exams_screen"),
     ) { padding ->
         MadarScreenStateView(
-            state = uiState.onlineAssessments,
+            state = resolvedState,
             onRetry = onRefresh,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
         ) { assessments ->
-            val availableCount = assessments.count { isExamAvailable(it) }
-            val pendingCount = assessments.count { isExamPendingReview(it) }
-            val approvedCount = assessments.count { isExamApproved(it) }
+            val persistedByTarget = remember(assessments, uiState.boundStudentId) {
+                if (uiState.boundStudentId.isBlank()) emptyMap()
+                else assessments.associate { a ->
+                    a.targetId to OnlineExamV2AutosaveStore.load(context, uiState.boundStudentId, a.targetId)
+                }
+            }
 
-            val filtered = remember(assessments, selectedFilter) {
+            val availableCount = assessments.count { item ->
+                val st = item.resolveDisplayStatus(
+                    hasLocalDraftAnswers = persistedByTarget[item.targetId]?.hasAnySavedAnswers() == true,
+                    hasActiveLocalAttempt = persistedByTarget[item.targetId]?.attemptId?.isNotBlank() == true,
+                )
+                st == OnlineAssessmentDisplayStatus.AVAILABLE_NOW ||
+                    st == OnlineAssessmentDisplayStatus.STARTED ||
+                    st == OnlineAssessmentDisplayStatus.DRAFT_SAVED
+            }
+            val pendingCount = assessments.count { item ->
+                val st = item.resolveDisplayStatus()
+                st == OnlineAssessmentDisplayStatus.SUBMITTED ||
+                    st == OnlineAssessmentDisplayStatus.PENDING_REVIEW ||
+                    st == OnlineAssessmentDisplayStatus.PROVISIONAL_RESULT
+            }
+            val approvedCount = assessments.count {
+                it.resolveDisplayStatus() == OnlineAssessmentDisplayStatus.APPROVED_RESULT
+            }
+
+            val filtered = remember(assessments, selectedFilter, persistedByTarget) {
                 when (selectedFilter) {
                     OnlineExamFilter.ALL -> assessments
-                    OnlineExamFilter.AVAILABLE -> assessments.filter { isExamAvailable(it) }
-                    OnlineExamFilter.PENDING -> assessments.filter { isExamPendingReview(it) }
-                    OnlineExamFilter.APPROVED -> assessments.filter { isExamApproved(it) }
+                    OnlineExamFilter.AVAILABLE -> assessments.filter { item ->
+                        val st = item.resolveDisplayStatus(
+                            hasLocalDraftAnswers = persistedByTarget[item.targetId]?.hasAnySavedAnswers() == true,
+                            hasActiveLocalAttempt = persistedByTarget[item.targetId]?.attemptId?.isNotBlank() == true,
+                        )
+                        st == OnlineAssessmentDisplayStatus.AVAILABLE_NOW ||
+                            st == OnlineAssessmentDisplayStatus.STARTED ||
+                            st == OnlineAssessmentDisplayStatus.DRAFT_SAVED
+                    }
+                    OnlineExamFilter.PENDING -> assessments.filter { item ->
+                        val st = item.resolveDisplayStatus()
+                        st == OnlineAssessmentDisplayStatus.SUBMITTED ||
+                            st == OnlineAssessmentDisplayStatus.PENDING_REVIEW ||
+                            st == OnlineAssessmentDisplayStatus.PROVISIONAL_RESULT
+                    }
+                    OnlineExamFilter.APPROVED -> assessments.filter {
+                        it.resolveDisplayStatus() == OnlineAssessmentDisplayStatus.APPROVED_RESULT
+                    }
                 }
             }
 
@@ -205,7 +294,7 @@ fun StudentOnlineExamsScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "مركز الامتحانات الرقمية",
+                                    text = "امتحاناتي",
                                     style = MadarEditorialText.editorialIndex,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -218,7 +307,7 @@ fun StudentOnlineExamsScreen(
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = "عند بدء أي امتحان يتفعّل وضع التركيز الهادئ وتُحفظ المحاولة تلقائياً.",
+                                    text = "يُعرض سؤال واحد في كل مرة مع حفظ تلقائي فوري وتصوير أوراق المقالي داخل التطبيق.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -243,9 +332,7 @@ fun StudentOnlineExamsScreen(
 
                 item(key = "online_exams_filter_chips") {
                     MadarFilterChips(
-                        options = OnlineExamFilter.entries.map {
-                            MadarChipOption(it, it.label)
-                        },
+                        options = OnlineExamFilter.entries.map { MadarChipOption(it, it.label) },
                         selected = selectedFilter,
                         onSelect = { selectedFilter = it },
                     )
@@ -255,7 +342,7 @@ fun StudentOnlineExamsScreen(
                     item(key = "online_exams_empty_filter") {
                         MadarEmptyState(
                             title = if (assessments.isEmpty()) {
-                                "لا توجد امتحانات أونلاين منشورة"
+                                "لا توجد امتحانات منشورة"
                             } else {
                                 "لا توجد امتحانات ضمن هذا التصنيف"
                             },
@@ -276,21 +363,26 @@ fun StudentOnlineExamsScreen(
                         )
                     }
                     items(filtered, key = { it.targetId }) { assessment ->
+                        val localSession = persistedByTarget[assessment.targetId]
+                        val displayStatus = assessment.resolveDisplayStatus(
+                            hasLocalDraftAnswers = localSession?.hasAnySavedAnswers() == true,
+                            hasActiveLocalAttempt = localSession?.attemptId?.isNotBlank() == true,
+                        )
                         val isStarting = uiState.isStartingOnlineAssessment && startingTargetId == assessment.targetId
-                        val persistedDraft = remember(assessment.targetId, uiState.boundStudentId) {
-                            if (uiState.boundStudentId.isNotBlank()) {
-                                OnlineAttemptPersistence.loadExamDraft(context, uiState.boundStudentId, assessment.targetId)
-                            } else null
-                        }
-                        OnlineExamCard(
+                        val canResumeLocal = localSession != null &&
+                            localSession.attemptId.isNotBlank() &&
+                            !localSession.submissionConfirmed
+
+                        OnlineExamV2Card(
                             assessment = assessment,
+                            displayStatus = displayStatus,
                             isStarting = isStarting,
-                            hasPersistedDraft = persistedDraft?.attemptId != null,
+                            canResumeLocal = canResumeLocal,
                             onStartOrOpen = {
                                 val studentId = uiState.boundStudentId
-                                if (persistedDraft?.attemptId != null) {
+                                if (canResumeLocal) {
                                     onOpenExamSession(assessment.targetId)
-                                } else if (isExamAvailable(assessment)) {
+                                } else if (assessment.canStartNewAttempt()) {
                                     startingTargetId = assessment.targetId
                                     val idempotencyKey = if (studentId.isNotBlank()) {
                                         OnlineAttemptPersistence.getOrCreateExamIdempotencyKey(
@@ -300,14 +392,37 @@ fun StudentOnlineExamsScreen(
                                             attemptSequence = assessment.attemptSequence,
                                         )
                                     } else {
-                                        java.util.UUID.randomUUID().toString()
+                                        UUID.randomUUID().toString()
                                     }
-                                    onStartExam(assessment, idempotencyKey) { startResult ->
+                                    val legacyArg = v1ByTarget[assessment.targetId] ?: OnlineAssessment(
+                                        targetId = assessment.targetId,
+                                        assessmentId = assessment.assessmentId,
+                                        teacherId = assessment.teacherId,
+                                        title = assessment.title,
+                                        subject = assessment.subject,
+                                        startsAt = assessment.startsAt,
+                                        endsAt = assessment.endsAt,
+                                        retakesAllowed = assessment.retakesAllowed,
+                                        maxScore = assessment.maxScore,
+                                        timeLimitMinutes = assessment.timeLimitMinutes,
+                                        targetStatus = assessment.publicationStatus,
+                                        attemptsCount = assessment.attemptsCount,
+                                        attemptSequence = assessment.attemptSequence,
+                                        maxAttempts = assessment.effectiveMaxAttempts,
+                                        teacherName = assessment.teacherName,
+                                        instructions = assessment.instructions,
+                                    )
+                                    onStartExam(legacyArg, idempotencyKey) { startResult ->
                                         startingTargetId = null
-                                        val startedAtMillis = parseIsoMillis(startResult.startedAt)
-                                            ?: System.currentTimeMillis()
-                                        val expiresAtMillis = parseIsoMillis(startResult.expiresAt)
-                                            ?: computeExamDeadlineMillis(startedAtMillis, assessment)
+                                        val startedAtMs = parseIsoMillis(startResult.startedAt) ?: System.currentTimeMillis()
+                                        val expiresAtMs = parseIsoMillis(startResult.expiresAt)
+                                            ?: computeV2DeadlineMillis(startedAtMs, assessment)
+                                        val serverRemainingMs = OnlineExamV2AutosaveStore.computeServerRemainingAtAnchorMs(
+                                            serverExpiresAtIso = startResult.expiresAt ?: assessment.endsAt,
+                                            serverNowIso = assessment.serverNowAt,
+                                            serverStartedAtIso = startResult.startedAt,
+                                            timeLimitMinutes = assessment.timeLimitMinutes,
+                                        )
                                         if (studentId.isNotBlank()) {
                                             OnlineAttemptPersistence.saveExamDraft(
                                                 context = context,
@@ -316,8 +431,22 @@ fun StudentOnlineExamsScreen(
                                                 draft = PersistedExamDraft(
                                                     idempotencyKey = idempotencyKey,
                                                     attemptId = startResult.attemptId,
-                                                    startedAtMillis = startedAtMillis,
-                                                    expiresAtMillis = expiresAtMillis,
+                                                    startedAtMillis = startedAtMs,
+                                                    expiresAtMillis = expiresAtMs,
+                                                ),
+                                            )
+                                            OnlineExamV2AutosaveStore.save(
+                                                context = context,
+                                                session = PersistedExamSessionV2(
+                                                    studentId = studentId,
+                                                    targetId = assessment.targetId,
+                                                    assessmentId = assessment.assessmentId,
+                                                    attemptId = startResult.attemptId,
+                                                    idempotencyKey = idempotencyKey,
+                                                    serverStartedAtIso = startResult.startedAt,
+                                                    serverExpiresAtIso = startResult.expiresAt ?: assessment.endsAt,
+                                                    serverRemainingAtAnchorMs = serverRemainingMs,
+                                                    monotonicAnchorElapsedMs = SystemClock.elapsedRealtime(),
                                                 ),
                                             )
                                         }
@@ -327,8 +456,8 @@ fun StudentOnlineExamsScreen(
                                             targetId = assessment.targetId,
                                             attemptId = startResult.attemptId,
                                             title = assessment.title,
-                                            startedAtMillis = startedAtMillis,
-                                            endsAtMillis = expiresAtMillis,
+                                            startedAtMillis = startedAtMs,
+                                            endsAtMillis = expiresAtMs,
                                             timeLimitMinutes = assessment.timeLimitMinutes,
                                         )
                                         onOpenExamSession(assessment.targetId)
@@ -346,7 +475,7 @@ fun StudentOnlineExamsScreen(
 
     uiState.onlineAssessmentNotice?.let { notice ->
         MadarInfoDialog(
-            title = "امتحانات أونلاين",
+            title = "امتحاناتي",
             message = notice,
             onDismiss = {
                 startingTargetId = null
@@ -357,30 +486,39 @@ fun StudentOnlineExamsScreen(
 }
 
 @Composable
-private fun OnlineExamCard(
-    assessment: OnlineAssessment,
+private fun OnlineExamV2Card(
+    assessment: OnlineAssessmentV2,
+    displayStatus: OnlineAssessmentDisplayStatus,
     isStarting: Boolean,
-    hasPersistedDraft: Boolean,
+    canResumeLocal: Boolean,
     onStartOrOpen: () -> Unit,
 ) {
     val ext = MadarThemeTokens.colors
-    val statusBadge = resolveExamStatusBadge(assessment)
-    val available = isExamAvailable(assessment)
-    val approved = isExamApproved(assessment)
-    val lastAttemptStatus = assessment.lastAttemptStatus?.uppercase().orEmpty()
+    val badgeTone = statusToBadgeTone(displayStatus)
+    val canStart = assessment.canStartNewAttempt() || canResumeLocal
     val ctaLabel = when {
-        hasPersistedDraft || lastAttemptStatus == "IN_PROGRESS" -> "متابعة الامتحان"
-        approved -> "عرض تفاصيل الامتحان"
-        isExamPendingReview(assessment) -> "بانتظار مراجعة المدرس"
-        available && assessment.attemptsCount > 0 -> "إعادة المحاولة"
-        available -> "ابدأ الامتحان"
+        canResumeLocal || displayStatus == OnlineAssessmentDisplayStatus.STARTED ||
+            displayStatus == OnlineAssessmentDisplayStatus.DRAFT_SAVED -> "متابعة الامتحان"
+        displayStatus == OnlineAssessmentDisplayStatus.APPROVED_RESULT -> "عرض تفاصيل النتيجة"
+        displayStatus == OnlineAssessmentDisplayStatus.PROVISIONAL_RESULT -> "عرض حالة التصحيح"
+        displayStatus == OnlineAssessmentDisplayStatus.SUBMITTED ||
+            displayStatus == OnlineAssessmentDisplayStatus.PENDING_REVIEW -> "بانتظار مراجعة المدرس"
+        displayStatus == OnlineAssessmentDisplayStatus.ATTEMPTS_EXHAUSTED -> "انتهت المحاولات"
+        displayStatus == OnlineAssessmentDisplayStatus.TIME_EXPIRED -> "انتهى الوقت"
+        displayStatus == OnlineAssessmentDisplayStatus.NOT_STARTED -> "لم يبدأ بعد"
+        canStart && assessment.attemptsCount > 0 -> "بدء المحاولة الثانية"
+        canStart -> "ابدأ الامتحان"
         else -> "عرض التفاصيل"
     }
 
     MadarCard(
-        accentStripColor = when {
-            approved -> MaterialTheme.colorScheme.secondary
-            available -> MaterialTheme.colorScheme.primary
+        accentStripColor = when (displayStatus) {
+            OnlineAssessmentDisplayStatus.APPROVED_RESULT -> MaterialTheme.colorScheme.secondary
+            OnlineAssessmentDisplayStatus.AVAILABLE_NOW,
+            OnlineAssessmentDisplayStatus.STARTED,
+            OnlineAssessmentDisplayStatus.DRAFT_SAVED -> MaterialTheme.colorScheme.primary
+            OnlineAssessmentDisplayStatus.PENDING_REVIEW,
+            OnlineAssessmentDisplayStatus.PROVISIONAL_RESULT -> MaterialTheme.colorScheme.tertiary
             else -> ext.hairlineStrong
         },
         modifier = Modifier.testTag("online_exam_card_${assessment.targetId}"),
@@ -419,14 +557,17 @@ private fun OnlineExamCard(
                     }
                 }
             }
-            MadarBadge(text = statusBadge.first, tone = statusBadge.second)
+            MadarBadge(
+                text = displayStatus.labelAr,
+                tone = badgeTone,
+                modifier = Modifier.testTag("online_exam_status_${assessment.targetId}"),
+            )
         }
 
         Spacer(Modifier.height(10.dp))
         HorizontalDivider(color = ext.hairline)
         Spacer(Modifier.height(10.dp))
 
-        // Key metrics row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -438,7 +579,7 @@ private fun OnlineExamCard(
             )
             ExamMetaPill(
                 label = "المحاولات",
-                value = "${assessment.attemptsCount} / ${assessment.maxAttempts}",
+                value = "${assessment.attemptsCount} / ${assessment.effectiveMaxAttempts}",
                 modifier = Modifier.weight(1f),
             )
             ExamMetaPill(
@@ -451,7 +592,6 @@ private fun OnlineExamCard(
         Spacer(Modifier.height(8.dp))
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -515,54 +655,108 @@ private fun OnlineExamCard(
             )
         }
 
-        // Strict score gating: show score ONLY when teacher explicitly APPROVED.
-        if (approved && assessment.lastScore != null) {
-            Spacer(Modifier.height(10.dp))
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("online_exam_approved_score_${assessment.targetId}"),
-            ) {
-                Row(
+        // Strict Score Gating:
+        // 1) Final approved score shown ONLY when explicitly APPROVED.
+        // 2) Provisional MCQ score clearly separated as non-final.
+        when {
+            assessment.hasFinalApprovedScore -> {
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .testTag("online_exam_approved_score_${assessment.targetId}"),
                 ) {
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "الدرجة النهائية المعتمدة",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
                         Text(
-                            text = "الدرجة المعتمدة",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            text = "${formatExamNum(assessment.finalScore!!)} / ${formatExamNum(assessment.maxScore)}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.secondary,
                         )
                     }
-                    Text(
-                        text = "${formatExamNum(assessment.lastScore)} / ${formatExamNum(assessment.maxScore)}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.secondary,
-                    )
                 }
             }
-        } else if (assessment.lastSubmittedAt != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "آخر تسليم: ${formatIsoDisplay(assessment.lastSubmittedAt)} • الدرجة محجوبة حتى اعتماد المدرس.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            assessment.hasProvisionalScore -> {
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("online_exam_provisional_score_${assessment.targetId}"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Column {
+                                Text(
+                                    text = "نتيجة مبدئية (ليست نهائية)",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = ext.navyHeading,
+                                )
+                                Text(
+                                    text = "تنتظر تصحيح المقالي واعتماد المدرس.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Text(
+                            text = formatExamNum(assessment.provisionalScore!!),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.tertiary,
+                        )
+                    }
+                }
+            }
+            assessment.lastSubmittedAt != null -> {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "آخر تسليم: ${formatIsoDisplay(assessment.lastSubmittedAt)} • الدرجة النهائية محجوبة حتى اعتماد المدرس.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         Spacer(Modifier.height(12.dp))
@@ -580,7 +774,7 @@ private fun OnlineExamCard(
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-        } else if (available || hasPersistedDraft) {
+        } else if (canStart) {
             MadarPrimaryButton(
                 text = ctaLabel,
                 onClick = onStartOrOpen,
@@ -635,43 +829,34 @@ private fun ExamMetaPill(
     }
 }
 
+internal fun statusToBadgeTone(status: OnlineAssessmentDisplayStatus): MadarBadgeTone = when (status) {
+    OnlineAssessmentDisplayStatus.APPROVED_RESULT -> MadarBadgeTone.POSITIVE
+    OnlineAssessmentDisplayStatus.PROVISIONAL_RESULT,
+    OnlineAssessmentDisplayStatus.PENDING_REVIEW -> MadarBadgeTone.WARNING
+    OnlineAssessmentDisplayStatus.AVAILABLE_NOW,
+    OnlineAssessmentDisplayStatus.STARTED,
+    OnlineAssessmentDisplayStatus.DRAFT_SAVED,
+    OnlineAssessmentDisplayStatus.SUBMITTED -> MadarBadgeTone.NAVY
+    OnlineAssessmentDisplayStatus.TIME_EXPIRED,
+    OnlineAssessmentDisplayStatus.ATTEMPTS_EXHAUSTED -> MadarBadgeTone.DANGER
+    OnlineAssessmentDisplayStatus.NOT_STARTED -> MadarBadgeTone.NEUTRAL
+}
+
 internal fun isExamApproved(assessment: OnlineAssessment): Boolean =
     assessment.lastAttemptStatus.equals("APPROVED", ignoreCase = true)
 
-internal fun isExamPendingReview(assessment: OnlineAssessment): Boolean {
-    val status = assessment.lastAttemptStatus?.uppercase().orEmpty()
-    return status == "SUBMITTED" || status == "PENDING_REVIEW" || status == "GRADED"
-}
-
-internal fun isExamAvailable(assessment: OnlineAssessment): Boolean {
-    val targetSt = assessment.targetStatus.uppercase()
-    if (targetSt == "CLOSED" || targetSt == "LOCKED" || targetSt == "EXPIRED") return false
-    val lastSt = assessment.lastAttemptStatus?.uppercase().orEmpty()
-    if (lastSt == "IN_PROGRESS") return true
-    if (lastSt == "APPROVED" || lastSt == "SUBMITTED" || lastSt == "GRADED" || lastSt == "PENDING_REVIEW") {
-        return assessment.retakesAllowed && assessment.attemptsCount < assessment.maxAttempts
-    }
-    return assessment.attemptsCount < assessment.maxAttempts
-}
-
-internal fun resolveExamStatusBadge(assessment: OnlineAssessment): Pair<String, MadarBadgeTone> {
-    val lastSt = assessment.lastAttemptStatus?.uppercase().orEmpty()
-    return when {
-        lastSt == "APPROVED" -> "معتمد" to MadarBadgeTone.POSITIVE
-        lastSt == "SUBMITTED" || lastSt == "PENDING_REVIEW" || lastSt == "GRADED" ->
-            "بانتظار التصحيح" to MadarBadgeTone.WARNING
-        lastSt == "IN_PROGRESS" -> "قيد التنفيذ" to MadarBadgeTone.NAVY
-        isExamAvailable(assessment) -> "متاح الآن" to MadarBadgeTone.NAVY
-        else -> "مغلق" to MadarBadgeTone.NEUTRAL
-    }
-}
+internal fun isExamAvailable(assessment: OnlineAssessment): Boolean =
+    assessment.toV2Model().canStartNewAttempt()
 
 internal fun parseIsoMillis(raw: String?): Long? =
     raw?.takeIf { it.isNotBlank() }?.let {
         runCatching { Instant.parse(it).toEpochMilli() }.getOrNull()
     }
 
-internal fun computeExamDeadlineMillis(startedAtMillis: Long, assessment: OnlineAssessment): Long? {
+internal fun computeExamDeadlineMillis(startedAtMillis: Long, assessment: OnlineAssessment): Long? =
+    computeV2DeadlineMillis(startedAtMillis, assessment.toV2Model())
+
+internal fun computeV2DeadlineMillis(startedAtMillis: Long, assessment: OnlineAssessmentV2): Long? {
     val limitDeadline = assessment.timeLimitMinutes?.takeIf { it > 0 }?.let {
         startedAtMillis + it * 60_000L
     }

@@ -89,6 +89,54 @@ interface StudentDataRepository {
         Result.failure(IllegalStateException("بدء الامتحان الإلكتروني غير متاح في هذا الوضع."))
     suspend fun submitStudentOnlineAssessment(targetId: String, attachments: List<MessageAttachment>, attemptId: String): Result<String> =
         Result.failure(IllegalStateException("تسليم الامتحانات الإلكترونية غير متاح في هذا الوضع."))
+    suspend fun getStudentOnlineAssessmentsV2(): ScreenUiState<List<OnlineAssessmentV2>> =
+        when (val v1 = getStudentOnlineAssessments()) {
+            is ScreenUiState.Success -> ScreenUiState.Success(
+                data = v1.data.map { it.toV2Model() }.filterNot { it.isDraft },
+                isPartial = v1.isPartial,
+                partialNotice = v1.partialNotice,
+            )
+            is ScreenUiState.Empty -> v1
+            is ScreenUiState.Loading -> v1
+            is ScreenUiState.Error -> v1
+            is ScreenUiState.NoInternet -> v1
+            is ScreenUiState.NoPermission -> v1
+            is ScreenUiState.DataUnavailable -> v1
+        }
+    suspend fun startStudentOnlineAssessmentV2(
+        targetId: String,
+        assessmentId: String,
+        idempotencyKey: String,
+    ): Result<OnlineAssessmentAttemptSnapshotV2> =
+        startStudentOnlineAssessment(targetId, idempotencyKey).map { res ->
+            OnlineAssessmentAttemptSnapshotV2(
+                attemptId = res.attemptId,
+                assessmentId = assessmentId,
+                targetId = targetId,
+                attemptStatus = res.attemptStatus,
+                startedAt = res.startedAt,
+                expiresAt = res.expiresAt,
+            )
+        }
+    suspend fun saveStudentOnlineAssessmentAnswersV2(
+        attemptId: String,
+        currentQuestionIndex: Int,
+        answers: List<QuestionAnswerDraft>,
+    ): Result<Unit> =
+        Result.failure(IllegalStateException("مزامنة مسودة الإجابات غير متاحة في هذا الوضع."))
+    suspend fun submitStudentOnlineAssessmentV2(
+        targetId: String,
+        attemptId: String,
+        idempotencyKey: String,
+        reason: ExamSubmitReason,
+        answers: List<QuestionAnswerDraft>,
+        essayPages: List<EssayAnswerPage>,
+    ): Result<String> =
+        Result.failure(IllegalStateException("تسليم الامتحان V2 غير متاح في هذا الوضع."))
+    suspend fun getStudentOnlineAssessmentAttemptResultsV2(
+        attemptId: String,
+    ): Result<OnlineAssessmentAttemptResultV2> =
+        Result.failure(IllegalStateException("نتائج المحاولة غير متاحة في هذا الوضع."))
     suspend fun getStudentOnlineRecitations(): ScreenUiState<List<OnlineRecitation>> =
         ScreenUiState.Empty("لا توجد مهام تسميع", "ستظهر هنا مهام التسميع الأونلاين المسندة من مدرسيك.")
     suspend fun startStudentOnlineRecitation(targetId: String, idempotencyKey: String): Result<OnlineRecitationStartResult> =

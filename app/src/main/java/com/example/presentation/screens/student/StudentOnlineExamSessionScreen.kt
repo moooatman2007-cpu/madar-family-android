@@ -1,42 +1,45 @@
 package com.example.presentation.screens.student
 
-import android.provider.OpenableColumns
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.NotificationsPaused
+import androidx.compose.material.icons.rounded.OutlinedFlag
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -47,20 +50,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.core.audio.formatDurationMmSs
-import com.example.core.audio.formatFileSizeReadable
 import com.example.core.components.MadarBadge
 import com.example.core.components.MadarBadgeTone
 import com.example.core.components.MadarCard
@@ -71,24 +75,34 @@ import com.example.core.components.MadarPrimaryButton
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.core.util.OnlineAttemptPersistence
 import com.example.core.util.OnlineExamFocusController
-import com.example.core.util.PersistedExamDraft
+import com.example.core.util.OnlineExamV2AutosaveStore
+import com.example.core.util.PersistedExamSessionV2
+import com.example.domain.model.EssayAnswerPage
+import com.example.domain.model.ExamSubmitReason
 import com.example.domain.model.MessageAttachment
 import com.example.domain.model.OnlineAssessment
-import com.example.domain.model.OnlineAssessmentQuestion
+import com.example.domain.model.OnlineAssessmentV2
+import com.example.domain.model.OnlineQuestionType
+import com.example.domain.model.QuestionAnswerDraft
 import com.example.domain.model.ScreenUiState
+import com.example.domain.model.toV2Model
 import com.example.presentation.state.StudentDashboardUiState
 import kotlinx.coroutines.delay
-import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.UUID
 
 /**
- * Distraction-free dedicated Online Exam session screen.
+ * Single-question distraction-free mobile exam session screen (MADAR V2).
  *
- * - Navigation bar/rail are hidden (route intentionally excluded from activeStudentTab).
- * - Activates [OnlineExamFocusController] on entry so app notifications are delivered silently
- *   to the notification shade without heads-up banners, sound, or Do Not Disturb permission.
- * - Persists active session state & timer deadline in private SharedPreferences across
- *   Activity recreation and process death.
- * - Requires explicit confirmation before final submission or early exit.
+ * Key guarantees:
+ * - Shows ONE question at a time (no long vertical list of all questions).
+ * - Immediate per-question local autosave across lock, rotation, process death & offline.
+ * - Server-authoritative monotonic countdown anchored on `elapsedRealtime()`.
+ * - In-app CameraX capture strictly tied to the active ESSAY `question_id`.
+ * - Local essay images are NEVER deleted until server confirms receipt.
+ * - On timeout: freezes editing, auto-submits ONCE with the same `attempt_id`, preserves local
+ *   data and shows `"بانتظار تأكيد الخادم"` if offline or unconfirmed.
+ * - Quiet Notification Focus Mode (`OnlineExamFocusController`, no DND permission).
  */
 @Composable
 fun StudentOnlineExamSessionScreen(
@@ -97,104 +111,183 @@ fun StudentOnlineExamSessionScreen(
     onSubmitAnswer: (OnlineAssessment, List<MessageAttachment>) -> Unit,
     onDismissNotice: () -> Unit,
     onExitSession: () -> Unit,
+    onSyncDraftV2: (attemptId: String, currentQuestionIndex: Int, answers: List<QuestionAnswerDraft>) -> Unit = { _, _, _ -> },
+    onSubmitExamV2: (
+        assessment: OnlineAssessmentV2,
+        attemptId: String,
+        idempotencyKey: String,
+        reason: ExamSubmitReason,
+        answers: List<QuestionAnswerDraft>,
+        essayPages: List<EssayAnswerPage>,
+        onServerConfirmed: () -> Unit,
+        onPendingConfirmation: () -> Unit,
+    ) -> Unit = { _, _, _, _, _, _, _, _ -> },
 ) {
     val context = LocalContext.current
     val ext = MadarThemeTokens.colors
-    val assessment = (uiState.onlineAssessments as? ScreenUiState.Success)
-        ?.data?.firstOrNull { it.targetId == targetId }
-
     val studentId = uiState.boundStudentId
-    val persistedDraft = remember(studentId, targetId) {
-        if (studentId.isNotBlank()) {
-            OnlineAttemptPersistence.loadExamDraft(context, studentId, targetId)
-        } else null
+
+    val assessmentV2: OnlineAssessmentV2? = remember(uiState.onlineAssessmentsV2, uiState.onlineAssessments, targetId) {
+        val v2 = (uiState.onlineAssessmentsV2 as? ScreenUiState.Success)
+            ?.data?.firstOrNull { it.targetId == targetId && !it.isDraft }
+        v2 ?: (uiState.onlineAssessments as? ScreenUiState.Success)
+            ?.data?.firstOrNull { it.targetId == targetId }?.toV2Model()
     }
 
-    val isEditableSession = assessment != null && (isExamAvailable(assessment) || persistedDraft?.attemptId != null)
-    var showExitConfirm by remember { mutableStateOf(false) }
-    var showSubmitConfirm by remember { mutableStateOf(false) }
-    var localPickerError by remember { mutableStateOf<String?>(null) }
-    val selectedFiles = remember { mutableStateListOf<MessageAttachment>() }
-    var submittedAttemptObserved by remember { mutableStateOf(false) }
-
-    // Activate & persist distraction-free Notification Focus Mode for editable exam sessions.
-    LaunchedEffect(assessment?.targetId, studentId, isEditableSession) {
-        val current = assessment ?: return@LaunchedEffect
-        if (!isEditableSession) return@LaunchedEffect
+    // Restore or initialize durable session state scoped strictly to (studentId, targetId).
+    var sessionState by remember(studentId, targetId, assessmentV2?.assessmentId) {
         val existing = if (studentId.isNotBlank()) {
-            OnlineAttemptPersistence.loadExamDraft(context, studentId, current.targetId)
+            OnlineExamV2AutosaveStore.load(context, studentId, targetId)
         } else null
-        val startedAt = existing?.startedAtMillis?.takeIf { it > 0L } ?: System.currentTimeMillis()
-        val expiresAt = existing?.expiresAtMillis ?: computeExamDeadlineMillis(startedAt, current)
-        val attemptId = existing?.attemptId ?: current.lastAttemptId.orEmpty()
-        if (studentId.isNotBlank() && existing == null) {
-            val idem = OnlineAttemptPersistence.getOrCreateExamIdempotencyKey(
-                context = context,
-                studentId = studentId,
-                targetId = current.targetId,
-                attemptSequence = current.attemptSequence,
+        val resolved = existing ?: if (assessmentV2 != null) {
+            val legacyDraft = if (studentId.isNotBlank()) {
+                OnlineAttemptPersistence.loadExamDraft(context, studentId, targetId)
+            } else null
+            val idempotency = legacyDraft?.idempotencyKey
+                ?: if (studentId.isNotBlank()) {
+                    OnlineAttemptPersistence.getOrCreateExamIdempotencyKey(
+                        context = context,
+                        studentId = studentId,
+                        targetId = targetId,
+                        attemptSequence = assessmentV2.attemptSequence,
+                    )
+                } else {
+                    UUID.randomUUID().toString()
+                }
+            val serverRemainingMs = OnlineExamV2AutosaveStore.computeServerRemainingAtAnchorMs(
+                serverExpiresAtIso = assessmentV2.endsAt,
+                serverNowIso = assessmentV2.serverNowAt,
+                serverStartedAtIso = null,
+                timeLimitMinutes = assessmentV2.timeLimitMinutes,
             )
-            OnlineAttemptPersistence.saveExamDraft(
-                context = context,
+            PersistedExamSessionV2(
                 studentId = studentId,
-                targetId = current.targetId,
-                draft = PersistedExamDraft(
-                    idempotencyKey = idem,
-                    attemptId = attemptId.takeIf { it.isNotBlank() },
-                    startedAtMillis = startedAt,
-                    expiresAtMillis = expiresAt,
-                ),
+                targetId = targetId,
+                assessmentId = assessmentV2.assessmentId,
+                attemptId = legacyDraft?.attemptId ?: assessmentV2.lastAttemptId.orEmpty(),
+                idempotencyKey = idempotency,
+                serverExpiresAtIso = assessmentV2.endsAt,
+                serverRemainingAtAnchorMs = serverRemainingMs,
+                monotonicAnchorElapsedMs = if (serverRemainingMs != null) SystemClock.elapsedRealtime() else 0L,
             )
+        } else null
+        mutableStateOf(resolved)
+    }
+
+    val questions = assessmentV2?.questions.orEmpty()
+    val safeIndex = (sessionState?.currentQuestionIndex ?: 0).coerceIn(0, (questions.size - 1).coerceAtLeast(0))
+    val currentQuestion = questions.getOrNull(safeIndex)
+
+    var showNavigatorSheet by remember { mutableStateOf(false) }
+    var showSubmitConfirm by remember { mutableStateOf(false) }
+    var showExitConfirm by remember { mutableStateOf(false) }
+    var showCameraForQuestionId by remember { mutableStateOf<String?>(null) }
+    var previewingPage by remember { mutableStateOf<Pair<EssayAnswerPage, String>?>(null) }
+    var pendingServerConfirmationBanner by remember { mutableStateOf(false) }
+    var submittedConfirmed by remember { mutableStateOf(sessionState?.submissionConfirmed == true) }
+
+    val isEditableSession = assessmentV2 != null &&
+        (assessmentV2.canStartNewAttempt() || !sessionState?.attemptId.isNullOrBlank()) &&
+        !submittedConfirmed &&
+        sessionState?.timedOut != true
+
+    val persistSession: (PersistedExamSessionV2) -> Unit = { updated ->
+        sessionState = updated
+        if (studentId.isNotBlank()) {
+            OnlineExamV2AutosaveStore.save(context, updated)
+        }
+    }
+
+    // Activate & persist distraction-free Notification Focus Mode.
+    LaunchedEffect(assessmentV2?.targetId, studentId, isEditableSession) {
+        val current = assessmentV2 ?: return@LaunchedEffect
+        if (submittedConfirmed) return@LaunchedEffect
+        val activeSession = sessionState ?: return@LaunchedEffect
+        if (studentId.isNotBlank() && OnlineExamV2AutosaveStore.load(context, studentId, targetId) == null) {
+            OnlineExamV2AutosaveStore.save(context, activeSession)
         }
         OnlineExamFocusController.activate(
             context = context,
             studentId = studentId,
             targetId = current.targetId,
-            attemptId = attemptId,
+            attemptId = activeSession.attemptId,
             title = current.title,
-            startedAtMillis = startedAt,
-            endsAtMillis = expiresAt,
             timeLimitMinutes = current.timeLimitMinutes,
         )
     }
 
-    // Countdown timer state derived from DB / persisted deadline.
-    val deadlineMillis = remember(assessment?.targetId, persistedDraft?.expiresAtMillis) {
-        persistedDraft?.expiresAtMillis
-            ?: assessment?.let {
-                val started = persistedDraft?.startedAtMillis?.takeIf { t -> t > 0L }
-                    ?: System.currentTimeMillis()
-                computeExamDeadlineMillis(started, it)
-            }
+    // Server-authoritative monotonic countdown tick.
+    var remainingSeconds by remember(sessionState?.attemptId, sessionState?.serverRemainingAtAnchorMs) {
+        mutableStateOf(sessionState?.computeRemainingSeconds())
     }
-    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(deadlineMillis, isEditableSession) {
-        if (!isEditableSession || deadlineMillis == null) return@LaunchedEffect
-        while (true) {
-            nowMillis = System.currentTimeMillis()
-            if (nowMillis >= deadlineMillis) break
-            delay(1_000L)
+
+    val performSubmit: (ExamSubmitReason) -> Unit = { reason ->
+        val exam = assessmentV2
+        val active = sessionState
+        if (exam != null && active != null && !submittedConfirmed) {
+            val allAnswers = questions.map { q ->
+                active.answersByQuestionId[q.questionId] ?: QuestionAnswerDraft(questionId = q.questionId)
+            }
+            val allEssayPages = active.answersByQuestionId.values
+                .flatMap { it.essayPages }
+                .sortedWith(compareBy<EssayAnswerPage> { it.questionId }.thenBy { it.pageOrder })
+
+            if (reason == ExamSubmitReason.AUTO_TIMEOUT) {
+                persistSession(active.copy(timedOut = true, autoSubmitTriggered = true, pendingServerSync = true))
+            }
+            onSubmitExamV2(
+                exam,
+                active.attemptId,
+                active.idempotencyKey,
+                reason,
+                allAnswers,
+                allEssayPages,
+                {
+                    submittedConfirmed = true
+                    pendingServerConfirmationBanner = false
+                    if (studentId.isNotBlank()) {
+                        OnlineExamV2AutosaveStore.clearAfterServerConfirmation(
+                            context = context,
+                            studentId = studentId,
+                            targetId = targetId,
+                            attemptId = active.attemptId,
+                            serverConfirmedReceipt = true,
+                        )
+                        OnlineAttemptPersistence.clearExamDraft(context, studentId, targetId)
+                    }
+                    OnlineExamFocusController.deactivate(context)
+                },
+                {
+                    pendingServerConfirmationBanner = true
+                    // NEVER delete local essay photos or answers here.
+                    persistSession(active.copy(timedOut = reason == ExamSubmitReason.AUTO_TIMEOUT || active.timedOut, pendingServerSync = true))
+                },
+            )
         }
     }
 
-    // Detect server-confirmed submission via notice update and restore normal notifications.
-    LaunchedEffect(uiState.onlineAssessmentNotice, uiState.isSubmittingOnlineAssessment) {
-        val notice = uiState.onlineAssessmentNotice.orEmpty()
-        if (!uiState.isSubmittingOnlineAssessment &&
-            (notice.contains("تم إرسال الإجابة") || notice.contains("تم استلام"))
-        ) {
-            submittedAttemptObserved = true
-            if (studentId.isNotBlank()) {
-                OnlineAttemptPersistence.clearExamDraft(context, studentId, targetId)
+    LaunchedEffect(sessionState?.serverRemainingAtAnchorMs, sessionState?.monotonicAnchorElapsedMs, submittedConfirmed) {
+        if (submittedConfirmed) return@LaunchedEffect
+        while (true) {
+            val current = sessionState ?: break
+            val rem = current.computeRemainingSeconds()
+            remainingSeconds = rem
+            if (rem != null && rem <= 0) {
+                if (!current.autoSubmitTriggered && !submittedConfirmed) {
+                    performSubmit(ExamSubmitReason.AUTO_TIMEOUT)
+                } else if (!current.timedOut) {
+                    persistSession(current.copy(timedOut = true))
+                }
+                break
             }
-            OnlineExamFocusController.deactivate(context)
+            if (rem == null) break
+            delay(1_000L)
         }
     }
 
     DisposableEffect(Unit) {
         onDispose {
-            // Do NOT deactivate focus mode here — if the Activity is recreated or killed,
-            // exam focus mode MUST persist until explicit exit or confirmed submission.
+            // Keep Focus Mode active across configuration changes / backgrounding.
         }
     }
 
@@ -204,64 +297,48 @@ fun StudentOnlineExamSessionScreen(
     }
 
     BackHandler {
-        if (isEditableSession && !submittedAttemptObserved) {
+        if (showCameraForQuestionId != null) {
+            showCameraForQuestionId = null
+        } else if (isEditableSession) {
             showExitConfirm = true
         } else {
             exitAndRestore()
         }
     }
 
-    val answerPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris ->
-        if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        runCatching {
-            require(selectedFiles.size + uris.size <= 20) {
-                "الحد الأقصى 20 صفحة أو ملفاً في التسليم الواحد."
-            }
-            val resolver = context.contentResolver
-            var totalBytes = selectedFiles.sumOf { it.byteSize.toLong() }
-            val added = uris.mapIndexed { index, uri ->
-                val mimeType = resolver.getType(uri)?.lowercase().orEmpty()
-                require(mimeType in MessageAttachment.HOMEWORK_ALLOWED_MIME_TYPES) {
-                    "الملف رقم ${index + 1}: اختر PDF أو صورة JPG أو PNG أو WEBP."
-                }
-                val fileName = resolver.query(
-                    uri,
-                    arrayOf(OpenableColumns.DISPLAY_NAME),
-                    null,
-                    null,
-                    null,
-                )?.use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0) else null
-                } ?: "exam-answer-${selectedFiles.size + index + 1}"
-                val bytes = resolver.openInputStream(uri)?.use { input ->
-                    val output = ByteArrayOutputStream()
-                    val buffer = ByteArray(16_384)
-                    var currentBytes = 0
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        currentBytes += read
-                        require(currentBytes <= MessageAttachment.MAX_BYTES) {
-                            "الملف رقم ${index + 1} يتجاوز 25 ميجابايت."
-                        }
-                        totalBytes += read
-                        require(totalBytes <= 50L * 1024 * 1024) {
-                            "إجمالي حجم الملفات لا يتجاوز 50 ميجابايت."
-                        }
-                        output.write(buffer, 0, read)
-                    }
-                    output.toByteArray()
-                } ?: error("تعذر قراءة الملف رقم ${index + 1}.")
-                require(bytes.isNotEmpty()) { "الملف رقم ${index + 1} فارغ." }
-                MessageAttachment(fileName, mimeType, bytes.size, bytes)
-            }
-            selectedFiles.addAll(added)
-        }.onFailure { err ->
-            localPickerError = err.message ?: "تعذر تجهيز ملفات الإجابة."
-        }
+    // Full-screen in-app CameraX overlay bound strictly to ONE questionId
+    val activeCameraQuestion = showCameraForQuestionId?.let { qid ->
+        questions.firstOrNull { it.questionId == qid }
     }
+    if (activeCameraQuestion != null && sessionState != null) {
+        val existingPages = sessionState?.answersByQuestionId?.get(activeCameraQuestion.questionId)?.essayPages.orEmpty()
+        EssayAnswerCameraScreen(
+            studentId = studentId.ifBlank { "local" },
+            attemptId = sessionState!!.attemptId.ifBlank { "pending_${targetId.take(8)}" },
+            questionId = activeCameraQuestion.questionId,
+            questionNumber = activeCameraQuestion.questionNumber,
+            existingPagesCount = existingPages.size,
+            onPagesConfirmed = { newPages ->
+                val cur = sessionState ?: return@EssayAnswerCameraScreen
+                val updated = OnlineExamV2AutosaveStore.updateQuestionDraft(cur, activeCameraQuestion.questionId) { d ->
+                    val combined = (d.essayPages + newPages).mapIndexed { idx, p ->
+                        p.copy(questionId = activeCameraQuestion.questionId, pageOrder = idx + 1)
+                    }
+                    d.copy(essayPages = combined)
+                }
+                persistSession(updated)
+                showCameraForQuestionId = null
+            },
+            onDismiss = { showCameraForQuestionId = null },
+        )
+        return
+    }
+
+    val answeredCount = remember(questions, sessionState?.answersByQuestionId) {
+        questions.count { sessionState?.answersByQuestionId?.get(it.questionId)?.hasAnswer() == true }
+    }
+    val remainingCount = (questions.size - answeredCount).coerceAtLeast(0)
+    val progressFraction = if (questions.isNotEmpty()) answeredCount.toFloat() / questions.size.toFloat() else 0f
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -279,17 +356,13 @@ fun StudentOnlineExamSessionScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         IconButton(
                             onClick = {
-                                if (isEditableSession && !submittedAttemptObserved) {
-                                    showExitConfirm = true
-                                } else {
-                                    exitAndRestore()
-                                }
+                                if (isEditableSession) showExitConfirm = true else exitAndRestore()
                             },
                             modifier = Modifier.testTag("exam_session_exit_btn"),
                         ) {
@@ -300,7 +373,7 @@ fun StudentOnlineExamSessionScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = assessment?.title ?: "جلسة امتحان",
+                                text = assessmentV2?.title ?: "جلسة امتحان",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = ext.navyHeading,
@@ -308,8 +381,8 @@ fun StudentOnlineExamSessionScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             val sub = listOf(
-                                assessment?.teacherName.orEmpty(),
-                                assessment?.subject.orEmpty(),
+                                assessmentV2?.subject.orEmpty(),
+                                if (questions.isNotEmpty()) "$answeredCount تمت الإجابة • $remainingCount متبقٍ" else "",
                             ).filter { it.isNotBlank() }.joinToString(" • ")
                             if (sub.isNotBlank()) {
                                 Text(
@@ -321,9 +394,10 @@ fun StudentOnlineExamSessionScreen(
                                 )
                             }
                         }
-                        if (deadlineMillis != null && isEditableSession) {
-                            val remainingSec = ((deadlineMillis - nowMillis) / 1000L).coerceAtLeast(0L).toInt()
-                            val isUrgent = remainingSec <= 5 * 60
+
+                        if (remainingSeconds != null && !submittedConfirmed) {
+                            val sec = remainingSeconds!!.coerceAtLeast(0)
+                            val isUrgent = sec <= 5 * 60
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = if (isUrgent) {
@@ -341,37 +415,38 @@ fun StudentOnlineExamSessionScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Timer,
                                         contentDescription = "الوقت المتبقي",
-                                        tint = if (isUrgent) {
-                                            MaterialTheme.colorScheme.error
-                                        } else {
-                                            MaterialTheme.colorScheme.primary
-                                        },
+                                        tint = if (isUrgent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(16.dp),
                                     )
                                     Text(
-                                        text = if (remainingSec >= 3600) {
-                                            val h = remainingSec / 3600
-                                            val m = (remainingSec % 3600) / 60
-                                            val s = remainingSec % 60
-                                            "%02d:%02d:%02d".format(h, m, s)
+                                        text = if (sec >= 3600) {
+                                            "%02d:%02d:%02d".format(sec / 3600, (sec % 3600) / 60, sec % 60)
                                         } else {
-                                            formatDurationMmSs(remainingSec)
+                                            formatDurationMmSs(sec)
                                         },
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isUrgent) {
-                                            MaterialTheme.colorScheme.error
-                                        } else {
-                                            MaterialTheme.colorScheme.primary
-                                        },
+                                        color = if (isUrgent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                                     )
                                 }
                             }
                         }
                     }
 
+                    if (questions.isNotEmpty()) {
+                        LinearProgressIndicator(
+                            progress = { progressFraction },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .testTag("exam_session_progress_bar"),
+                            color = MaterialTheme.colorScheme.secondary,
+                            trackColor = ext.hairline,
+                        )
+                    }
+
                     // Quiet Focus Mode bar
-                    if (isEditableSession) {
+                    if (!submittedConfirmed) {
                         Surface(
                             color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
                             modifier = Modifier
@@ -381,20 +456,42 @@ fun StudentOnlineExamSessionScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 7.dp),
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.NotificationsPaused,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                    Text(
+                                        text = "وضع التركيز مفعّل • تُحفظ الإجابات تلقائياً",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                                 Icon(
-                                    imageVector = Icons.Rounded.NotificationsPaused,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = "وضع التركيز مفعّل • تصلك الإشعارات بصمت في المركز دون مقاطعتك.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    imageVector = if (sessionState?.pendingServerSync == true) {
+                                        Icons.Rounded.CloudOff
+                                    } else {
+                                        Icons.Rounded.CloudDone
+                                    },
+                                    contentDescription = if (sessionState?.pendingServerSync == true) "محفوظ محلياً" else "تمت المزامنة",
+                                    tint = if (sessionState?.pendingServerSync == true) {
+                                        MaterialTheme.colorScheme.tertiary
+                                    } else {
+                                        MaterialTheme.colorScheme.secondary
+                                    },
+                                    modifier = Modifier.size(15.dp),
                                 )
                             }
                         }
@@ -404,7 +501,7 @@ fun StudentOnlineExamSessionScreen(
             }
         },
         bottomBar = {
-            if (assessment != null && isEditableSession && !submittedAttemptObserved) {
+            if (assessmentV2 != null && !submittedConfirmed) {
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shadowElevation = 6.dp,
@@ -413,7 +510,7 @@ fun StudentOnlineExamSessionScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (uiState.isSubmittingOnlineAssessment) {
@@ -425,17 +522,88 @@ fun StudentOnlineExamSessionScreen(
                                 CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                                 Spacer(Modifier.size(10.dp))
                                 Text(
-                                    text = "جارٍ رفع الإجابة وتسجيل التسليم...",
+                                    text = "جارٍ رفع الإجابات وتأكيد التسليم...",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             }
                         } else {
+                            // Prev / Navigator / Next row
+                            if (questions.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    MadarOutlinedButton(
+                                        text = "السابق",
+                                        onClick = {
+                                            val prev = (safeIndex - 1).coerceAtLeast(0)
+                                            sessionState?.let { persistSession(it.copy(currentQuestionIndex = prev)) }
+                                        },
+                                        enabled = safeIndex > 0,
+                                        leadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("exam_prev_question_btn"),
+                                    )
+                                    Surface(
+                                        onClick = { showNavigatorSheet = true },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("exam_open_navigator_btn"),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.GridView,
+                                                contentDescription = "قائمة الأسئلة",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Text(
+                                                text = "${safeIndex + 1}/${questions.size}",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    }
+                                    MadarOutlinedButton(
+                                        text = "التالي",
+                                        onClick = {
+                                            val next = (safeIndex + 1).coerceAtMost(questions.lastIndex)
+                                            sessionState?.let {
+                                                val updated = it.copy(currentQuestionIndex = next)
+                                                persistSession(updated)
+                                                if (updated.attemptId.isNotBlank()) {
+                                                    onSyncDraftV2(updated.attemptId, next, updated.answersByQuestionId.values.toList())
+                                                }
+                                            }
+                                        },
+                                        enabled = safeIndex < questions.lastIndex,
+                                        leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("exam_next_question_btn"),
+                                    )
+                                }
+                            }
+
                             MadarPrimaryButton(
-                                text = "تسليم الإجابة النهائية (${selectedFiles.size} ملف)",
+                                text = if (sessionState?.timedOut == true) {
+                                    "إعادة إرسال الإجابات للخادم"
+                                } else {
+                                    "تسليم الامتحان"
+                                },
                                 onClick = {
-                                    if (selectedFiles.isEmpty()) {
-                                        localPickerError = "اختر ملفاً واحداً على الأقل لإجابتك قبل التسليم."
+                                    if (sessionState?.timedOut == true) {
+                                        performSubmit(ExamSubmitReason.AUTO_TIMEOUT)
                                     } else {
                                         showSubmitConfirm = true
                                     }
@@ -450,7 +618,7 @@ fun StudentOnlineExamSessionScreen(
             }
         },
     ) { padding ->
-        if (assessment == null) {
+        if (assessmentV2 == null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -460,238 +628,316 @@ fun StudentOnlineExamSessionScreen(
             ) {
                 MadarEmptyState(
                     title = "الامتحان غير متاح",
-                    description = "تعذر العثور على تفاصيل هذا الامتحان. عد إلى قائمة الامتحانات وحدّث البيانات.",
+                    description = "تعذر العثور على تفاصيل هذا الامتحان. عد إلى امتحاناتي وحدّث البيانات.",
                     actionLabel = "العودة",
                     onActionClick = exitAndRestore,
                 )
             }
         } else {
-            LazyColumn(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding),
-                contentPadding = PaddingValues(16.dp),
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                item(key = "exam_summary_card") {
-                    MadarCard(accentStripColor = MaterialTheme.colorScheme.primary) {
+                // Timeout / pending server confirmation banner
+                if (sessionState?.timedOut == true || pendingServerConfirmationBanner) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("exam_timeout_pending_banner"),
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = "انتهى الوقت • بانتظار تأكيد الخادم",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                            Text(
+                                text = "تم تجميد تعديل الإجابات. إجاباتك وصورك محفوظة بأمان على جهازك ولن تُحذف إلا بعد تأكيد الخادم.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
+                    }
+                }
+
+                // Final approved score banner (strictly gated)
+                if (assessmentV2.hasFinalApprovedScore) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("exam_session_approved_score_banner"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "الدرجة النهائية المعتمدة",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                                Text(
+                                    text = "${formatExamNum(assessmentV2.finalScore!!)} من ${formatExamNum(assessmentV2.maxScore)}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (currentQuestion == null) {
+                    MadarCard {
+                        Text(
+                            text = "لا توجد أسئلة مضافة لهذا الامتحان بعد.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    val draft = sessionState?.answersByQuestionId?.get(currentQuestion.questionId)
+                        ?: QuestionAnswerDraft(questionId = currentQuestion.questionId)
+
+                    // Single-question card
+                    MadarCard(
+                        accentStripColor = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("exam_question_card_${currentQuestion.questionNumber}"),
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = "بيانات الجلسة",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = ext.navyHeading,
-                            )
-                            val badge = resolveExamStatusBadge(assessment)
-                            MadarBadge(text = badge.first, tone = badge.second)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "الدرجة النهائية: ${formatExamNum(assessment.maxScore)} • المحاولات: ${assessment.attemptsCount} / ${assessment.maxAttempts}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (!persistedDraft?.attemptId.isNullOrBlank()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "مرجع المحاولة محفوظ على الجهاز لمنع التكرار عند انقطاع الاتصال.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        if (assessment.instructions.isNotBlank()) {
-                            Spacer(Modifier.height(10.dp))
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = ext.linenSurface,
-                                modifier = Modifier.fillMaxWidth(),
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Column(modifier = Modifier.padding(10.dp)) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                ) {
                                     Text(
-                                        text = "التعليمات",
-                                        style = MaterialTheme.typography.labelMedium,
+                                        text = "سؤال ${currentQuestion.questionNumber} من ${questions.size}",
+                                        style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
-                                        color = ext.navyHeading,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     )
-                                    Spacer(Modifier.height(3.dp))
+                                }
+                                MadarBadge(
+                                    text = currentQuestion.questionType.labelAr,
+                                    tone = MadarBadgeTone.NAVY,
+                                )
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    val cur = sessionState ?: return@IconButton
+                                    val updated = OnlineExamV2AutosaveStore.updateQuestionDraft(cur, currentQuestion.questionId) { d ->
+                                        d.copy(flaggedForReview = !d.flaggedForReview)
+                                    }
+                                    persistSession(updated)
+                                },
+                                enabled = isEditableSession,
+                                modifier = Modifier.testTag("exam_flag_review_btn_q${currentQuestion.questionNumber}"),
+                            ) {
+                                Icon(
+                                    imageVector = if (draft.flaggedForReview) Icons.Rounded.Flag else Icons.Rounded.OutlinedFlag,
+                                    contentDescription = if (draft.flaggedForReview) "إلغاء علامة المراجعة" else "تحديد للمراجعة",
+                                    tint = if (draft.flaggedForReview) MaterialTheme.colorScheme.tertiary else ext.hairlineStrong,
+                                )
+                            }
+                        }
+
+                        if (draft.flaggedForReview) {
+                            Spacer(Modifier.height(6.dp))
+                            MadarBadge(
+                                text = "محدد للمراجعة",
+                                tone = MadarBadgeTone.WARNING,
+                                modifier = Modifier.testTag("exam_flagged_badge_q${currentQuestion.questionNumber}"),
+                            )
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = currentQuestion.prompt,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = ext.navyHeading,
+                        )
+
+                        // Question attached media (via Coil)
+                        currentQuestion.media.forEach { media ->
+                            val url = media.urlOrPath
+                            if (!url.isNullOrBlank()) {
+                                Spacer(Modifier.height(10.dp))
+                                AsyncImage(
+                                    model = url,
+                                    contentDescription = media.caption ?: "صورة السؤال ${currentQuestion.questionNumber}",
+                                    contentScale = ContentScale.FillWidth,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 120.dp, max = 320.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(ext.linenSurface),
+                                )
+                                media.caption?.takeIf { it.isNotBlank() }?.let { cap ->
+                                    Spacer(Modifier.height(4.dp))
                                     Text(
-                                        text = assessment.instructions,
-                                        style = MaterialTheme.typography.bodySmall,
+                                        text = cap,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
                         }
-                    }
-                }
 
-                if (isExamApproved(assessment) && assessment.lastScore != null) {
-                    item(key = "exam_approved_result_banner") {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.secondary,
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "تم اعتماد الدرجة",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    )
-                                    Text(
-                                        text = "${formatExamNum(assessment.lastScore)} من ${formatExamNum(assessment.maxScore)}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.secondary,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                        Spacer(Modifier.height(16.dp))
 
-                if (assessment.questions.isNotEmpty()) {
-                    item(key = "questions_hdr") {
-                        Text(
-                            text = "أسئلة الامتحان (${assessment.questions.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = ext.navyHeading,
-                        )
-                    }
-                    items(assessment.questions, key = { it.id }) { question ->
-                        QuestionCard(question = question)
-                    }
-                } else {
-                    item(key = "questions_empty") {
-                        MadarCard {
-                            Text(
-                                text = "لم تُضف أسئلة نصية لهذا الامتحان؛ ارفع أوراق الإجابة بالأسفل وفق تعليمات المدرس.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-
-                if (isEditableSession && !submittedAttemptObserved) {
-                    item(key = "answer_upload_section") {
-                        MadarCard(accentStripColor = MaterialTheme.colorScheme.tertiary) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.UploadFile,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.tertiary,
-                                )
-                                Text(
-                                    text = "رفع أوراق الإجابة",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ext.navyHeading,
-                                )
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = "اختر من 1 إلى 20 ملفاً (PDF أو JPG أو PNG أو WEBP)، بحد أقصى 25 ميجابايت للملف و50 ميجابايت للإجمالي.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            MadarOutlinedButton(
-                                text = if (selectedFiles.isEmpty()) "اختيار ملفات الإجابة" else "إضافة ملفات أخرى",
-                                onClick = {
-                                    answerPicker.launch(
-                                        arrayOf("application/pdf", "image/jpeg", "image/png", "image/webp"),
-                                    )
-                                },
-                                leadingIcon = Icons.Rounded.AttachFile,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("exam_session_pick_files_btn"),
-                            )
-
-                            if (selectedFiles.isNotEmpty()) {
-                                Spacer(Modifier.height(10.dp))
-                                selectedFiles.forEachIndexed { idx, file ->
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = ext.linenSurface,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 3.dp),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = file.fileName,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = ext.navyHeading,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                Text(
-                                                    text = formatFileSizeReadable(file.byteSize.toLong()),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                            IconButton(
-                                                onClick = { selectedFiles.removeAt(idx) },
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.DeleteOutline,
-                                                    contentDescription = "إزالة الملف",
-                                                    tint = MaterialTheme.colorScheme.error,
-                                                )
-                                            }
-                                        }
+                        when (currentQuestion.questionType) {
+                            OnlineQuestionType.MCQ -> McqAnswerSection(
+                                questionNumber = currentQuestion.questionNumber,
+                                options = currentQuestion.options,
+                                selectedOptionId = draft.selectedOptionId,
+                                enabled = isEditableSession,
+                                onSelectOption = { optionId ->
+                                    val cur = sessionState ?: return@McqAnswerSection
+                                    val updated = OnlineExamV2AutosaveStore.updateQuestionDraft(cur, currentQuestion.questionId) { d ->
+                                        d.copy(selectedOptionId = optionId)
                                     }
-                                }
-                            }
+                                    persistSession(updated)
+                                },
+                            )
+                            OnlineQuestionType.SHORT_ANSWER -> ShortAnswerSection(
+                                questionNumber = currentQuestion.questionNumber,
+                                text = draft.shortAnswerText,
+                                enabled = isEditableSession,
+                                onTextChange = { text ->
+                                    val cur = sessionState ?: return@ShortAnswerSection
+                                    val updated = OnlineExamV2AutosaveStore.updateQuestionDraft(cur, currentQuestion.questionId) { d ->
+                                        d.copy(shortAnswerText = text)
+                                    }
+                                    persistSession(updated)
+                                },
+                            )
+                            OnlineQuestionType.ESSAY -> EssayAnswerSection(
+                                questionNumber = currentQuestion.questionNumber,
+                                pages = draft.essayPages,
+                                enabled = isEditableSession,
+                                onOpenCamera = { showCameraForQuestionId = currentQuestion.questionId },
+                                onPreviewPage = { page ->
+                                    val idx = draft.essayPages.indexOfFirst { it.pageId == page.pageId } + 1
+                                    previewingPage = page to "س ${currentQuestion.questionNumber} • صفحة $idx"
+                                },
+                                onDeletePage = { page ->
+                                    val cur = sessionState ?: return@EssayAnswerSection
+                                    val (remaining, removed) = OnlineExamV2AutosaveStore.removeEssayPage(draft.essayPages, page.pageId)
+                                    removed?.let { runCatching { File(it.localPath).delete() } }
+                                    val updated = OnlineExamV2AutosaveStore.updateQuestionDraft(cur, currentQuestion.questionId) { d ->
+                                        d.copy(essayPages = remaining)
+                                    }
+                                    persistSession(updated)
+                                },
+                                onMovePage = { fromIdx, toIdx ->
+                                    val cur = sessionState ?: return@EssayAnswerSection
+                                    val reordered = OnlineExamV2AutosaveStore.reorderEssayPage(draft.essayPages, fromIdx, toIdx)
+                                    val updated = OnlineExamV2AutosaveStore.updateQuestionDraft(cur, currentQuestion.questionId) { d ->
+                                        d.copy(essayPages = reordered)
+                                    }
+                                    persistSession(updated)
+                                },
+                            )
                         }
+                    }
+
+                    // Show score value note if helpful (never shows answer_key or rubric!)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (currentQuestion.isRequired) "سؤال إجباري" else "سؤال اختياري",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "درجة السؤال: ${formatExamNum(currentQuestion.maxScore)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
                     }
                 }
             }
         }
     }
 
-    if (showSubmitConfirm && assessment != null) {
+    if (showNavigatorSheet && questions.isNotEmpty()) {
+        ExamQuestionNavigatorSheet(
+            questions = questions,
+            answersByQuestionId = sessionState?.answersByQuestionId.orEmpty(),
+            currentIndex = safeIndex,
+            onSelectQuestion = { nextIdx ->
+                sessionState?.let {
+                    val updated = it.copy(currentQuestionIndex = nextIdx)
+                    persistSession(updated)
+                }
+            },
+            onDismiss = { showNavigatorSheet = false },
+        )
+    }
+
+    previewingPage?.let { (page, label) ->
+        EssayPagePreviewDialog(
+            page = page,
+            pageIndexLabel = label,
+            canRetake = isEditableSession,
+            onRetake = {
+                previewingPage = null
+                showCameraForQuestionId = page.questionId
+            },
+            onDismiss = { previewingPage = null },
+        )
+    }
+
+    if (showSubmitConfirm && assessmentV2 != null) {
+        val totalUnanswered = remainingCount
         AlertDialog(
             onDismissRequest = { showSubmitConfirm = false },
-            title = { Text("تأكيد التسليم النهائي") },
+            title = { Text("تأكيد تسليم الامتحان") },
             text = {
-                Text("هل أنت متأكد من تسليم ${selectedFiles.size} ملف إجابة؟ سيتم إرسال المحاولة للمدرس لمراجعتها، ولن تظهر الدرجة إلا بعد الاعتماد.")
+                Text(
+                    if (totalUnanswered > 0) {
+                        "أجبت عن $answeredCount من ${questions.size} سؤال (يتبقى $totalUnanswered سؤال بدون إجابة). هل تريد تسليم الامتحان نهائياً الآن؟"
+                    } else {
+                        "أجبت عن جميع الأسئلة ($answeredCount من ${questions.size}). لن تظهر الدرجة النهائية إلا بعد اعتماد المدرس."
+                    },
+                )
             },
             confirmButton = {
                 Button(
                     onClick = {
                         showSubmitConfirm = false
-                        onSubmitAnswer(assessment, selectedFiles.toList())
+                        performSubmit(ExamSubmitReason.MANUAL)
                     },
                     modifier = Modifier.testTag("exam_session_confirm_submit_btn"),
                 ) {
@@ -700,7 +946,7 @@ fun StudentOnlineExamSessionScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showSubmitConfirm = false }) {
-                    Text("مراجعة قبل التسليم")
+                    Text("العودة للمراجعة")
                 }
             },
         )
@@ -709,9 +955,9 @@ fun StudentOnlineExamSessionScreen(
     if (showExitConfirm) {
         AlertDialog(
             onDismissRequest = { showExitConfirm = false },
-            title = { Text("الخروج من جلسة الامتحان؟") },
+            title = { Text("مغادرة الجلسة مؤقتاً؟") },
             text = {
-                Text("سيتم إيقاف وضع التركيز وإعادة الإشعارات لوضعها المعتاد. يمكنك العودة لمتابعة المحاولة قبل انتهاء الوقت.")
+                Text("إجاباتك وصورك محفوظة تلقائياً على الجهاز. يمكنك العودة لمتابعة المحاولة قبل انتهاء الوقت.")
             },
             confirmButton = {
                 OutlinedButton(
@@ -721,100 +967,25 @@ fun StudentOnlineExamSessionScreen(
                     },
                     modifier = Modifier.testTag("exam_session_confirm_exit_btn"),
                 ) {
-                    Text("خروج الآن")
+                    Text("مغادرة الآن")
                 }
             },
             dismissButton = {
                 Button(onClick = { showExitConfirm = false }) {
-                    Text("البقاء في الامتحان")
+                    Text("متابعة الحل")
                 }
             },
-        )
-    }
-
-    localPickerError?.let { err ->
-        MadarInfoDialog(
-            title = "تنبيه ملفات الإجابة",
-            message = err,
-            onDismiss = { localPickerError = null },
         )
     }
 
     uiState.onlineAssessmentNotice?.let { notice ->
         MadarInfoDialog(
-            title = if (submittedAttemptObserved) "تم تأكيد الإرسال" else "حالة الامتحان",
+            title = if (submittedConfirmed) "تم تأكيد التسليم" else "حالة الامتحان",
             message = notice,
             onDismiss = {
                 onDismissNotice()
-                if (submittedAttemptObserved) {
-                    onExitSession()
-                }
+                if (submittedConfirmed) onExitSession()
             },
         )
-    }
-}
-
-@Composable
-private fun QuestionCard(question: OnlineAssessmentQuestion) {
-    val ext = MadarThemeTokens.colors
-    MadarCard(modifier = Modifier.testTag("exam_question_card_${question.questionNumber}")) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Text(
-                        text = "س ${question.questionNumber}",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                    )
-                }
-                if (question.isRequired) {
-                    MadarBadge(text = "إجباري", tone = MadarBadgeTone.WARNING)
-                }
-            }
-            Text(
-                text = "${formatExamNum(question.maxScore)} درجة",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.secondary,
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = question.prompt,
-            style = MaterialTheme.typography.bodyMedium,
-            color = ext.navyHeading,
-        )
-        if (question.options.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                question.options.forEachIndexed { idx, opt ->
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = ext.linenSurface,
-                        border = BorderStroke(1.dp, ext.hairline),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = "${idx + 1}. $opt",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        )
-                    }
-                }
-            }
-        }
     }
 }

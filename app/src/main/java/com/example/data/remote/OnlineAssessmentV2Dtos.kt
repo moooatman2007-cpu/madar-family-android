@@ -1,0 +1,191 @@
+package com.example.data.remote
+
+import com.example.domain.model.OnlineAssessmentAttemptResultV2
+import com.example.domain.model.OnlineAssessmentAttemptSnapshotV2
+import com.example.domain.model.OnlineAssessmentV2
+import com.example.domain.model.OnlineQuestionMediaV2
+import com.example.domain.model.OnlineQuestionOptionV2
+import com.example.domain.model.OnlineQuestionType
+import com.example.domain.model.OnlineQuestionV2
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/**
+ * Student-facing V2 Online Assessment DTOs.
+ *
+ * Security invariant: `answer_key`, `rubric`, and `is_correct` are INTENTIONALLY omitted.
+ * When decoded with `Json { ignoreUnknownKeys = true }`, those fields are structurally discarded.
+ */
+@Serializable
+data class OnlineQuestionOptionV2Dto(
+    @SerialName("option_id") val optionId: String = "",
+    @SerialName("option_text") val optionText: String = "",
+)
+
+@Serializable
+data class OnlineQuestionMediaV2Dto(
+    @SerialName("media_id") val mediaId: String = "",
+    val url: String? = null,
+    @SerialName("storage_path") val storagePath: String? = null,
+    @SerialName("mime_type") val mimeType: String? = null,
+    val caption: String? = null,
+)
+
+@Serializable
+data class OnlineQuestionV2Dto(
+    @SerialName("question_id") val questionId: String = "",
+    @SerialName("question_number") val questionNumber: Int = 1,
+    @SerialName("question_type") val questionType: String = "ESSAY",
+    val prompt: String = "",
+    @SerialName("max_score") val maxScore: Double = 0.0,
+    @SerialName("is_required") val isRequired: Boolean = true,
+    val options: List<OnlineQuestionOptionV2Dto> = emptyList(),
+    val media: List<OnlineQuestionMediaV2Dto> = emptyList(),
+)
+
+@Serializable
+data class StudentOnlineAssessmentV2Dto(
+    @SerialName("target_id") val targetId: String = "",
+    @SerialName("assessment_id") val assessmentId: String,
+    @SerialName("teacher_id") val teacherId: String = "",
+    @SerialName("teacher_name") val teacherName: String? = null,
+    val title: String,
+    val subject: String = "",
+    @SerialName("grade_id") val gradeId: String? = null,
+    val instructions: String? = null,
+    @SerialName("starts_at") val startsAt: String = "",
+    @SerialName("ends_at") val endsAt: String? = null,
+    @SerialName("time_limit_minutes") val timeLimitMinutes: Int? = null,
+    @SerialName("max_score") val maxScore: Double = 0.0,
+    @SerialName("max_attempts") val maxAttempts: Int = 1,
+    @SerialName("publication_status") val publicationStatus: String = "PUBLISHED",
+    @SerialName("retakes_allowed") val retakesAllowed: Boolean = false,
+    @SerialName("retake_starts_at") val retakeStartsAt: String? = null,
+    @SerialName("retake_ends_at") val retakeEndsAt: String? = null,
+    @SerialName("attempts_count") val attemptsCount: Int = 0,
+    @SerialName("attempt_sequence") val attemptSequence: Int = 0,
+    @SerialName("last_attempt_id") val lastAttemptId: String? = null,
+    @SerialName("last_attempt_status") val lastAttemptStatus: String? = null,
+    @SerialName("last_submitted_at") val lastSubmittedAt: String? = null,
+    @SerialName("provisional_score") val provisionalScore: Double? = null,
+    @SerialName("mcq_auto_score") val mcqAutoScore: Double? = null,
+    @SerialName("final_score") val finalScore: Double? = null,
+    @SerialName("server_now") val serverNow: String? = null,
+    val questions: List<OnlineQuestionV2Dto> = emptyList(),
+)
+
+@Serializable
+data class StartOnlineAssessmentV2Dto(
+    @SerialName("attempt_id") val attemptId: String,
+    @SerialName("assessment_id") val assessmentId: String? = null,
+    @SerialName("target_id") val targetId: String? = null,
+    @SerialName("attempt_number") val attemptNumber: Int = 1,
+    @SerialName("attempt_status") val attemptStatus: String? = "IN_PROGRESS",
+    @SerialName("started_at") val startedAt: String? = null,
+    @SerialName("expires_at") val expiresAt: String? = null,
+    @SerialName("server_now") val serverNow: String? = null,
+    val questions: List<OnlineQuestionV2Dto> = emptyList(),
+)
+
+@Serializable
+data class StudentOnlineAssessmentAttemptResultV2Dto(
+    @SerialName("attempt_id") val attemptId: String,
+    val status: String = "PENDING_REVIEW",
+    @SerialName("submitted_at") val submittedAt: String? = null,
+    @SerialName("provisional_score") val provisionalScore: Double? = null,
+    @SerialName("mcq_auto_score") val mcqAutoScore: Double? = null,
+    @SerialName("final_score") val finalScore: Double? = null,
+    @SerialName("max_score") val maxScore: Double = 0.0,
+    @SerialName("approved_at") val approvedAt: String? = null,
+)
+
+internal fun OnlineQuestionV2Dto.toDomain(): OnlineQuestionV2 = OnlineQuestionV2(
+    questionId = questionId,
+    questionNumber = questionNumber,
+    questionType = OnlineQuestionType.fromRaw(questionType),
+    prompt = prompt,
+    maxScore = maxScore,
+    isRequired = isRequired,
+    options = options.mapIndexed { idx, opt ->
+        OnlineQuestionOptionV2(
+            optionId = opt.optionId.ifBlank { "opt_${questionId}_$idx" },
+            optionText = opt.optionText,
+        )
+    },
+    media = media.map { m ->
+        OnlineQuestionMediaV2(
+            mediaId = m.mediaId,
+            urlOrPath = m.url ?: m.storagePath,
+            mimeType = m.mimeType,
+            caption = m.caption,
+        )
+    },
+)
+
+/**
+ * Defensively maps V2 DTO to domain:
+ * - Excludes drafts via [toDomainOrNull].
+ * - Clamps `maxAttempts` to `1..2`.
+ * - Gates `finalScore` strictly on `APPROVED` status.
+ */
+internal fun StudentOnlineAssessmentV2Dto.toDomainOrNull(): OnlineAssessmentV2? {
+    if (publicationStatus.trim().equals("DRAFT", ignoreCase = true)) return null
+    val isApproved = lastAttemptStatus.equals("APPROVED", ignoreCase = true)
+    return OnlineAssessmentV2(
+        targetId = targetId.ifBlank { assessmentId },
+        assessmentId = assessmentId,
+        teacherId = teacherId,
+        teacherName = teacherName.orEmpty(),
+        subject = subject,
+        gradeId = gradeId,
+        title = title,
+        instructions = instructions.orEmpty(),
+        startsAt = startsAt,
+        endsAt = endsAt,
+        timeLimitMinutes = timeLimitMinutes,
+        maxScore = maxScore,
+        maxAttempts = maxAttempts.coerceIn(1, OnlineAssessmentV2.MAX_ALLOWED_ATTEMPTS),
+        publicationStatus = publicationStatus.ifBlank { "PUBLISHED" },
+        retakesAllowed = retakesAllowed,
+        retakeStartsAt = retakeStartsAt,
+        retakeEndsAt = retakeEndsAt,
+        attemptsCount = attemptsCount,
+        attemptSequence = attemptSequence,
+        lastAttemptId = lastAttemptId,
+        lastAttemptStatus = lastAttemptStatus,
+        lastSubmittedAt = lastSubmittedAt,
+        provisionalScore = provisionalScore ?: mcqAutoScore,
+        finalScore = if (isApproved) finalScore else null,
+        serverNowAt = serverNow,
+        questions = questions.map { it.toDomain() }.sortedBy { it.questionNumber },
+        isLegacyV1 = false,
+    )
+}
+
+internal fun StartOnlineAssessmentV2Dto.toDomain(
+    fallbackTargetId: String,
+    fallbackAssessmentId: String,
+): OnlineAssessmentAttemptSnapshotV2 = OnlineAssessmentAttemptSnapshotV2(
+    attemptId = attemptId,
+    assessmentId = assessmentId ?: fallbackAssessmentId,
+    targetId = targetId ?: fallbackTargetId,
+    attemptNumber = attemptNumber.coerceIn(1, OnlineAssessmentV2.MAX_ALLOWED_ATTEMPTS),
+    attemptStatus = attemptStatus ?: "IN_PROGRESS",
+    startedAt = startedAt,
+    expiresAt = expiresAt,
+    serverNowAt = serverNow,
+    questions = questions.map { it.toDomain() }.sortedBy { it.questionNumber },
+)
+
+internal fun StudentOnlineAssessmentAttemptResultV2Dto.toDomain(): OnlineAssessmentAttemptResultV2 {
+    val approved = status.trim().equals("APPROVED", ignoreCase = true)
+    return OnlineAssessmentAttemptResultV2(
+        attemptId = attemptId,
+        status = status,
+        submittedAt = submittedAt,
+        provisionalMcqScore = provisionalScore ?: mcqAutoScore,
+        finalApprovedScore = if (approved) finalScore else null,
+        maxScore = maxScore,
+        approvedAt = approvedAt,
+    )
+}

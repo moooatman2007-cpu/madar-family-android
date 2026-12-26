@@ -1593,6 +1593,21 @@ fun MadarAppRoot(
                                 },
                                 onDismissNotice = { studentDataViewModel.clearOnlineAssessmentNotice() },
                                 onExitSession = { navController.popBackStack() },
+                                onSyncDraftV2 = { attemptId, currentIdx, answers ->
+                                    studentDataViewModel.syncExamDraftAnswersV2(attemptId, currentIdx, answers)
+                                },
+                                onSubmitExamV2 = { assessmentV2, attemptId, idempotencyKey, reason, answers, essayPages, onConfirmed, onPending ->
+                                    studentDataViewModel.submitOnlineAssessmentV2(
+                                        assessment = assessmentV2,
+                                        attemptId = attemptId,
+                                        idempotencyKey = idempotencyKey,
+                                        reason = reason,
+                                        answers = answers,
+                                        essayPages = essayPages,
+                                        onServerConfirmed = { onConfirmed() },
+                                        onPendingConfirmation = { onPending() },
+                                    )
+                                },
                             )
                         }
 

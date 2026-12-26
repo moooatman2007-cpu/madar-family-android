@@ -47,6 +47,7 @@ data class StudentDashboardUiState(
     val homeworkSubmissions: ScreenUiState<List<StudentHomeworkSubmission>> = ScreenUiState.Loading,
     val exams: ScreenUiState<List<ExamResult>> = ScreenUiState.Loading,
     val onlineAssessments: ScreenUiState<List<OnlineAssessment>> = ScreenUiState.Loading,
+    val onlineAssessmentsV2: ScreenUiState<List<OnlineAssessmentV2>> = ScreenUiState.Loading,
     val onlineRecitations: ScreenUiState<List<OnlineRecitation>> = ScreenUiState.Loading,
     val onlineRecitationResults: ScreenUiState<List<OnlineRecitationResult>> = ScreenUiState.Loading,
     val progressSeries: ScreenUiState<List<SubjectProgressSeries>> = ScreenUiState.Loading,
@@ -90,7 +91,9 @@ data class StudentDashboardUiState(
     val isSubmittingHomework: Boolean = false,
     val isSubmittingOnlineAssessment: Boolean = false,
     val isStartingOnlineAssessment: Boolean = false,
+    val isSyncingExamDraftV2: Boolean = false,
     val onlineAssessmentNotice: String? = null,
+    val examV2SyncNotice: String? = null,
     val isStartingOnlineRecitation: Boolean = false,
     val isUploadingOnlineRecitation: Boolean = false,
     val recitationUploadProgress: Float = 0f,
@@ -103,14 +106,20 @@ data class StudentDashboardUiState(
         get() = (notifications as? ScreenUiState.Success)?.data?.count { !it.isRead && !it.isArchived } ?: 0
 
     val availableOnlineExamsCount: Int
-        get() = (onlineAssessments as? ScreenUiState.Success)?.data?.count { item ->
-            val lastSt = item.lastAttemptStatus?.uppercase().orEmpty()
-            val targetSt = item.targetStatus.uppercase()
-            val isClosed = targetSt == "CLOSED" || targetSt == "LOCKED" || targetSt == "EXPIRED"
-            val isDone = lastSt == "APPROVED" || lastSt == "SUBMITTED" || lastSt == "GRADED" || lastSt == "PENDING_REVIEW"
-            val hasAttemptsLeft = item.attemptsCount < item.maxAttempts || lastSt == "IN_PROGRESS" || item.retakesAllowed
-            !isClosed && !isDone && hasAttemptsLeft
-        } ?: 0
+        get() {
+            val v2 = (onlineAssessmentsV2 as? ScreenUiState.Success)?.data
+            if (!v2.isNullOrEmpty()) {
+                return v2.count { !it.isDraft && it.canStartNewAttempt() }
+            }
+            return (onlineAssessments as? ScreenUiState.Success)?.data?.count { item ->
+                val lastSt = item.lastAttemptStatus?.uppercase().orEmpty()
+                val targetSt = item.targetStatus.uppercase()
+                val isClosed = targetSt == "CLOSED" || targetSt == "LOCKED" || targetSt == "EXPIRED"
+                val isDone = lastSt == "APPROVED" || lastSt == "SUBMITTED" || lastSt == "GRADED" || lastSt == "PENDING_REVIEW"
+                val hasAttemptsLeft = item.attemptsCount < item.maxAttempts || lastSt == "IN_PROGRESS" || item.retakesAllowed
+                !isClosed && !isDone && hasAttemptsLeft
+            } ?: 0
+        }
 
     val pendingOnlineRecitationsCount: Int
         get() = (onlineRecitations as? ScreenUiState.Success)?.data?.count { item ->
@@ -130,6 +139,7 @@ private data class StudentDashboardLoadDetails(
     val homeworkSubmissions: ScreenUiState<List<StudentHomeworkSubmission>>,
     val exams: ScreenUiState<List<ExamResult>>,
     val onlineAssessments: ScreenUiState<List<OnlineAssessment>>,
+    val onlineAssessmentsV2: ScreenUiState<List<OnlineAssessmentV2>>,
     val onlineRecitations: ScreenUiState<List<OnlineRecitation>>,
     val onlineRecitationResults: ScreenUiState<List<OnlineRecitationResult>>,
     val progress: ScreenUiState<List<SubjectProgressSeries>>,
@@ -213,6 +223,7 @@ class StudentDataViewModel(
                 val homeworkSubmissionsRequest = async { sourceRepository.getStudentHomeworkSubmissions() }
                 val examsRequest = async { sourceRepository.getExamResults() }
                 val onlineAssessmentsRequest = async { sourceRepository.getStudentOnlineAssessments() }
+                val onlineAssessmentsV2Request = async { sourceRepository.getStudentOnlineAssessmentsV2() }
                 val onlineRecitationsRequest = async { sourceRepository.getStudentOnlineRecitations() }
                 val onlineRecitationResultsRequest = async { sourceRepository.getStudentOnlineRecitationResults() }
                 val progressRequest = async { sourceRepository.getSubjectProgressSeries() }
@@ -236,6 +247,7 @@ class StudentDataViewModel(
                     homeworkSubmissions = homeworkSubmissionsRequest.await(),
                     exams = examsRequest.await(),
                     onlineAssessments = onlineAssessmentsRequest.await(),
+                    onlineAssessmentsV2 = onlineAssessmentsV2Request.await(),
                     onlineRecitations = onlineRecitationsRequest.await(),
                     onlineRecitationResults = onlineRecitationResultsRequest.await(),
                     progress = progressRequest.await(),
@@ -269,6 +281,7 @@ class StudentDataViewModel(
                     homeworkSubmissions = applySim(details.homeworkSubmissions, simulation),
                     exams = applySim(details.exams, simulation),
                     onlineAssessments = applySim(details.onlineAssessments, simulation),
+                    onlineAssessmentsV2 = applySim(details.onlineAssessmentsV2, simulation),
                     onlineRecitations = applySim(details.onlineRecitations, simulation),
                     onlineRecitationResults = applySim(details.onlineRecitationResults, simulation),
                     progressSeries = applySim(details.progress, simulation),
@@ -625,13 +638,197 @@ class StudentDataViewModel(
         val sourceRepository = repository
         if (requestStudentId.isBlank() || sourceRepository.boundStudentId != requestStudentId) return
         viewModelScope.launch {
-            val result = sourceRepository.getStudentOnlineAssessments()
+            val (v1Result, v2Result) = coroutineScope {
+                val v1Req = async { sourceRepository.getStudentOnlineAssessments() }
+                val v2Req = async { sourceRepository.getStudentOnlineAssessmentsV2() }
+                v1Req.await() to v2Req.await()
+            }
             _uiState.update { state ->
                 if (state.boundStudentId != requestStudentId || lastLoadedStudentId != requestStudentId) {
                     return@update state
                 }
-                state.copy(onlineAssessments = result)
+                state.copy(
+                    onlineAssessments = v1Result,
+                    onlineAssessmentsV2 = v2Result,
+                )
             }
+        }
+    }
+
+    fun startOnlineAssessmentV2(
+        assessment: OnlineAssessmentV2,
+        idempotencyKey: String,
+        onStarted: (OnlineAssessmentAttemptSnapshotV2) -> Unit = {},
+    ) {
+        if (_uiState.value.isStartingOnlineAssessment) return
+        if (assessment.isDraft) {
+            _uiState.update { it.copy(onlineAssessmentNotice = "هذا الامتحان مسودة غير منشورة ولا يمكن بدؤه.") }
+            return
+        }
+        if (assessment.targetId.isBlank() || idempotencyKey.isBlank()) {
+            _uiState.update { it.copy(onlineAssessmentNotice = "تعذر بدء الامتحان: بيانات الجلسة غير مكتملة.") }
+            return
+        }
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            _uiState.update { it.copy(onlineAssessmentNotice = "يلزم الاتصال بالإنترنت لبدء جلسة الامتحان من الخادم.") }
+            return
+        }
+        val sourceRepository = repository
+        val submittedStudentId = lastLoadedStudentId ?: sourceRepository.boundStudentId
+        _uiState.update { it.copy(isStartingOnlineAssessment = true, onlineAssessmentNotice = null) }
+        viewModelScope.launch {
+            val result = sourceRepository.startStudentOnlineAssessmentV2(
+                targetId = assessment.targetId,
+                assessmentId = assessment.assessmentId,
+                idempotencyKey = idempotencyKey,
+            )
+            if (_uiState.value.boundStudentId != submittedStudentId || lastLoadedStudentId != submittedStudentId) {
+                return@launch
+            }
+            result.fold(
+                onSuccess = { snapshot ->
+                    _uiState.update { it.copy(isStartingOnlineAssessment = false, onlineAssessmentNotice = null) }
+                    onStarted(snapshot)
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isStartingOnlineAssessment = false,
+                            onlineAssessmentNotice = error.message
+                                ?: "تعذر بدء الامتحان حاليًا. تحقق من الاتصال وحاول مرة أخرى.",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun syncExamDraftAnswersV2(
+        attemptId: String,
+        currentQuestionIndex: Int,
+        answers: List<QuestionAnswerDraft>,
+        onSynced: () -> Unit = {},
+    ) {
+        if (attemptId.isBlank() || MadarNetworkMonitor.isOnline.value == false) {
+            _uiState.update { it.copy(examV2SyncNotice = "محفوظة محليًا على الجهاز • بانتظار الاتصال للمزامنة.") }
+            return
+        }
+        val sourceRepository = repository
+        val requestStudentId = lastLoadedStudentId ?: sourceRepository.boundStudentId
+        _uiState.update { it.copy(isSyncingExamDraftV2 = true) }
+        viewModelScope.launch {
+            val result = sourceRepository.saveStudentOnlineAssessmentAnswersV2(
+                attemptId = attemptId,
+                currentQuestionIndex = currentQuestionIndex,
+                answers = answers,
+            )
+            if (_uiState.value.boundStudentId != requestStudentId || lastLoadedStudentId != requestStudentId) {
+                return@launch
+            }
+            result.fold(
+                onSuccess = {
+                    _uiState.update {
+                        it.copy(
+                            isSyncingExamDraftV2 = false,
+                            examV2SyncNotice = "تم حفظ المسودة على الخادم.",
+                        )
+                    }
+                    onSynced()
+                },
+                onFailure = {
+                    _uiState.update {
+                        it.copy(
+                            isSyncingExamDraftV2 = false,
+                            examV2SyncNotice = "محفوظة محليًا بأمان • بانتظار تأكيد الخادم.",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun submitOnlineAssessmentV2(
+        assessment: OnlineAssessmentV2,
+        attemptId: String,
+        idempotencyKey: String,
+        reason: ExamSubmitReason,
+        answers: List<QuestionAnswerDraft>,
+        essayPages: List<EssayAnswerPage>,
+        onServerConfirmed: (String) -> Unit = {},
+        onPendingConfirmation: (String) -> Unit = {},
+    ) {
+        if (_uiState.value.isSubmittingOnlineAssessment) return
+        val sourceRepository = repository
+        val submittedStudentId = lastLoadedStudentId ?: sourceRepository.boundStudentId
+        if (attemptId.isBlank()) {
+            _uiState.update {
+                it.copy(onlineAssessmentNotice = "لا يوجد معرّف محاولة مؤكد من الخادم بعد. حُفظت إجاباتك محليًا بأمان.")
+            }
+            onPendingConfirmation("لا يوجد معرّف محاولة مؤكد من الخادم بعد.")
+            return
+        }
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            val msg = "لا يوجد اتصال بالإنترنت. تم الاحتفاظ بإجاباتك وصورك على الجهاز بانتظار تأكيد الخادم."
+            _uiState.update {
+                it.copy(
+                    isSubmittingOnlineAssessment = false,
+                    onlineAssessmentNotice = msg,
+                    examV2SyncNotice = "بانتظار تأكيد الخادم",
+                )
+            }
+            onPendingConfirmation(msg)
+            return
+        }
+        _uiState.update {
+            it.copy(
+                isSubmittingOnlineAssessment = true,
+                onlineAssessmentNotice = if (reason == ExamSubmitReason.AUTO_TIMEOUT) {
+                    "انتهى الوقت • جارٍ إرسال إجاباتك تلقائيًا..."
+                } else {
+                    "جارٍ رفع صور الإجابات وتسجيل التسليم..."
+                },
+            )
+        }
+        viewModelScope.launch {
+            val result = sourceRepository.submitStudentOnlineAssessmentV2(
+                targetId = assessment.targetId,
+                attemptId = attemptId,
+                idempotencyKey = idempotencyKey,
+                reason = reason,
+                answers = answers,
+                essayPages = essayPages,
+            )
+            if (_uiState.value.boundStudentId != submittedStudentId || lastLoadedStudentId != submittedStudentId) {
+                return@launch
+            }
+            result.fold(
+                onSuccess = { confirmedId ->
+                    _uiState.update {
+                        it.copy(
+                            isSubmittingOnlineAssessment = false,
+                            examV2SyncNotice = null,
+                            onlineAssessmentNotice = if (reason == ExamSubmitReason.AUTO_TIMEOUT) {
+                                "تم استلام إجاباتك تلقائيًا عند انتهاء الوقت. الدرجة النهائية لن تظهر إلا بعد اعتماد المدرس."
+                            } else {
+                                "تم استلام إجاباتك وتأكيد التسليم من الخادم. الدرجة النهائية لن تظهر إلا بعد اعتماد المدرس."
+                            },
+                        )
+                    }
+                    refreshOnlineAssessments()
+                    onServerConfirmed(confirmedId)
+                },
+                onFailure = { error ->
+                    val msg = error.message ?: "تعذر تأكيد التسليم من الخادم الآن. حُفظت إجاباتك وصورك محليًا بأمان."
+                    _uiState.update {
+                        it.copy(
+                            isSubmittingOnlineAssessment = false,
+                            examV2SyncNotice = "بانتظار تأكيد الخادم",
+                            onlineAssessmentNotice = msg,
+                        )
+                    }
+                    onPendingConfirmation(msg)
+                },
+            )
         }
     }
 

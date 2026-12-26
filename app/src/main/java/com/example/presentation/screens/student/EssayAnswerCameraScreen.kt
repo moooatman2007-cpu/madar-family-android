@@ -1,0 +1,481 @@
+package com.example.presentation.screens.student
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FlashOff
+import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil.compose.AsyncImage
+import com.example.core.camera.EssayAnswerImageCompressor
+import com.example.domain.model.EssayAnswerPage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * Full-screen in-app CameraX capture flow strictly scoped to a single ESSAY [questionId].
+ *
+ * - Never launches an external camera app.
+ * - Requests `CAMERA` runtime permission gracefully with rationale & denied fallback.
+ * - Compresses every page into app-private storage (`filesDir/exam_answers/<studentId>/<attemptId>/<questionId>/`).
+ * - Supports capturing multiple ordered pages per question before returning them to the session screen.
+ */
+@Composable
+fun EssayAnswerCameraScreen(
+    studentId: String,
+    attemptId: String,
+    questionId: String,
+    questionNumber: Int,
+    existingPagesCount: Int,
+    onPagesConfirmed: (List<EssayAnswerPage>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    BackHandler(onBack = onDismiss)
+
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+
+    var hasPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    var permissionRequested by remember { mutableStateOf(false) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasPermission = granted
+        permissionRequested = true
+    }
+
+    LaunchedEffect(Unit) {
+        if (!hasPermission && !permissionRequested) {
+            permissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    var flashMode by remember { mutableIntStateOf(ImageCapture.FLASH_MODE_OFF) }
+    var isCapturing by remember { mutableStateOf(false) }
+    var captureError by remember { mutableStateOf<String?>(null) }
+    val capturedPages = remember { mutableStateListOf<EssayAnswerPage>() }
+    var imageCaptureRef by remember { mutableStateOf<ImageCapture?>(null) }
+    var cameraProviderRef by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { cameraProviderRef?.unbindAll() }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .testTag("essay_camera_screen"),
+    ) {
+        if (!hasPermission) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
+                    modifier = Modifier.size(72.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.CameraAlt,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(34.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = "إذن الكاميرا مطلوب لتصوير الإجابة",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "يستخدم مدار الكاميرا داخل التطبيق لتصوير أوراق إجابتك وحفظها بأمان على جهازك حتى تأكيد الخادم.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.8f),
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(20.dp))
+                Button(
+                    onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                    modifier = Modifier.testTag("essay_camera_grant_permission_btn"),
+                ) {
+                    Text("السماح بالكاميرا")
+                }
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.16f)),
+                ) {
+                    Text("العودة للسؤال", color = Color.White)
+                }
+            }
+        } else {
+            AndroidView(
+                factory = { ctx ->
+                    PreviewView(ctx).apply {
+                        scaleType = PreviewView.ScaleType.FILL_CENTER
+                        val providerFuture = ProcessCameraProvider.getInstance(ctx)
+                        providerFuture.addListener(
+                            {
+                                runCatching {
+                                    val provider = providerFuture.get()
+                                    cameraProviderRef = provider
+                                    val preview = Preview.Builder().build().also {
+                                        it.surfaceProvider = surfaceProvider
+                                    }
+                                    val imageCapture = ImageCapture.Builder()
+                                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                                        .setFlashMode(flashMode)
+                                        .build()
+                                    imageCaptureRef = imageCapture
+                                    provider.unbindAll()
+                                    provider.bindToLifecycle(
+                                        lifecycleOwner,
+                                        CameraSelector.DEFAULT_BACK_CAMERA,
+                                        preview,
+                                        imageCapture,
+                                    )
+                                }.onFailure { err ->
+                                    captureError = err.message ?: "تعذر تشغيل الكاميرا على هذا الجهاز."
+                                }
+                            },
+                            ContextCompat.getMainExecutor(ctx),
+                        )
+                    }
+                },
+                update = {
+                    imageCaptureRef?.flashMode = flashMode
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            // Top overlay bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("essay_camera_close_btn"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "إغلاق الكاميرا",
+                        tint = Color.White,
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color.Black.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                ) {
+                    Text(
+                        text = "س $questionNumber • ${existingPagesCount + capturedPages.size} صفحة",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        flashMode = if (flashMode == ImageCapture.FLASH_MODE_OFF) {
+                            ImageCapture.FLASH_MODE_ON
+                        } else {
+                            ImageCapture.FLASH_MODE_OFF
+                        }
+                    },
+                    modifier = Modifier.testTag("essay_camera_flash_btn"),
+                ) {
+                    Icon(
+                        imageVector = if (flashMode == ImageCapture.FLASH_MODE_ON) {
+                            Icons.Rounded.FlashOn
+                        } else {
+                            Icons.Rounded.FlashOff
+                        },
+                        contentDescription = "تبديل الفلاش",
+                        tint = if (flashMode == ImageCapture.FLASH_MODE_ON) Color(0xFFFFD54F) else Color.White,
+                    )
+                }
+            }
+
+            // Bottom overlay: error, captured thumbnails, shutter & confirm button
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .background(Color.Black.copy(alpha = 0.6f))
+                    .padding(bottom = 16.dp, top = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                captureError?.let { err ->
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    ) {
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+
+                if (capturedPages.isNotEmpty()) {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        itemsIndexed(capturedPages, key = { _, page -> page.pageId }) { idx, page ->
+                            Box(
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color.DarkGray),
+                            ) {
+                                AsyncImage(
+                                    model = File(page.localPath),
+                                    contentDescription = "صورة صفحة ${existingPagesCount + idx + 1}",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color.Black.copy(alpha = 0.7f),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(4.dp),
+                                ) {
+                                    Text(
+                                        text = "${existingPagesCount + idx + 1}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        runCatching { File(page.localPath).delete() }
+                                        capturedPages.removeAt(idx)
+                                    },
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(48.dp),
+                                ) {
+                                    Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.65f)) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DeleteOutline,
+                                            contentDescription = "حذف الصفحة",
+                                            tint = Color(0xFFFF8A80),
+                                            modifier = Modifier
+                                                .padding(4.dp)
+                                                .size(16.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "ضع ورقة الإجابة داخل الإطار واضغط للتصوير",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.9f),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Spacer(Modifier.size(84.dp))
+
+                    // Shutter button
+                    Surface(
+                        onClick = {
+                            val capture = imageCaptureRef ?: return@Surface
+                            if (isCapturing) return@Surface
+                            isCapturing = true
+                            captureError = null
+                            val tempFile = File(context.cacheDir, "raw_essay_${System.currentTimeMillis()}.jpg")
+                            val outputOptions = ImageCapture.OutputFileOptions.Builder(tempFile).build()
+                            capture.takePicture(
+                                outputOptions,
+                                ContextCompat.getMainExecutor(context),
+                                object : ImageCapture.OnImageSavedCallback {
+                                    override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+                                        scope.launch {
+                                            val nextOrder = existingPagesCount + capturedPages.size + 1
+                                            val res = withContext(Dispatchers.IO) {
+                                                EssayAnswerImageCompressor.compressCapturedFileToQuestionPage(
+                                                    context = context,
+                                                    sourceFile = tempFile,
+                                                    studentId = studentId,
+                                                    attemptId = attemptId,
+                                                    questionId = questionId,
+                                                    pageOrder = nextOrder,
+                                                    deleteSourceAfterSave = true,
+                                                )
+                                            }
+                                            isCapturing = false
+                                            res.onSuccess { page ->
+                                                capturedPages.add(page)
+                                            }.onFailure { err ->
+                                                captureError = err.message ?: "تعذر حفظ الصورة المضغوطة."
+                                            }
+                                        }
+                                    }
+
+                                    override fun onError(exception: ImageCaptureException) {
+                                        isCapturing = false
+                                        captureError = "تعذر التقاط الصورة. حاول مرة أخرى."
+                                    }
+                                },
+                            )
+                        },
+                        enabled = !isCapturing,
+                        shape = CircleShape,
+                        color = Color.White,
+                        border = BorderStroke(4.dp, Color.White.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .size(72.dp)
+                            .testTag("essay_camera_shutter_btn"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (isCapturing) {
+                                CircularProgressIndicator(
+                                    color = MaterialTheme.colorScheme.primary,
+                                    strokeWidth = 3.dp,
+                                    modifier = Modifier.size(28.dp),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.CameraAlt,
+                                    contentDescription = "التقاط صورة الإجابة",
+                                    tint = Color.Black,
+                                    modifier = Modifier.size(30.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    // Confirm button
+                    if (capturedPages.isNotEmpty()) {
+                        Button(
+                            onClick = { onPagesConfirmed(capturedPages.toList()) },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.testTag("essay_camera_confirm_pages_btn"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.size(4.dp))
+                            Text("اعتماد (${capturedPages.size})")
+                        }
+                    } else {
+                        Spacer(Modifier.size(84.dp))
+                    }
+                }
+            }
+        }
+    }
+}
