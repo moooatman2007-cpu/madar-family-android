@@ -30,3 +30,22 @@ Existing offline exam results continue to render from the current Family snapsho
 - It does not automatically grade or set a final score.
 - The teacher remains responsible for opening the private files and approving the grade in Desktop.
 - PDF page count is recorded by the future processing worker; this upload contract preserves each submitted document and its order.
+
+
+## Parent result rollout
+
+The parent exams/grades repository now requests the additive
+`get_parent_online_assessment_results(p_family_student_id, p_limit, p_offset)`
+RPC alongside the existing `get_parent_exams` RPC. The existing traditional exam
+feed remains unchanged. Online essay rows are deduplicated by result/attempt ID
+and mapped into the existing parent exam card, so no parallel result UI is created.
+
+The server RPC requires an active parent session and an active, verified
+parent-to-student relationship. It returns rows only when the linked attempt is
+`APPROVED` and has `approved_at`; it does not return rubric, answer key, OCR
+candidates, or unapproved AI suggestions. The RPC is introduced by the additive
+Desktop migration
+`20261226153000_madar_online_essay_parent_results_and_atomic_creation.sql`.
+Until that migration is deployed to a test backend, Family tolerates only the
+specific missing-RPC/schema-cache response and continues displaying traditional
+results; other backend errors remain visible.
