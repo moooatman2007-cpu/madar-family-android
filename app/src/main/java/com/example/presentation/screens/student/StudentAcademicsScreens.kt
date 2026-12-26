@@ -602,6 +602,7 @@ fun StudentHomeworkScreen(
 fun StudentExamsScreen(
     uiState: StudentDashboardUiState,
     onSubmitOnlineAssessment: (OnlineAssessment, List<MessageAttachment>) -> Unit,
+    onStartOnlineAssessment: (OnlineAssessment, (Result<String?>) -> Unit) -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -698,6 +699,7 @@ fun StudentExamsScreen(
                         arrayOf("application/pdf", "image/jpeg", "image/png", "image/webp"),
                     )
                 },
+                onStart = onStartOnlineAssessment,
                 onRetry = onRetry,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -839,9 +841,11 @@ private fun OnlineAssessmentsPanel(
     isSubmitting: Boolean,
     notice: String?,
     onChooseFile: (OnlineAssessment) -> Unit,
+    onStart: (OnlineAssessment, (Result<String?>) -> Unit) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     Column(
         modifier = modifier
             .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -896,6 +900,7 @@ private fun OnlineAssessmentsPanel(
                                     MadarBadge(
                                         text = when {
                                             exam.lastAttemptStatus == "APPROVED" -> "تم التصحيح"
+                                            exam.lastAttemptStatus == "IN_PROGRESS" -> "محاولة قيد التنفيذ"
                                             exam.lastAttemptStatus == "VOID" && exam.attemptsCount == 0 -> "أعيدت المحاولة للطالب"
                                             exam.attemptsCount >= exam.maxAttempts -> "اكتملت المحاولات"
                                             exam.retakesAllowed && exam.attemptsCount > 0 &&
@@ -922,7 +927,9 @@ private fun OnlineAssessmentsPanel(
                                     Text("إجابتك وصلت، والدرجة تنتظر مراجعة واعتماد المدرس.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 val nowMillis = System.currentTimeMillis()
-                                val canSubmit = exam.canSubmitAt(nowMillis)
+                                val attemptStarted = exam.lastAttemptStatus == "IN_PROGRESS" &&
+                                    !exam.lastAttemptId.isNullOrBlank()
+                                val canSubmit = attemptStarted || exam.canSubmitAt(nowMillis)
                                 val startsAtMillis = runCatching {
                                     java.time.Instant.parse(exam.startsAt).toEpochMilli()
                                 }.getOrDefault(Long.MAX_VALUE)
@@ -948,13 +955,40 @@ private fun OnlineAssessmentsPanel(
                                 }
                                 if (canSubmit) {
                                     Button(
-                                        onClick = { onChooseFile(exam) },
+                                        onClick = {
+                                            if (attemptStarted) {
+                                                onChooseFile(exam)
+                                            } else {
+                                                onStart(exam) { result ->
+                                                    result.fold(
+                                                        onSuccess = { attemptId ->
+                                                            val startedAssessment = if (attemptId.isNullOrBlank()) {
+                                                                exam
+                                                            } else {
+                                                                exam.copy(
+                                                                    lastAttemptId = attemptId,
+                                                                    lastAttemptStatus = "IN_PROGRESS",
+                                                                )
+                                                            }
+                                                            onChooseFile(startedAssessment)
+                                                        },
+                                                        onFailure = { error ->
+                                                            android.widget.Toast.makeText(
+                                                                context,
+                                                                error.message ?: "تعذر بدء الامتحان.",
+                                                                android.widget.Toast.LENGTH_LONG,
+                                                            ).show()
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                        },
                                         enabled = !isSubmitting,
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
                                         Icon(Icons.Rounded.UploadFile, contentDescription = null)
                                         Spacer(Modifier.width(8.dp))
-                                        Text("رفع الإجابة")
+                                        Text(if (attemptStarted) "رفع الإجابة" else "بدء الامتحان")
                                     }
                                 }
                             }

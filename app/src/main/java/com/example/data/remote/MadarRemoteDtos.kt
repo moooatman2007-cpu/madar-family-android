@@ -158,6 +158,14 @@ data class OnlineAssessmentQuestionDto(
 )
 
 @Serializable
+data class StudentOnlineAssessmentStartDto(
+    @SerialName("attempt_id") val attemptId: String,
+    @SerialName("attempt_number") val attemptNumber: Int,
+    val status: String,
+    val questions: List<OnlineAssessmentQuestionDto> = emptyList(),
+)
+
+@Serializable
 data class StudentOnlineAssessmentDto(
     @SerialName("target_id") val targetId: String,
     @SerialName("assessment_id") val assessmentId: String,
