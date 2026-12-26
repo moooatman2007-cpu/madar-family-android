@@ -160,15 +160,19 @@ Essay answer photo path convention:
 
 | # | RPC Name | Caller | Purpose |
 |---|---|---|---|
-| 1 | `create_online_assessment_v2` | Desktop (Teacher) | Create new V2 assessment draft |
-| 2 | `update_online_assessment_draft_v2` | Desktop (Teacher) | Edit draft assessment & questions |
-| 3 | `publish_online_assessment_v2` | Desktop (Teacher) | Publish assessment & assign targets |
-| 4 | `get_student_online_assessments_v2` | Family (Student) | Fetch published assessments assigned to authenticated student (NO drafts, NO `answer_key`/`rubric`/`is_correct`) |
-| 5 | `start_student_online_assessment_v2` | Family (Student) | Idempotently start/resume attempt; returns `attempt_id`, `started_at`, `expires_at`, `server_now`, `questions` |
-| 6 | `save_student_online_assessment_answers_v2` | Family (Student) | Autosave MCQ `option_id`, `short_answer_text`, `flagged_for_review`, `current_question_index` |
-| 7 | `submit_student_online_assessment_v2` | Family (Student) | Finalize submission (manual or `AUTO_TIMEOUT`) with answers + private essay page metadata |
-| 8 | `get_student_online_assessment_attempt_results_v2` | Family (Student) | Fetch attempt status, provisional MCQ score (labeled separately), and `final_score` ONLY when `APPROVED` |
-| 9 | `get_teacher_online_assessment_attempt_v2` | Desktop (Teacher) | Teacher grading view with student answers, ordered essay images, rubric, and approval action |
+| 1 | `create_online_assessment_v2` | Desktop (Teacher) | Create a new online exam draft, questions and targets atomically. |
+| 2 | `get_teacher_online_assessment_draft_v2` | Desktop (Teacher) | Read an owned draft, including private correct options and rubric. |
+| 3 | `update_online_assessment_draft_v2` | Desktop (Teacher) | Update a draft before any attempt starts. |
+| 4 | `register_online_assessment_question_media_v2` | Desktop (Teacher) | Register question images stored in the private question-media bucket. |
+| 5 | `publish_online_assessment_v2` | Desktop (Teacher) | Validate the exam and publish it; enqueue student notifications. |
+| 6 | `get_student_online_assessments_v2` | Family (Student) | Return published exams only; no answer key, rubric or correctness flags. |
+| 7 | `start_student_online_assessment_v2` | Family (Student) | Idempotently start/resume an attempt with server time, expiry and a sanitized question snapshot. |
+| 8 | `save_student_online_assessment_answers_v2` | Family (Student) | Autosave MCQ/short text and review flags, scoped to the active attempt. |
+| 9 | `submit_student_online_assessment_v2` | Family (Student) | Submit answers and per-question essay pages; calculate MCQ scores server-side. |
+| 10 | `get_student_online_assessment_attempt_results_v2` | Family (Student) | Return provisional MCQ score separately; final score only after teacher approval. |
+| 11 | `get_teacher_online_assessment_attempt_v2` | Desktop (Teacher) | Read question answers, private key/rubric, page OCR and teacher-review data. |
+| 12 | `record_teacher_online_assessment_ai_suggestions_v2` | Desktop (Teacher) | Persist local AI essay suggestions/evidence as non-final and not auto-approved. |
+| 13 | `approve_student_online_assessment_v2` | Desktop (Teacher) | Record per-question human grades and select the final approved result. |
 
 ### Key Student Payloads
 
@@ -228,7 +232,15 @@ Essay answer photo path convention:
 
 ---
 
-## 7. V1 Compatibility & Discrepancy Log
+## 7. AI Suggestions and Final Approval Gate
+
+- Local AI/OCR grading suggestions are stored per essay question as `ai_suggested_score` plus a private `ai_suggestion_payload` containing rationale, evidence, uncertainties and a teacher-attention flag.
+- The V2 AI-suggestion RPC accepts only essay questions whose **every uploaded page** is OCR-ready, human-verified and no longer marked for teacher text verification.
+- AI suggestions never change `assessment_attempt_sessions_v2.final_score`, never create an `assessment_final_results` row, and never change the attempt to `APPROVED`.
+- The teacher must enter/confirm a score for every essay and short-answer question. The approved total must equal the sum of all question scores, including server-scored MCQs.
+- Parent/student result feeds continue to read the existing `assessment_final_results` table, which is updated only after a successful teacher approval.
+
+## 8. V1 Compatibility & Discrepancy Log
 
 Existing live V1 RPCs documented in `docs/ONLINE_ESSAY_ASSESSMENTS.md`:
 - `get_student_online_assessments` (no `server_now`, no `publication_status`, question `options` returned as `List<String>` instead of `{option_id, option_text}`, no `media`, no `provisional_score`).
