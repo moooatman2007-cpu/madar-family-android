@@ -1526,6 +1526,9 @@ fun MadarAppRoot(
                             }
                             StudentExamsScreen(
                                 uiState = studentUiState,
+                                onSubmitOnlineAssessment = { assessment, attachment ->
+                                    studentDataViewModel.attemptSubmitOnlineAssessment(assessment, attachment)
+                                },
                                 onRetry = { studentDataViewModel.refresh() },
                                 onBack = { navController.popBackStack() },
                             )

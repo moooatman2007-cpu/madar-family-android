@@ -147,6 +147,42 @@ data class ExamDto(
 )
 
 @Serializable
+data class OnlineAssessmentQuestionDto(
+    val id: String,
+    @SerialName("question_number") val questionNumber: Int,
+    @SerialName("question_type") val questionType: String,
+    val prompt: String,
+    @SerialName("max_score") val maxScore: Double,
+    val options: List<String> = emptyList(),
+    @SerialName("is_required") val isRequired: Boolean = true,
+)
+
+@Serializable
+data class StudentOnlineAssessmentDto(
+    @SerialName("target_id") val targetId: String,
+    @SerialName("assessment_id") val assessmentId: String,
+    @SerialName("teacher_id") val teacherId: String,
+    val title: String,
+    val subject: String,
+    @SerialName("starts_at") val startsAt: String,
+    @SerialName("ends_at") val endsAt: String? = null,
+    @SerialName("retakes_allowed") val retakesAllowed: Boolean = false,
+    @SerialName("retake_starts_at") val retakeStartsAt: String? = null,
+    @SerialName("retake_ends_at") val retakeEndsAt: String? = null,
+    @SerialName("max_score") val maxScore: Double,
+    @SerialName("time_limit_minutes") val timeLimitMinutes: Int? = null,
+    @SerialName("target_status") val targetStatus: String,
+    @SerialName("attempts_count") val attemptsCount: Int,
+    @SerialName("attempt_sequence") val attemptSequence: Int = 0,
+    @SerialName("max_attempts") val maxAttempts: Int,
+    @SerialName("last_attempt_id") val lastAttemptId: String? = null,
+    @SerialName("last_attempt_status") val lastAttemptStatus: String? = null,
+    @SerialName("last_submitted_at") val lastSubmittedAt: String? = null,
+    @SerialName("last_score") val lastScore: Double? = null,
+    val questions: List<OnlineAssessmentQuestionDto> = emptyList(),
+)
+
+@Serializable
 data class AcademicProgressDto(
     @SerialName("teacher_id") val teacherId: String,
     @SerialName("teacher_name") val teacherName: String,

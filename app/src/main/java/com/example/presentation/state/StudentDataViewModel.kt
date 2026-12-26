@@ -22,6 +22,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.nio.ByteBuffer
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -41,6 +45,7 @@ data class StudentDashboardUiState(
     val homework: ScreenUiState<List<HomeworkTask>> = ScreenUiState.Loading,
     val homeworkSubmissions: ScreenUiState<List<StudentHomeworkSubmission>> = ScreenUiState.Loading,
     val exams: ScreenUiState<List<ExamResult>> = ScreenUiState.Loading,
+    val onlineAssessments: ScreenUiState<List<OnlineAssessment>> = ScreenUiState.Loading,
     val progressSeries: ScreenUiState<List<SubjectProgressSeries>> = ScreenUiState.Loading,
     val evaluations: ScreenUiState<List<TeacherEvaluation>> = ScreenUiState.Loading,
     val reports: ScreenUiState<List<AcademicReport>> = ScreenUiState.Loading,
@@ -80,6 +85,8 @@ data class StudentDashboardUiState(
     val attachmentUrlToOpen: String? = null,
     val submissionBlockedNotice: String? = null,
     val isSubmittingHomework: Boolean = false,
+    val isSubmittingOnlineAssessment: Boolean = false,
+    val onlineAssessmentNotice: String? = null,
 ) {
     val unreadNotificationsCount: Int
         get() = (notifications as? ScreenUiState.Success)?.data?.count { !it.isRead && !it.isArchived } ?: 0
@@ -94,6 +101,7 @@ private data class StudentDashboardLoadDetails(
     val homework: ScreenUiState<List<HomeworkTask>>,
     val homeworkSubmissions: ScreenUiState<List<StudentHomeworkSubmission>>,
     val exams: ScreenUiState<List<ExamResult>>,
+    val onlineAssessments: ScreenUiState<List<OnlineAssessment>>,
     val progress: ScreenUiState<List<SubjectProgressSeries>>,
     val evaluations: ScreenUiState<List<TeacherEvaluation>>,
     val reports: ScreenUiState<List<AcademicReport>>,
@@ -174,6 +182,7 @@ class StudentDataViewModel(
                 val homeworkRequest = async { sourceRepository.getHomeworkTasks() }
                 val homeworkSubmissionsRequest = async { sourceRepository.getStudentHomeworkSubmissions() }
                 val examsRequest = async { sourceRepository.getExamResults() }
+                val onlineAssessmentsRequest = async { sourceRepository.getStudentOnlineAssessments() }
                 val progressRequest = async { sourceRepository.getSubjectProgressSeries() }
                 val evaluationsRequest = async { sourceRepository.getTeacherEvaluations() }
                 val reportsRequest = async { sourceRepository.getAcademicReports() }
@@ -194,6 +203,7 @@ class StudentDataViewModel(
                     homework = homeworkRequest.await(),
                     homeworkSubmissions = homeworkSubmissionsRequest.await(),
                     exams = examsRequest.await(),
+                    onlineAssessments = onlineAssessmentsRequest.await(),
                     progress = progressRequest.await(),
                     evaluations = evaluationsRequest.await(),
                     reports = reportsRequest.await(),
@@ -224,6 +234,7 @@ class StudentDataViewModel(
                     homework = applySim(details.homework, simulation),
                     homeworkSubmissions = applySim(details.homeworkSubmissions, simulation),
                     exams = applySim(details.exams, simulation),
+                    onlineAssessments = applySim(details.onlineAssessments, simulation),
                     progressSeries = applySim(details.progress, simulation),
                     evaluations = applySim(details.evaluations, simulation),
                     reports = applySim(details.reports, simulation),
@@ -490,6 +501,80 @@ class StudentDataViewModel(
             }
         }
     }
+
+    fun attemptSubmitOnlineAssessment(assessment: OnlineAssessment, attachments: List<MessageAttachment>) {
+        if (_uiState.value.isSubmittingOnlineAssessment) return
+        if (assessment.targetId.isBlank() || attachments.isEmpty() || attachments.size > 20) {
+            _uiState.update {
+                it.copy(onlineAssessmentNotice = "الامتحان أو ملفات الإجابة غير صالحة.")
+            }
+            return
+        }
+
+        // Capture the verified student repository before launching asynchronous hashing/upload.
+        // A student switch during upload must never paint the previous student's result into the new session.
+        val sourceRepository = repository
+        val submittedStudentId = lastLoadedStudentId ?: sourceRepository.boundStudentId
+        _uiState.update {
+            it.copy(
+                isSubmittingOnlineAssessment = true,
+                onlineAssessmentNotice = "جارٍ تجهيز ${attachments.size} ملفًا وتسجيل محاولة تسليم ثابتة...",
+            )
+        }
+        viewModelScope.launch {
+            val attemptId = try {
+                withContext(Dispatchers.Default) {
+                    madarOnlineAssessmentAttemptId(assessment.targetId, attachments, assessment.attemptSequence)
+                }
+            } catch (error: Throwable) {
+                if (_uiState.value.boundStudentId == submittedStudentId) {
+                    _uiState.update { state ->
+                        state.copy(
+                            isSubmittingOnlineAssessment = false,
+                            onlineAssessmentNotice = error.message ?: "تعذر تجهيز رقم محاولة التسليم.",
+                        )
+                    }
+                }
+                return@launch
+            }
+
+            val result = sourceRepository.submitStudentOnlineAssessment(
+                assessment.targetId,
+                attachments,
+                attemptId,
+            )
+            // The response belongs to the captured student only. Ignore it after a session switch.
+            if (_uiState.value.boundStudentId != submittedStudentId) return@launch
+
+            result.fold(
+                onSuccess = { submissionId ->
+                    val queuedOffline = submissionId.startsWith("queued:")
+                    _uiState.update { state ->
+                        state.copy(
+                            isSubmittingOnlineAssessment = false,
+                            onlineAssessmentNotice = if (queuedOffline) {
+                                "حُفظت الإجابة مشفّرة على الجهاز. لم تُرسل للخادم بعد؛ سيبدأ رفعها تلقائيًا عند عودة الإنترنت."
+                            } else {
+                                "تم إرسال الإجابة. الدرجة لن تظهر إلا بعد مراجعة المدرس واعتمادها."
+                            },
+                        )
+                    }
+                    if (!queuedOffline) refresh()
+                },
+                onFailure = { error ->
+                    _uiState.update { state ->
+                        state.copy(
+                            isSubmittingOnlineAssessment = false,
+                            onlineAssessmentNotice = (error.message
+                                ?: "تعذر إرسال الإجابة. تحقق من الاتصال وحاول مرة أخرى.") +
+                                " أعد اختيار نفس الملفات لإعادة المحاولة دون إنشاء محاولة جديدة.",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
 
     fun dismissSubmissionNotice() {
         _uiState.update { it.copy(submissionBlockedNotice = null) }
@@ -1017,4 +1102,44 @@ class StudentDataViewModel(
     fun dismissMessagingNotice() {
         _uiState.update { it.copy(messagingBlockedNotice = null) }
     }
+}
+
+
+/**
+ * Stable idempotency key for a student attempt. Re-selecting the same ordered files
+ * after an app restart produces the same UUID; different content/order creates a
+ * different id. This is an idempotency key, never an authentication credential.
+ */
+internal fun madarOnlineAssessmentAttemptId(
+    targetId: String,
+    attachments: List<MessageAttachment>,
+    attemptSequence: Int = 0,
+): String {
+    require(targetId.isNotBlank()) { "الامتحان المحدد غير صالح." }
+    require(attachments.isNotEmpty() && attachments.size <= 20) { "عدد ملفات التسليم غير صالح." }
+
+    val digest = MessageDigest.getInstance("SHA-256")
+    fun updatePart(bytes: ByteArray) {
+        digest.update(ByteBuffer.allocate(4).putInt(bytes.size).array())
+        digest.update(bytes)
+    }
+
+    updatePart("MADAR-ONLINE-ASSESSMENT-v1".toByteArray(Charsets.UTF_8))
+    updatePart(targetId.toByteArray(Charsets.UTF_8))
+    require(attemptSequence >= 0) { "رقم تسلسل المحاولة غير صالح." }
+    updatePart(ByteBuffer.allocate(4).putInt(attemptSequence).array())
+    updatePart(ByteBuffer.allocate(4).putInt(attachments.size).array())
+    attachments.forEachIndexed { index, attachment ->
+        require(attachment.isAllowed()) { "يوجد ملف غير مدعوم أو غير مكتمل." }
+        updatePart(ByteBuffer.allocate(4).putInt(index + 1).array())
+        updatePart(attachment.mimeType.lowercase().toByteArray(Charsets.UTF_8))
+        updatePart(MessageDigest.getInstance("SHA-256").digest(attachment.content))
+    }
+
+    val uuidBytes = digest.digest().copyOfRange(0, 16)
+    // RFC 9562 version 8 (custom SHA-256 name-based id) + RFC variant bits.
+    uuidBytes[6] = ((uuidBytes[6].toInt() and 0x0f) or 0x80).toByte()
+    uuidBytes[8] = ((uuidBytes[8].toInt() and 0x3f) or 0x80).toByte()
+    val buffer = ByteBuffer.wrap(uuidBytes)
+    return UUID(buffer.long, buffer.long).toString()
 }

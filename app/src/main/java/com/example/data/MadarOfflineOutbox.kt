@@ -4,6 +4,7 @@ import android.util.Base64
 import com.example.domain.model.MessageAttachment
 import io.github.jan.supabase.auth.auth
 import java.util.UUID
+import java.security.MessageDigest
 
 /**
  * Durable client outbox for idempotent, user-owned writes.
@@ -39,6 +40,9 @@ internal object MadarOfflineOutbox {
         personalItemRemindAt: String? = null,
         personalItemCompleted: Boolean? = null,
         chatGroupId: String? = null,
+        onlineAssessmentTargetId: String? = null,
+        onlineAssessmentAttemptId: String? = null,
+        onlineAssessmentAttachments: List<MessageAttachment> = emptyList(),
     ): String {
         require(runCatching { UUID.fromString(id) }.isSuccess) { "Invalid offline mutation id." }
         require(role == "PARENT" || role == "STUDENT") { "Unsupported offline account role." }
@@ -54,6 +58,7 @@ internal object MadarOfflineOutbox {
                 OP_SET_STUDENT_PERSONAL_ITEM_COMPLETED,
                 OP_DELETE_STUDENT_PERSONAL_ITEM,
                 OP_SEND_STUDENT_CHAT_GROUP_MESSAGE,
+                OP_SUBMIT_STUDENT_ONLINE_ASSESSMENT,
             ),
         ) { "Unsupported offline operation." }
 
@@ -111,10 +116,42 @@ internal object MadarOfflineOutbox {
                 require(isUuid(chatGroupId))
                 require(!body.isNullOrBlank() && body.trim().length <= 4000)
             }
+            OP_SUBMIT_STUDENT_ONLINE_ASSESSMENT -> {
+                require(role == "STUDENT" && isUuid(boundStudentId))
+                require(isUuid(onlineAssessmentTargetId) && isUuid(onlineAssessmentAttemptId))
+                require(onlineAssessmentAttachments.size in 1..20)
+                require(onlineAssessmentAttachments.all {
+                    it.mimeType.lowercase() in ONLINE_ASSESSMENT_ALLOWED_TYPES &&
+                        it.byteSize in 1..MessageAttachment.MAX_BYTES &&
+                        it.content.size == it.byteSize
+                })
+                require(onlineAssessmentAttachments.sumOf { it.byteSize.toLong() } <= ONLINE_ASSESSMENT_MAX_TOTAL_BYTES)
+            }
         }
 
         val accountId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
             ?: error("An authenticated account is required to queue an offline action.")
+        val queuedAssessmentDocuments = if (operationType == OP_SUBMIT_STUDENT_ONLINE_ASSESSMENT) {
+            try {
+                onlineAssessmentAttachments.mapIndexed { index, attachment ->
+                    val bytes = attachment.content
+                    MadarOfflineCache.persistPendingAssessmentDocument(id, index + 1, bytes)
+                    OfflineAssessmentDocument(
+                        fileName = attachment.fileName.take(255),
+                        mimeType = attachment.mimeType.lowercase(),
+                        byteSize = attachment.byteSize,
+                        sha256 = MessageDigest.getInstance("SHA-256")
+                            .digest(bytes)
+                            .joinToString("") { byte -> "%02x".format(byte) },
+                    )
+                }
+            } catch (error: Throwable) {
+                MadarOfflineCache.deletePendingAssessmentDocuments(id)
+                throw error
+            }
+        } else {
+            emptyList()
+        }
         val payload = OfflineMutationPayload(
             id = id,
             accountId = accountId,
@@ -141,13 +178,23 @@ internal object MadarOfflineOutbox {
             personalItemRemindAt = personalItemRemindAt,
             personalItemCompleted = personalItemCompleted,
             chatGroupId = chatGroupId,
+            onlineAssessmentTargetId = onlineAssessmentTargetId,
+            onlineAssessmentAttemptId = onlineAssessmentAttemptId,
+            onlineAssessmentDocuments = queuedAssessmentDocuments,
             fileName = attachment?.fileName,
             mimeType = attachment?.mimeType,
             fileContentBase64 = attachment?.let {
                 Base64.encodeToString(it.content, Base64.NO_WRAP)
             },
         )
-        MadarOfflineCache.enqueueMutation(payload)
+        try {
+            MadarOfflineCache.enqueueMutation(payload)
+        } catch (error: Throwable) {
+            if (operationType == OP_SUBMIT_STUDENT_ONLINE_ASSESSMENT) {
+                MadarOfflineCache.deletePendingAssessmentDocuments(id)
+            }
+            throw error
+        }
         return id
     }
 
@@ -161,6 +208,12 @@ internal object MadarOfflineOutbox {
     const val OP_SET_STUDENT_PERSONAL_ITEM_COMPLETED = "SET_STUDENT_PERSONAL_ITEM_COMPLETED"
     const val OP_DELETE_STUDENT_PERSONAL_ITEM = "DELETE_STUDENT_PERSONAL_ITEM"
     const val OP_SEND_STUDENT_CHAT_GROUP_MESSAGE = "SEND_STUDENT_CHAT_GROUP_MESSAGE"
+    const val OP_SUBMIT_STUDENT_ONLINE_ASSESSMENT = "SUBMIT_STUDENT_ONLINE_ASSESSMENT"
+
+    private val ONLINE_ASSESSMENT_ALLOWED_TYPES = setOf(
+        "application/pdf", "image/jpeg", "image/png", "image/webp",
+    )
+    private const val ONLINE_ASSESSMENT_MAX_TOTAL_BYTES = 50L * 1024L * 1024L
 
     private fun isUuid(value: String?): Boolean =
         !value.isNullOrBlank() && runCatching { UUID.fromString(value) }.isSuccess

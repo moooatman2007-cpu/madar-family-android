@@ -182,6 +182,8 @@ class MadarStudentUiRobolectricTest {
         composeRule.onNodeWithTag("student_qa_exams").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_exams_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("student_exam_results_list")
+            .performScrollToNode(hasTestTag("student_exam_card_ex_1"))
         composeRule.onNodeWithTag("student_exam_card_ex_1").assertIsDisplayed()
 
         composeRule.onNodeWithTag("top_bar_back").performClick()

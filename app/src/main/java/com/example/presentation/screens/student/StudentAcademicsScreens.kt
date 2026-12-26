@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,6 +33,8 @@ import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -79,6 +82,8 @@ import com.example.domain.model.ExamStatus
 import com.example.domain.model.HomeworkStatus
 import com.example.domain.model.HomeworkTask
 import com.example.domain.model.MessageAttachment
+import com.example.domain.model.OnlineAssessment
+import com.example.domain.model.canSubmitAt
 import com.example.domain.model.ScheduleSession
 import com.example.domain.model.ScreenUiState
 import com.example.presentation.state.StudentDashboardUiState
@@ -596,6 +601,7 @@ fun StudentHomeworkScreen(
 @Composable
 fun StudentExamsScreen(
     uiState: StudentDashboardUiState,
+    onSubmitOnlineAssessment: (OnlineAssessment, List<MessageAttachment>) -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -604,6 +610,66 @@ fun StudentExamsScreen(
     val ext = MadarThemeTokens.colors
     val profile = (uiState.profile as? ScreenUiState.Success)?.data
     var selectedExam by remember { mutableStateOf<ExamResult?>(null) }
+    var selectedOnlineAssessment by remember { mutableStateOf<OnlineAssessment?>(null) }
+    val context = LocalContext.current
+    val onlineExamPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        val assessment = selectedOnlineAssessment
+        selectedOnlineAssessment = null
+        if (uris.isNotEmpty() && assessment != null) {
+            runCatching {
+                require(uris.size <= 20) { "الحد الأقصى 20 صفحة/ملفًا في التسليم الواحد." }
+                val resolver = context.contentResolver
+                var totalBytes = 0L
+                val attachments = uris.mapIndexed { index, uri ->
+                    val mimeType = resolver.getType(uri)?.lowercase().orEmpty()
+                    require(mimeType in MessageAttachment.HOMEWORK_ALLOWED_MIME_TYPES) {
+                        "الملف رقم ${index + 1}: اختر PDF أو صورة JPG أو PNG أو WEBP."
+                    }
+                    val fileName = resolver.query(
+                        uri,
+                        arrayOf(OpenableColumns.DISPLAY_NAME),
+                        null,
+                        null,
+                        null,
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    } ?: "exam-answer-${index + 1}"
+                    val bytes = resolver.openInputStream(uri)?.use { input ->
+                        val output = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(16_384)
+                        var currentBytes = 0
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            currentBytes += read
+                            require(currentBytes <= MessageAttachment.MAX_BYTES) {
+                                "الملف رقم ${index + 1} أكبر من 25 ميجابايت."
+                            }
+                            totalBytes += read
+                            require(totalBytes <= 50L * 1024 * 1024) {
+                                "إجمالي حجم الملفات لا يتجاوز 50 ميجابايت."
+                            }
+                            output.write(buffer, 0, read)
+                        }
+                        output.toByteArray()
+                    } ?: error("تعذر قراءة الملف رقم ${index + 1}.")
+                    require(bytes.isNotEmpty()) { "الملف رقم ${index + 1} فارغ." }
+                    MessageAttachment(fileName, mimeType, bytes.size, bytes)
+                }
+                attachments
+            }.onSuccess { attachments ->
+                onSubmitOnlineAssessment(assessment, attachments)
+            }.onFailure { error ->
+                android.widget.Toast.makeText(
+                    context,
+                    error.message ?: "تعذر تجهيز ملفات الإجابة.",
+                    android.widget.Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -617,106 +683,129 @@ fun StudentExamsScreen(
         },
         modifier = Modifier.testTag("student_exams_screen"),
     ) { padding ->
-        MadarScreenStateView(
-            state = uiState.exams,
-            onRetry = onRetry,
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-        ) { exams ->
-            val upcoming = exams.filter { it.status == ExamStatus.UPCOMING }
-            val graded = exams.filter { it.status == ExamStatus.GRADED }
-            val seriesList = (uiState.progressSeries as? ScreenUiState.Success)?.data.orEmpty()
-            val evaluations = (uiState.evaluations as? ScreenUiState.Success)?.data.orEmpty()
+        ) {
+            OnlineAssessmentsPanel(
+                state = uiState.onlineAssessments,
+                isSubmitting = uiState.isSubmittingOnlineAssessment,
+                notice = uiState.onlineAssessmentNotice,
+                onChooseFile = { assessment ->
+                    selectedOnlineAssessment = assessment
+                    onlineExamPicker.launch(
+                        arrayOf("application/pdf", "image/jpeg", "image/png", "image/webp"),
+                    )
+                },
+                onRetry = onRetry,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 240.dp),
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Box(modifier = Modifier.weight(1f)) {
+                MadarScreenStateView(
+                    state = uiState.exams,
+                    onRetry = onRetry,
+                    modifier = Modifier.fillMaxSize(),
+                ) { exams ->
+                    val upcoming = exams.filter { it.status == ExamStatus.UPCOMING }
+                    val graded = exams.filter { it.status == ExamStatus.GRADED }
+                    val seriesList = (uiState.progressSeries as? ScreenUiState.Success)?.data.orEmpty()
+                    val evaluations = (uiState.evaluations as? ScreenUiState.Success)?.data.orEmpty()
 
-            LazyColumn(
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                item(key = "st_ex_banner") {
-                    MadarEditorialBand(shape = MadarThemeTokens.shapes.asymmetricHero) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "نتائجك ومواعيد اختباراتك",
-                                    style = MadarEditorialText.editorialIndex,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = "${graded.size} نتائج مرصودة • ${upcoming.size} اختبارات قادمة",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = ext.navyHeading,
+                    LazyColumn(
+                        modifier = Modifier.testTag("student_exam_results_list"),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        item(key = "st_ex_banner") {
+                            MadarEditorialBand(shape = MadarThemeTokens.shapes.asymmetricHero) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "نتائجك ومواعيد اختباراتك",
+                                            style = MadarEditorialText.editorialIndex,
+                                            color = MaterialTheme.colorScheme.secondary,
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = "${graded.size} نتائج مرصودة • ${upcoming.size} اختبارات قادمة",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = ext.navyHeading,
+                                        )
+                                    }
+                                    MadarBadge(text = "${exams.size} إجمالًا", tone = MadarBadgeTone.NAVY)
+                                }
+                            }
+                        }
+                        item(key = "st_ex_upcoming_hdr") {
+                            MadarSectionHeader(title = "الاختبارات القادمة (${upcoming.size})", showRule = true)
+                        }
+                        if (upcoming.isEmpty()) {
+                            item {
+                                MadarEditorialBand {
+                                    Text("لا توجد اختبارات قادمة مجدولة حاليًا.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        } else {
+                            items(upcoming, key = { it.id }) { exam ->
+                                StudentExamCard(exam = exam, onClick = { selectedExam = exam })
+                            }
+                        }
+
+                        item(key = "st_ex_graded_hdr") {
+                            MadarSectionHeader(title = "نتائجي المرصودة (${graded.size})", showRule = true)
+                        }
+                        if (graded.isEmpty()) {
+                            item {
+                                MadarEditorialBand {
+                                    Text("لم تُرصد درجات سابقة بعد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        } else {
+                            items(graded, key = { it.id }) { exam ->
+                                StudentExamCard(exam = exam, onClick = { selectedExam = exam })
+                            }
+                        }
+
+                        if (seriesList.isNotEmpty()) {
+                            item(key = "st_ex_charts_hdr") {
+                                MadarSectionHeader(
+                                    title = "تطور أدائك في كل مادة",
+                                    subtitle = "اضغط على أي نقطة لقراءة درجتها — رسم مستقل لكل مادة",
+                                    showRule = true,
                                 )
                             }
-                            MadarBadge(text = "${exams.size} إجمالًا", tone = MadarBadgeTone.NAVY)
-                        }
-                    }
-                }
-                item(key = "st_ex_upcoming_hdr") {
-                    MadarSectionHeader(title = "الاختبارات القادمة (${upcoming.size})", showRule = true)
-                }
-                if (upcoming.isEmpty()) {
-                    item {
-                        MadarEditorialBand {
-                            Text("لا توجد اختبارات قادمة مجدولة حاليًا.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                } else {
-                    items(upcoming, key = { it.id }) { ex ->
-                        StudentExamCard(exam = ex, onClick = { selectedExam = ex })
-                    }
-                }
-
-                item(key = "st_ex_graded_hdr") {
-                    MadarSectionHeader(title = "نتائجي المرصودة (${graded.size})", showRule = true)
-                }
-                if (graded.isEmpty()) {
-                    item {
-                        MadarEditorialBand {
-                            Text("لم تُرصد درجات سابقة بعد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                } else {
-                    items(graded, key = { it.id }) { ex ->
-                        StudentExamCard(exam = ex, onClick = { selectedExam = ex })
-                    }
-                }
-
-                if (seriesList.isNotEmpty()) {
-                    item(key = "st_ex_charts_hdr") {
-                        MadarSectionHeader(
-                            title = "تطور أدائك في كل مادة",
-                            subtitle = "اضغط على أي نقطة لقراءة درجتها — رسم مستقل لكل مادة",
-                            showRule = true,
-                        )
-                    }
-                    items(seriesList, key = { it.teacherId }) { series ->
-                        MadarSubjectProgressChart(series = series)
-                    }
-                }
-
-                if (evaluations.isNotEmpty()) {
-                    item(key = "st_ex_eval_hdr") {
-                        MadarSectionHeader(title = "ملاحظات وتقييمات معلميك", showRule = true)
-                    }
-                    items(evaluations, key = { it.id }) { ev ->
-                        MadarCard(accentStripColor = MaterialTheme.colorScheme.secondary) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text("${ev.subjectName} • ${ev.teacherName}", style = MaterialTheme.typography.titleSmall, color = ext.navyHeading)
-                                MadarBadge(text = ev.ratingLabel, tone = MadarBadgeTone.POSITIVE, showDot = true)
+                            items(seriesList, key = { it.teacherId }) { series ->
+                                MadarSubjectProgressChart(series = series)
                             }
-                            Spacer(Modifier.height(6.dp))
-                            Text(ev.strengths, style = MaterialTheme.typography.bodySmall)
-                            Text("التوصية: ${ev.recommendations}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+
+                        if (evaluations.isNotEmpty()) {
+                            item(key = "st_ex_eval_hdr") {
+                                MadarSectionHeader(title = "ملاحظات وتقييمات معلميك", showRule = true)
+                            }
+                            items(evaluations, key = { it.id }) { evaluation ->
+                                MadarCard(accentStripColor = MaterialTheme.colorScheme.secondary) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text("${evaluation.subjectName} • ${evaluation.teacherName}", style = MaterialTheme.typography.titleSmall, color = ext.navyHeading)
+                                        MadarBadge(text = evaluation.ratingLabel, tone = MadarBadgeTone.POSITIVE, showDot = true)
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(evaluation.strengths, style = MaterialTheme.typography.bodySmall)
+                                    Text("التوصية: ${evaluation.recommendations}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
                         }
                     }
                 }
@@ -724,23 +813,162 @@ fun StudentExamsScreen(
         }
     }
 
-    selectedExam?.let { ex ->
+    selectedExam?.let { exam ->
         MadarInfoDialog(
             title = "تفاصيل الاختبار",
             message = buildString {
-                appendLine("الاختبار: ${ex.title}")
-                appendLine("المادة والمعلم: ${ex.subjectName} • ${ex.teacherName}")
-                appendLine("التاريخ: ${ex.dateLabel}")
-                if (ex.score != null && ex.maxScore != null) {
-                    appendLine("الدرجة: ${ex.score.toInt()} من ${ex.maxScore.toInt()}")
+                appendLine("الاختبار: ${exam.title}")
+                appendLine("المادة والمعلم: ${exam.subjectName} • ${exam.teacherName}")
+                appendLine("التاريخ: ${exam.dateLabel}")
+                if (exam.score != null && exam.maxScore != null) {
+                    appendLine("الدرجة: ${exam.score.toInt()} من ${exam.maxScore.toInt()}")
                 } else {
-                    appendLine("الحالة: ${ex.status.labelAr}")
+                    appendLine("الحالة: ${exam.status.labelAr}")
                 }
-                if (!ex.teacherEvaluationNote.isNullOrBlank()) appendLine("ملاحظة المعلم: ${ex.teacherEvaluationNote}")
-                if (!ex.detailsNote.isNullOrBlank()) appendLine("تفاصيل: ${ex.detailsNote}")
+                if (!exam.teacherEvaluationNote.isNullOrBlank()) appendLine("ملاحظة المعلم: ${exam.teacherEvaluationNote}")
+                if (!exam.detailsNote.isNullOrBlank()) appendLine("تفاصيل: ${exam.detailsNote}")
             }.trim(),
             onDismiss = { selectedExam = null },
         )
+    }
+}
+
+@Composable
+private fun OnlineAssessmentsPanel(
+    state: ScreenUiState<List<OnlineAssessment>>,
+    isSubmitting: Boolean,
+    notice: String?,
+    onChooseFile: (OnlineAssessment) -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("امتحانات أونلاين", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("ارفع إجابتك بخط يدك في صورة أو PDF", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            OutlinedButton(onClick = onRetry) { Text("تحديث") }
+        }
+        if (!notice.isNullOrBlank()) {
+            Text(
+                text = notice,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (notice.startsWith("تم إرسال")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (isSubmitting) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                Text("جارٍ إرسال إجابتك...", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        when (state) {
+            is ScreenUiState.Success -> {
+                if (state.data.isEmpty()) {
+                    Text("لا توجد امتحانات منشورة حاليًا.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 130.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(state.data, key = { it.targetId }) { exam ->
+                            MadarCard(accentStripColor = MaterialTheme.colorScheme.secondary) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(exam.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                        Text("${exam.subject} • الدرجة ${exam.maxScore}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    MadarBadge(
+                                        text = when {
+                                            exam.lastAttemptStatus == "APPROVED" -> "تم التصحيح"
+                                            exam.lastAttemptStatus == "VOID" && exam.attemptsCount == 0 -> "أعيدت المحاولة للطالب"
+                                            exam.attemptsCount >= exam.maxAttempts -> "اكتملت المحاولات"
+                                            exam.retakesAllowed && exam.attemptsCount > 0 &&
+                                                exam.lastAttemptStatus in setOf("APPROVED", "VOID") -> "إعادة متاحة"
+                                            exam.lastSubmittedAt != null -> "تم التسليم"
+                                            else -> "متاح"
+                                        },
+                                        tone = when {
+                                            exam.lastAttemptStatus == "APPROVED" || exam.lastSubmittedAt != null -> MadarBadgeTone.POSITIVE
+                                            exam.lastAttemptStatus == "VOID" -> MadarBadgeTone.WARNING
+                                            else -> MadarBadgeTone.WARNING
+                                        },
+                                    )
+                                }
+                                exam.questions.forEach { question ->
+                                    Spacer(Modifier.height(6.dp))
+                                    Text("س${question.questionNumber}: ${question.prompt}", style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (exam.lastAttemptStatus == "APPROVED" && exam.lastScore != null) {
+                                    Text("درجتك: ${exam.lastScore} من ${exam.maxScore}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                                } else if (exam.lastAttemptStatus == "VOID") {
+                                    Text("ألغى المدرس المحاولة السابقة؛ ${if (exam.attemptsCount < exam.maxAttempts) "يمكنك إعادة التسليم وفق الموعد المتاح." else "لا توجد محاولات متبقية."}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } else if (exam.lastAttemptStatus == "RECORDED") {
+                                    Text("إجابتك وصلت، والدرجة تنتظر مراجعة واعتماد المدرس.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                val nowMillis = System.currentTimeMillis()
+                                val canSubmit = exam.canSubmitAt(nowMillis)
+                                val startsAtMillis = runCatching {
+                                    java.time.Instant.parse(exam.startsAt).toEpochMilli()
+                                }.getOrDefault(Long.MAX_VALUE)
+                                val endsAtMillis = exam.endsAt?.let { value ->
+                                    runCatching { java.time.Instant.parse(value).toEpochMilli() }.getOrNull()
+                                }
+                                val retakeStartsAtMillis = exam.retakeStartsAt?.let { value ->
+                                    runCatching { java.time.Instant.parse(value).toEpochMilli() }.getOrNull()
+                                } ?: startsAtMillis
+                                val retakeEndsAtMillis = exam.retakeEndsAt?.let { value ->
+                                    runCatching { java.time.Instant.parse(value).toEpochMilli() }.getOrNull()
+                                } ?: endsAtMillis
+                                if (!canSubmit && exam.attemptsCount == 0 && nowMillis < startsAtMillis) {
+                                    Text("لم يبدأ وقت الامتحان بعد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } else if (!canSubmit && exam.attemptsCount == 0 && endsAtMillis != null && nowMillis > endsAtMillis) {
+                                    Text("انتهى وقت الامتحان.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                } else if (!canSubmit && exam.attemptsCount > 0 && exam.retakesAllowed &&
+                                    retakeStartsAtMillis != null && nowMillis < retakeStartsAtMillis) {
+                                    Text("موعد إعادة المحاولة لم يبدأ بعد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } else if (!canSubmit && exam.attemptsCount > 0 && exam.retakesAllowed &&
+                                    retakeEndsAtMillis != null && nowMillis > retakeEndsAtMillis) {
+                                    Text("انتهت نافذة إعادة المحاولة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                }
+                                if (canSubmit) {
+                                    Button(
+                                        onClick = { onChooseFile(exam) },
+                                        enabled = !isSubmitting,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Icon(Icons.Rounded.UploadFile, contentDescription = null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("رفع الإجابة")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            is ScreenUiState.Loading -> Text("جارٍ تحميل الامتحانات الإلكترونية...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            is ScreenUiState.Error -> Text(state.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            is ScreenUiState.DataUnavailable -> Text(state.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            is ScreenUiState.NoInternet -> Text("الامتحانات الإلكترونية تحتاج اتصالًا بالإنترنت.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            is ScreenUiState.NoPermission -> Text(state.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            is ScreenUiState.Empty -> Text(state.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

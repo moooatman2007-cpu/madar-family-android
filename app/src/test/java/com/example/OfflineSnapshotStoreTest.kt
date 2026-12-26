@@ -245,6 +245,48 @@ class OfflineSnapshotStoreTest {
     }
 
     @Test
+    fun `offline online assessment metadata is encrypted and preserves deterministic attempt identity`() = runBlocking {
+        val dao = MemoryDao()
+        val store = OfflineMutationStore(dao, FakeCipher(), Json)
+        val attemptId = "00000000-0000-4000-8000-000000000091"
+        val payload = OfflineMutationPayload(
+            id = attemptId,
+            accountId = "student-account",
+            role = "STUDENT",
+            operationType = MadarOfflineOutbox.OP_SUBMIT_STUDENT_ONLINE_ASSESSMENT,
+            createdAtMillis = 910L,
+            boundStudentId = "00000000-0000-4000-8000-000000000092",
+            onlineAssessmentTargetId = "00000000-0000-4000-8000-000000000093",
+            onlineAssessmentAttemptId = attemptId,
+            onlineAssessmentDocuments = listOf(
+                OfflineAssessmentDocument(
+                    fileName = "answer-page-1.jpg",
+                    mimeType = "image/jpeg",
+                    byteSize = 1024,
+                    sha256 = "a".repeat(64),
+                ),
+                OfflineAssessmentDocument(
+                    fileName = "answer-page-2.pdf",
+                    mimeType = "application/pdf",
+                    byteSize = 2048,
+                    sha256 = "b".repeat(64),
+                ),
+            ),
+        )
+
+        store.enqueue(payload)
+
+        val stored = dao.pendingMutations("student-account", "STUDENT", 100).single()
+        val ciphertextText = stored.encryptedPayload.decodeToString()
+        assertFalse(ciphertextText.contains("answer-page-1.jpg"))
+        assertFalse(ciphertextText.contains("a".repeat(64)))
+        val restored = store.pending("student-account", "STUDENT").single().payload
+        assertEquals(payload, restored)
+        assertTrue(store.pending("other-student", "STUDENT").isEmpty())
+        assertTrue(store.pending("student-account", "PARENT").isEmpty())
+    }
+
+    @Test
     fun `student notification receipt remains bound to the verified child identity`() = runBlocking {
         val dao = MemoryDao()
         val store = OfflineMutationStore(dao, FakeCipher(), Json)
