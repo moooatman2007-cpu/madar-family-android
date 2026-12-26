@@ -502,6 +502,65 @@ class StudentDataViewModel(
         }
     }
 
+    fun startOnlineAssessment(
+        assessment: OnlineAssessment,
+        onStarted: (Result<String?>) -> Unit,
+    ) {
+        if (_uiState.value.isSubmittingOnlineAssessment) {
+            onStarted(Result.failure(IllegalStateException("هناك عملية امتحان جارية بالفعل.")))
+            return
+        }
+        if (assessment.targetId.isBlank()) {
+            onStarted(Result.failure(IllegalArgumentException("الامتحان المحدد غير صالح.")))
+            return
+        }
+
+        val sourceRepository = repository
+        val expectedStudentId = lastLoadedStudentId ?: sourceRepository.boundStudentId
+        _uiState.update {
+            it.copy(
+                isSubmittingOnlineAssessment = true,
+                onlineAssessmentNotice = "جارٍ بدء المحاولة وتثبيت نسخة الأسئلة...",
+            )
+        }
+        viewModelScope.launch {
+            val result = sourceRepository.startStudentOnlineAssessment(assessment.targetId)
+            if (_uiState.value.boundStudentId != expectedStudentId) return@launch
+
+            _uiState.update { state ->
+                state.copy(
+                    isSubmittingOnlineAssessment = false,
+                    onlineAssessmentNotice = result.fold(
+                        onSuccess = { "بدأت المحاولة. تم تثبيت نسخة الأسئلة لهذا التسليم." },
+                        onFailure = { it.message ?: "تعذر بدء المحاولة." },
+                    ),
+                )
+            }
+
+            result.fold(
+                onSuccess = { attemptId ->
+                    onStarted(Result.success(attemptId))
+                    refresh()
+                },
+                onFailure = { error ->
+                    // Preserve the existing encrypted offline outbox. When the start request
+                    // itself cannot reach Supabase, selecting files still queues a deterministic
+                    // attempt; its server-side snapshot is captured when that queued submission syncs.
+                    if (MadarNetworkMonitor.isOnline.value == false ||
+                        MadarOfflineCache.isConnectivityFailure(error)
+                    ) {
+                        _uiState.update {
+                            it.copy(onlineAssessmentNotice = "لا يوجد اتصال كافٍ لبدء المحاولة على الخادم. يمكنك اختيار الملفات الآن؛ ستُحفظ مشفرة وتُسجّل عند عودة الإنترنت.")
+                        }
+                        onStarted(Result.success(null))
+                    } else {
+                        onStarted(Result.failure(error))
+                    }
+                },
+            )
+        }
+    }
+
     fun attemptSubmitOnlineAssessment(assessment: OnlineAssessment, attachments: List<MessageAttachment>) {
         if (_uiState.value.isSubmittingOnlineAssessment) return
         if (assessment.targetId.isBlank() || attachments.isEmpty() || attachments.size > 20) {
@@ -522,11 +581,16 @@ class StudentDataViewModel(
             )
         }
         viewModelScope.launch {
-            val attemptId = try {
-                withContext(Dispatchers.Default) {
-                    madarOnlineAssessmentAttemptId(assessment.targetId, attachments, assessment.attemptSequence)
+            val attemptId = assessment.lastAttemptId
+                ?.takeIf {
+                    assessment.lastAttemptStatus == "IN_PROGRESS" &&
+                        runCatching { UUID.fromString(it) }.isSuccess
                 }
-            } catch (error: Throwable) {
+                ?: try {
+                    withContext(Dispatchers.Default) {
+                        madarOnlineAssessmentAttemptId(assessment.targetId, attachments, assessment.attemptSequence)
+                    }
+                } catch (error: Throwable) {
                 if (_uiState.value.boundStudentId == submittedStudentId) {
                     _uiState.update { state ->
                         state.copy(
