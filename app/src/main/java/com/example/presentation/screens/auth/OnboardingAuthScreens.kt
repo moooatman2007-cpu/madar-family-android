@@ -1167,15 +1167,15 @@ fun StudentSignInScreen(
                     .background(CosmicAuthPalette.BgBottom)
                     .padding(bottom = padding.calculateBottomPadding())
                     .consumeWindowInsets(padding)
-                    .imePadding()
-                    .testTag("student_sign_in_screen"),
+                    .imePadding(),
             ) {
                 val minScreenHeight = maxHeight
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = minScreenHeight)
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState())
+                        .testTag("student_sign_in_screen"),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     StableHeroFade(visible = visible, reduceMotion = reduceMotion) {
