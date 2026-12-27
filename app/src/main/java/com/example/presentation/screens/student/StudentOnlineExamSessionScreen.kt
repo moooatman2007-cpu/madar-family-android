@@ -1120,7 +1120,7 @@ fun StudentOnlineExamSessionScreen(
                             QuestionPromptText(
                                 prompt = currentQuestion.prompt,
                                 modifier = Modifier.fillMaxWidth(),
-                                testTag = "exam_question_prompt_q\${currentQuestion.questionNumber}",
+                                testTag = "exam_question_prompt_q${currentQuestion.questionNumber}",
                             )
                         }
 
