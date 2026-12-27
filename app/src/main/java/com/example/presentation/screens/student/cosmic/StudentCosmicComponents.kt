@@ -350,6 +350,7 @@ fun CosmicPlanetNode(
     filledAccent: Boolean = false,
     dashedBorder: Boolean = false,
     testTag: String? = null,
+    subtitleTestTag: String? = null,
 ) {
     val bgColor = if (filledAccent) accentColor else CosmicPalette.Surface
     val contentColor = if (filledAccent) CosmicPalette.TextOnBright else CosmicPalette.TextPrimary
@@ -418,6 +419,7 @@ fun CosmicPlanetNode(
                     maxLines = 1,
                     softWrap = false,
                     textAlign = TextAlign.Center,
+                    modifier = if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier,
                 )
             }
             Text(
@@ -690,7 +692,7 @@ fun <T> CosmicScreenStateView(
                 accentColor = CosmicPalette.Gold,
                 title = "لا يوجد اتصال بالإنترنت",
                 subtitle = state.description,
-                actionLabel = "إعادة المحاولة",
+                actionLabel = "حاول تاني",
                 onAction = onRetry,
             )
         }
@@ -701,7 +703,7 @@ fun <T> CosmicScreenStateView(
                 accentColor = CosmicPalette.Pink,
                 title = state.title.ifBlank { "تعذّر تحميل البيانات" },
                 subtitle = state.description,
-                actionLabel = "إعادة المحاولة",
+                actionLabel = "حاول تاني",
                 onAction = onRetry,
             )
         }
@@ -723,7 +725,7 @@ fun <T> CosmicScreenStateView(
                 accentColor = CosmicPalette.Pink,
                 title = "غير مصرح بالوصول",
                 subtitle = state.description,
-                actionLabel = "إعادة المحاولة",
+                actionLabel = "حاول تاني",
                 onAction = onRetry,
             )
         }
@@ -734,7 +736,7 @@ fun <T> CosmicScreenStateView(
                 accentColor = CosmicPalette.Gold,
                 title = state.title.ifBlank { "البيانات غير متاحة" },
                 subtitle = state.description,
-                actionLabel = "إعادة المحاولة",
+                actionLabel = "حاول تاني",
                 onAction = onRetry,
             )
         }
