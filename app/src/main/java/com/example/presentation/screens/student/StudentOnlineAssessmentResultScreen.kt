@@ -135,7 +135,7 @@ fun StudentOnlineAssessmentResultScreen(
                     if (!result.isApproved && result.pendingManualCount > 0) {
                         NoticeCard(
                             "بانتظار التصحيح اليدوي",
-                            "يوجد \${result.pendingManualCount} سؤالًا مقاليًا أو نصيًا لم يعتمد تصحيحها. الدرجة المعروضة مؤقتة للأسئلة الموضوعية فقط، وستُحدّث بعد مراجعة المدرس.",
+                            "يوجد ${result.pendingManualCount} سؤالًا مقاليًا أو نصيًا لم يعتمد تصحيحها. الدرجة المعروضة مؤقتة للأسئلة الموضوعية فقط، وستُحدّث بعد مراجعة المدرس.",
                             "exam_result_manual_review_pending",
                         )
                     } else if (!result.isApproved && result.gradingStatus.equals("PROVISIONAL_RESULT", true)) {
@@ -177,9 +177,9 @@ private fun ScoreCard(title: String, score: Double?, maximum: Double?, percentag
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(score?.let(::formatExamNum) ?: "—", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("exam_result_score_value"))
                 Spacer(Modifier.width(6.dp))
-                Text(maximum?.let { "/ \${formatExamNum(it)}" } ?: "", style = MaterialTheme.typography.titleMedium)
+                Text(maximum?.let { "/ ${formatExamNum(it)}" } ?: "", style = MaterialTheme.typography.titleMedium)
             }
-            percentage?.let { Text("النسبة المئوية: \${formatExamNum(it)}٪", modifier = Modifier.testTag("exam_result_percentage"), fontWeight = FontWeight.SemiBold) }
+            percentage?.let { Text("النسبة المئوية: ${formatExamNum(it)}٪", modifier = Modifier.testTag("exam_result_percentage"), fontWeight = FontWeight.SemiBold) }
         }
     }
 }
