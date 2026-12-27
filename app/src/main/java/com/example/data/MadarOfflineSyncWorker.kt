@@ -102,8 +102,8 @@ class MadarOfflineSyncWorker(
                     }
 
                     MadarOfflineOutbox.OP_UPDATE_NOTIFICATION_PREFERENCES -> {
-                        if (session.role != AccountRole.PARENT) {
-                            error("Notification preferences can only be changed by a parent session.")
+                        if (session.role == AccountRole.STUDENT && payload.boundStudentId != session.boundStudentId) {
+                            error("Notification preferences belong to a different student session.")
                         }
                         val attendance = payload.preferenceAttendanceEnabled
                             ?: error("Missing attendance notification preference.")
