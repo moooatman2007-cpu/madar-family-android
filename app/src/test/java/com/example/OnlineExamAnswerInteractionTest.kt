@@ -209,7 +209,17 @@ class OnlineExamAnswerInteractionTest {
                         }
                     },
                     onClearSessionV2 = { sid, target, attempt ->
-                        viewModel.clearExamSessionLocally(context, sid, target, attempt)
+                        // Keep cleanup on the same serialized IO writer, after any pending saves.
+                        persistenceExecutor.execute {
+                            OnlineExamV2AutosaveStore.clearAfterServerConfirmation(
+                                context = context.applicationContext,
+                                studentId = sid,
+                                targetId = target,
+                                attemptId = attempt,
+                                serverConfirmedReceipt = true,
+                            )
+                            OnlineAttemptPersistence.clearExamDraft(context.applicationContext, sid, target)
+                        }
                     },
                     onSyncDraftV2 = { _, _, answers ->
                         syncSnapshots += answers
