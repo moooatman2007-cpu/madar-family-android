@@ -146,10 +146,21 @@ class ParentDataViewModel(
         lastLoadedPreviewMode = isPreviewMode
 
         loadAll(preferredChildId)
+        refreshNotificationPreferences()
     }
 
     fun refresh(preferredChildId: String? = _uiState.value.selectedChild?.id) {
         loadAll(preferredChildId)
+        refreshNotificationPreferences()
+    }
+
+    private fun refreshNotificationPreferences() {
+        val sourceRepository = repository as? SupabaseParentRepository ?: return
+        viewModelScope.launch {
+            val settings = sourceRepository.getNotificationPreferences().getOrNull() ?: return@launch
+            if (repository !== sourceRepository) return@launch
+            _uiState.update { it.copy(notificationSettings = settings) }
+        }
     }
 
     private fun loadAll(preferredChildId: String?) {
