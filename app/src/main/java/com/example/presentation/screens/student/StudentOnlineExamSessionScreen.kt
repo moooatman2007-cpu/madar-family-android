@@ -64,7 +64,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import coil.compose.AsyncImage
+import com.example.presentation.screens.student.cosmic.CosmicBackground
+import com.example.presentation.screens.student.cosmic.StudentCosmicTheme
 import com.example.data.MadarNetworkMonitor
 import com.example.core.audio.formatDurationMmSs
 import com.example.core.components.MadarBadge
@@ -621,12 +624,14 @@ fun StudentOnlineExamSessionScreen(
     val remainingCount = (questions.size - answeredCount).coerceAtLeast(0)
     val progressFraction = if (questions.isNotEmpty()) answeredCount.toFloat() / questions.size.toFloat() else 0f
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .testTag("student_online_exam_session_screen"),
+    StudentCosmicTheme {
+        CosmicBackground(modifier = Modifier.fillMaxSize()) {
+            Scaffold(
+                containerColor = Color.Transparent,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .testTag("student_online_exam_session_screen"),
         topBar = {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
@@ -1414,14 +1419,16 @@ fun StudentOnlineExamSessionScreen(
         )
     }
 
-    uiState.onlineAssessmentNotice?.let { notice ->
-        MadarInfoDialog(
-            title = if (submittedConfirmed) "تم تأكيد التسليم" else "حالة الامتحان",
-            message = notice,
-            onDismiss = {
-                onDismissNotice()
-                if (submittedConfirmed) onExitSession()
-            },
-        )
+            uiState.onlineAssessmentNotice?.let { notice ->
+                MadarInfoDialog(
+                    title = if (submittedConfirmed) "تم تأكيد التسليم" else "حالة الامتحان",
+                    message = notice,
+                    onDismiss = {
+                        onDismissNotice()
+                        if (submittedConfirmed) onExitSession()
+                    },
+                )
+            }
+        }
     }
 }

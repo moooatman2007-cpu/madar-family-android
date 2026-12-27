@@ -88,6 +88,8 @@ import com.example.core.components.MadarBadge
 import com.example.core.components.MadarBadgeTone
 import com.example.core.components.MadarCard
 import com.example.core.components.MadarEmptyState
+import com.example.presentation.screens.student.cosmic.CosmicBackground
+import com.example.presentation.screens.student.cosmic.StudentCosmicTheme
 import com.example.core.components.MadarInfoDialog
 import com.example.core.components.MadarOutlinedButton
 import com.example.core.components.MadarPrimaryButton
@@ -504,12 +506,14 @@ fun StudentRecitationStudioScreen(
         recitation.effectiveStatus != OnlineRecitationStatus.RECORDED &&
         recitation.effectiveStatus != OnlineRecitationStatus.APPROVED
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .testTag("student_recitation_studio_screen"),
+    StudentCosmicTheme {
+        CosmicBackground(modifier = Modifier.fillMaxSize()) {
+            Scaffold(
+                containerColor = Color.Transparent,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .testTag("student_recitation_studio_screen"),
         topBar = {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
@@ -1106,15 +1110,17 @@ fun StudentRecitationStudioScreen(
         )
     }
 
-    (localError ?: uiState.onlineRecitationError)?.let { err ->
-        MadarInfoDialog(
-            title = "تنبيه الاستوديو",
-            message = err,
-            onDismiss = {
-                localError = null
-                onDismissNotice()
-            },
-        )
+            (localError ?: uiState.onlineRecitationError)?.let { err ->
+                MadarInfoDialog(
+                    title = "تنبيه الاستوديو",
+                    message = err,
+                    onDismiss = {
+                        localError = null
+                        onDismissNotice()
+                    },
+                )
+            }
+        }
     }
 }
 

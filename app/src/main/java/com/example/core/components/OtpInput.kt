@@ -89,6 +89,30 @@ enum class OtpInputMode {
     ALPHANUMERIC,
 }
 
+data class OtpVisualColors(
+    val labelColor: Color,
+    val emptyBoxBackground: Color,
+    val filledBoxBackground: Color,
+    val activeBoxBackground: Color,
+    val errorBoxBackground: Color,
+    val successBoxBackground: Color,
+    val idleBorderColor: Color,
+    val filledBorderColor: Color,
+    val activeBorderColor: Color,
+    val errorBorderColor: Color,
+    val successBorderColor: Color,
+    val textColor: Color,
+    val errorTextColor: Color,
+    val successTextColor: Color,
+    val helperTextColor: Color,
+    val cursorColor: Color,
+    val separatorColor: Color,
+    val timerColor: Color,
+    val boxCornerRadius: Dp = 14.dp,
+    val idleBorderWidth: Dp = 1.dp,
+    val activeBorderWidth: Dp = 1.75.dp,
+)
+
 internal data class OtpCellMetrics(
     val boxWidth: Dp,
     val boxHeight: Dp,
@@ -281,6 +305,9 @@ fun OtpInput(
     confirmButtonTag: String = "otp_confirm_button",
     resendButtonTag: String = "otp_resend_button",
     containerTag: String = "madar_otp_input",
+    visualColors: OtpVisualColors? = null,
+    confirmButtonContent: (@Composable (text: String, onClick: () -> Unit, isLoading: Boolean, enabled: Boolean, tag: String) -> Unit)? = null,
+    resendButtonContent: (@Composable (text: String, enabled: Boolean, onClick: () -> Unit, tag: String) -> Unit)? = null,
 ) {
     val ext = MadarThemeTokens.colors
     val reduceMotion = MadarThemeTokens.reduceMotion
@@ -484,7 +511,7 @@ fun OtpInput(
                 text = label,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
-                color = ext.navyHeading,
+                color = visualColors?.labelColor ?: ext.navyHeading,
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(8.dp))
@@ -618,7 +645,7 @@ fun OtpInput(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(vertical = 2.dp),
                             ) {
-                                val cellShape = RoundedCornerShape(14.dp)
+                                val cellShape = RoundedCornerShape(visualColors?.boxCornerRadius ?: 14.dp)
                                 val cellTextStyle = when {
                                     metrics.boxWidth <= 44.dp -> MaterialTheme.typography.titleLarge
                                     else -> MaterialTheme.typography.headlineMedium
@@ -635,7 +662,7 @@ fun OtpInput(
                                                     .width(metrics.separatorWidth - 2.dp)
                                                     .height(2.dp)
                                                     .clip(RoundedCornerShape(1.dp))
-                                                    .background(ext.hairlineStrong),
+                                                    .background(visualColors?.separatorColor ?: ext.hairlineStrong),
                                             )
                                         }
                                     }
@@ -648,24 +675,51 @@ fun OtpInput(
                                         )
                                     val isHighlighted = isActiveSlot || (!isFieldFocused && normalizedValue.length == index && enabled && !hasError)
 
-                                    val boxBackgroundColor = when {
-                                        hasError -> ext.errorContainer
-                                        hasSuccess -> ext.successContainer
-                                        isActiveSlot || isFilled -> MaterialTheme.colorScheme.surface
-                                        else -> ext.linenSurface
+                                    val boxBackgroundColor = if (visualColors != null) {
+                                        when {
+                                            hasError -> visualColors.errorBoxBackground
+                                            hasSuccess -> visualColors.successBoxBackground
+                                            isActiveSlot -> visualColors.activeBoxBackground
+                                            isFilled -> visualColors.filledBoxBackground
+                                            else -> visualColors.emptyBoxBackground
+                                        }
+                                    } else {
+                                        when {
+                                            hasError -> ext.errorContainer
+                                            hasSuccess -> ext.successContainer
+                                            isActiveSlot || isFilled -> MaterialTheme.colorScheme.surface
+                                            else -> ext.linenSurface
+                                        }
                                     }
-                                    val boxBorderColor = when {
-                                        hasError -> ext.errorBorder
-                                        hasSuccess -> ext.successBorder
-                                        isActiveSlot -> MaterialTheme.colorScheme.primary
-                                        isFilled -> ext.hairlineStrong
-                                        isHighlighted -> ext.hairline
-                                        else -> Color.Transparent
+                                    val boxBorderColor = if (visualColors != null) {
+                                        when {
+                                            hasError -> visualColors.errorBorderColor
+                                            hasSuccess -> visualColors.successBorderColor
+                                            isActiveSlot -> visualColors.activeBorderColor
+                                            isFilled -> visualColors.filledBorderColor
+                                            else -> visualColors.idleBorderColor
+                                        }
+                                    } else {
+                                        when {
+                                            hasError -> ext.errorBorder
+                                            hasSuccess -> ext.successBorder
+                                            isActiveSlot -> MaterialTheme.colorScheme.primary
+                                            isFilled -> ext.hairlineStrong
+                                            isHighlighted -> ext.hairline
+                                            else -> Color.Transparent
+                                        }
                                     }
-                                    val boxBorderWidth = when {
-                                        hasError || hasSuccess || isActiveSlot -> 1.75.dp
-                                        isFilled || isHighlighted -> 1.dp
-                                        else -> 1.dp
+                                    val boxBorderWidth = if (visualColors != null) {
+                                        when {
+                                            hasError || hasSuccess || isActiveSlot -> visualColors.activeBorderWidth
+                                            else -> visualColors.idleBorderWidth
+                                        }
+                                    } else {
+                                        when {
+                                            hasError || hasSuccess || isActiveSlot -> 1.75.dp
+                                            isFilled || isHighlighted -> 1.dp
+                                            else -> 1.dp
+                                        }
                                     }
 
                                     Box(
@@ -695,7 +749,11 @@ fun OtpInput(
                                                     fontWeight = FontWeight.Bold,
                                                     textDirection = TextDirection.Ltr,
                                                 ),
-                                                color = if (hasError) ext.onErrorContainer else ext.navyHeading,
+                                                color = if (visualColors != null) {
+                                                    if (hasError) visualColors.errorTextColor else visualColors.textColor
+                                                } else {
+                                                    if (hasError) ext.onErrorContainer else ext.navyHeading
+                                                },
                                                 maxLines = 1,
                                                 softWrap = false,
                                                 overflow = TextOverflow.Clip,
@@ -707,7 +765,7 @@ fun OtpInput(
                                                     .width(2.dp)
                                                     .height(22.dp)
                                                     .clip(RoundedCornerShape(1.dp))
-                                                    .background(MaterialTheme.colorScheme.primary),
+                                                    .background(visualColors?.cursorColor ?: MaterialTheme.colorScheme.primary),
                                             )
                                         }
                                     }
@@ -725,7 +783,7 @@ fun OtpInput(
             Text(
                 text = displayError,
                 style = MaterialTheme.typography.bodySmall,
-                color = ext.error,
+                color = visualColors?.errorTextColor ?: ext.error,
                 textAlign = if (label != null) TextAlign.Start else TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -736,7 +794,7 @@ fun OtpInput(
             Text(
                 text = successMessage,
                 style = MaterialTheme.typography.bodySmall,
-                color = ext.success,
+                color = visualColors?.successTextColor ?: ext.success,
                 textAlign = if (label != null) TextAlign.Start else TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -747,7 +805,7 @@ fun OtpInput(
             Text(
                 text = helperText,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = visualColors?.helperTextColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = if (label != null) TextAlign.Start else TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -755,14 +813,18 @@ fun OtpInput(
 
         if (showConfirmButton) {
             Spacer(Modifier.height(24.dp))
-            MadarPrimaryButton(
-                text = confirmButtonText,
-                onClick = ::triggerManualConfirm,
-                isLoading = isLoading,
-                enabled = canConfirm,
-                modifier = Modifier.defaultMinSize(minHeight = 56.dp),
-                tag = confirmButtonTag,
-            )
+            if (confirmButtonContent != null) {
+                confirmButtonContent(confirmButtonText, ::triggerManualConfirm, isLoading, canConfirm, confirmButtonTag)
+            } else {
+                MadarPrimaryButton(
+                    text = confirmButtonText,
+                    onClick = ::triggerManualConfirm,
+                    isLoading = isLoading,
+                    enabled = canConfirm,
+                    modifier = Modifier.defaultMinSize(minHeight = 56.dp),
+                    tag = confirmButtonTag,
+                )
+            }
         }
 
         if (showResend && onResendClick != null) {
@@ -778,19 +840,24 @@ fun OtpInput(
                     Text(
                         text = "إعادة إرسال الرمز خلال $formattedTime",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = visualColors?.timerColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag("${containerTag}_timer"),
                     )
                 } else {
-                    MadarTextButton(
-                        text = "إعادة الإرسال",
-                        enabled = !isLoading && enabled,
-                        onClick = {
-                            restartResendCountdown()
-                            onResendClick()
-                        },
-                        tag = resendButtonTag,
-                    )
+                    val handleResend = {
+                        restartResendCountdown()
+                        onResendClick()
+                    }
+                    if (resendButtonContent != null) {
+                        resendButtonContent("إعادة الإرسال", !isLoading && enabled, handleResend, resendButtonTag)
+                    } else {
+                        MadarTextButton(
+                            text = "إعادة الإرسال",
+                            enabled = !isLoading && enabled,
+                            onClick = handleResend,
+                            tag = resendButtonTag,
+                        )
+                    }
                 }
             }
         }

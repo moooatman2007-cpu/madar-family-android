@@ -22,7 +22,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.outlined.Assessment
+import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.EventBusy
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Quiz
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.Assignment
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -48,6 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -77,13 +90,18 @@ fun MadarCard(
     val ext = MadarThemeTokens.colors
     val interactionSource = remember { MutableInteractionSource() }
     val borderColor = when {
-        isSelected -> MaterialTheme.colorScheme.primary
+        isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
         else -> ext.hairline
     }
     val resolvedContainer = containerColor ?: when {
-        isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (ext.isDark) 0.35f else 0.55f)
+        isSelected -> lerp(
+            start = MaterialTheme.colorScheme.surface,
+            stop = MaterialTheme.colorScheme.primaryContainer,
+            fraction = if (ext.isDark) 0.35f else 0.42f,
+        )
         else -> MaterialTheme.colorScheme.surface
     }
+    val resolvedElevation = if (isSelected) MadarElevation.none else MadarElevation.card
 
     Card(
         modifier = modifier
@@ -102,12 +120,12 @@ fun MadarCard(
             ),
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = resolvedContainer),
-        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
+        border = BorderStroke(1.dp, borderColor),
         elevation = CardDefaults.cardElevation(
-            defaultElevation = MadarElevation.card,
-            pressedElevation = MadarElevation.card + 1.dp,
-            focusedElevation = MadarElevation.card + 1.dp,
-            hoveredElevation = MadarElevation.card + 1.dp,
+            defaultElevation = resolvedElevation,
+            pressedElevation = resolvedElevation,
+            focusedElevation = resolvedElevation,
+            hoveredElevation = resolvedElevation,
         ),
     ) {
         if (accentStripColor != null) {
@@ -508,79 +526,285 @@ fun MadarNotificationItem(
     modifier: Modifier = Modifier,
 ) {
     val ext = MadarThemeTokens.colors
-    val (icon, tone) = when (notification.type) {
-        NotificationType.ATTENDANCE -> Icons.Rounded.EventAvailable to MadarBadgeTone.POSITIVE
-        NotificationType.ABSENCE -> Icons.Rounded.EventAvailable to MadarBadgeTone.DANGER
-        NotificationType.NEW_HOMEWORK -> Icons.Rounded.Assignment to MadarBadgeTone.WARNING
-        NotificationType.EXAM, NotificationType.RESULT -> Icons.Rounded.Quiz to MadarBadgeTone.INFO
-        NotificationType.ANNOUNCEMENT -> Icons.Rounded.Campaign to MadarBadgeTone.NAVY
-        NotificationType.PAYMENT -> Icons.Rounded.Payments to MadarBadgeTone.WARNING
-        NotificationType.TEACHER_UPDATE -> Icons.Rounded.NotificationsActive to MadarBadgeTone.INFO
+    val interactionSource = remember { MutableInteractionSource() }
+    val titleLower = notification.title.trim()
+    val bodyLower = notification.body.trim()
+
+    val (icon, tone, iconBg, iconFg, iconBorder) = when {
+        notification.type == NotificationType.ABSENCE -> NotificationVisualStyle(
+            icon = Icons.Outlined.EventBusy,
+            tone = MadarBadgeTone.DANGER,
+            bg = ext.coralContainer,
+            fg = ext.error,
+            border = ext.coralBorder,
+        )
+        notification.type == NotificationType.ATTENDANCE -> NotificationVisualStyle(
+            icon = Icons.Outlined.EventAvailable,
+            tone = MadarBadgeTone.POSITIVE,
+            bg = ext.mintContainer,
+            fg = ext.success,
+            border = ext.mintBorder,
+        )
+        notification.type == NotificationType.NEW_HOMEWORK -> NotificationVisualStyle(
+            icon = Icons.AutoMirrored.Outlined.Assignment,
+            tone = MadarBadgeTone.WARNING,
+            bg = ext.goldBadgeBg,
+            fg = ext.onGoldBadgeBg,
+            border = ext.amberBorder.copy(alpha = 0.7f),
+        )
+        titleLower.contains("تقرير") || bodyLower.contains("التقرير الشهري") -> NotificationVisualStyle(
+            icon = Icons.Outlined.Description,
+            tone = MadarBadgeTone.POSITIVE,
+            bg = ext.mintContainer,
+            fg = ext.success,
+            border = ext.mintBorder,
+        )
+        titleLower.contains("تسميع") || bodyLower.contains("التسميع") -> NotificationVisualStyle(
+            icon = Icons.Outlined.Mic,
+            tone = MadarBadgeTone.NAVY,
+            bg = MaterialTheme.colorScheme.primaryContainer,
+            fg = MaterialTheme.colorScheme.primary,
+            border = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+        )
+        notification.type == NotificationType.RESULT -> NotificationVisualStyle(
+            icon = Icons.Outlined.Assessment,
+            tone = MadarBadgeTone.INFO,
+            bg = ext.infoContainer,
+            fg = ext.onInfoContainer,
+            border = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+        )
+        notification.type == NotificationType.EXAM -> NotificationVisualStyle(
+            icon = Icons.Outlined.Quiz,
+            tone = MadarBadgeTone.NAVY,
+            bg = MaterialTheme.colorScheme.primaryContainer,
+            fg = MaterialTheme.colorScheme.primary,
+            border = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+        )
+        notification.type == NotificationType.ANNOUNCEMENT -> NotificationVisualStyle(
+            icon = Icons.Outlined.Campaign,
+            tone = MadarBadgeTone.NAVY,
+            bg = MaterialTheme.colorScheme.primaryContainer,
+            fg = MaterialTheme.colorScheme.onPrimaryContainer,
+            border = ext.hairlineStrong,
+        )
+        notification.type == NotificationType.PAYMENT -> NotificationVisualStyle(
+            icon = Icons.Outlined.Payments,
+            tone = MadarBadgeTone.WARNING,
+            bg = ext.goldBadgeBg,
+            fg = ext.onGoldBadgeBg,
+            border = ext.amberBorder,
+        )
+        else -> NotificationVisualStyle(
+            icon = Icons.Outlined.NotificationsActive,
+            tone = MadarBadgeTone.INFO,
+            bg = ext.infoContainer,
+            fg = ext.onInfoContainer,
+            border = ext.hairlineStrong,
+        )
     }
 
-    MadarCard(
-        modifier = modifier.testTag("notification_item_${notification.id}"),
-        onClick = onClick,
-        isSelected = !notification.isRead,
-        accentStripColor = if (!notification.isRead) MaterialTheme.colorScheme.primary else null,
+    val isUnread = !notification.isRead
+    val cardShape = RoundedCornerShape(18.dp)
+    val cardBg = if (isUnread) {
+        lerp(
+            start = MaterialTheme.colorScheme.surface,
+            stop = MaterialTheme.colorScheme.primaryContainer,
+            fraction = if (ext.isDark) 0.28f else 0.24f,
+        )
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val cardBorder = if (isUnread) {
+        MaterialTheme.colorScheme.primary.copy(alpha = if (ext.isDark) 0.35f else 0.18f)
+    } else {
+        ext.hairline
+    }
+
+    val cleanTeacher = notification.teacherName.trim()
+    val cleanTimestamp = notification.timestampLabel.trim().let { raw ->
+        if (raw.isNotEmpty()) "\u2066$raw\u2069" else ""
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .madarPressScale(interactionSource)
+            .clip(cardShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(),
+                onClick = onClick,
+            )
+            .testTag("notification_item_${notification.id}"),
+        shape = cardShape,
+        color = cardBg,
+        border = BorderStroke(1.dp, cardBorder),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
         ) {
-            Madar3DIcon(
-                imageVector = icon,
-                size = MadarSizes.avatarMd,
-                tone = tone,
-                contentDescription = notification.type.labelAr,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+            if (isUnread) {
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .fillMaxHeight()
+                        .background(ext.goldAccent),
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(
+                        start = if (isUnread) 12.dp else 14.dp,
+                        end = 4.dp,
+                        top = 12.dp,
+                        bottom = 12.dp,
+                    ),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(44.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = iconBg,
+                    border = BorderStroke(1.dp, iconBorder),
+                    shadowElevation = 0.dp,
                 ) {
-                    MadarBadge(text = notification.type.labelAr, tone = tone)
-                    MadarBadge(text = notification.studentName, tone = MadarBadgeTone.NEUTRAL)
-                    if (!notification.isRead) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterVertically)
-                                .size(MadarSizes.dotSm)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = notification.type.labelAr,
+                            tint = iconFg,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = notification.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = ext.navyHeading,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = notification.body,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "${notification.teacherName} • ${notification.timestampLabel}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(
-                onClick = onArchive,
-                modifier = Modifier.testTag("archive_notification_${notification.id}"),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = "أرشفة الإشعار",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(bottom = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FlowRow(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            MadarBadge(text = notification.type.labelAr, tone = tone)
+                            if (notification.studentName.isNotBlank()) {
+                                MadarBadge(
+                                    text = notification.studentName.trim(),
+                                    tone = MadarBadgeTone.NEUTRAL,
+                                )
+                            }
+                            if (isUnread) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(ext.goldAccent)
+                                        .testTag("unread_dot_${notification.id}"),
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = notification.title,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Medium,
+                        ),
+                        color = ext.navyHeading,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+
+                    if (notification.body.isNotBlank()) {
+                        Text(
+                            text = notification.body,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    Spacer(Modifier.height(2.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (cleanTimestamp.isNotEmpty()) {
+                            Icon(
+                                imageVector = Icons.Outlined.Schedule,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = cleanTimestamp,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (cleanTeacher.isNotEmpty() && cleanTimestamp.isNotEmpty()) {
+                            Text(
+                                text = "·",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            )
+                        }
+                        if (cleanTeacher.isNotEmpty()) {
+                            Text(
+                                text = cleanTeacher,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+
+                IconButton(
+                    onClick = onArchive,
+                    modifier = Modifier.testTag("archive_notification_${notification.id}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteOutline,
+                        contentDescription = "أرشفة الإشعار",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }
 }
+
+private data class NotificationVisualStyle(
+    val icon: ImageVector,
+    val tone: MadarBadgeTone,
+    val bg: Color,
+    val fg: Color,
+    val border: Color,
+)

@@ -463,7 +463,7 @@ class ParentSessionViewModel(
         }
     }
 
-    fun requestLoginOtp() {
+    fun requestLoginOtp(onOtpRequested: () -> Unit = {}) {
         val email = _authState.value.identifier.trim().lowercase()
         if (email.isBlank() || !email.contains("@")) {
             _authState.update {
@@ -481,12 +481,14 @@ class ParentSessionViewModel(
                 otpCode = "",
                 pendingVerificationEmail = email,
                 requiresPasswordSetup = false,
+                pendingStudentRegistration = false,
                 otpVerified = false,
                 isSubmitting = true,
                 feedbackTitle = null,
                 feedbackMessage = null,
             )
         }
+        onOtpRequested()
         viewModelScope.launch {
             when (val result = authContract.requestLoginOtp(email)) {
                 is ScreenUiState.Success -> _authState.update {
@@ -672,6 +674,7 @@ class ParentSessionViewModel(
 
     fun submitRegister(onRegistrationReady: () -> Unit = {}) {
         val current = _authState.value
+        if (current.isSubmitting) return
         val normalizedEmail = current.email.trim().lowercase()
         if (current.fullName.isBlank() || normalizedEmail.isBlank() || current.password.length < 8) {
             _authState.update {
@@ -705,6 +708,11 @@ class ParentSessionViewModel(
             _authState.update {
                 it.copy(
                     isSubmitting = false,
+                    password = if (isRegistrationAccepted) "" else it.password,
+                    otpCode = if (isRegistrationAccepted) "" else it.otpCode,
+                    requiresPasswordSetup = if (isRegistrationAccepted) false else it.requiresPasswordSetup,
+                    pendingStudentRegistration = if (isRegistrationAccepted) false else it.pendingStudentRegistration,
+                    otpVerified = if (isRegistrationAccepted) false else it.otpVerified,
                     pendingVerificationEmail = if (isRegistrationAccepted) normalizedEmail else it.pendingVerificationEmail,
                     feedbackTitle = msg.first,
                     feedbackMessage = msg.second,
@@ -945,7 +953,9 @@ class ParentSessionViewModel(
 
     fun resendOtpCode() {
         val current = _authState.value
-        val targetEmail = current.pendingVerificationEmail.ifBlank { current.email.trim().lowercase() }
+        val targetEmail = current.pendingVerificationEmail.ifBlank {
+            current.email.trim().ifBlank { current.identifier.trim() }.lowercase()
+        }
         if (targetEmail.isBlank() || current.isSubmitting) return
         viewModelScope.launch {
             _authState.update { it.copy(isSubmitting = true) }

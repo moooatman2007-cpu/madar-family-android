@@ -101,6 +101,14 @@ fun StudentAttendanceScreen(
 ) {
     BackHandler(onBack = onBack)
 
+    com.example.presentation.screens.student.cosmic.StudentCosmicAttendanceScreen(
+        uiState = uiState,
+        onSelectTeacherFilter = onSelectTeacherFilter,
+        onSelectMonthFilter = onSelectMonthFilter,
+        onRetry = onRetry,
+        onBack = onBack,
+    )
+    if (false) {
     val ext = MadarThemeTokens.colors
     val profile = (uiState.profile as? ScreenUiState.Success)?.data
     val teachers = (uiState.teachers as? ScreenUiState.Success)?.data.orEmpty()
@@ -266,6 +274,7 @@ fun StudentAttendanceScreen(
             onDismiss = { selectedRecord = null },
         )
     }
+    }
 }
 
 @Composable
@@ -281,6 +290,17 @@ fun StudentHomeworkScreen(
 ) {
     BackHandler(onBack = onBack)
 
+    com.example.presentation.screens.student.cosmic.StudentCosmicHomeworkScreen(
+        uiState = uiState,
+        onSelectCategory = onSelectCategory,
+        onSelectTeacherFilter = onSelectTeacherFilter,
+        onSearchChange = onSearchChange,
+        onAttemptSubmitHomework = onAttemptSubmitHomework,
+        onDismissSubmissionNotice = onDismissSubmissionNotice,
+        onRetry = onRetry,
+        onBack = onBack,
+    )
+    if (false) {
     val ext = MadarThemeTokens.colors
     var selectedTask by remember { mutableStateOf<HomeworkTask?>(null) }
     var selectedSubmissionTask by remember { mutableStateOf<HomeworkTask?>(null) }
@@ -598,6 +618,7 @@ fun StudentHomeworkScreen(
             },
         )
     }
+    }
 }
 
 @Composable
@@ -610,6 +631,13 @@ fun StudentExamsScreen(
 ) {
     BackHandler(onBack = onBack)
 
+    com.example.presentation.screens.student.cosmic.StudentCosmicExamsScreen(
+        uiState = uiState,
+        onRetry = onRetry,
+        onBack = onBack,
+        onOpenOnlineExams = onOpenOnlineExams,
+    )
+    if (false) {
     val ext = MadarThemeTokens.colors
     val profile = (uiState.profile as? ScreenUiState.Success)?.data
     var selectedExam by remember { mutableStateOf<ExamResult?>(null) }
@@ -875,6 +903,7 @@ fun StudentExamsScreen(
             onDismiss = { selectedExam = null },
         )
     }
+    }
 }
 
 @Composable
@@ -1065,6 +1094,17 @@ fun StudentScheduleScreen(
     modifier: Modifier = Modifier,
     onOpenPlanner: () -> Unit = {},
 ) {
+    com.example.presentation.screens.student.cosmic.StudentCosmicScheduleScreen(
+        uiState = uiState,
+        onSetWeeklyMode = onSetWeeklyMode,
+        onSelectDay = onSelectDay,
+        onSelectTeacherFilter = onSelectTeacherFilter,
+        onOpenTeacherDetails = onOpenTeacherDetails,
+        onRetry = onRetry,
+        modifier = modifier,
+        onOpenPlanner = onOpenPlanner,
+    )
+    if (false) {
     val ext = MadarThemeTokens.colors
     val teachers = (uiState.teachers as? ScreenUiState.Success)?.data.orEmpty()
 
@@ -1262,6 +1302,7 @@ fun StudentScheduleScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -1393,6 +1434,12 @@ fun StudentReportsScreen(
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
+    com.example.presentation.screens.student.cosmic.StudentCosmicReportsScreen(
+        uiState = uiState,
+        onRetry = onRetry,
+        onBack = onBack,
+    )
+    if (false) {
     val ext = MadarThemeTokens.colors
     val context = LocalContext.current
     val studentName = (uiState.profile as? ScreenUiState.Success)?.data?.fullName ?: "الطالب"
@@ -1538,5 +1585,6 @@ fun StudentReportsScreen(
                 }
             }
         }
+    }
     }
 }

@@ -478,7 +478,23 @@ fun MadarAppRoot(
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useNavRail = maxWidth >= MadarSizes.expandedWidthBreakpoint && showPrimaryNav
 
+            val isAuthRoute = currentRoute in setOf(
+                MadarRoutes.SPLASH,
+                MadarRoutes.WELCOME,
+                MadarRoutes.SIGN_IN,
+                MadarRoutes.REGISTER_PARENT,
+                MadarRoutes.RECOVER_ACCOUNT,
+                MadarRoutes.VERIFY_CODE,
+                MadarRoutes.STUDENT_LOGIN_INFO,
+                MadarRoutes.REGISTER_STUDENT,
+            )
+            val isStudentRoute = currentRoute?.startsWith("student") == true || activeStudentTab != null
             Scaffold(
+                containerColor = when {
+                    isStudentRoute -> com.example.presentation.screens.student.cosmic.CosmicPalette.BgBottom
+                    isAuthRoute -> com.example.presentation.screens.auth.CosmicAuthPalette.BgBottom
+                    else -> MaterialTheme.colorScheme.background
+                },
                 contentWindowInsets = WindowInsets.safeDrawing.exclude(WindowInsets.ime),
                 bottomBar = {
                     if (showPrimaryNav && !useNavRail && !isImeVisible) {
@@ -750,8 +766,9 @@ fun MadarAppRoot(
                                 onRecoverClick = { sessionViewModel.clearFeedback(); navController.navigate(MadarRoutes.RECOVER_ACCOUNT) },
                                 onVerifyClick = {
                                     sessionViewModel.clearFeedback()
-                                    sessionViewModel.requestLoginOtp()
-                                    navController.navigate(MadarRoutes.VERIFY_CODE)
+                                    sessionViewModel.requestLoginOtp {
+                                        navController.navigate(MadarRoutes.VERIFY_CODE)
+                                    }
                                 },
                                 onCreateAccountClick = {
                                     sessionViewModel.clearFeedback()

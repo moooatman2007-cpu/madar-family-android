@@ -221,27 +221,92 @@ fun StudentBottomBar(
     onTabSelected: (StudentBottomTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    NavigationBarContainer(
-        modifier = modifier,
-        testTag = "student_bottom_bar",
-    ) { isCompact ->
-        StudentBottomTab.entries.forEach { tab ->
-            MadarNavigationItem(
-                label = tab.label,
-                testTag = tab.testTag,
-                selected = tab == currentTab,
-                selectedIcon = tab.selectedIcon,
-                unselectedIcon = tab.unselectedIcon,
-                unreadCount = if (tab == StudentBottomTab.HOME) unreadNotificationsCount else 0,
-                selectedColor = MaterialTheme.colorScheme.secondary,
-                indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                // Keep parent and student navigation visually identical.
-                // Reserve the 3D treatment for meaningful dashboard highlights.
-                useLegacy3DIcon = false,
-                iconTone = MadarBadgeTone.POSITIVE,
-                isCompact = isCompact,
-                onClick = { onTabSelected(tab) },
-            )
+    val barBg = Color(0xFF11152B)
+    val barBorder = Color(0xFF39406A)
+    val activePill = Color(0xFFD2FF4D)
+    val activeInk = Color(0xFF070914)
+    val inactiveInk = Color(0xFFF4F6FF)
+    val badgePink = Color(0xFFFF8FA8)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Color.Transparent)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("student_bottom_bar"),
+            shape = RoundedCornerShape(999.dp),
+            color = barBg,
+            border = androidx.compose.foundation.BorderStroke(1.dp, barBorder),
+            shadowElevation = 10.dp,
+            tonalElevation = 0.dp,
+        ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val isCompact = maxWidth < 360.dp
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    StudentBottomTab.entries.forEach { tab ->
+                        val isSelected = tab == currentTab
+                        val showBadge = tab == StudentBottomTab.HOME && unreadNotificationsCount > 0
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (isSelected) activePill else Color.Transparent)
+                                .clickable(role = Role.Tab, onClick = { onTabSelected(tab) })
+                                .padding(horizontal = if (isCompact) 4.dp else 8.dp, vertical = 8.dp)
+                                .testTag(tab.testTag)
+                                .semantics { this.selected = isSelected },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val labelContent: @Composable () -> Unit = {
+                                Text(
+                                    text = tab.label,
+                                    style = (if (isCompact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium).copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                    ),
+                                    color = if (isSelected) activeInk else inactiveInk,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (showBadge) {
+                                BadgedBox(
+                                    badge = {
+                                        Badge(
+                                            containerColor = badgePink,
+                                            contentColor = activeInk,
+                                        ) {
+                                            Text(
+                                                text = if (unreadNotificationsCount > 9) "\u20669+\u2069" else unreadNotificationsCount.toString(),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                maxLines = 1,
+                                                softWrap = false,
+                                            )
+                                        }
+                                    },
+                                ) {
+                                    labelContent()
+                                }
+                            } else {
+                                labelContent()
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -352,7 +417,7 @@ private fun RowScope.MadarNavigationItem(
                             contentColor = MaterialTheme.colorScheme.onError,
                         ) {
                             Text(
-                                text = if (unreadCount > 9) "9+" else unreadCount.toString(),
+                                text = if (unreadCount > 9) "\u20669+\u2069" else unreadCount.toString(),
                                 style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
                                 softWrap = false,

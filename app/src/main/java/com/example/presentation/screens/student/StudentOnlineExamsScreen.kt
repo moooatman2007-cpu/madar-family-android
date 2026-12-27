@@ -76,6 +76,20 @@ import com.example.domain.model.OnlineAssessmentDisplayStatus
 import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.ScreenUiState
 import com.example.domain.model.toV2Model
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.unit.sp
+import com.example.presentation.screens.student.cosmic.CosmicBackground
+import com.example.presentation.screens.student.cosmic.CosmicBadge
+import com.example.presentation.screens.student.cosmic.CosmicCard
+import com.example.presentation.screens.student.cosmic.CosmicFilterChip
+import com.example.presentation.screens.student.cosmic.CosmicIconActionButton
+import com.example.presentation.screens.student.cosmic.CosmicPalette
+import com.example.presentation.screens.student.cosmic.CosmicPillButton
+import com.example.presentation.screens.student.cosmic.CosmicScreenStateView
+import com.example.presentation.screens.student.cosmic.CosmicTopBar
+import com.example.presentation.screens.student.cosmic.StudentCosmicTheme
 import com.example.presentation.state.StudentDashboardUiState
 import java.time.Instant
 import java.time.ZoneId
@@ -153,72 +167,49 @@ fun StudentOnlineExamsScreen(
             ?.associateBy { it.targetId }.orEmpty()
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            MadarTopBar(
-                title = "امتحاناتي",
-                subtitle = "اختباراتك الإلكترونية مع وضع التركيز",
-                showBack = true,
-                onBackClick = onBack,
-                actions = {
-                    IconButton(
-                        onClick = onRefresh,
-                        modifier = Modifier.testTag("online_exams_refresh_btn"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
+    StudentCosmicTheme {
+        CosmicBackground(modifier = Modifier.testTag("student_online_exams_screen")) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.systemBars),
+            ) {
+                CosmicTopBar(
+                    title = "الكسوف",
+                    subtitle = "امتحانات أونلاين • وضع التركيز",
+                    showBack = true,
+                    onBackClick = onBack,
+                    actions = {
+                        CosmicIconActionButton(
+                            icon = Icons.Rounded.Refresh,
                             contentDescription = "تحديث الامتحانات",
+                            onClick = onRefresh,
+                            testTag = "online_exams_refresh_btn",
                         )
-                    }
-                },
-            )
-        },
-        modifier = Modifier.testTag("student_online_exams_screen"),
-    ) { padding ->
-        MadarScreenStateView(
-            state = resolvedState,
-            onRetry = onRefresh,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) { assessments ->
-            val sessionResultsByTarget = remember(assessments, uiState.boundStudentId) {
-                if (uiState.boundStudentId.isBlank()) emptyMap()
-                else assessments.associate { a ->
-                    a.targetId to OnlineExamV2AutosaveStore.loadSessionResult(context, uiState.boundStudentId, a.targetId)
-                }
-            }
-            val persistedByTarget = remember(sessionResultsByTarget) {
-                sessionResultsByTarget.mapValues { (_, res) -> (res as? ExamSessionLoadResult.Loaded)?.session }
-            }
-            val corruptedTargets = remember(sessionResultsByTarget) {
-                sessionResultsByTarget.filterValues { it is ExamSessionLoadResult.Corrupted }.keys
-            }
-
-            val availableCount = assessments.count { item ->
-                val st = item.resolveDisplayStatus(
-                    hasLocalDraftAnswers = persistedByTarget[item.targetId]?.hasAnySavedAnswers() == true,
-                    hasActiveLocalAttempt = persistedByTarget[item.targetId]?.attemptId?.isNotBlank() == true,
+                    },
                 )
-                st == OnlineAssessmentDisplayStatus.AVAILABLE_NOW ||
-                    st == OnlineAssessmentDisplayStatus.STARTED ||
-                    st == OnlineAssessmentDisplayStatus.DRAFT_SAVED
-            }
-            val pendingCount = assessments.count { item ->
-                val st = item.resolveDisplayStatus()
-                st == OnlineAssessmentDisplayStatus.SUBMITTED ||
-                    st == OnlineAssessmentDisplayStatus.PENDING_REVIEW ||
-                    st == OnlineAssessmentDisplayStatus.PROVISIONAL_RESULT
-            }
-            val approvedCount = assessments.count {
-                it.resolveDisplayStatus() == OnlineAssessmentDisplayStatus.APPROVED_RESULT
-            }
 
-            val filtered = remember(assessments, selectedFilter, persistedByTarget) {
-                when (selectedFilter) {
-                    OnlineExamFilter.ALL -> assessments
-                    OnlineExamFilter.AVAILABLE -> assessments.filter { item ->
+                CosmicScreenStateView(
+                    state = resolvedState,
+                    onRetry = onRefresh,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                ) { assessments ->
+                    val sessionResultsByTarget = remember(assessments, uiState.boundStudentId) {
+                        if (uiState.boundStudentId.isBlank()) emptyMap()
+                        else assessments.associate { a ->
+                            a.targetId to OnlineExamV2AutosaveStore.loadSessionResult(context, uiState.boundStudentId, a.targetId)
+                        }
+                    }
+                    val persistedByTarget = remember(sessionResultsByTarget) {
+                        sessionResultsByTarget.mapValues { (_, res) -> (res as? ExamSessionLoadResult.Loaded)?.session }
+                    }
+                    val corruptedTargets = remember(sessionResultsByTarget) {
+                        sessionResultsByTarget.filterValues { it is ExamSessionLoadResult.Corrupted }.keys
+                    }
+
+                    val availableCount = assessments.count { item ->
                         val st = item.resolveDisplayStatus(
                             hasLocalDraftAnswers = persistedByTarget[item.targetId]?.hasAnySavedAnswers() == true,
                             hasActiveLocalAttempt = persistedByTarget[item.targetId]?.attemptId?.isNotBlank() == true,
@@ -227,150 +218,227 @@ fun StudentOnlineExamsScreen(
                             st == OnlineAssessmentDisplayStatus.STARTED ||
                             st == OnlineAssessmentDisplayStatus.DRAFT_SAVED
                     }
-                    OnlineExamFilter.PENDING -> assessments.filter { item ->
+                    val pendingCount = assessments.count { item ->
                         val st = item.resolveDisplayStatus()
                         st == OnlineAssessmentDisplayStatus.SUBMITTED ||
                             st == OnlineAssessmentDisplayStatus.PENDING_REVIEW ||
                             st == OnlineAssessmentDisplayStatus.PROVISIONAL_RESULT
                     }
-                    OnlineExamFilter.APPROVED -> assessments.filter {
+                    val approvedCount = assessments.count {
                         it.resolveDisplayStatus() == OnlineAssessmentDisplayStatus.APPROVED_RESULT
                     }
-                }
-            }
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("student_online_exams_list"),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                if (activeFocusState.isActive && activeFocusState.targetId.isNotBlank()) {
-                    item(key = "active_focus_resume_banner") {
-                        Surface(
-                            onClick = { onOpenExamSession(activeFocusState.targetId) },
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("resume_active_exam_banner"),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
-                                    contentDescription = "متابعة الامتحان",
-                                    tint = MaterialTheme.colorScheme.primary,
+                    val filtered = remember(assessments, selectedFilter, persistedByTarget) {
+                        when (selectedFilter) {
+                            OnlineExamFilter.ALL -> assessments
+                            OnlineExamFilter.AVAILABLE -> assessments.filter { item ->
+                                val st = item.resolveDisplayStatus(
+                                    hasLocalDraftAnswers = persistedByTarget[item.targetId]?.hasAnySavedAnswers() == true,
+                                    hasActiveLocalAttempt = persistedByTarget[item.targetId]?.attemptId?.isNotBlank() == true,
                                 )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "لديك جلسة امتحان مفتوحة",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    )
-                                    Text(
-                                        text = activeFocusState.title.ifBlank { "اضغط للمتابعة في وضع التركيز" },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.Rounded.ChevronLeft,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
+                                st == OnlineAssessmentDisplayStatus.AVAILABLE_NOW ||
+                                    st == OnlineAssessmentDisplayStatus.STARTED ||
+                                    st == OnlineAssessmentDisplayStatus.DRAFT_SAVED
+                            }
+                            OnlineExamFilter.PENDING -> assessments.filter { item ->
+                                val st = item.resolveDisplayStatus()
+                                st == OnlineAssessmentDisplayStatus.SUBMITTED ||
+                                    st == OnlineAssessmentDisplayStatus.PENDING_REVIEW ||
+                                    st == OnlineAssessmentDisplayStatus.PROVISIONAL_RESULT
+                            }
+                            OnlineExamFilter.APPROVED -> assessments.filter {
+                                it.resolveDisplayStatus() == OnlineAssessmentDisplayStatus.APPROVED_RESULT
                             }
                         }
                     }
-                }
 
-                item(key = "online_exams_overview_band") {
-                    MadarEditorialBand(shape = MadarThemeTokens.shapes.asymmetricHero) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "امتحاناتي",
-                                    style = MadarEditorialText.editorialIndex,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                Spacer(Modifier.height(4.dp))
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("student_online_exams_list"),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        if (activeFocusState.isActive && activeFocusState.targetId.isNotBlank()) {
+                            item(key = "active_focus_resume_banner") {
+                                CosmicCard(
+                                    onClick = { onOpenExamSession(activeFocusState.targetId) },
+                                    borderColor = CosmicPalette.Lime,
+                                    containerColor = CosmicPalette.LimeContainer,
+                                    contentPadding = PaddingValues(14.dp),
+                                    modifier = Modifier.testTag("resume_active_exam_banner"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PlayArrow,
+                                            contentDescription = "متابعة الامتحان",
+                                            tint = CosmicPalette.Lime,
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "لديك جلسة امتحان مفتوحة",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = CosmicPalette.Lime,
+                                            )
+                                            Text(
+                                                text = activeFocusState.title.ifBlank { "اضغط للمتابعة في وضع التركيز" },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = CosmicPalette.TextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = Icons.Rounded.ChevronLeft,
+                                            contentDescription = null,
+                                            tint = CosmicPalette.Lime,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Cosmic Eclipse Hero matching OrbitExam_2a60247e
+                        item(key = "online_exams_overview_band") {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(198.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val c = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+                                        val ringR = size.minDimension * 0.44f
+                                        drawCircle(
+                                            brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                                                colors = listOf(
+                                                    CosmicPalette.Cyan.copy(alpha = 0.28f),
+                                                    CosmicPalette.Border.copy(alpha = 0.08f),
+                                                    androidx.compose.ui.graphics.Color.Transparent,
+                                                ),
+                                                center = c,
+                                                radius = size.minDimension * 0.50f,
+                                            ),
+                                            radius = size.minDimension * 0.50f,
+                                            center = c,
+                                        )
+                                        drawCircle(
+                                            color = CosmicPalette.TextPrimary.copy(alpha = 0.8f),
+                                            radius = ringR,
+                                            center = c,
+                                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6.dp.toPx()),
+                                        )
+                                        drawCircle(
+                                            color = CosmicPalette.BgBottom,
+                                            radius = ringR * 0.94f,
+                                            center = c,
+                                        )
+                                        val dotTotal = maxOf(assessments.size, 6).coerceAtMost(12)
+                                        val litDots = availableCount.coerceAtMost(dotTotal)
+                                        for (i in 0 until dotTotal) {
+                                            val angle = (-90.0 + i * (360.0 / dotTotal)) * kotlin.math.PI / 180.0
+                                            val dotX = c.x + (ringR * 0.94f * kotlin.math.cos(angle)).toFloat()
+                                            val dotY = c.y + (ringR * 0.94f * kotlin.math.sin(angle)).toFloat()
+                                            val dotColor = when {
+                                                i < litDots -> CosmicPalette.Lime
+                                                i < litDots + pendingCount -> CosmicPalette.Gold
+                                                else -> CosmicPalette.Border
+                                            }
+                                            drawCircle(
+                                                color = dotColor,
+                                                radius = if (i < litDots) 5.dp.toPx() else 3.5.dp.toPx(),
+                                                center = androidx.compose.ui.geometry.Offset(dotX, dotY),
+                                            )
+                                        }
+                                    }
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            text = availableCount.toString(),
+                                            style = MaterialTheme.typography.displayLarge.copy(fontSize = 38.sp),
+                                            color = CosmicPalette.TextPrimary,
+                                        )
+                                        Text(
+                                            text = "متاح الآن",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = CosmicPalette.Lime,
+                                        )
+                                    }
+                                }
                                 Text(
                                     text = "$availableCount متاح • $pendingCount بانتظار المراجعة • $approvedCount معتمد",
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ext.navyHeading,
+                                    color = CosmicPalette.TextPrimary,
                                 )
-                                Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = "يُعرض سؤال واحد في كل مرة مع حفظ تلقائي فوري وتصوير أوراق المقالي داخل التطبيق.",
+                                    text = "سؤال واحد في كل مرة مع حفظ تلقائي فوري وتصوير أوراق المقالي",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Assignment,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(24.dp),
+                                    color = CosmicPalette.TextSecondary,
                                 )
                             }
                         }
-                    }
-                }
 
-                item(key = "online_exams_filter_chips") {
-                    MadarFilterChips(
-                        options = OnlineExamFilter.entries.map { MadarChipOption(it, it.label) },
-                        selected = selectedFilter,
-                        onSelect = { selectedFilter = it },
-                    )
-                }
+                        item(key = "online_exams_filter_chips") {
+                            androidx.compose.foundation.lazy.LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                items(OnlineExamFilter.entries) { filter ->
+                                    CosmicFilterChip(
+                                        label = filter.label,
+                                        selected = selectedFilter == filter,
+                                        onClick = { selectedFilter = filter },
+                                    )
+                                }
+                            }
+                        }
 
-                if (filtered.isEmpty()) {
-                    item(key = "online_exams_empty_filter") {
-                        MadarEmptyState(
-                            title = if (assessments.isEmpty()) {
-                                "لا توجد امتحانات منشورة"
-                            } else {
-                                "لا توجد امتحانات ضمن هذا التصنيف"
-                            },
-                            description = if (assessments.isEmpty()) {
-                                "عندما ينشر معلمك امتحاناً أونلاين سيظهر هنا مع موعده وتعليماته."
-                            } else {
-                                "جرّب عرض تصنيف آخر أو تحديث القائمة."
-                            },
-                            actionLabel = "تحديث القائمة",
-                            onActionClick = onRefresh,
-                        )
-                    }
-                } else {
-                    item(key = "online_exams_list_hdr") {
-                        MadarSectionHeader(
-                            title = "${selectedFilter.label} (${filtered.size})",
-                            showRule = true,
-                        )
-                    }
+                        if (filtered.isEmpty()) {
+                            item(key = "online_exams_empty_filter") {
+                                CosmicCard(borderColor = CosmicPalette.Border, contentPadding = PaddingValues(20.dp)) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = if (assessments.isEmpty()) "لا توجد امتحانات منشورة" else "لا توجد امتحانات ضمن هذا التصنيف",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = CosmicPalette.TextPrimary,
+                                        )
+                                        Text(
+                                            text = if (assessments.isEmpty()) {
+                                                "عندما ينشر معلمك امتحاناً أونلاين سيظهر هنا مع موعده وتعليماته."
+                                            } else {
+                                                "جرّب عرض تصنيف آخر أو تحديث القائمة."
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = CosmicPalette.TextSecondary,
+                                        )
+                                        CosmicPillButton(text = "تحديث القائمة", onClick = onRefresh)
+                                    }
+                                }
+                            }
+                        } else {
+                            item(key = "online_exams_list_hdr") {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = selectedFilter.label,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = CosmicPalette.TextPrimary,
+                                    )
+                                    CosmicBadge(text = "${filtered.size}", accentColor = CosmicPalette.Lime)
+                                }
+                            }
                     items(filtered, key = { it.targetId }) { assessment ->
                         val localSession = persistedByTarget[assessment.targetId]
                         val isCorruptedLocal = assessment.targetId in corruptedTargets
@@ -480,15 +548,30 @@ fun StudentOnlineExamsScreen(
                 }
             }
         }
+        }
+        }
     }
 
     uiState.onlineAssessmentNotice?.let { notice ->
-        MadarInfoDialog(
-            title = "امتحاناتي",
-            message = notice,
-            onDismiss = {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = {
                 startingTargetId = null
                 onDismissNotice()
+            },
+            containerColor = CosmicPalette.Surface,
+            titleContentColor = CosmicPalette.TextPrimary,
+            textContentColor = CosmicPalette.TextSecondary,
+            title = { Text("امتحاناتي") },
+            text = { Text(notice) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        startingTargetId = null
+                        onDismissNotice()
+                    },
+                ) {
+                    Text("حسنًا", color = CosmicPalette.Lime)
+                }
             },
         )
     }
@@ -520,16 +603,21 @@ private fun OnlineExamV2Card(
         else -> "عرض التفاصيل"
     }
 
-    MadarCard(
-        accentStripColor = when (displayStatus) {
-            OnlineAssessmentDisplayStatus.APPROVED_RESULT -> MaterialTheme.colorScheme.secondary
-            OnlineAssessmentDisplayStatus.AVAILABLE_NOW,
-            OnlineAssessmentDisplayStatus.STARTED,
-            OnlineAssessmentDisplayStatus.DRAFT_SAVED -> MaterialTheme.colorScheme.primary
-            OnlineAssessmentDisplayStatus.PENDING_REVIEW,
-            OnlineAssessmentDisplayStatus.PROVISIONAL_RESULT -> MaterialTheme.colorScheme.tertiary
-            else -> ext.hairlineStrong
-        },
+    val accent = when (displayStatus) {
+        OnlineAssessmentDisplayStatus.APPROVED_RESULT -> CosmicPalette.Cyan
+        OnlineAssessmentDisplayStatus.AVAILABLE_NOW,
+        OnlineAssessmentDisplayStatus.STARTED,
+        OnlineAssessmentDisplayStatus.DRAFT_SAVED -> CosmicPalette.Lime
+        OnlineAssessmentDisplayStatus.PENDING_REVIEW,
+        OnlineAssessmentDisplayStatus.PROVISIONAL_RESULT -> CosmicPalette.Gold
+        OnlineAssessmentDisplayStatus.TIME_EXPIRED,
+        OnlineAssessmentDisplayStatus.ATTEMPTS_EXHAUSTED -> CosmicPalette.Pink
+        else -> CosmicPalette.Border
+    }
+
+    CosmicCard(
+        borderColor = accent.copy(alpha = 0.65f),
+        contentPadding = PaddingValues(16.dp),
         modifier = Modifier.testTag("online_exam_card_${assessment.targetId}"),
     ) {
         Row(
@@ -542,7 +630,7 @@ private fun OnlineExamV2Card(
                     text = assessment.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = ext.navyHeading,
+                    color = CosmicPalette.TextPrimary,
                 )
                 val meta = listOf(assessment.teacherName, assessment.subject)
                     .filter { it.isNotBlank() }
@@ -555,26 +643,26 @@ private fun OnlineExamV2Card(
                         Icon(
                             imageVector = Icons.Rounded.School,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = CosmicPalette.Cyan,
                             modifier = Modifier.size(14.dp),
                         )
                         Text(
                             text = meta,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = CosmicPalette.TextSecondary,
                         )
                     }
                 }
             }
-            MadarBadge(
+            CosmicBadge(
                 text = displayStatus.labelAr,
-                tone = badgeTone,
+                accentColor = accent,
                 modifier = Modifier.testTag("online_exam_status_${assessment.targetId}"),
             )
         }
 
         Spacer(Modifier.height(10.dp))
-        HorizontalDivider(color = ext.hairline)
+        HorizontalDivider(color = CosmicPalette.BorderSubtle)
         Spacer(Modifier.height(10.dp))
 
         Row(
@@ -812,7 +900,7 @@ private fun ExamMetaPill(
     val ext = MadarThemeTokens.colors
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = ext.linenSurface,
+        color = CosmicPalette.SurfaceElevated,
         modifier = modifier,
     ) {
         Column(
@@ -822,7 +910,7 @@ private fun ExamMetaPill(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = CosmicPalette.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -830,7 +918,7 @@ private fun ExamMetaPill(
                 text = value,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                color = ext.navyHeading,
+                color = CosmicPalette.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

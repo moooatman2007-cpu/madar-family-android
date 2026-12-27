@@ -65,6 +65,9 @@ import com.example.domain.model.OnlineRecitation
 import com.example.domain.model.OnlineRecitationResult
 import com.example.domain.model.OnlineRecitationStatus
 import com.example.domain.model.ScreenUiState
+import androidx.compose.ui.graphics.Color
+import com.example.presentation.screens.student.cosmic.CosmicBackground
+import com.example.presentation.screens.student.cosmic.StudentCosmicTheme
 import com.example.presentation.state.StudentDashboardUiState
 
 private enum class RecitationFilter(val label: String) {
@@ -88,10 +91,12 @@ fun StudentOnlineRecitationsScreen(
     val ext = MadarThemeTokens.colors
     var selectedFilter by remember { mutableStateOf(RecitationFilter.ALL) }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            MadarTopBar(
+    StudentCosmicTheme {
+        CosmicBackground(modifier = Modifier.fillMaxSize()) {
+            Scaffold(
+                containerColor = Color.Transparent,
+                topBar = {
+                    MadarTopBar(
                 title = "تسميع أونلاين",
                 subtitle = "استوديو التسميع الصوتي وملاحظات المعلم",
                 showBack = true,
@@ -266,12 +271,14 @@ fun StudentOnlineRecitationsScreen(
         }
     }
 
-    uiState.onlineRecitationError?.let { err ->
-        MadarInfoDialog(
-            title = "تنبيه التسميع",
-            message = err,
-            onDismiss = onDismissNotice,
-        )
+            uiState.onlineRecitationError?.let { err ->
+                MadarInfoDialog(
+                    title = "تنبيه التسميع",
+                    message = err,
+                    onDismiss = onDismissNotice,
+                )
+            }
+        }
     }
 }
 

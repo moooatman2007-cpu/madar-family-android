@@ -4,28 +4,35 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.core.components.MadarBadge
-import com.example.core.components.MadarBadgeTone
-import com.example.core.components.MadarScreenStateView
-import com.example.core.components.MadarTopBar
+import com.example.core.designsystem.MadarSizes
 import com.example.domain.model.StudentLearningMaterial
+import com.example.presentation.screens.student.cosmic.CosmicBackground
+import com.example.presentation.screens.student.cosmic.CosmicBadge
+import com.example.presentation.screens.student.cosmic.CosmicCard
+import com.example.presentation.screens.student.cosmic.CosmicEmptyPlanet
+import com.example.presentation.screens.student.cosmic.CosmicPalette
+import com.example.presentation.screens.student.cosmic.CosmicPillButton
+import com.example.presentation.screens.student.cosmic.CosmicScreenStateView
+import com.example.presentation.screens.student.cosmic.CosmicTopBar
+import com.example.presentation.screens.student.cosmic.StudentCosmicTheme
 import com.example.presentation.state.StudentDashboardUiState
 
 @Composable
@@ -35,36 +42,55 @@ fun StudentLearningMaterialsScreen(
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            MadarTopBar(
-                title = "مكتبة المواد",
-                subtitle = "محتوى تعليمي منشور من معلميك",
-                showBack = true,
-                onBackClick = onBack,
-            )
-        },
-        modifier = Modifier.testTag("student_learning_materials_screen"),
-    ) { padding ->
-        MadarScreenStateView(
-            state = uiState.learningMaterials,
-            onRetry = onRetry,
-            modifier = Modifier.fillMaxSize().padding(padding),
-        ) { materials ->
-            LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+    StudentCosmicTheme {
+        CosmicBackground(
+            modifier = Modifier.testTag("student_learning_materials_screen"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.systemBars),
             ) {
-                item {
-                    Text(
-                        "المواد المرتبطة بحسابك",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                items(materials, key = { it.id }) { material ->
-                    LearningMaterialCard(material)
+                CosmicTopBar(
+                    title = "مكتبة المواد",
+                    subtitle = "محتوى تعليمي منشور من معلميك",
+                    showBack = true,
+                    onBackClick = onBack,
+                )
+
+                CosmicScreenStateView(
+                    state = uiState.learningMaterials,
+                    onRetry = onRetry,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                ) { materials ->
+                    if (materials.isEmpty()) {
+                        CosmicEmptyPlanet(
+                            title = "لا توجد مواد منشورة",
+                            subtitle = "ستظهر هنا الملفات والمذكرات المنشورة من معلميك.",
+                            accentGlow = CosmicPalette.Cyan,
+                        )
+                    } else {
+                        LazyColumn(
+                            contentPadding = PaddingValues(
+                                top = 8.dp,
+                                bottom = MadarSizes.bottomBarClearance + 24.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            item {
+                                Text(
+                                    "المواد المرتبطة بحسابك",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = CosmicPalette.Lime,
+                                )
+                            }
+                            items(materials, key = { it.id }) { material ->
+                                LearningMaterialCard(material)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -74,45 +100,54 @@ fun StudentLearningMaterialsScreen(
 @Composable
 private fun LearningMaterialCard(material: StudentLearningMaterial) {
     val uriHandler = LocalUriHandler.current
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        modifier = Modifier.fillMaxWidth().testTag("student_material_" + material.id),
+    val (badgeLabel, badgeAccent) = when (material.type.uppercase()) {
+        "RECITATION" -> "تسميع" to CosmicPalette.Pink
+        "HOMEWORK" -> "واجب" to CosmicPalette.Gold
+        else -> "محتوى تعليمي" to CosmicPalette.Cyan
+    }
+    CosmicCard(
+        modifier = Modifier.testTag("student_material_" + material.id),
+        borderColor = badgeAccent.copy(alpha = 0.42f),
+        contentPadding = PaddingValues(16.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            MadarBadge(
-                text = when (material.type.uppercase()) {
-                    "RECITATION" -> "تسميع"
-                    "HOMEWORK" -> "واجب"
-                    else -> "محتوى تعليمي"
-                },
-                tone = MadarBadgeTone.INFO,
-            )
-            Text(material.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        CosmicBadge(text = badgeLabel, accentColor = badgeAccent)
+        Spacer(Modifier.height(10.dp))
+        Text(
+            material.title,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = CosmicPalette.TextPrimary,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            material.subjectName + " • " + material.teacherName,
+            style = MaterialTheme.typography.labelMedium,
+            color = CosmicPalette.Cyan,
+        )
+        if (material.content.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
             Text(
-                material.subjectName + " • " + material.teacherName,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            if (material.content.isNotBlank()) {
-                Text(material.content, style = MaterialTheme.typography.bodyMedium)
-            }
-            material.resourceUrl?.takeIf { it.startsWith("https://", ignoreCase = true) }?.let { url ->
-                androidx.compose.material3.OutlinedButton(
-                    onClick = { runCatching { uriHandler.openUri(url) } },
-                    modifier = Modifier.fillMaxWidth().testTag("student_material_open_" + material.id),
-                ) {
-                    Text("فتح الملف أو الرابط")
-                }
-            }
-            Text(
-                material.materialDate.ifBlank { material.createdAt.take(10) },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                material.content,
+                style = MaterialTheme.typography.bodyMedium,
+                color = CosmicPalette.TextSecondary,
             )
         }
+        material.resourceUrl?.takeIf { it.startsWith("https://", ignoreCase = true) }?.let { url ->
+            Spacer(Modifier.height(12.dp))
+            CosmicPillButton(
+                text = "فتح الملف أو الرابط",
+                onClick = { runCatching { uriHandler.openUri(url) } },
+                isPrimary = false,
+                borderColor = CosmicPalette.Lime.copy(alpha = 0.55f),
+                contentColor = CosmicPalette.Lime,
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "student_material_open_" + material.id,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            material.materialDate.ifBlank { material.createdAt.take(10) },
+            style = MaterialTheme.typography.labelSmall,
+            color = CosmicPalette.TextSecondary.copy(alpha = 0.85f),
+        )
     }
 }
