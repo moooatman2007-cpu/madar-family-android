@@ -222,7 +222,7 @@ jobs:
       - name: Check shared production Firebase configuration for APK packaging
         id: firebase_config
         env:
-          GOOGLE_SERVICES_JSON_BASE64: \${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         shell: bash
         run: |
           set -euo pipefail
@@ -324,7 +324,7 @@ jobs:
               encoding="utf-8",
           )
           (Path("SHA256SUMS.txt")).write_text(
-              f"\n"
+                            f"{digest}  {apk.name}\n",
               encoding="utf-8",
           )
           print(json.dumps(manifest, ensure_ascii=False))
