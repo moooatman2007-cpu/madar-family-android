@@ -51,6 +51,9 @@ import org.robolectric.annotation.Config
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
@@ -60,7 +63,7 @@ class OnlineExamAnswerInteractionTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var context: Context
-    private lateinit var viewModel: StudentDataViewModel
+    private lateinit var persistenceExecutor: ExecutorService
     private lateinit var cipher: ThreadRecordingCipher
     private lateinit var studentId: String
     private lateinit var targetId: String
@@ -99,7 +102,7 @@ class OnlineExamAnswerInteractionTest {
         cipher = ThreadRecordingCipher()
         ExamV2CryptoProvider.setTestCiphers(cipher, cipher)
         MadarNetworkMonitor.setOnlineForTest(false)
-        viewModel = StudentDataViewModel()
+        persistenceExecutor = Executors.newSingleThreadExecutor()
         OnlineAttemptPersistence.saveExamDraft(
             context = context,
             studentId = studentId,
@@ -114,6 +117,8 @@ class OnlineExamAnswerInteractionTest {
 
     @After
     fun tearDown() {
+        persistenceExecutor.shutdown()
+        persistenceExecutor.awaitTermination(5, TimeUnit.SECONDS)
         OnlineExamFocusController.deactivate(context)
         MadarNetworkMonitor.setOnlineForTest(null)
         ExamV2CryptoProvider.resetTestCiphers()
@@ -195,7 +200,12 @@ class OnlineExamAnswerInteractionTest {
                             deferredSubmitSnapshot = snapshot
                             completeDeferredSubmitSave = onComplete
                         } else {
-                            viewModel.persistExamSessionLocally(context, snapshot, onComplete)
+                            // A single IO writer mirrors the production serialized persistence
+                            // boundary without coupling Compose UI tests to ViewModel Main scheduling.
+                            persistenceExecutor.execute {
+                                val result = OnlineExamV2AutosaveStore.save(context.applicationContext, snapshot)
+                                composeRule.activity.runOnUiThread { onComplete(result) }
+                            }
                         }
                     },
                     onClearSessionV2 = { sid, target, attempt ->
