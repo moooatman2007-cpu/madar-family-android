@@ -118,6 +118,7 @@ fun StudentOnlineExamSessionScreen(
     onSubmitAnswer: (OnlineAssessment, List<MessageAttachment>) -> Unit,
     onDismissNotice: () -> Unit,
     onExitSession: () -> Unit,
+    onOpenResult: (attemptId: String) -> Unit = {},
     onPersistSessionV2: ((PersistedExamSessionV2, (Result<Unit>) -> Unit) -> Unit)? = null,
     onClearSessionV2: ((studentId: String, targetId: String, attemptId: String) -> Unit)? = null,
     onSyncDraftV2: (attemptId: String, currentQuestionIndex: Int, answers: List<QuestionAnswerDraft>) -> Unit = { _, _, _ -> },
@@ -410,7 +411,7 @@ fun StudentOnlineExamSessionScreen(
                         }
                     }
                     OnlineExamFocusController.deactivate(context)
-                    onServerConfirmed(confirmedAttemptId.ifBlank { active.attemptId })
+                    onOpenResult(confirmedAttemptId.ifBlank { active.attemptId })
                 },
                 {
                     submitRequestInFlight = false
