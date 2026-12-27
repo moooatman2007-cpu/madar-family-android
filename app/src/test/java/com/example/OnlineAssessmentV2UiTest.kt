@@ -20,6 +20,7 @@ import com.example.core.util.PersistedExamSessionV2
 import com.example.data.AtRestCipher
 import com.example.data.ExamV2CryptoProvider
 import com.example.domain.model.EssayAnswerPage
+import com.example.domain.model.OnlineAssessmentActivityType
 import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.OnlineQuestionOptionV2
 import com.example.domain.model.OnlineQuestionType
@@ -155,6 +156,46 @@ class OnlineAssessmentV2UiTest {
 
         composeRule.onNodeWithTag("student_online_exams_list").performScrollToNode(hasTestTag("online_exam_approved_score_t-app"))
         composeRule.onNodeWithTag("online_exam_approved_score_t-app").assertIsDisplayed()
+    }
+
+    @Test
+    fun `question recitations use the shared assessment list without mixing exam or audio recitations`() {
+        val exam = sampleV2Exam().copy(targetId = "t-exam", title = "امتحان الرياضيات")
+        val questionRecitation = sampleV2Exam().copy(
+            targetId = "t-question-recitation",
+            title = "تسميع سورة البقرة",
+            activityType = OnlineAssessmentActivityType.RECITATION,
+        )
+        val unknown = sampleV2Exam().copy(
+            targetId = "t-unknown",
+            title = "نشاط غير معروف",
+            activityType = OnlineAssessmentActivityType.UNKNOWN,
+        )
+        val uiState = StudentDashboardUiState(
+            boundStudentId = "stu-v2",
+            onlineAssessmentsV2 = ScreenUiState.Success(listOf(exam, questionRecitation, unknown)),
+        )
+
+        composeRule.setContent {
+            MadarTheme(isRtl = true) {
+                StudentOnlineExamsScreen(
+                    uiState = uiState,
+                    onStartExam = { _, _, _ -> },
+                    onOpenExamSession = {},
+                    onRefresh = {},
+                    onDismissNotice = {},
+                    onBack = {},
+                    activityTypeFilter = OnlineAssessmentActivityType.RECITATION,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("student_online_exams_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("online_exam_card_t-question-recitation").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("online_exam_card_t-exam").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("online_exam_card_t-unknown").fetchSemanticsNodes().size)
+        composeRule.onNodeWithText("التسميع الإلكتروني").assertIsDisplayed()
     }
 
     @Test
