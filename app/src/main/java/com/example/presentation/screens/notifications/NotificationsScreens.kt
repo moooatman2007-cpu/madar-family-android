@@ -108,7 +108,6 @@ import com.example.domain.model.NotificationItem
 import com.example.domain.model.NotificationType
 import com.example.domain.model.ScreenUiState
 import com.example.domain.model.TrackingStatus
-import com.example.presentation.screens.notifications.formatNotificationTimestamp
 import com.example.presentation.state.ParentDashboardUiState
 
 private val NotifCardRadius = 18.dp
