@@ -101,6 +101,7 @@ class SignInScreensUiRobolectricTest {
                     onSubmit = {},
                     onRecoverClick = {},
                     onVerifyClick = {},
+                    onCreateAccountClick = {},
                     onEnterPreviewMode = {},
                     onBack = {},
                 )
