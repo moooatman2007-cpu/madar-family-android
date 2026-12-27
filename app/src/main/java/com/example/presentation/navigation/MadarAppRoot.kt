@@ -1659,7 +1659,6 @@ fun MadarAppRoot(
                                 RoleBlockedPlaceholder()
                                 return@composable
                             }
-                            val targetId = android.net.Uri.decode(entry.arguments?.getString("targetId").orEmpty())
                             val attemptId = android.net.Uri.decode(entry.arguments?.getString("attemptId").orEmpty())
                             StudentOnlineAssessmentResultScreen(
                                 attemptId = attemptId,
