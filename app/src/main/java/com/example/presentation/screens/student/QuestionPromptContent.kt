@@ -32,7 +32,7 @@ internal data class ParsedQuestionPrompt(
 )
 
 internal fun parseMarkdownQuestionPrompt(prompt: String): ParsedQuestionPrompt {
-    val lines = prompt.replace("\\r", "").lines()
+    val lines = prompt.replace("\r", "").lines()
     val separatorIndex = lines.indexOfFirst { line ->
         val cells = line.trim().trim('|').split('|').map { it.trim() }
         cells.size >= 2 && cells.all { it.matches(Regex("^:?-{3,}:?$")) }
@@ -49,7 +49,7 @@ internal fun parseMarkdownQuestionPrompt(prompt: String): ParsedQuestionPrompt {
         .map(::cells)
         .filter { it.size == headers.size && it.any(String::isNotBlank) }
     if (headers.size < 2 || rows.isEmpty()) return ParsedQuestionPrompt(prompt, null)
-    val prose = lines.take(separatorIndex - 1).joinToString("\\n").trimEnd()
+    val prose = lines.take(separatorIndex - 1).joinToString("\n").trimEnd()
     return ParsedQuestionPrompt(prose, MarkdownQuestionTable(headers, rows))
 }
 
