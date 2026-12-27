@@ -273,7 +273,7 @@ fun StudentOnlineExamSessionScreen(
         val activeSession = sessionState ?: return@LaunchedEffect
         if (studentId.isNotBlank() && OnlineExamV2AutosaveStore.load(context, studentId, targetId) == null) {
             onPersistSessionV2(activeSession) { result ->
-                localSaveError = result.exceptionOrNull()?.message
+                localSaveError = result.isFailure
             }
         }
         OnlineExamFocusController.activate(
