@@ -1,0 +1,290 @@
+package com.example
+
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import com.example.core.designsystem.MadarTheme
+import com.example.core.util.OnlineAttemptPersistence
+import com.example.core.util.OnlineExamFocusController
+import com.example.core.util.OnlineExamV2AutosaveStore
+import com.example.core.util.PersistedExamDraft
+import com.example.data.AtRestCipher
+import com.example.data.ExamV2CryptoProvider
+import com.example.data.MadarNetworkMonitor
+import com.example.domain.model.ExamSubmitReason
+import com.example.domain.model.OnlineAssessmentV2
+import com.example.domain.model.OnlineQuestionOptionV2
+import com.example.domain.model.OnlineQuestionType
+import com.example.domain.model.OnlineQuestionV2
+import com.example.domain.model.QuestionAnswerDraft
+import com.example.domain.model.ScreenUiState
+import com.example.presentation.screens.student.EssayAnswerSection
+import com.example.presentation.screens.student.StudentOnlineExamSessionScreen
+import com.example.presentation.state.StudentDashboardUiState
+import com.example.presentation.state.StudentDataViewModel
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
+class OnlineExamAnswerInteractionTest {
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private lateinit var context: Context
+    private lateinit var viewModel: StudentDataViewModel
+    private lateinit var cipher: ThreadRecordingCipher
+    private lateinit var studentId: String
+    private lateinit var targetId: String
+    private lateinit var attemptId: String
+    private lateinit var idempotencyKey: String
+
+    private val syncSnapshots = CopyOnWriteArrayList<List<QuestionAnswerDraft>>()
+
+    private class ThreadRecordingCipher : AtRestCipher {
+        val encryptThreadNames = CopyOnWriteArrayList<String>()
+
+        override fun encrypt(plainText: ByteArray): ByteArray {
+            encryptThreadNames += Thread.currentThread().name
+            return plainText.map { (it.toInt() xor 0x5A).toByte() }.toByteArray()
+        }
+
+        override fun decrypt(cipherText: ByteArray): ByteArray =
+            cipherText.map { (it.toInt() xor 0x5A).toByte() }.toByteArray()
+    }
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        studentId = "student-ui-${UUID.randomUUID()}"
+        targetId = "exam-ui-${UUID.randomUUID()}"
+        attemptId = UUID.randomUUID().toString()
+        idempotencyKey = UUID.randomUUID().toString()
+        syncSnapshots.clear()
+        context.getSharedPreferences("madar_exam_v2_autosave", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        context.getSharedPreferences("madar_online_attempts_v1", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        cipher = ThreadRecordingCipher()
+        ExamV2CryptoProvider.setTestCiphers(cipher, cipher)
+        MadarNetworkMonitor.setOnlineForTest(false)
+        viewModel = StudentDataViewModel()
+        OnlineAttemptPersistence.saveExamDraft(
+            context = context,
+            studentId = studentId,
+            targetId = targetId,
+            draft = PersistedExamDraft(
+                idempotencyKey = idempotencyKey,
+                attemptId = attemptId,
+                startedAtMillis = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    @After
+    fun tearDown() {
+        OnlineExamFocusController.deactivate(context)
+        MadarNetworkMonitor.setOnlineForTest(null)
+        ExamV2CryptoProvider.resetTestCiphers()
+        context.getSharedPreferences("madar_exam_v2_autosave", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        context.getSharedPreferences("madar_online_attempts_v1", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+    }
+
+    private fun questions(): List<OnlineQuestionV2> = listOf(
+        OnlineQuestionV2(
+            questionId = "q-1",
+            questionNumber = 1,
+            questionType = OnlineQuestionType.MCQ,
+            prompt = "ما ناتج 2 + 2؟",
+            maxScore = 2.0,
+            options = listOf(
+                OnlineQuestionOptionV2("opt-a", "أربعة"),
+                OnlineQuestionOptionV2("opt-b", "خمسة"),
+            ),
+        ),
+        OnlineQuestionV2(
+            questionId = "q-2",
+            questionNumber = 2,
+            questionType = OnlineQuestionType.MCQ,
+            prompt = "ما ناتج 3 + 3؟",
+            maxScore = 2.0,
+            options = listOf(
+                OnlineQuestionOptionV2("opt-c", "ستة"),
+                OnlineQuestionOptionV2("opt-d", "سبعة"),
+            ),
+        ),
+    )
+
+    private fun assessment(
+        questionList: List<OnlineQuestionV2> = questions(),
+        lastAttemptStatus: String? = "IN_PROGRESS",
+    ) = OnlineAssessmentV2(
+        targetId = targetId,
+        assessmentId = "assessment-ui",
+        teacherId = "teacher-ui",
+        title = "اختبار تفاعلي تجريبي",
+        startsAt = "2026-01-01T00:00:00Z",
+        maxScore = questionList.sumOf { it.maxScore },
+        attemptsCount = 1,
+        maxAttempts = 1,
+        lastAttemptId = attemptId,
+        lastAttemptStatus = lastAttemptStatus,
+        questions = questionList,
+    )
+
+    private fun renderExam(
+        questionList: List<OnlineQuestionV2> = questions(),
+        lastAttemptStatus: String? = "IN_PROGRESS",
+        onSubmit: (ExamSubmitReason, List<QuestionAnswerDraft>) -> Unit = { _, _ -> },
+    ) {
+        composeRule.setContent {
+            MadarTheme(isRtl = true) {
+                StudentOnlineExamSessionScreen(
+                    targetId = targetId,
+                    uiState = StudentDashboardUiState(
+                        boundStudentId = studentId,
+                        onlineAssessmentsV2 = ScreenUiState.Success(
+                            listOf(assessment(questionList, lastAttemptStatus)),
+                        ),
+                    ),
+                    onSubmitAnswer = { _, _ -> },
+                    onDismissNotice = {},
+                    onExitSession = {},
+                    onPersistSessionV2 = { snapshot, onComplete ->
+                        viewModel.persistExamSessionLocally(context, snapshot, onComplete)
+                    },
+                    onClearSessionV2 = { sid, target, attempt ->
+                        viewModel.clearExamSessionLocally(context, sid, target, attempt)
+                    },
+                    onSyncDraftV2 = { _, _, answers ->
+                        syncSnapshots += answers
+                    },
+                    onSubmitExamV2 = { _, _, _, reason, answers, _, _, onPending ->
+                        onSubmit(reason, answers)
+                        onPending()
+                    },
+                )
+            }
+        }
+    }
+
+    @Test
+    fun tappingFullMcqCardsSwitchesSingleChoiceAndSurvivesNavigationAndRecreation() {
+        renderExam()
+        composeRule.waitUntil(10_000) {
+            OnlineExamV2AutosaveStore.load(context, studentId, targetId) != null
+        }
+
+        composeRule.onNodeWithTag("exam_mcq_option_opt-a", useUnmergedTree = true)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag("exam_mcq_option_opt-a", useUnmergedTree = true).assertIsSelected()
+
+        composeRule.onNodeWithTag("exam_mcq_option_opt-b", useUnmergedTree = true)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag("exam_mcq_option_opt-b", useUnmergedTree = true).assertIsSelected()
+        composeRule.onNodeWithTag("exam_mcq_option_opt-a", useUnmergedTree = true).assertIsNotSelected()
+
+        composeRule.onNodeWithTag("exam_next_question_btn").performClick()
+        composeRule.onNodeWithTag("exam_question_card_2").assertIsDisplayed()
+        composeRule.onNodeWithTag("exam_mcq_option_opt-d", useUnmergedTree = true)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag("exam_mcq_option_opt-d", useUnmergedTree = true).assertIsSelected()
+
+        composeRule.onNodeWithTag("exam_prev_question_btn").performClick()
+        composeRule.onNodeWithTag("exam_question_card_1").assertIsDisplayed()
+        composeRule.onNodeWithTag("exam_mcq_option_opt-b", useUnmergedTree = true).assertIsSelected()
+
+        composeRule.waitUntil(10_000) {
+            val saved = OnlineExamV2AutosaveStore.load(context, studentId, targetId)
+            saved?.answersByQuestionId?.get("q-1")?.selectedOptionId == "opt-b" &&
+                saved.answersByQuestionId["q-2"]?.selectedOptionId == "opt-d"
+        }
+
+        // The encrypted commit must not run on Compose's UI thread.
+        assertTrue(cipher.encryptThreadNames.isNotEmpty())
+        assertTrue(cipher.encryptThreadNames.none { it == "main" })
+
+        val syncCountBeforeReconnect = syncSnapshots.size
+        MadarNetworkMonitor.setOnlineForTest(true)
+        composeRule.waitUntil(10_000) {
+            syncSnapshots.size > syncCountBeforeReconnect &&
+                syncSnapshots.lastOrNull()?.any { it.questionId == "q-1" && it.selectedOptionId == "opt-b" } == true
+        }
+
+        // Recreate the whole exam Composable: its state must be restored from encrypted storage.
+        renderExam()
+        composeRule.waitUntil(10_000) {
+            val saved = OnlineExamV2AutosaveStore.load(context, studentId, targetId)
+            saved?.answersByQuestionId?.get("q-1")?.selectedOptionId == "opt-b"
+        }
+        composeRule.onNodeWithTag("exam_mcq_option_opt-b", useUnmergedTree = true).assertIsSelected()
+        composeRule.onNodeWithTag("exam_mcq_option_opt-a", useUnmergedTree = true).assertIsNotSelected()
+        composeRule.onNodeWithTag("exam_next_question_btn").performClick()
+        composeRule.onNodeWithTag("exam_mcq_option_opt-d", useUnmergedTree = true).assertIsSelected()
+    }
+
+    @Test
+    fun manualSubmitSendsCurrentAnswersAndDoesNotRevealUnapprovedScore() {
+        var submittedReason: ExamSubmitReason? = null
+        var submittedAnswers: List<QuestionAnswerDraft> = emptyList()
+        renderExam(lastAttemptStatus = "PENDING_REVIEW") { reason, answers ->
+            submittedReason = reason
+            submittedAnswers = answers
+        }
+
+        composeRule.onNodeWithTag("exam_mcq_option_opt-a", useUnmergedTree = true)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag("exam_session_submit_btn").performClick()
+        composeRule.onNodeWithTag("exam_session_confirm_submit_btn").performClick()
+
+        assertEquals(ExamSubmitReason.MANUAL, submittedReason)
+        assertEquals("opt-a", submittedAnswers.first { it.questionId == "q-1" }.selectedOptionId)
+        composeRule.onNodeWithTag("exam_session_approved_score_banner").assertDoesNotExist()
+    }
+
+    @Test
+    fun essayCaptureControlRemainsEnabledAndRespondsToTap() {
+        var openedCamera = 0
+        composeRule.setContent {
+            MadarTheme(isRtl = true) {
+                EssayAnswerSection(
+                    questionNumber = 3,
+                    pages = emptyList(),
+                    enabled = true,
+                    onOpenCamera = { openedCamera++ },
+                    onPreviewPage = {},
+                    onDeletePage = {},
+                    onMovePage = { _, _ -> },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("exam_capture_essay_btn_q3").assertIsEnabled().performClick()
+        assertEquals(1, openedCamera)
+    }
+}
