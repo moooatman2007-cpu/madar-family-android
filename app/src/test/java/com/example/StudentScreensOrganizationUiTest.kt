@@ -94,7 +94,7 @@ class StudentScreensOrganizationUiTest {
         composeRule.onNodeWithTag("student_personal_schedule_card").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_planner_screen").assertIsDisplayed()
-        composeRule.onNodeWithTag("student_planner_summary").assertIsDisplayed()
+        composeRule.onNodeWithTag("student_planner_summary").performScrollTo().assertIsDisplayed()
     }
 
     @Test
