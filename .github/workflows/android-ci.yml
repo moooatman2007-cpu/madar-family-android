@@ -320,11 +320,11 @@ jobs:
           if manifest["applicationId"] != "com.aistudio.madarfamily.xqrmkp":
               raise SystemExit("Unexpected APK applicationId.")
           (Path("APK-METADATA.json")).write_text(
-              json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+              json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
               encoding="utf-8",
           )
           (Path("SHA256SUMS.txt")).write_text(
-                            f"{digest}  {apk.name}\n",
+          f"{digest}  {apk.name}\n",
               encoding="utf-8",
           )
           print(json.dumps(manifest, ensure_ascii=False))
