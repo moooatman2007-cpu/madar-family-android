@@ -37,6 +37,11 @@ object MadarNetworkMonitor {
         }
     }
 
+    /** Test seam for deterministic offline-to-online Compose regression coverage. */
+    internal fun setOnlineForTest(value: Boolean?) {
+        _isOnline.value = value
+    }
+
     fun initialize(context: Context) {
         if (initialized) return
         synchronized(this) {
