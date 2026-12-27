@@ -79,7 +79,7 @@ fun StudentCosmicReportsScreen(
                 CosmicScreenStateView(
                     state = if (uiState.reports is ScreenUiState.Empty) ScreenUiState.Success(emptyList()) else uiState.reports,
                     onRetry = onRetry,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.padding(horizontal = CosmicDimensions.ScreenHorizontalPadding),
                 ) { reports ->
                     val examsList = (uiState.exams as? ScreenUiState.Success)?.data.orEmpty()
                     val gradedCount = examsList.count { it.status == ExamStatus.GRADED }
@@ -99,8 +99,13 @@ fun StudentCosmicReportsScreen(
                     val scorePoints = (completedHw * 5) + (presentAtt * 5) + (gradedCount * 2)
 
                     LazyColumn(
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        contentPadding = PaddingValues(
+                            start = CosmicDimensions.ScreenHorizontalPadding,
+                            end = CosmicDimensions.ScreenHorizontalPadding,
+                            top = 4.dp,
+                            bottom = CosmicDimensions.BottomBarClearance,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGap),
                     ) {
                         // 3 Concentric Orbital Rings matching Reports_e9f2be6f
                         item(key = "st_reports_rings") {
@@ -109,19 +114,19 @@ fun StudentCosmicReportsScreen(
                                     .fillMaxWidth()
                                     .testTag("student_reports_academic_overview"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGapTight),
                             ) {
                                 Box(
-                                    modifier = Modifier.size(230.dp),
+                                    modifier = Modifier.size(216.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Canvas(modifier = Modifier.fillMaxSize()) {
-                                        val strokeW = 14.dp.toPx()
+                                        val strokeW = 10.dp.toPx()
                                         val center = Offset(size.width / 2f, size.height / 2f)
                                         val rings = listOf(
-                                            Triple(size.minDimension * 0.44f, hwRatio, CosmicPalette.Lime),
-                                            Triple(size.minDimension * 0.34f, attRatio, CosmicPalette.Cyan),
-                                            Triple(size.minDimension * 0.24f, progressRatio, CosmicPalette.Gold),
+                                            Triple(size.minDimension * 0.45f, hwRatio, CosmicPalette.Lime),
+                                            Triple(size.minDimension * 0.375f, attRatio, CosmicPalette.Cyan),
+                                            Triple(size.minDimension * 0.30f, progressRatio, CosmicPalette.Gold),
                                         )
                                         rings.forEach { (radius, ratio, color) ->
                                             val topLeft = Offset(center.x - radius, center.y - radius)
@@ -151,13 +156,15 @@ fun StudentCosmicReportsScreen(
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(
                                             text = scorePoints.toString(),
-                                            style = MaterialTheme.typography.displayLarge.copy(fontSize = 36.sp),
+                                            style = MaterialTheme.typography.displayLarge,
                                             color = CosmicPalette.TextPrimary,
+                                            maxLines = 1,
                                         )
                                         Text(
                                             text = "نقطة",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = CosmicPalette.TextSecondary,
+                                            maxLines = 1,
                                         )
                                     }
                                 }
@@ -223,7 +230,7 @@ fun StudentCosmicReportsScreen(
 
                         if (reports.isEmpty()) {
                             item(key = "st_reports_empty") {
-                                CosmicCard(borderColor = CosmicPalette.Border, contentPadding = PaddingValues(18.dp)) {
+                                CosmicCard(borderColor = CosmicPalette.Border) {
                                     Text(
                                         text = "لم تُنشر تقارير شهرية من المعلمين بعد.",
                                         style = MaterialTheme.typography.bodySmall,
@@ -237,7 +244,6 @@ fun StudentCosmicReportsScreen(
                             items(reports, key = { it.id }) { report ->
                                 CosmicCard(
                                     borderColor = CosmicPalette.Cyan.copy(alpha = 0.45f),
-                                    contentPadding = PaddingValues(16.dp),
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),

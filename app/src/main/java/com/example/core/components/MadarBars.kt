@@ -61,10 +61,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.core.designsystem.MadarElevation
 import com.example.core.designsystem.MadarRadius
 import com.example.core.designsystem.MadarSizes
 import com.example.core.designsystem.MadarThemeTokens
+import com.example.presentation.screens.student.cosmic.CosmicDimensions
+import com.example.presentation.screens.student.cosmic.CosmicPalette
 
 enum class MadarBottomTab(
     val route: String,
@@ -221,37 +224,43 @@ fun StudentBottomBar(
     onTabSelected: (StudentBottomTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val barBg = Color(0xFF11152B)
-    val barBorder = Color(0xFF39406A)
-    val activePill = Color(0xFFD2FF4D)
-    val activeInk = Color(0xFF070914)
-    val inactiveInk = Color(0xFFF4F6FF)
-    val badgePink = Color(0xFFFF8FA8)
+    val barBg = CosmicPalette.Surface
+    val barBorder = CosmicPalette.Border
+    val activePill = CosmicPalette.Lime
+    val activeInk = CosmicPalette.TextOnBright
+    val inactiveInk = CosmicPalette.TextPrimary
+    val badgePink = CosmicPalette.Pink
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .background(Color.Transparent)
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(
+                horizontal = CosmicDimensions.BottomBarHorizontalPadding,
+                vertical = CosmicDimensions.BottomBarVerticalPadding,
+            ),
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("student_bottom_bar"),
-            shape = RoundedCornerShape(999.dp),
+            shape = RoundedCornerShape(CosmicDimensions.PillCorner),
             color = barBg,
             border = androidx.compose.foundation.BorderStroke(1.dp, barBorder),
-            shadowElevation = 10.dp,
+            shadowElevation = 8.dp,
             tonalElevation = 0.dp,
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val isCompact = maxWidth < 360.dp
+                val isCompact = maxWidth <= 340.dp || LocalDensity.current.fontScale > 1.15f
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                        .heightIn(min = CosmicDimensions.BottomBarVisualHeight)
+                        .padding(
+                            horizontal = CosmicDimensions.BottomBarInnerHorizontalPadding,
+                            vertical = CosmicDimensions.BottomBarInnerVerticalPadding,
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
@@ -261,47 +270,56 @@ fun StudentBottomBar(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(999.dp))
+                                .heightIn(min = 44.dp)
+                                .clip(RoundedCornerShape(CosmicDimensions.PillCorner))
                                 .background(if (isSelected) activePill else Color.Transparent)
                                 .clickable(role = Role.Tab, onClick = { onTabSelected(tab) })
-                                .padding(horizontal = if (isCompact) 4.dp else 8.dp, vertical = 8.dp)
+                                .padding(
+                                    horizontal = if (isCompact) 2.dp else 4.dp,
+                                    vertical = CosmicDimensions.BottomBarItemVerticalPadding,
+                                )
                                 .testTag(tab.testTag)
                                 .semantics { this.selected = isSelected },
                             contentAlignment = Alignment.Center,
                         ) {
-                            val labelContent: @Composable () -> Unit = {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                if (showBadge) {
+                                    Box(
+                                        modifier = Modifier
+                                            .heightIn(min = CosmicDimensions.BottomBarBadgeHeight)
+                                            .clip(RoundedCornerShape(CosmicDimensions.PillCorner))
+                                            .background(badgePink)
+                                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = if (unreadNotificationsCount > 9) "\u20669+\u2069" else unreadNotificationsCount.toString(),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 8.5.sp,
+                                                lineHeight = 10.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                            ),
+                                            color = activeInk,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
+                                    Spacer(Modifier.height(1.dp))
+                                }
                                 Text(
                                     text = tab.label,
                                     style = (if (isCompact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium).copy(
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                        lineHeight = 14.sp,
                                     ),
                                     color = if (isSelected) activeInk else inactiveInk,
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                            }
-                            if (showBadge) {
-                                BadgedBox(
-                                    badge = {
-                                        Badge(
-                                            containerColor = badgePink,
-                                            contentColor = activeInk,
-                                        ) {
-                                            Text(
-                                                text = if (unreadNotificationsCount > 9) "\u20669+\u2069" else unreadNotificationsCount.toString(),
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                maxLines = 1,
-                                                softWrap = false,
-                                            )
-                                        }
-                                    },
-                                ) {
-                                    labelContent()
-                                }
-                            } else {
-                                labelContent()
                             }
                         }
                     }

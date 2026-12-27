@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -60,6 +62,7 @@ import com.example.domain.model.ScreenUiState
 import com.example.presentation.state.StudentDashboardUiState
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StudentCosmicAttendanceScreen(
     uiState: StudentDashboardUiState,
@@ -104,7 +107,7 @@ fun StudentCosmicAttendanceScreen(
                 CosmicScreenStateView(
                     state = uiState.attendance,
                     onRetry = onRetry,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.padding(horizontal = CosmicDimensions.ScreenHorizontalPadding),
                 ) { records ->
                     val filtered = records.filter { rec ->
                         val teacherOk = uiState.attendanceTeacherFilterId == null || rec.teacherId == uiState.attendanceTeacherFilterId
@@ -119,8 +122,13 @@ fun StudentCosmicAttendanceScreen(
                     val pct = if (filtered.isNotEmpty()) ((presentCount + lateCount) * 100) / filtered.size else 0
 
                     LazyColumn(
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        contentPadding = PaddingValues(
+                            start = CosmicDimensions.ScreenHorizontalPadding,
+                            end = CosmicDimensions.ScreenHorizontalPadding,
+                            top = 4.dp,
+                            bottom = CosmicDimensions.BottomBarClearance,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGap),
                     ) {
                         // Constellation Canvas hero matching OrbitAttendance_caf5ada6
                         item(key = "st_att_constellation") {
@@ -138,9 +146,9 @@ fun StudentCosmicAttendanceScreen(
 
                         // Teacher & Month filter chips preserved
                         item(key = "st_att_filters") {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (teachers.isNotEmpty()) {
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(CosmicDimensions.FilterGap)) {
                                         item {
                                             CosmicFilterChip(
                                                 label = "كل المدرسين",
@@ -159,8 +167,11 @@ fun StudentCosmicAttendanceScreen(
                                         }
                                     }
                                 }
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    items(monthOptions, key = { it.first ?: "all" }) { (value, label) ->
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(CosmicDimensions.FilterGap),
+                                    verticalArrangement = Arrangement.spacedBy(0.dp),
+                                ) {
+                                    monthOptions.forEach { (value, label) ->
                                         CosmicFilterChip(
                                             label = label,
                                             selected = uiState.attendanceMonthFilter == value,
@@ -175,7 +186,7 @@ fun StudentCosmicAttendanceScreen(
 
                         if (filtered.isEmpty()) {
                             item(key = "st_att_empty") {
-                                CosmicCard(borderColor = CosmicPalette.Border, contentPadding = PaddingValues(20.dp)) {
+                                CosmicCard(borderColor = CosmicPalette.Border) {
                                     Column(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -183,7 +194,7 @@ fun StudentCosmicAttendanceScreen(
                                     ) {
                                         Text(
                                             "لا توجد سجلات حضور مطابقة",
-                                            style = MaterialTheme.typography.titleSmall,
+                                            style = MaterialTheme.typography.titleMedium,
                                             color = CosmicPalette.TextPrimary,
                                         )
                                         Text(
@@ -200,7 +211,6 @@ fun StudentCosmicAttendanceScreen(
                                 CosmicCard(
                                     onClick = { selectedRecord = rec },
                                     borderColor = statusColor.copy(alpha = 0.45f),
-                                    contentPadding = PaddingValues(14.dp),
                                     modifier = Modifier.testTag("student_att_card_${rec.id}"),
                                 ) {
                                     Row(
@@ -292,17 +302,17 @@ private fun AttendanceConstellationHero(
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGapTight),
     ) {
         if (records.isNotEmpty()) {
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(210.dp),
+                    .height(180.dp),
             ) {
                 val density = LocalDensity.current
                 val widthPx = with(density) { maxWidth.toPx() }
-                val heightPx = with(density) { 210.dp.toPx() }
+                val heightPx = with(density) { 180.dp.toPx() }
                 val starSize = 48.dp
                 val starSizePx = with(density) { starSize.toPx() }
 
@@ -381,8 +391,9 @@ private fun AttendanceConstellationHero(
 
         Text(
             text = if (hasRecords) "$percentage%" else "--",
-            style = MaterialTheme.typography.displayLarge.copy(fontSize = 52.sp, fontWeight = FontWeight.ExtraBold),
+            style = MaterialTheme.typography.displayLarge,
             color = CosmicPalette.Lime,
+            maxLines = 1,
         )
         Text(
             text = "منوّرين $presentCount • مطفيين $absentCount" +

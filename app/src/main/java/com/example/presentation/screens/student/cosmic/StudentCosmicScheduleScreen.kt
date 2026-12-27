@@ -103,7 +103,7 @@ fun StudentCosmicScheduleScreen(
                 CosmicScreenStateView(
                     state = uiState.weeklySchedule,
                     onRetry = onRetry,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.padding(horizontal = CosmicDimensions.ScreenHorizontalPadding),
                 ) { sessions ->
                     val filtered = sessions.filter { s ->
                         val teacherOk = uiState.scheduleTeacherFilterId == null || s.teacherId == uiState.scheduleTeacherFilterId
@@ -116,8 +116,13 @@ fun StudentCosmicScheduleScreen(
                         .toSet()
 
                     LazyColumn(
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        contentPadding = PaddingValues(
+                            start = CosmicDimensions.ScreenHorizontalPadding,
+                            end = CosmicDimensions.ScreenHorizontalPadding,
+                            top = 4.dp,
+                            bottom = CosmicDimensions.BottomBarClearance,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGap),
                     ) {
                         // 7-day circular orbit matching OrbitWeek_fd720dbc
                         item(key = "st_sch_orbit") {
@@ -128,9 +133,9 @@ fun StudentCosmicScheduleScreen(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 val density = LocalDensity.current
-                                val stageSize = minOf(maxWidth, 340.dp)
-                                val centerSize = stageSize * 0.42f
-                                val daySize = (stageSize * 0.175f).coerceIn(50.dp, 60.dp)
+                                val stageSize = minOf(maxWidth, CosmicDimensions.HeroStageMax)
+                                val centerSize = stageSize * 0.44f
+                                val daySize = (stageSize * 0.175f).coerceIn(48.dp, 54.dp)
                                 val orbitRadius = (stageSize - daySize) / 2f - 4.dp
                                 val orbitRadiusPx = with(density) { orbitRadius.toPx() }
                                 val centerSizePx = with(density) { centerSize.toPx() }
@@ -165,17 +170,23 @@ fun StudentCosmicScheduleScreen(
                                             .clickable { onSetWeeklyMode(true) },
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = Modifier.padding(horizontal = 6.dp),
+                                        ) {
                                             Text(
                                                 text = filtered.size.toString(),
-                                                style = MaterialTheme.typography.displayMedium.copy(fontSize = 34.sp),
+                                                style = MaterialTheme.typography.displayLarge,
                                                 color = CosmicPalette.TextPrimary,
+                                                maxLines = 1,
                                             )
                                             Text(
                                                 text = if (uiState.scheduleWeeklyMode) "حصة في مدارك" else "حصص اليوم",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = CosmicPalette.TextSecondary,
                                                 textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
                                         }
                                     }
@@ -298,7 +309,7 @@ fun StudentCosmicScheduleScreen(
                         // Teacher filter chips
                         if (teachers.isNotEmpty()) {
                             item(key = "st_sch_teacher_filter") {
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(CosmicDimensions.FilterGap)) {
                                     item {
                                         CosmicFilterChip(
                                             label = "كل المدرسين",
@@ -325,7 +336,6 @@ fun StudentCosmicScheduleScreen(
                                 modifier = Modifier.testTag("student_schedule_open_planner"),
                                 onClick = onOpenPlanner,
                                 borderColor = CosmicPalette.Cyan.copy(alpha = 0.45f),
-                                contentPadding = PaddingValues(14.dp),
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -364,7 +374,6 @@ fun StudentCosmicScheduleScreen(
                             item(key = "st_sch_empty") {
                                 CosmicCard(
                                     borderColor = CosmicPalette.Border,
-                                    contentPadding = PaddingValues(20.dp),
                                 ) {
                                     Column(
                                         modifier = Modifier.fillMaxWidth(),
@@ -428,7 +437,6 @@ private fun CosmicScheduleSessionCard(
     CosmicCard(
         onClick = onClick,
         borderColor = CosmicPalette.Border,
-        contentPadding = PaddingValues(14.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

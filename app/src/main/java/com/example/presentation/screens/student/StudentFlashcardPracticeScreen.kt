@@ -33,6 +33,7 @@ import com.example.domain.model.StudentPersonalItemType
 import com.example.presentation.screens.student.cosmic.CosmicBackground
 import com.example.presentation.screens.student.cosmic.CosmicBadge
 import com.example.presentation.screens.student.cosmic.CosmicCard
+import com.example.presentation.screens.student.cosmic.CosmicDimensions
 import com.example.presentation.screens.student.cosmic.CosmicEmptyPlanet
 import com.example.presentation.screens.student.cosmic.CosmicPalette
 import com.example.presentation.screens.student.cosmic.CosmicPillButton
@@ -87,8 +88,8 @@ fun StudentFlashcardPracticeScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                            .padding(horizontal = CosmicDimensions.ScreenHorizontalPadding, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGap),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         CosmicBadge(
@@ -101,7 +102,7 @@ fun StudentFlashcardPracticeScreen(
                             onClick = { revealed = !revealed },
                             borderColor = cardAccent.copy(alpha = 0.6f),
                             containerColor = CosmicPalette.SurfaceElevated,
-                            contentPadding = PaddingValues(28.dp),
+                            contentPadding = PaddingValues(18.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)

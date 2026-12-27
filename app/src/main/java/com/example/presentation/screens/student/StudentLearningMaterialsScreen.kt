@@ -108,7 +108,6 @@ private fun LearningMaterialCard(material: StudentLearningMaterial) {
     CosmicCard(
         modifier = Modifier.testTag("student_material_" + material.id),
         borderColor = badgeAccent.copy(alpha = 0.42f),
-        contentPadding = PaddingValues(16.dp),
     ) {
         CosmicBadge(text = badgeLabel, accentColor = badgeAccent)
         Spacer(Modifier.height(10.dp))

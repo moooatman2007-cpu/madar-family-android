@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -83,6 +85,7 @@ import androidx.compose.ui.unit.sp
 import com.example.presentation.screens.student.cosmic.CosmicBackground
 import com.example.presentation.screens.student.cosmic.CosmicBadge
 import com.example.presentation.screens.student.cosmic.CosmicCard
+import com.example.presentation.screens.student.cosmic.CosmicDimensions
 import com.example.presentation.screens.student.cosmic.CosmicFilterChip
 import com.example.presentation.screens.student.cosmic.CosmicIconActionButton
 import com.example.presentation.screens.student.cosmic.CosmicPalette
@@ -104,6 +107,7 @@ private enum class OnlineExamFilter(val label: String) {
     APPROVED("معتمد"),
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StudentOnlineExamsScreen(
     uiState: StudentDashboardUiState,
@@ -256,8 +260,13 @@ fun StudentOnlineExamsScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("student_online_exams_list"),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        contentPadding = PaddingValues(
+                            start = CosmicDimensions.ScreenHorizontalPadding,
+                            end = CosmicDimensions.ScreenHorizontalPadding,
+                            top = 4.dp,
+                            bottom = CosmicDimensions.BottomBarClearance,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGap),
                     ) {
                         if (activeFocusState.isActive && activeFocusState.targetId.isNotBlank()) {
                             item(key = "active_focus_resume_banner") {
@@ -265,7 +274,6 @@ fun StudentOnlineExamsScreen(
                                     onClick = { onOpenExamSession(activeFocusState.targetId) },
                                     borderColor = CosmicPalette.Lime,
                                     containerColor = CosmicPalette.LimeContainer,
-                                    contentPadding = PaddingValues(14.dp),
                                     modifier = Modifier.testTag("resume_active_exam_banner"),
                                 ) {
                                     Row(
@@ -307,10 +315,10 @@ fun StudentOnlineExamsScreen(
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGapTight),
                             ) {
                                 Box(
-                                    modifier = Modifier.size(198.dp),
+                                    modifier = Modifier.size(CosmicDimensions.HeroRingLargeSize),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
@@ -361,13 +369,15 @@ fun StudentOnlineExamsScreen(
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(
                                             text = availableCount.toString(),
-                                            style = MaterialTheme.typography.displayLarge.copy(fontSize = 38.sp),
+                                            style = MaterialTheme.typography.displayLarge,
                                             color = CosmicPalette.TextPrimary,
+                                            maxLines = 1,
                                         )
                                         Text(
                                             text = "متاح الآن",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = CosmicPalette.Lime,
+                                            maxLines = 1,
                                         )
                                     }
                                 }
@@ -385,10 +395,11 @@ fun StudentOnlineExamsScreen(
                         }
 
                         item(key = "online_exams_filter_chips") {
-                            androidx.compose.foundation.lazy.LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(CosmicDimensions.FilterGap),
+                                verticalArrangement = Arrangement.spacedBy(0.dp),
                             ) {
-                                items(OnlineExamFilter.entries) { filter ->
+                                OnlineExamFilter.entries.forEach { filter ->
                                     CosmicFilterChip(
                                         label = filter.label,
                                         selected = selectedFilter == filter,
@@ -400,7 +411,7 @@ fun StudentOnlineExamsScreen(
 
                         if (filtered.isEmpty()) {
                             item(key = "online_exams_empty_filter") {
-                                CosmicCard(borderColor = CosmicPalette.Border, contentPadding = PaddingValues(20.dp)) {
+                                CosmicCard(borderColor = CosmicPalette.Border) {
                                     Column(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalAlignment = Alignment.CenterHorizontally,

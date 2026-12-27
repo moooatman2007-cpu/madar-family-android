@@ -82,7 +82,7 @@ fun StudentCosmicExamsScreen(
                 CosmicScreenStateView(
                     state = uiState.exams,
                     onRetry = onRetry,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.padding(horizontal = CosmicDimensions.ScreenHorizontalPadding),
                 ) { exams ->
                     val upcoming = exams.filter { it.status == ExamStatus.UPCOMING }
                     val graded = exams.filter { it.status == ExamStatus.GRADED }
@@ -93,53 +93,60 @@ fun StudentCosmicExamsScreen(
 
                     LazyColumn(
                         modifier = Modifier.testTag("student_exam_results_list"),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        contentPadding = PaddingValues(
+                            start = CosmicDimensions.ScreenHorizontalPadding,
+                            end = CosmicDimensions.ScreenHorizontalPadding,
+                            top = 4.dp,
+                            bottom = CosmicDimensions.BottomBarClearance,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGap),
                     ) {
                         // Glowing Sun Result Hero matching Results_84e6ae53
                         item(key = "st_ex_sun_hero") {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGapTight),
                             ) {
                                 Box(
-                                    modifier = Modifier.size(220.dp),
+                                    modifier = Modifier.size(196.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Canvas(modifier = Modifier.fillMaxSize()) {
                                         val c = Offset(size.width / 2f, size.height / 2f)
-                                        val orbitR = size.minDimension * 0.44f
+                                        val orbitR = size.minDimension * 0.45f
                                         drawCircle(
                                             color = CosmicPalette.Border.copy(alpha = 0.5f),
                                             radius = orbitR,
                                             center = c,
                                             style = Stroke(width = 1.dp.toPx()),
                                         )
-                                        // Orbiting cyan moon dot
                                         drawCircle(
                                             color = CosmicPalette.Cyan,
-                                            radius = 7.dp.toPx(),
+                                            radius = 6.dp.toPx(),
                                             center = Offset(c.x + orbitR * 0.65f, c.y - orbitR * 0.76f),
                                         )
                                     }
                                     CosmicSunNode(
-                                        size = 152.dp,
+                                        size = CosmicDimensions.HeroSunSize,
                                         onClick = { latestGraded?.let { selectedExam = it } },
                                     ) {
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = Modifier.padding(10.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                         ) {
                                             if (latestGraded != null && latestGraded.score != null && latestGraded.maxScore != null) {
+                                                val scoreText = "${latestGraded.score.toInt()}/${latestGraded.maxScore.toInt()}"
                                                 Text(
-                                                    text = "${latestGraded.score.toInt()}/${latestGraded.maxScore.toInt()}",
-                                                    style = MaterialTheme.typography.displayMedium.copy(
-                                                        fontSize = 30.sp,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                    ),
+                                                    text = scoreText,
+                                                    style = if (scoreText.length <= 4) {
+                                                        MaterialTheme.typography.displayLarge
+                                                    } else {
+                                                        MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold)
+                                                    },
                                                     color = CosmicPalette.TextOnBright,
                                                     maxLines = 1,
+                                                    softWrap = false,
                                                 )
                                                 Text(
                                                     text = latestGraded.subjectName,
@@ -152,14 +159,16 @@ fun StudentCosmicExamsScreen(
                                             } else {
                                                 Text(
                                                     text = graded.size.toString(),
-                                                    style = MaterialTheme.typography.displayMedium,
+                                                    style = MaterialTheme.typography.displayLarge,
                                                     color = CosmicPalette.TextOnBright,
+                                                    maxLines = 1,
                                                 )
                                                 Text(
                                                     text = "نتائج مرصودة",
                                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                                     color = CosmicPalette.TextOnBright.copy(alpha = 0.85f),
                                                     textAlign = TextAlign.Center,
+                                                    maxLines = 1,
                                                 )
                                             }
                                         }
@@ -205,7 +214,7 @@ fun StudentCosmicExamsScreen(
                         }
                         if (upcoming.isEmpty()) {
                             item(key = "st_ex_upcoming_empty") {
-                                CosmicCard(borderColor = CosmicPalette.Border, contentPadding = PaddingValues(14.dp)) {
+                                CosmicCard(borderColor = CosmicPalette.Border) {
                                     Text(
                                         "لا توجد اختبارات قادمة مجدولة حاليًا.",
                                         style = MaterialTheme.typography.bodySmall,
@@ -232,7 +241,7 @@ fun StudentCosmicExamsScreen(
                         }
                         if (graded.isEmpty()) {
                             item(key = "st_ex_graded_empty") {
-                                CosmicCard(borderColor = CosmicPalette.Border, contentPadding = PaddingValues(14.dp)) {
+                                CosmicCard(borderColor = CosmicPalette.Border) {
                                     Text(
                                         "لم تُرصد درجات سابقة بعد.",
                                         style = MaterialTheme.typography.bodySmall,
@@ -272,7 +281,6 @@ fun StudentCosmicExamsScreen(
                             items(evaluations, key = { it.id }) { evaluation ->
                                 CosmicCard(
                                     borderColor = CosmicPalette.Cyan.copy(alpha = 0.45f),
-                                    contentPadding = PaddingValues(14.dp),
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -349,7 +357,6 @@ private fun CosmicExamCard(
     CosmicCard(
         onClick = onClick,
         borderColor = accent.copy(alpha = 0.45f),
-        contentPadding = PaddingValues(14.dp),
         modifier = Modifier.testTag("student_exam_card_${exam.id}"),
     ) {
         Row(

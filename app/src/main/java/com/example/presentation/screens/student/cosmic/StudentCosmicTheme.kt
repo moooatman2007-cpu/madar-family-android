@@ -3,6 +3,7 @@ package com.example.presentation.screens.student.cosmic
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -79,80 +80,151 @@ private val BaseTabular = TextStyle(
     fontFeatureSettings = "tnum",
 )
 
+/**
+ * Single source of truth for all compact Student Portal dimensions.
+ * Parent Portal remains completely untouched.
+ */
+object CosmicDimensions {
+    // Typography
+    val BigScoreSp = 48.sp
+    val DisplayMediumSp = 28.sp
+    val DisplaySmallSp = 22.sp
+    val ScreenTitleSp = 19.sp
+    val HeadlineMediumSp = 17.sp
+    val HeadlineSmallSp = 16.sp
+    val TitleLargeSp = 16.sp
+    val CardTitleSp = 15.sp
+    val TitleSmallSp = 13.sp
+    val BodyLargeSp = 13.sp
+    val BodySp = 12.5.sp
+    val BodySmallSp = 12.sp
+    val LabelLargeSp = 12.5.sp
+    val LabelMediumSp = 12.sp
+    val LabelSmallSp = 10.5.sp
+
+    // Screen & Card Spacing / Radii
+    val ScreenHorizontalPadding = 12.dp
+    val TopBarVerticalPadding = 6.dp
+    val TopBarGap = 8.dp
+    val CardPadding = 12.dp
+    val CardPaddingValues = PaddingValues(12.dp)
+    val CardGap = 9.dp
+    val CardGapTight = 8.dp
+    val SectionGap = 10.dp
+    val FilterGap = 6.dp
+    val CardCorner = 18.dp
+    val SmallCorner = 12.dp
+    val LargeCorner = 22.dp
+    val ExtraLargeCorner = 26.dp
+    val PillCorner = 999.dp
+
+    // Controls: 36dp visual height with >= 44dp (48dp) accessible touch target
+    val ControlVisualHeight = 36.dp
+    val ControlTouchTarget = 48.dp
+    val ControlHorizontalPadding = 14.dp
+    val ControlVerticalPadding = 6.dp
+    val ChipHorizontalPadding = 12.dp
+    val ChipVerticalPadding = 6.dp
+    val IconButtonVisualSize = 36.dp
+    val IconButtonTouchTarget = 48.dp
+    val SearchBarVisualHeight = 38.dp
+    val BadgeHorizontalPadding = 8.dp
+    val BadgeVerticalPadding = 2.dp
+
+    // Bottom Navigation Bar (compact height, badge stacked cleanly above label)
+    val BottomBarVisualHeight = 46.dp
+    val BottomBarHorizontalPadding = 10.dp
+    val BottomBarVerticalPadding = 6.dp
+    val BottomBarInnerHorizontalPadding = 5.dp
+    val BottomBarInnerVerticalPadding = 3.dp
+    val BottomBarItemVerticalPadding = 2.dp
+    val BottomBarClearance = 82.dp
+    val BottomBarBadgeHeight = 15.dp
+
+    // Hero / Orbit visual bounds (tuned for 360dp width)
+    val HeroStageMax = 304.dp
+    val HeroRingSize = 166.dp
+    val HeroRingLargeSize = 184.dp
+    val HeroSunSize = 142.dp
+    val EmptyPlanetSize = 112.dp
+    val CompactWidthBreakpoint = 340.dp
+    val LargeFontScaleBreakpoint = 1.25f
+}
+
 val CosmicTypography = Typography(
     displayLarge = BaseTabular.copy(
-        fontSize = 36.sp,
-        lineHeight = 44.sp,
+        fontSize = CosmicDimensions.BigScoreSp,
+        lineHeight = 52.sp,
         fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-0.5).sp,
+        letterSpacing = (-1.0).sp,
     ),
     displayMedium = BaseTabular.copy(
-        fontSize = 30.sp,
-        lineHeight = 38.sp,
+        fontSize = CosmicDimensions.DisplayMediumSp,
+        lineHeight = 34.sp,
         fontWeight = FontWeight.ExtraBold,
     ),
     displaySmall = BaseTabular.copy(
-        fontSize = 26.sp,
-        lineHeight = 34.sp,
+        fontSize = CosmicDimensions.DisplaySmallSp,
+        lineHeight = 28.sp,
         fontWeight = FontWeight.Bold,
     ),
     headlineLarge = BaseTabular.copy(
-        fontSize = 24.sp,
-        lineHeight = 32.sp,
+        fontSize = CosmicDimensions.ScreenTitleSp,
+        lineHeight = 25.sp,
         fontWeight = FontWeight.ExtraBold,
     ),
     headlineMedium = BaseTabular.copy(
-        fontSize = 21.sp,
-        lineHeight = 29.sp,
+        fontSize = CosmicDimensions.HeadlineMediumSp,
+        lineHeight = 23.sp,
         fontWeight = FontWeight.Bold,
     ),
     headlineSmall = BaseTabular.copy(
-        fontSize = 18.sp,
-        lineHeight = 26.sp,
+        fontSize = CosmicDimensions.HeadlineSmallSp,
+        lineHeight = 22.sp,
         fontWeight = FontWeight.Bold,
     ),
     titleLarge = BaseTabular.copy(
-        fontSize = 17.sp,
-        lineHeight = 25.sp,
+        fontSize = CosmicDimensions.TitleLargeSp,
+        lineHeight = 22.sp,
         fontWeight = FontWeight.Bold,
     ),
     titleMedium = BaseTabular.copy(
-        fontSize = 15.sp,
-        lineHeight = 22.sp,
+        fontSize = CosmicDimensions.CardTitleSp,
+        lineHeight = 20.sp,
         fontWeight = FontWeight.SemiBold,
     ),
     titleSmall = BaseTabular.copy(
-        fontSize = 13.5.sp,
-        lineHeight = 20.sp,
+        fontSize = CosmicDimensions.TitleSmallSp,
+        lineHeight = 18.sp,
         fontWeight = FontWeight.SemiBold,
     ),
     bodyLarge = BaseTabular.copy(
-        fontSize = 14.5.sp,
-        lineHeight = 22.sp,
+        fontSize = CosmicDimensions.BodyLargeSp,
+        lineHeight = 19.sp,
         fontWeight = FontWeight.Normal,
     ),
     bodyMedium = BaseTabular.copy(
-        fontSize = 13.sp,
-        lineHeight = 20.sp,
+        fontSize = CosmicDimensions.BodySp,
+        lineHeight = 18.sp,
         fontWeight = FontWeight.Normal,
     ),
     bodySmall = BaseTabular.copy(
-        fontSize = 11.5.sp,
+        fontSize = CosmicDimensions.BodySmallSp,
         lineHeight = 17.sp,
         fontWeight = FontWeight.Normal,
     ),
     labelLarge = BaseTabular.copy(
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
+        fontSize = CosmicDimensions.LabelLargeSp,
+        lineHeight = 17.sp,
         fontWeight = FontWeight.Bold,
     ),
     labelMedium = BaseTabular.copy(
-        fontSize = 11.5.sp,
+        fontSize = CosmicDimensions.LabelMediumSp,
         lineHeight = 16.sp,
         fontWeight = FontWeight.SemiBold,
     ),
     labelSmall = BaseTabular.copy(
-        fontSize = 10.5.sp,
+        fontSize = CosmicDimensions.LabelSmallSp,
         lineHeight = 14.sp,
         fontWeight = FontWeight.Medium,
     ),
@@ -186,10 +258,10 @@ val StudentCosmicColorScheme: ColorScheme = darkColorScheme(
 )
 
 private val CosmicShapes = Shapes(
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(30.dp),
+    small = RoundedCornerShape(CosmicDimensions.SmallCorner),
+    medium = RoundedCornerShape(CosmicDimensions.CardCorner),
+    large = RoundedCornerShape(CosmicDimensions.LargeCorner),
+    extraLarge = RoundedCornerShape(CosmicDimensions.ExtraLargeCorner),
 )
 
 private val CosmicExtendedColors = DarkExtendedColors.copy(
