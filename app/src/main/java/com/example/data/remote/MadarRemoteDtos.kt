@@ -2,6 +2,7 @@ package com.example.data.remote
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class AccountContextDto(
@@ -433,6 +434,7 @@ data class FamilyNotificationDto(
     @SerialName("event_type") val eventType: String,
     val title: String,
     val body: String,
+    val data: JsonObject = JsonObject(emptyMap()),
     @SerialName("delivery_status") val deliveryStatus: String,
     @SerialName("read_at") val readAt: String? = null,
     @SerialName("created_at") val createdAt: String,
