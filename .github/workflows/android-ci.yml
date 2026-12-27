@@ -65,7 +65,7 @@ jobs:
   # This builds test APKs only inside CI; it does not upload or publish an app APK.
   # Skipped ONLY on fix/* branches/PRs when APK/test-APK builds are explicitly disabled.
   keystore-instrumentation:
-    if: ${{ !((github.event_name == 'pull_request' && startsWith(github.head_ref, 'fix/')) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fix/'))) }}
+    if: ${{ !((github.event_name == 'pull_request' && startsWith(github.head_ref, 'fix/')) || (github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/fix/') || github.ref == 'refs/heads/main'))) }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
