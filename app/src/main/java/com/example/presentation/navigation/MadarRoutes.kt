@@ -51,6 +51,7 @@ object MadarRoutes {
     const val STUDENT_HOMEWORK = "student_homework"
     const val STUDENT_EXAMS = "student_exams"
     const val STUDENT_ONLINE_EXAMS = "student_online_exams"
+    const val STUDENT_ONLINE_QUESTION_RECITATIONS = "student_online_question_recitations"
     const val STUDENT_ONLINE_EXAM_SESSION = "student_online_exam_session/{targetId}"
     const val STUDENT_ONLINE_EXAM_RESULT = "student_online_exam_result/{targetId}/{attemptId}"
     const val STUDENT_ONLINE_RECITATIONS = "student_online_recitations"
