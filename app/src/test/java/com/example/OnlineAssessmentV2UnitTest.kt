@@ -51,6 +51,10 @@ class OnlineAssessmentV2UnitTest {
         assertFalse(question("سؤال مقالي (").hasCompleteStudentPrompt())
         assertFalse(question("   ").hasCompleteStudentPrompt())
         assertFalse(question("أجب عن السؤال").hasCompleteStudentPrompt())
+        assertFalse(question("168.1.25 ب)").hasCompleteStudentPrompt())
+        assertFalse(question("168.1.300 ج)").hasCompleteStudentPrompt())
+        assertFalse(question("20.30 د)").hasCompleteStudentPrompt())
+        assertFalse(question("1.1.1 السؤال").hasCompleteStudentPrompt())
         assertTrue(question("أي جهاز يربط أجهزة الحاسب داخل الشبكة المحلية؟").hasCompleteStudentPrompt())
         assertTrue(question("اختر الإجابة الصحيحة (ما وظيفة المبدّل داخل الشبكة؟)").hasCompleteStudentPrompt())
     }
