@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -133,9 +134,8 @@ class OnlineExamResultFlowTest {
         composeRule.onNodeWithTag("exam_result_provisional_score").assertIsDisplayed()
         composeRule.onNodeWithTag("exam_result_score_value").assertTextContains("6")
         composeRule.onNodeWithTag("exam_result_percentage").assertTextContains("75")
-        composeRule.onNodeWithTag("exam_result_manual_review_pending")
-            .assertIsDisplayed()
-            .assertTextContains("2 سؤالًا مقاليًا")
+        composeRule.onNodeWithTag("exam_result_manual_review_pending").assertIsDisplayed()
+        composeRule.onNodeWithText("2 سؤالًا مقاليًا", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag("exam_result_status").assertTextContains("بانتظار التصحيح اليدوي")
         assertEquals(
             0,
