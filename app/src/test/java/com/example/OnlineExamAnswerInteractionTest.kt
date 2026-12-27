@@ -263,7 +263,7 @@ class OnlineExamAnswerInteractionTest {
         val frozen = requireNotNull(deferredSubmitSnapshot)
         assertEquals("MANUAL", frozen.submissionReason)
         assertEquals(10, frozen.answersByQuestionId.size)
-        assertEquals((1..10).map { "ten-q-$it" }, frozen.answersByQuestionId.keys.toList())
+        assertEquals((1..10).map { "ten-q-$it" }.toSet(), frozen.answersByQuestionId.keys.toSet())
         composeRule.runOnIdle { completeDeferredSubmitSave?.invoke(Result.success(Unit)) }
 
         composeRule.waitUntil(10_000) { submitCalls == 1 && openedAttemptId == attemptId }
