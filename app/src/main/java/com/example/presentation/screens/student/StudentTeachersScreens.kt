@@ -142,16 +142,11 @@ fun StudentTeachersScreen(
                             }
                         } else {
                             items(filtered, key = { it.id }) { teacher ->
-                                androidx.compose.foundation.layout.Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("teacher_card_${teacher.id}"),
-                                ) {
-                                    CosmicTeacherListCard(
-                                        teacher = teacher,
-                                        onClick = { onTeacherClick(teacher.id) },
-                                    )
-                                }
+                                CosmicTeacherListCard(
+                                    teacher = teacher,
+                                    onClick = { onTeacherClick(teacher.id) },
+                                    testTag = "teacher_card_${teacher.id}",
+                                )
                             }
                         }
 
@@ -176,12 +171,13 @@ fun StudentTeachersScreen(
 private fun CosmicTeacherListCard(
     teacher: TeacherLink,
     onClick: () -> Unit,
+    testTag: String,
 ) {
     CosmicCard(
         onClick = onClick,
         borderColor = CosmicPalette.Border,
         contentPadding = PaddingValues(18.dp),
-        modifier = Modifier.testTag("student_teacher_card_${teacher.id}"),
+        modifier = Modifier.testTag(testTag),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
