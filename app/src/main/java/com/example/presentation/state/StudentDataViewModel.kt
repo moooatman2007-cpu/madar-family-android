@@ -710,17 +710,19 @@ class StudentDataViewModel(
         idempotencyKey: String,
         onStarted: (OnlineAssessmentAttemptSnapshotV2) -> Unit = {},
     ) {
+        val activityReference = if (assessment.activityType == OnlineAssessmentActivityType.RECITATION) "هذا التسميع" else "هذا الامتحان"
+        val activityLabel = if (assessment.activityType == OnlineAssessmentActivityType.RECITATION) "التسميع" else "الامتحان"
         if (_uiState.value.isStartingOnlineAssessment) return
         if (assessment.isDraft) {
-            _uiState.update { it.copy(onlineAssessmentNotice = "هذا الامتحان مسودة غير منشورة ولا يمكن بدؤه.") }
+            _uiState.update { it.copy(onlineAssessmentNotice = "$activityReference مسودة غير منشورة ولا يمكن بدؤه.") }
             return
         }
         if (assessment.targetId.isBlank() || idempotencyKey.isBlank()) {
-            _uiState.update { it.copy(onlineAssessmentNotice = "تعذر بدء الامتحان: بيانات الجلسة غير مكتملة.") }
+            _uiState.update { it.copy(onlineAssessmentNotice = "تعذر بدء $activityLabel: بيانات الجلسة غير مكتملة.") }
             return
         }
         if (MadarNetworkMonitor.isOnline.value == false) {
-            _uiState.update { it.copy(onlineAssessmentNotice = "يلزم الاتصال بالإنترنت لبدء جلسة الامتحان من الخادم.") }
+            _uiState.update { it.copy(onlineAssessmentNotice = "يلزم الاتصال بالإنترنت لبدء $activityLabel من الخادم.") }
             return
         }
         val sourceRepository = repository
@@ -745,7 +747,7 @@ class StudentDataViewModel(
                         it.copy(
                             isStartingOnlineAssessment = false,
                             onlineAssessmentNotice = error.message
-                                ?: "تعذر بدء الامتحان حاليًا. تحقق من الاتصال وحاول مرة أخرى.",
+                                ?: "تعذر بدء $activityLabel حاليًا. تحقق من الاتصال وحاول مرة أخرى.",
                         )
                     }
                 },
@@ -912,8 +914,9 @@ class StudentDataViewModel(
         onServerConfirmed: (String) -> Unit = {},
         onPendingConfirmation: (String) -> Unit = {},
     ) {
+        val activityLabel = if (assessment.activityType == OnlineAssessmentActivityType.RECITATION) "التسميع" else "الامتحان"
         if (attemptId.isBlank() || idempotencyKey.isBlank()) {
-            val msg = "بيانات محاولة الامتحان غير مكتملة. لم يتم تأكيد التسليم."
+            val msg = "بيانات محاولة $activityLabel غير مكتملة. لم يتم تأكيد التسليم."
             _uiState.update { it.copy(onlineAssessmentNotice = msg, examV2SyncNotice = msg) }
             onPendingConfirmation(msg)
             return
@@ -962,7 +965,7 @@ class StudentDataViewModel(
                 onlineAssessmentNotice = if (reason == ExamSubmitReason.AUTO_TIMEOUT) {
                     "انتهى الوقت • جارٍ إرسال إجاباتك تلقائيًا..."
                 } else {
-                    "جارٍ تأكيد تسليم الامتحان وتصحيح الأسئلة الموضوعية..."
+                    "جارٍ تأكيد تسليم $activityLabel وتصحيح الأسئلة الموضوعية..."
                 },
             )
         }
@@ -988,7 +991,7 @@ class StudentDataViewModel(
                             it.copy(
                                 isSubmittingOnlineAssessment = false,
                                 examV2SyncNotice = null,
-                                onlineAssessmentNotice = "تم تأكيد تسليم الامتحان من الخادم. جارٍ تحميل النتيجة وحالة التصحيح...",
+                                onlineAssessmentNotice = "تم تأكيد تسليم $activityLabel من الخادم. جارٍ تحميل النتيجة وحالة التصحيح...",
                             )
                         }
                         refreshOnlineAssessments()
