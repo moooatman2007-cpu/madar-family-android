@@ -93,11 +93,16 @@ fun StudentStudyHubScreen(
 
     StudentCosmicTheme {
         CosmicBackground {
-            LazyColumn(
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("student_study_hub"),
+            ) {
+                LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.systemBars)
-                    .testTag("student_study_hub"),
+                    .testTag("student_study_hub_list"),
                 contentPadding = PaddingValues(bottom = 112.dp, top = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
@@ -179,7 +184,7 @@ fun StudentStudyHubScreen(
                             Box(
                                 modifier = Modifier
                                     .size(stageSize)
-                                    .testTag("student_study_hub_list"),
+                                    .testTag("student_study_orbit_stage"),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
@@ -290,6 +295,7 @@ fun StudentStudyHubScreen(
                         }
                     }
                 }
+            }
             }
         }
     }
