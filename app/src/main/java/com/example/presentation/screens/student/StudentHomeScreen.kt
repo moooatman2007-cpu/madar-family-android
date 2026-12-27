@@ -499,7 +499,8 @@ private fun StudentSolarOrbit(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CosmicPlanetNode(
                         title = "امتحانات",
-                        subtitle = availableExamsCount.toString(),
+                        subtitle = "$availableExamsCount متاح",
+                        subtitleTestTag = "student_home_online_exams_count",
                         accentColor = CosmicPalette.Lime,
                         onClick = onOpenOnlineExams,
                         size = 78.dp,
@@ -507,7 +508,8 @@ private fun StudentSolarOrbit(
                     )
                     CosmicPlanetNode(
                         title = "تسميع",
-                        subtitle = pendingRecitationsCount.toString(),
+                        subtitle = "$pendingRecitationsCount بانتظارك",
+                        subtitleTestTag = "student_home_online_recitations_count",
                         accentColor = CosmicPalette.Cyan,
                         onClick = onOpenOnlineRecitations,
                         size = 78.dp,
@@ -600,26 +602,29 @@ private fun StudentSolarOrbit(
                     val accent: Color,
                     val tag: String,
                     val onClick: () -> Unit,
+                    val subtitleTag: String? = null,
                 )
 
                 val planets = listOf(
                     PlanetSpec(
                         angleDeg = -90.0,
                         title = "امتحانات",
-                        subtitle = availableExamsCount.toString(),
+                        subtitle = "$availableExamsCount متاح",
                         icon = null,
                         accent = CosmicPalette.Lime,
                         tag = "student_home_online_exams_card",
                         onClick = onOpenOnlineExams,
+                        subtitleTag = "student_home_online_exams_count",
                     ),
                     PlanetSpec(
                         angleDeg = -30.0,
                         title = "تسميع",
-                        subtitle = pendingRecitationsCount.toString(),
+                        subtitle = "$pendingRecitationsCount بانتظارك",
                         icon = null,
                         accent = CosmicPalette.Cyan,
                         tag = "student_home_online_recitations_card",
                         onClick = onOpenOnlineRecitations,
+                        subtitleTag = "student_home_online_recitations_count",
                     ),
                     PlanetSpec(
                         angleDeg = 30.0,
@@ -671,6 +676,7 @@ private fun StudentSolarOrbit(
                         size = planetSize,
                         onClick = planet.onClick,
                         testTag = planet.tag,
+                        subtitleTestTag = planet.subtitleTag,
                         modifier = Modifier.offset { IntOffset(offsetX, offsetY) },
                     )
                 }
