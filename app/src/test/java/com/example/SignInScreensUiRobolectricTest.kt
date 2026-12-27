@@ -22,6 +22,7 @@ import com.example.presentation.navigation.MadarRoutes
 import com.example.presentation.screens.auth.SignInScreen
 import com.example.presentation.screens.auth.StudentSignInScreen
 import com.example.presentation.state.AuthUiState
+import com.example.domain.repository.UnconfiguredAuthContract
 import com.example.presentation.state.ParentSessionViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -160,7 +161,10 @@ class SignInScreensUiRobolectricTest {
 
     @Test
     fun navigationBackFromVerifyCodeToSignInClearsOtpFeedback() {
-        val sessionViewModel = ParentSessionViewModel(initialPreviewMode = false)
+        val sessionViewModel = ParentSessionViewModel(
+            authContract = UnconfiguredAuthContract(),
+            initialPreviewMode = false,
+        )
         composeRule.setContent {
             MadarAppRoot(
                 sessionViewModel = sessionViewModel,
