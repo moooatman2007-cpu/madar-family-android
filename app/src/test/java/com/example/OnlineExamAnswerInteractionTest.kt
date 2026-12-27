@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
@@ -61,10 +62,10 @@ class OnlineExamAnswerInteractionTest {
     private val syncSnapshots = CopyOnWriteArrayList<List<QuestionAnswerDraft>>()
 
     private class ThreadRecordingCipher : AtRestCipher {
-        val encryptThreadNames = CopyOnWriteArrayList<String>()
+        val encryptThreads = CopyOnWriteArrayList<Thread>()
 
         override fun encrypt(plainText: ByteArray): ByteArray {
-            encryptThreadNames += Thread.currentThread().name
+            encryptThreads += Thread.currentThread()
             return plainText.map { (it.toInt() xor 0x5A).toByte() }.toByteArray()
         }
 
@@ -225,8 +226,8 @@ class OnlineExamAnswerInteractionTest {
         }
 
         // The encrypted commit must not run on Compose's UI thread.
-        assertTrue(cipher.encryptThreadNames.isNotEmpty())
-        assertTrue(cipher.encryptThreadNames.none { it == "main" })
+        assertTrue(cipher.encryptThreads.isNotEmpty())
+        assertTrue(cipher.encryptThreads.none { it === Looper.getMainLooper().thread })
 
         // While offline, the latest draft is still stored locally and the UI's sync callback
         // receives the immutable snapshot for the outbox/queue path.
