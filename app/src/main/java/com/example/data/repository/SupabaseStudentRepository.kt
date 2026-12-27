@@ -596,25 +596,38 @@ class SupabaseStudentRepository(
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
             val v2Dtos = try {
-                client.postgrest.rpc("get_student_online_assessments_v2")
-                    .decodeList<StudentOnlineAssessmentV2Dto>()
+                try {
+                    client.postgrest.rpc("get_student_online_assessments_v3")
+                        .decodeList<StudentOnlineAssessmentV2Dto>()
+                } catch (v3Error: Throwable) {
+                    if (v3Error is kotlinx.coroutines.CancellationException) throw v3Error
+                    if (!isV2RpcMissing(v3Error)) throw v3Error
+                    // Older production deployments may expose V2 only. Its missing activity_type
+                    // is mapped to the legacy-safe EXAM default; explicit unknown values stay UNKNOWN.
+                    try {
+                        client.postgrest.rpc("get_student_online_assessments_v2")
+                            .decodeList<StudentOnlineAssessmentV2Dto>()
+                    } catch (v2Error: Throwable) {
+                        if (v2Error is kotlinx.coroutines.CancellationException) throw v2Error
+                        if (!isV2RpcMissing(v2Error)) throw v2Error
+                        return when (val v1 = getStudentOnlineAssessments()) {
+                            is ScreenUiState.Success -> ScreenUiState.Success(
+                                data = v1.data.map { it.toV2Model() }.filterNot { it.isDraft },
+                                isPartial = v1.isPartial,
+                                partialNotice = v1.partialNotice,
+                            )
+                            is ScreenUiState.Empty -> v1
+                            is ScreenUiState.Loading -> v1
+                            is ScreenUiState.Error -> v1
+                            is ScreenUiState.NoInternet -> v1
+                            is ScreenUiState.NoPermission -> v1
+                            is ScreenUiState.DataUnavailable -> v1
+                        }
+                    }
+                }
             } catch (error: Throwable) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
-                if (!isV2RpcMissing(error)) throw error
-                // Graceful fallback ONLY when V2 RPC is not yet deployed on backend.
-                return when (val v1 = getStudentOnlineAssessments()) {
-                    is ScreenUiState.Success -> ScreenUiState.Success(
-                        data = v1.data.map { it.toV2Model() }.filterNot { it.isDraft },
-                        isPartial = v1.isPartial,
-                        partialNotice = v1.partialNotice,
-                    )
-                    is ScreenUiState.Empty -> v1
-                    is ScreenUiState.Loading -> v1
-                    is ScreenUiState.Error -> v1
-                    is ScreenUiState.NoInternet -> v1
-                    is ScreenUiState.NoPermission -> v1
-                    is ScreenUiState.DataUnavailable -> v1
-                }
+                throw error
             }
             // Question media lives in a private bucket. Resolve scoped, short-lived URLs
             // before mapping to Compose so the student never receives a public object URL.
@@ -850,10 +863,20 @@ class SupabaseStudentRepository(
             return Result.failure(IllegalArgumentException("معرّف المحاولة غير صالح."))
         }
         return runCatching {
-            val response = client.postgrest.rpc(
-                function = "get_student_online_assessment_attempt_results_v2",
-                parameters = buildJsonObject { put("p_attempt_id", attemptId) },
-            )
+            val parameters = buildJsonObject { put("p_attempt_id", attemptId) }
+            val response = try {
+                client.postgrest.rpc(
+                    function = "get_student_online_assessment_attempt_results_v3",
+                    parameters = parameters,
+                )
+            } catch (v3Error: Throwable) {
+                if (v3Error is kotlinx.coroutines.CancellationException) throw v3Error
+                if (!isV2RpcMissing(v3Error)) throw v3Error
+                client.postgrest.rpc(
+                    function = "get_student_online_assessment_attempt_results_v2",
+                    parameters = parameters,
+                )
+            }
             val dto = runCatching { response.decodeAs<StudentOnlineAssessmentAttemptResultV2Dto>() }.getOrNull()
                 ?: response.decodeList<StudentOnlineAssessmentAttemptResultV2Dto>().firstOrNull()
                 ?: error("لم يُرجع الخادم نتيجة لهذه المحاولة.")
