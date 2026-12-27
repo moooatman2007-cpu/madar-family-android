@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.SideEffect
@@ -63,6 +64,7 @@ class OnlineExamAnswerInteractionTest {
 
     private lateinit var context: Context
     private lateinit var persistenceExecutor: ExecutorService
+    private lateinit var mainHandler: Handler
     private lateinit var cipher: ThreadRecordingCipher
     private lateinit var studentId: String
     private lateinit var targetId: String
@@ -101,6 +103,7 @@ class OnlineExamAnswerInteractionTest {
         cipher = ThreadRecordingCipher()
         ExamV2CryptoProvider.setTestCiphers(cipher, cipher)
         MadarNetworkMonitor.setOnlineForTest(false)
+        mainHandler = Handler(Looper.getMainLooper())
         persistenceExecutor = Executors.newSingleThreadExecutor()
         OnlineAttemptPersistence.saveExamDraft(
             context = context,
@@ -203,7 +206,7 @@ class OnlineExamAnswerInteractionTest {
                             // boundary without coupling Compose UI tests to ViewModel Main scheduling.
                             persistenceExecutor.execute {
                                 val result = OnlineExamV2AutosaveStore.save(context.applicationContext, snapshot)
-                                composeRule.activity.runOnUiThread { onComplete(result) }
+                                mainHandler.post { onComplete(result) }
                             }
                         }
                     },
