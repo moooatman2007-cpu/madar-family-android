@@ -272,6 +272,11 @@ class OnlineExamAnswerInteractionTest {
 
         assertEquals(ExamSubmitReason.MANUAL, submittedReason)
         assertEquals("opt-a", submittedAnswers.first { it.questionId == "q-1" }.selectedOptionId)
+        composeRule.waitUntil(10_000) {
+            val saved = OnlineExamV2AutosaveStore.load(context, studentId, targetId)
+            saved?.pendingServerSync == true &&
+                saved.answersByQuestionId["q-1"]?.selectedOptionId == "opt-a"
+        }
         composeRule.onNodeWithTag("exam_session_approved_score_banner").assertDoesNotExist()
     }
 
