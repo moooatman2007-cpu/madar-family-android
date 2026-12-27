@@ -120,6 +120,7 @@ import com.example.presentation.screens.student.StudentJoinTeacherScreen
 import com.example.core.util.OnlineExamFocusController
 import com.example.presentation.screens.student.StudentMessageThreadScreen
 import com.example.presentation.screens.student.StudentOnlineExamSessionScreen
+import com.example.presentation.screens.student.StudentOnlineAssessmentResultScreen
 import com.example.presentation.screens.student.StudentOnlineExamsScreen
 import com.example.presentation.screens.student.StudentOnlineRecitationsScreen
 import com.example.presentation.screens.student.StudentRecitationStudioScreen
@@ -175,6 +176,7 @@ private val studentRoutesSet = setOf(
     MadarRoutes.STUDENT_EXAMS,
     MadarRoutes.STUDENT_ONLINE_EXAMS,
     MadarRoutes.STUDENT_ONLINE_EXAM_SESSION,
+    MadarRoutes.STUDENT_ONLINE_EXAM_RESULT,
     MadarRoutes.STUDENT_ONLINE_RECITATIONS,
     MadarRoutes.STUDENT_RECITATION_STUDIO,
     MadarRoutes.STUDENT_REPORTS,
@@ -1573,6 +1575,9 @@ fun MadarAppRoot(
                                 onOpenExamSession = { targetId ->
                                     navController.navigate(MadarRoutes.studentOnlineExamSession(targetId))
                                 },
+                                onOpenExamResult = { targetId, attemptId ->
+                                    navController.navigate(MadarRoutes.studentOnlineExamResult(targetId, attemptId))
+                                },
                                 onRefresh = { studentDataViewModel.refreshOnlineAssessments() },
                                 onDismissNotice = { studentDataViewModel.clearOnlineAssessmentNotice() },
                                 onBack = { navController.popBackStack() },
@@ -1591,6 +1596,12 @@ fun MadarAppRoot(
                             StudentOnlineExamSessionScreen(
                                 targetId = targetId,
                                 uiState = studentUiState,
+                                onOpenResult = { confirmedAttemptId ->
+                                    navController.navigate(MadarRoutes.studentOnlineExamResult(targetId, confirmedAttemptId)) {
+                                        popUpTo(MadarRoutes.studentOnlineExamSession(targetId)) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
+                                },
                                 onSubmitAnswer = { assessment, attachments ->
                                     studentDataViewModel.attemptSubmitOnlineAssessment(assessment, attachments)
                                 },
@@ -1630,10 +1641,30 @@ fun MadarAppRoot(
                                         reason = reason,
                                         answers = answers,
                                         essayPages = essayPages,
-                                        onServerConfirmed = { onConfirmed() },
+                                        onServerConfirmed = { confirmedAttemptId -> onConfirmed(confirmedAttemptId) },
                                         onPendingConfirmation = { onPending() },
                                     )
                                 },
+                            )
+                        }
+
+                        composable(
+                            route = MadarRoutes.STUDENT_ONLINE_EXAM_RESULT,
+                            arguments = listOf(
+                                navArgument("targetId") { type = NavType.StringType },
+                                navArgument("attemptId") { type = NavType.StringType },
+                            ),
+                        ) { entry ->
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            val targetId = android.net.Uri.decode(entry.arguments?.getString("targetId").orEmpty())
+                            val attemptId = android.net.Uri.decode(entry.arguments?.getString("attemptId").orEmpty())
+                            StudentOnlineAssessmentResultScreen(
+                                attemptId = attemptId,
+                                onLoadResult = { id -> studentDataViewModel.getStudentOnlineAssessmentAttemptResultV2(id) },
+                                onBack = { navController.popBackStack() },
                             )
                         }
 
