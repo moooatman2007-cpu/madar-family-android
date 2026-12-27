@@ -14,6 +14,8 @@ import com.example.domain.model.EssayAnswerPage
 import com.example.domain.model.OnlineAssessmentDisplayStatus
 import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.OnlineQuestionType
+import com.example.domain.model.OnlineQuestionV2
+import com.example.domain.model.hasCompleteStudentPrompt
 import com.example.domain.model.QuestionAnswerDraft
 import com.example.domain.model.StudentQuestionNavStatus
 import kotlinx.serialization.json.Json
@@ -34,6 +36,24 @@ import java.time.Instant
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class OnlineAssessmentV2UnitTest {
+
+    @Test
+    fun `instruction-only placeholders are not accepted as student question text`() {
+        fun question(prompt: String) = OnlineQuestionV2(
+            questionId = "q-1",
+            questionNumber = 1,
+            questionType = OnlineQuestionType.MCQ,
+            prompt = prompt,
+            maxScore = 1.0,
+        )
+
+        assertFalse(question("اختر الإجابة الصحيحة (").hasCompleteStudentPrompt())
+        assertFalse(question("سؤال مقالي (").hasCompleteStudentPrompt())
+        assertFalse(question("   ").hasCompleteStudentPrompt())
+        assertFalse(question("أجب عن السؤال").hasCompleteStudentPrompt())
+        assertTrue(question("أي جهاز يربط أجهزة الحاسب داخل الشبكة المحلية؟").hasCompleteStudentPrompt())
+        assertTrue(question("اختر الإجابة الصحيحة (ما وظيفة المبدّل داخل الشبكة؟)").hasCompleteStudentPrompt())
+    }
 
     private val json = Json { ignoreUnknownKeys = true }
 
