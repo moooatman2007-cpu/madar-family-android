@@ -385,6 +385,38 @@ class OnlineAssessmentV2UnitTest {
     }
 
     @Test
+    fun `incomplete answer key suppresses all provisional MCQ score metrics but keeps pending manual count`() {
+        val result = StudentOnlineAssessmentAttemptResultV2Dto(
+            attemptId = "att-key-incomplete",
+            status = "PENDING_REVIEW",
+            provisionalScore = 12.0,
+            mcqAutoScore = 12.0,
+            finalScore = 20.0,
+            maxScore = 30.0,
+            gradingStatus = "ANSWER_KEY_INCOMPLETE",
+            mcqKeyValid = false,
+            mcqCorrectCount = 4,
+            mcqIncorrectCount = 1,
+            mcqUnansweredCount = 2,
+            unansweredCount = 3,
+            pendingManualCount = 2,
+            gradedMaxScore = 15.0,
+        ).toDomain()
+
+        assertTrue(result.isAnswerKeyIncomplete)
+        assertNull(result.provisionalMcqScore)
+        assertNull(result.displayedScore)
+        assertNull(result.gradedMaxScore)
+        assertNull(result.mcqCorrectCount)
+        assertNull(result.mcqIncorrectCount)
+        assertNull(result.mcqUnansweredCount)
+        assertEquals(2, result.pendingManualCount)
+        assertEquals(3, result.unansweredCount)
+        assertFalse(result.isApproved)
+        assertNull(result.finalApprovedScore)
+    }
+
+    @Test
     fun `question nav status distinguishes unanswered, answered, images, and flagged`() {
         assertEquals(StudentQuestionNavStatus.UNANSWERED, QuestionAnswerDraft("q1").navStatus())
         assertEquals(StudentQuestionNavStatus.ANSWERED, QuestionAnswerDraft("q1", selectedOptionId = "o1").navStatus())
