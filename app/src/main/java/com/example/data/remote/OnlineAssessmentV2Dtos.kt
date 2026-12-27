@@ -2,6 +2,7 @@ package com.example.data.remote
 
 import com.example.domain.model.OnlineAssessmentAttemptResultV2
 import com.example.domain.model.OnlineAssessmentAttemptSnapshotV2
+import com.example.domain.model.OnlineAssessmentActivityType
 import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.OnlineQuestionMediaV2
 import com.example.domain.model.OnlineQuestionOptionV2
@@ -49,6 +50,7 @@ data class OnlineQuestionV2Dto(
 data class StudentOnlineAssessmentV2Dto(
     @SerialName("target_id") val targetId: String = "",
     @SerialName("assessment_id") val assessmentId: String,
+    @SerialName("activity_type") val activityType: String? = null,
     @SerialName("teacher_id") val teacherId: String = "",
     @SerialName("teacher_name") val teacherName: String? = null,
     val title: String,
@@ -145,6 +147,7 @@ internal fun StudentOnlineAssessmentV2Dto.toDomainOrNull(): OnlineAssessmentV2? 
     return OnlineAssessmentV2(
         targetId = targetId.ifBlank { assessmentId },
         assessmentId = assessmentId,
+        activityType = OnlineAssessmentActivityType.fromRaw(activityType),
         teacherId = teacherId,
         teacherName = teacherName.orEmpty(),
         subject = subject,
