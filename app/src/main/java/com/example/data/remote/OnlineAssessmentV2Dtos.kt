@@ -197,18 +197,18 @@ internal fun StudentOnlineAssessmentAttemptResultV2Dto.toDomain(): OnlineAssessm
         attemptId = attemptId,
         status = status,
         submittedAt = submittedAt,
-        provisionalMcqScore = provisionalScore ?: mcqAutoScore,
+        provisionalMcqScore = if (mcqKeyValid == false) null else provisionalScore ?: mcqAutoScore,
         finalApprovedScore = if (approved) finalScore else null,
         maxScore = maxScore,
         approvedAt = approvedAt,
         gradingStatus = gradingStatus,
         mcqKeyValid = mcqKeyValid,
-        mcqCorrectCount = mcqCorrectCount,
-        mcqIncorrectCount = mcqIncorrectCount,
-        mcqUnansweredCount = mcqUnansweredCount,
+        mcqCorrectCount = if (mcqKeyValid == false) null else mcqCorrectCount,
+        mcqIncorrectCount = if (mcqKeyValid == false) null else mcqIncorrectCount,
+        mcqUnansweredCount = if (mcqKeyValid == false) null else mcqUnansweredCount,
         unansweredCount = unansweredCount,
         pendingManualCount = pendingManualCount,
-        gradedMaxScore = gradedMaxScore,
+        gradedMaxScore = if (mcqKeyValid == false) null else gradedMaxScore,
     )
 }
 
