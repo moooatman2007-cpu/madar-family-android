@@ -99,6 +99,14 @@ data class StudentOnlineAssessmentAttemptResultV2Dto(
     @SerialName("final_score") val finalScore: Double? = null,
     @SerialName("max_score") val maxScore: Double = 0.0,
     @SerialName("approved_at") val approvedAt: String? = null,
+    @SerialName("grading_status") val gradingStatus: String = "PENDING",
+    @SerialName("mcq_key_valid") val mcqKeyValid: Boolean? = null,
+    @SerialName("mcq_correct_count") val mcqCorrectCount: Int? = null,
+    @SerialName("mcq_incorrect_count") val mcqIncorrectCount: Int? = null,
+    @SerialName("mcq_unanswered_count") val mcqUnansweredCount: Int? = null,
+    @SerialName("unanswered_count") val unansweredCount: Int? = null,
+    @SerialName("pending_manual_count") val pendingManualCount: Int = 0,
+    @SerialName("graded_max_score") val gradedMaxScore: Double? = null,
 )
 
 internal fun OnlineQuestionV2Dto.toDomain(): OnlineQuestionV2 = OnlineQuestionV2(
@@ -190,6 +198,14 @@ internal fun StudentOnlineAssessmentAttemptResultV2Dto.toDomain(): OnlineAssessm
         finalApprovedScore = if (approved) finalScore else null,
         maxScore = maxScore,
         approvedAt = approvedAt,
+        gradingStatus = gradingStatus,
+        mcqKeyValid = mcqKeyValid,
+        mcqCorrectCount = mcqCorrectCount,
+        mcqIncorrectCount = mcqIncorrectCount,
+        mcqUnansweredCount = mcqUnansweredCount,
+        unansweredCount = unansweredCount,
+        pendingManualCount = pendingManualCount,
+        gradedMaxScore = gradedMaxScore,
     )
 }
 

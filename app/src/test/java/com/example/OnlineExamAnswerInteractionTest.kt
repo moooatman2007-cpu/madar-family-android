@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.SideEffect
@@ -23,6 +24,7 @@ import com.example.core.designsystem.MadarTheme
 import com.example.core.util.OnlineAttemptPersistence
 import com.example.core.util.OnlineExamFocusController
 import com.example.core.util.OnlineExamV2AutosaveStore
+import com.example.core.util.PersistedExamSessionV2
 import com.example.core.util.PersistedExamDraft
 import com.example.data.AtRestCipher
 import com.example.data.ExamV2CryptoProvider
@@ -37,7 +39,6 @@ import com.example.domain.model.ScreenUiState
 import com.example.presentation.screens.student.EssayAnswerSection
 import com.example.presentation.screens.student.StudentOnlineExamSessionScreen
 import com.example.presentation.state.StudentDashboardUiState
-import com.example.presentation.state.StudentDataViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -47,8 +48,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
@@ -58,7 +63,8 @@ class OnlineExamAnswerInteractionTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var context: Context
-    private lateinit var viewModel: StudentDataViewModel
+    private lateinit var persistenceExecutor: ExecutorService
+    private lateinit var mainHandler: Handler
     private lateinit var cipher: ThreadRecordingCipher
     private lateinit var studentId: String
     private lateinit var targetId: String
@@ -67,6 +73,8 @@ class OnlineExamAnswerInteractionTest {
 
     private val syncSnapshots = CopyOnWriteArrayList<List<QuestionAnswerDraft>>()
     private var recreateExamScreen: (() -> Unit)? = null
+    private var completeDeferredSubmitSave: ((Result<Unit>) -> Unit)? = null
+    private var deferredSubmitSnapshot: PersistedExamSessionV2? = null
 
     private class ThreadRecordingCipher : AtRestCipher {
         val encryptThreads = CopyOnWriteArrayList<Thread>()
@@ -95,7 +103,8 @@ class OnlineExamAnswerInteractionTest {
         cipher = ThreadRecordingCipher()
         ExamV2CryptoProvider.setTestCiphers(cipher, cipher)
         MadarNetworkMonitor.setOnlineForTest(false)
-        viewModel = StudentDataViewModel()
+        mainHandler = Handler(Looper.getMainLooper())
+        persistenceExecutor = Executors.newSingleThreadExecutor()
         OnlineAttemptPersistence.saveExamDraft(
             context = context,
             studentId = studentId,
@@ -110,6 +119,8 @@ class OnlineExamAnswerInteractionTest {
 
     @After
     fun tearDown() {
+        persistenceExecutor.shutdown()
+        persistenceExecutor.awaitTermination(5, TimeUnit.SECONDS)
         OnlineExamFocusController.deactivate(context)
         MadarNetworkMonitor.setOnlineForTest(null)
         ExamV2CryptoProvider.resetTestCiphers()
@@ -165,6 +176,9 @@ class OnlineExamAnswerInteractionTest {
         questionList: List<OnlineQuestionV2> = questions(),
         lastAttemptStatus: String? = "IN_PROGRESS",
         onSubmit: (ExamSubmitReason, List<QuestionAnswerDraft>) -> Unit = { _, _ -> },
+        confirmOnSubmit: Boolean = false,
+        onResultOpened: (String) -> Unit = {},
+        deferSubmitSnapshotPersistence: Boolean = false,
     ) {
         composeRule.setContent {
             var screenGeneration by remember { mutableIntStateOf(0) }
@@ -182,23 +196,135 @@ class OnlineExamAnswerInteractionTest {
                     onSubmitAnswer = { _, _ -> },
                     onDismissNotice = {},
                     onExitSession = {},
+                    onOpenResult = onResultOpened,
                     onPersistSessionV2 = { snapshot, onComplete ->
-                        viewModel.persistExamSessionLocally(context, snapshot, onComplete)
+                        if (deferSubmitSnapshotPersistence && !snapshot.submissionReason.isNullOrBlank()) {
+                            deferredSubmitSnapshot = snapshot
+                            completeDeferredSubmitSave = onComplete
+                        } else {
+                            // A single IO writer mirrors the production serialized persistence
+                            // boundary without coupling Compose UI tests to ViewModel Main scheduling.
+                            persistenceExecutor.execute {
+                                val result = OnlineExamV2AutosaveStore.save(context.applicationContext, snapshot)
+                                mainHandler.post { onComplete(result) }
+                            }
+                        }
                     },
                     onClearSessionV2 = { sid, target, attempt ->
-                        viewModel.clearExamSessionLocally(context, sid, target, attempt)
+                        // Keep cleanup on the same serialized IO writer, after any pending saves.
+                        persistenceExecutor.execute {
+                            OnlineExamV2AutosaveStore.clearAfterServerConfirmation(
+                                context = context.applicationContext,
+                                studentId = sid,
+                                targetId = target,
+                                attemptId = attempt,
+                                serverConfirmedReceipt = true,
+                            )
+                            OnlineAttemptPersistence.clearExamDraft(context.applicationContext, sid, target)
+                        }
                     },
                     onSyncDraftV2 = { _, _, answers ->
                         syncSnapshots += answers
                     },
-                    onSubmitExamV2 = { _, _, _, reason, answers, _, _, onPending ->
+                    onSubmitExamV2 = { _, _, _, reason, answers, _, onConfirmed, onPending ->
                         onSubmit(reason, answers)
-                        onPending()
+                        if (confirmOnSubmit) onConfirmed(attemptId) else onPending()
                     },
                     )
                 }
             }
         }
+    }
+
+    @Test
+    fun tenMcqAnswersAreSubmittedOnceAndOpenTheResultAfterServerConfirmation() {
+        val tenQuestions = (1..10).map { number ->
+            OnlineQuestionV2(
+                questionId = "ten-q-$number",
+                questionNumber = number,
+                questionType = OnlineQuestionType.MCQ,
+                prompt = "السؤال رقم $number",
+                maxScore = 1.0,
+                options = listOf(
+                    OnlineQuestionOptionV2("ten-a-$number", "اختيار أ"),
+                    OnlineQuestionOptionV2("ten-b-$number", "اختيار ب"),
+                ),
+            )
+        }
+        var submitCalls = 0
+        var submittedAnswers: List<QuestionAnswerDraft> = emptyList()
+        var openedAttemptId: String? = null
+        renderExam(
+            questionList = tenQuestions,
+            confirmOnSubmit = true,
+            onResultOpened = { openedAttemptId = it },
+            deferSubmitSnapshotPersistence = true,
+            onSubmit = { reason, answers ->
+                assertEquals(ExamSubmitReason.MANUAL, reason)
+                submitCalls++
+                submittedAnswers = answers
+            },
+        )
+        composeRule.waitUntil(10_000) {
+            OnlineExamV2AutosaveStore.load(context, studentId, targetId) != null
+        }
+
+        for (number in 1..10) {
+            composeRule.onNodeWithTag("exam_mcq_option_ten-b-$number", useUnmergedTree = true)
+                .performClick()
+            if (number < 10) {
+                composeRule.onNodeWithTag("exam_next_question_btn").performClick()
+            }
+        }
+
+        composeRule.onNodeWithTag("exam_session_submit_btn").performClick()
+        composeRule.onNodeWithTag("exam_session_confirm_submit_btn").performClick()
+
+        // The server RPC must wait for the encrypted snapshot's successful completion.
+        assertEquals(0, submitCalls)
+        val frozen = requireNotNull(deferredSubmitSnapshot)
+        assertEquals("MANUAL", frozen.submissionReason)
+        assertEquals(10, frozen.answersByQuestionId.size)
+        assertEquals((1..10).map { "ten-q-$it" }.toSet(), frozen.answersByQuestionId.keys.toSet())
+        composeRule.runOnIdle { completeDeferredSubmitSave?.invoke(Result.success(Unit)) }
+
+        composeRule.waitUntil(10_000) { submitCalls == 1 && openedAttemptId == attemptId }
+        assertEquals(10, submittedAnswers.size)
+        assertEquals(10, submittedAnswers.map { it.questionId }.distinct().size)
+        assertEquals((1..10).map { "ten-q-$it" }, submittedAnswers.map { it.questionId })
+        assertTrue(submittedAnswers.all { it.selectedOptionId?.startsWith("ten-b-") == true })
+        assertEquals(attemptId, openedAttemptId)
+    }
+
+    @Test
+    fun submissionIsNotSentWhenEncryptedLocalSnapshotCannotBeSaved() {
+        var submitCalls = 0
+        renderExam(
+            deferSubmitSnapshotPersistence = true,
+            confirmOnSubmit = true,
+            onSubmit = { _, _ -> submitCalls++ },
+        )
+        composeRule.waitUntil(10_000) {
+            OnlineExamV2AutosaveStore.load(context, studentId, targetId) != null
+        }
+        composeRule.onNodeWithTag("exam_mcq_option_opt-a", useUnmergedTree = true)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag("exam_session_submit_btn").performClick()
+        composeRule.onNodeWithTag("exam_session_confirm_submit_btn").performClick()
+
+        assertEquals(0, submitCalls)
+        assertTrue(deferredSubmitSnapshot != null)
+        composeRule.runOnIdle {
+            completeDeferredSubmitSave?.invoke(Result.failure(IOException("encrypted storage unavailable")))
+        }
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithTag("exam_local_save_error").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        assertEquals(0, submitCalls)
+        composeRule.onNodeWithTag("exam_local_save_error").assertIsDisplayed()
+        composeRule.onNodeWithTag("exam_mcq_option_opt-a", useUnmergedTree = true).assertIsSelected()
     }
 
     @Test
@@ -271,17 +397,39 @@ class OnlineExamAnswerInteractionTest {
     fun manualSubmitSendsCurrentAnswersAndDoesNotRevealUnapprovedScore() {
         var submittedReason: ExamSubmitReason? = null
         var submittedAnswers: List<QuestionAnswerDraft> = emptyList()
-        renderExam(lastAttemptStatus = "PENDING_REVIEW") { reason, answers ->
-            submittedReason = reason
-            submittedAnswers = answers
+        // This scenario submits an active attempt; PENDING_REVIEW is a terminal server state
+        // and must not be used as the starting fixture for an editable exam session.
+        renderExam(
+            lastAttemptStatus = "IN_PROGRESS",
+            deferSubmitSnapshotPersistence = true,
+            onSubmit = { reason, answers ->
+                submittedReason = reason
+                submittedAnswers = answers
+            },
+        )
+        composeRule.waitUntil(10_000) {
+            OnlineExamV2AutosaveStore.load(context, studentId, targetId) != null
         }
 
         composeRule.onNodeWithTag("exam_mcq_option_opt-a", useUnmergedTree = true)
             .performScrollTo()
             .performClick()
+        // Do not race the submission snapshot against the preceding answer autosave.
+        composeRule.waitUntil(10_000) {
+            OnlineExamV2AutosaveStore.load(context, studentId, targetId)
+                ?.answersByQuestionId?.get("q-1")?.selectedOptionId == "opt-a"
+        }
         composeRule.onNodeWithTag("exam_session_submit_btn").performClick()
         composeRule.onNodeWithTag("exam_session_confirm_submit_btn").performClick()
 
+        // The submission must remain blocked until the encrypted frozen snapshot is acknowledged.
+        assertEquals(null, submittedReason)
+        val frozen = requireNotNull(deferredSubmitSnapshot)
+        assertEquals("MANUAL", frozen.submissionReason)
+        assertEquals("opt-a", frozen.answersByQuestionId["q-1"]?.selectedOptionId)
+        composeRule.runOnIdle {
+            completeDeferredSubmitSave?.invoke(Result.success(Unit))
+        }
         assertEquals(ExamSubmitReason.MANUAL, submittedReason)
         assertEquals("opt-a", submittedAnswers.first { it.questionId == "q-1" }.selectedOptionId)
         composeRule.waitUntil(10_000) {

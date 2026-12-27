@@ -487,9 +487,38 @@ data class OnlineAssessmentAttemptResultV2(
     val finalApprovedScore: Double? = null,
     val maxScore: Double = 0.0,
     val approvedAt: String? = null,
+    val gradingStatus: String = "PENDING",
+    val mcqKeyValid: Boolean? = null,
+    val mcqCorrectCount: Int? = null,
+    val mcqIncorrectCount: Int? = null,
+    val mcqUnansweredCount: Int? = null,
+    val unansweredCount: Int? = null,
+    val pendingManualCount: Int = 0,
+    val gradedMaxScore: Double? = null,
 ) {
     val isApproved: Boolean
         get() = status.trim().equals("APPROVED", ignoreCase = true) && finalApprovedScore != null
+
+    val isAnswerKeyIncomplete: Boolean
+        get() = gradingStatus.equals("ANSWER_KEY_INCOMPLETE", ignoreCase = true) ||
+            (mcqKeyValid == false && !isApproved)
+
+    val isPendingManualGrading: Boolean
+        get() = gradingStatus.equals("PENDING_MANUAL_GRADING", ignoreCase = true) ||
+            (!isApproved && pendingManualCount > 0)
+
+    val displayedScore: Double?
+        get() = if (isApproved) finalApprovedScore else provisionalMcqScore
+
+    val displayedMaxScore: Double?
+        get() = if (isApproved) maxScore else gradedMaxScore
+
+    val percentage: Double?
+        get() {
+            val score = displayedScore ?: return null
+            val denominator = displayedMaxScore?.takeIf { it > 0.0 } ?: return null
+            return (score / denominator * 100.0).coerceIn(0.0, 100.0)
+        }
 }
 
 enum class ExamSubmitReason(val wireValue: String) {

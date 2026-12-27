@@ -99,6 +99,7 @@ fun StudentOnlineExamsScreen(
     onDismissNotice: () -> Unit,
     onBack: () -> Unit,
     onStartExamV2: ((OnlineAssessmentV2, String, (OnlineAssessmentAttemptSnapshotV2) -> Unit) -> Unit)? = null,
+    onOpenExamResult: ((targetId: String, attemptId: String) -> Unit)? = null,
 ) {
     BackHandler(onBack = onBack)
 
@@ -391,8 +392,18 @@ fun StudentOnlineExamsScreen(
                             canResumeLocal = canResumeLocal,
                             onStartOrOpen = {
                                 val studentId = uiState.boundStudentId
+                                val lastAttemptId = assessment.lastAttemptId?.takeIf { it.isNotBlank() }
+                                val hasSubmittedAttempt = lastAttemptId != null && displayStatus in setOf(
+                                    OnlineAssessmentDisplayStatus.SUBMITTED,
+                                    OnlineAssessmentDisplayStatus.PENDING_REVIEW,
+                                    OnlineAssessmentDisplayStatus.PROVISIONAL_RESULT,
+                                    OnlineAssessmentDisplayStatus.APPROVED_RESULT,
+                                )
                                 if (canResumeLocal) {
                                     onOpenExamSession(assessment.targetId)
+                                } else if (hasSubmittedAttempt) {
+                                    onOpenExamResult?.invoke(assessment.targetId, lastAttemptId!!)
+                                        ?: onOpenExamSession(assessment.targetId)
                                 } else if (assessment.canStartNewAttempt()) {
                                     startingTargetId = assessment.targetId
                                     val idempotencyKey = if (studentId.isNotBlank()) {
@@ -500,7 +511,7 @@ private fun OnlineExamV2Card(
         displayStatus == OnlineAssessmentDisplayStatus.APPROVED_RESULT -> "عرض تفاصيل النتيجة"
         displayStatus == OnlineAssessmentDisplayStatus.PROVISIONAL_RESULT -> "عرض حالة التصحيح"
         displayStatus == OnlineAssessmentDisplayStatus.SUBMITTED ||
-            displayStatus == OnlineAssessmentDisplayStatus.PENDING_REVIEW -> "بانتظار مراجعة المدرس"
+            displayStatus == OnlineAssessmentDisplayStatus.PENDING_REVIEW -> "عرض حالة التصحيح"
         displayStatus == OnlineAssessmentDisplayStatus.ATTEMPTS_EXHAUSTED -> "انتهت المحاولات"
         displayStatus == OnlineAssessmentDisplayStatus.TIME_EXPIRED -> "انتهى الوقت"
         displayStatus == OnlineAssessmentDisplayStatus.NOT_STARTED -> "لم يبدأ بعد"

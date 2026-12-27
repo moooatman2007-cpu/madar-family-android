@@ -174,6 +174,7 @@ class StudentDataViewModel(
     // Every immutable exam snapshot is encrypted and synchronously committed on IO.
     // The mutex serializes writes so an older tap can never overwrite a newer answer.
     private val examSessionPersistenceMutex = Mutex()
+    private val inFlightExamSubmitAttempts = ConcurrentHashMap.newKeySet<String>()
 
     private val _uiState = MutableStateFlow(StudentDashboardUiState())
     val uiState: StateFlow<StudentDashboardUiState> = _uiState.asStateFlow()
@@ -872,26 +873,38 @@ class StudentDataViewModel(
         onServerConfirmed: (String) -> Unit = {},
         onPendingConfirmation: (String) -> Unit = {},
     ) {
-        if (_uiState.value.isSubmittingOnlineAssessment) return
-        val sourceRepository = repository
-        val submittedStudentId = lastLoadedStudentId ?: sourceRepository.boundStudentId
-        if (attemptId.isBlank()) {
-            val msg = PENDING_SERVER_CONFIRMATION_AR
+        if (attemptId.isBlank() || idempotencyKey.isBlank()) {
+            val msg = "بيانات محاولة الامتحان غير مكتملة. لم يتم تأكيد التسليم."
             _uiState.update { it.copy(onlineAssessmentNotice = msg, examV2SyncNotice = msg) }
             onPendingConfirmation(msg)
             return
         }
+        // A tap, timeout callback, or reconnect event may race. One in-flight request per
+        // server attempt is allowed; the backend idempotency key remains the final authority.
+        if (!inFlightExamSubmitAttempts.add(attemptId)) return
+        if (_uiState.value.isSubmittingOnlineAssessment) {
+            inFlightExamSubmitAttempts.remove(attemptId)
+            return
+        }
+
+        val sourceRepository = repository
+        val submittedStudentId = lastLoadedStudentId ?: sourceRepository.boundStudentId
+
         if (MadarNetworkMonitor.isOnline.value == false) {
             viewModelScope.launch {
-                enqueueV2SubmitOutbox(
-                    studentId = submittedStudentId,
-                    assessment = assessment,
-                    attemptId = attemptId,
-                    idempotencyKey = idempotencyKey,
-                    reason = reason,
-                    answers = answers,
-                    essayPages = essayPages,
-                )
+                try {
+                    enqueueV2SubmitOutbox(
+                        studentId = submittedStudentId,
+                        assessment = assessment,
+                        attemptId = attemptId,
+                        idempotencyKey = idempotencyKey,
+                        reason = reason,
+                        answers = answers,
+                        essayPages = essayPages,
+                    )
+                } finally {
+                    inFlightExamSubmitAttempts.remove(attemptId)
+                }
             }
             _uiState.update {
                 it.copy(
@@ -903,73 +916,110 @@ class StudentDataViewModel(
             onPendingConfirmation(PENDING_SERVER_CONFIRMATION_AR)
             return
         }
+
         _uiState.update {
             it.copy(
                 isSubmittingOnlineAssessment = true,
                 onlineAssessmentNotice = if (reason == ExamSubmitReason.AUTO_TIMEOUT) {
                     "انتهى الوقت • جارٍ إرسال إجاباتك تلقائيًا..."
                 } else {
-                    "جارٍ رفع صور الإجابات المشفّرة وتأكيد التسليم..."
+                    "جارٍ تأكيد تسليم الامتحان وتصحيح الأسئلة الموضوعية..."
                 },
             )
         }
         viewModelScope.launch {
-            val result = sourceRepository.submitStudentOnlineAssessmentV2(
-                targetId = assessment.targetId,
-                attemptId = attemptId,
-                idempotencyKey = idempotencyKey,
-                reason = reason,
-                answers = answers,
-                essayPages = essayPages,
-            )
-            if (_uiState.value.boundStudentId != submittedStudentId || lastLoadedStudentId != submittedStudentId) {
-                return@launch
+            try {
+                val result = sourceRepository.submitStudentOnlineAssessmentV2(
+                    targetId = assessment.targetId,
+                    attemptId = attemptId,
+                    idempotencyKey = idempotencyKey,
+                    reason = reason,
+                    answers = answers,
+                    essayPages = essayPages,
+                )
+                if (
+                    _uiState.value.boundStudentId != submittedStudentId ||
+                    lastLoadedStudentId != submittedStudentId
+                ) {
+                    return@launch
+                }
+                result.fold(
+                    onSuccess = { confirmedId ->
+                        _uiState.update {
+                            it.copy(
+                                isSubmittingOnlineAssessment = false,
+                                examV2SyncNotice = null,
+                                onlineAssessmentNotice = "تم تأكيد تسليم الامتحان من الخادم. جارٍ تحميل النتيجة وحالة التصحيح...",
+                            )
+                        }
+                        refreshOnlineAssessments()
+                        onServerConfirmed(confirmedId.ifBlank { attemptId })
+                    },
+                    onFailure = { error ->
+                        val isTransient = MadarOfflineCache.isConnectivityFailure(error)
+                        if (isTransient) {
+                            enqueueV2SubmitOutbox(
+                                studentId = submittedStudentId,
+                                assessment = assessment,
+                                attemptId = attemptId,
+                                idempotencyKey = idempotencyKey,
+                                reason = reason,
+                                answers = answers,
+                                essayPages = essayPages,
+                            )
+                        }
+                        val msg = if (isTransient) {
+                            PENDING_SERVER_CONFIRMATION_AR
+                        } else {
+                            error.message ?: PENDING_SERVER_CONFIRMATION_AR
+                        }
+                        _uiState.update {
+                            it.copy(
+                                isSubmittingOnlineAssessment = false,
+                                examV2SyncNotice = if (isTransient) PENDING_SERVER_CONFIRMATION_AR else null,
+                                onlineAssessmentNotice = msg,
+                            )
+                        }
+                        onPendingConfirmation(msg)
+                    },
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                val msg = error.message ?: PENDING_SERVER_CONFIRMATION_AR
+                _uiState.update {
+                    it.copy(
+                        isSubmittingOnlineAssessment = false,
+                        onlineAssessmentNotice = msg,
+                    )
+                }
+                onPendingConfirmation(msg)
+            } finally {
+                inFlightExamSubmitAttempts.remove(attemptId)
+                _uiState.update { current ->
+                    if (current.isSubmittingOnlineAssessment) current.copy(isSubmittingOnlineAssessment = false)
+                    else current
+                }
             }
-            result.fold(
-                onSuccess = { confirmedId ->
-                    _uiState.update {
-                        it.copy(
-                            isSubmittingOnlineAssessment = false,
-                            examV2SyncNotice = null,
-                            onlineAssessmentNotice = if (reason == ExamSubmitReason.AUTO_TIMEOUT) {
-                                "تم استلام إجاباتك تلقائيًا وتأكيدها من الخادم. الدرجة النهائية لن تظهر إلا بعد اعتماد المدرس."
-                            } else {
-                                "تم استلام إجاباتك وتأكيد التسليم من الخادم. الدرجة النهائية لن تظهر إلا بعد اعتماد المدرس."
-                            },
-                        )
-                    }
-                    refreshOnlineAssessments()
-                    onServerConfirmed(confirmedId)
-                },
-                onFailure = { error ->
-                    val isTransient = MadarOfflineCache.isConnectivityFailure(error)
-                    if (isTransient) {
-                        enqueueV2SubmitOutbox(
-                            studentId = submittedStudentId,
-                            assessment = assessment,
-                            attemptId = attemptId,
-                            idempotencyKey = idempotencyKey,
-                            reason = reason,
-                            answers = answers,
-                            essayPages = essayPages,
-                        )
-                    }
-                    val msg = if (isTransient) {
-                        PENDING_SERVER_CONFIRMATION_AR
-                    } else {
-                        error.message ?: PENDING_SERVER_CONFIRMATION_AR
-                    }
-                    _uiState.update {
-                        it.copy(
-                            isSubmittingOnlineAssessment = false,
-                            examV2SyncNotice = PENDING_SERVER_CONFIRMATION_AR,
-                            onlineAssessmentNotice = msg,
-                        )
-                    }
-                    onPendingConfirmation(msg)
-                },
-            )
         }
+    }
+
+    suspend fun getStudentOnlineAssessmentAttemptResultV2(
+        attemptId: String,
+    ): Result<OnlineAssessmentAttemptResultV2> {
+        if (attemptId.isBlank()) {
+            return Result.failure(IllegalArgumentException("معرّف المحاولة غير صالح."))
+        }
+        val currentStudentId = _uiState.value.boundStudentId
+        val sourceRepository = repository
+        if (
+            currentStudentId.isBlank() ||
+            sourceRepository.boundStudentId != currentStudentId ||
+            (lastLoadedStudentId != null && lastLoadedStudentId != currentStudentId)
+        ) {
+            return Result.failure(SecurityException("جلسة الطالب غير متاحة لهذه النتيجة."))
+        }
+        return sourceRepository.getStudentOnlineAssessmentAttemptResultsV2(attemptId)
     }
 
     private suspend fun enqueueV2AnswersDraftOutbox(

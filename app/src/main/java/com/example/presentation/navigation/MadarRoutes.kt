@@ -52,6 +52,7 @@ object MadarRoutes {
     const val STUDENT_EXAMS = "student_exams"
     const val STUDENT_ONLINE_EXAMS = "student_online_exams"
     const val STUDENT_ONLINE_EXAM_SESSION = "student_online_exam_session/{targetId}"
+    const val STUDENT_ONLINE_EXAM_RESULT = "student_online_exam_result/{targetId}/{attemptId}"
     const val STUDENT_ONLINE_RECITATIONS = "student_online_recitations"
     const val STUDENT_RECITATION_STUDIO = "student_recitation_studio/{targetId}"
     const val STUDENT_REPORTS = "student_reports"
@@ -71,6 +72,8 @@ object MadarRoutes {
     fun messageThread(threadId: String) = "message_thread/$threadId"
     fun studentTeacherDetails(teacherId: String) = "student_teacher_details/$teacherId"
     fun studentOnlineExamSession(targetId: String) = "student_online_exam_session/${android.net.Uri.encode(targetId)}"
+    fun studentOnlineExamResult(targetId: String, attemptId: String) =
+        "student_online_exam_result/${android.net.Uri.encode(targetId)}/${android.net.Uri.encode(attemptId)}"
     fun studentRecitationStudio(targetId: String) = "student_recitation_studio/${android.net.Uri.encode(targetId)}"
     fun studentMessageThread(threadId: String) = "student_message_thread/$threadId"
     fun studentChatGroupThread(groupId: String) = "student_chat_group_thread/$groupId"
