@@ -397,7 +397,7 @@ fun SignInScreen(
     var visible by remember { mutableStateOf(reduceMotion) }
     LaunchedEffect(Unit) { visible = true }
 
-    val visibleFeedback = filterSignInFeedback(authState)
+    val visibleFeedback = filterLoginFeedback(authState)
 
     CosmicAuthTheme {
         Scaffold(
@@ -579,6 +579,17 @@ private fun filterSignInFeedback(authState: AuthUiState): Pair<String, String>? 
     val msg = authState.feedbackMessage?.takeIf { it.isNotBlank() } ?: return null
     val title = authState.feedbackTitle?.takeIf { it.isNotBlank() } ?: "تنبيه"
     return title to msg
+}
+
+private fun filterLoginFeedback(authState: AuthUiState): Pair<String, String>? {
+    val feedback = filterSignInFeedback(authState) ?: return null
+    val (title, message) = feedback
+    val belongsToVerificationFlow =
+        title.contains("إنشاء الحساب") ||
+            message.contains("تم إنشاء الحساب") ||
+            message.contains("رمز التحقق") ||
+            message.contains("رمز الدخول")
+    return feedback.takeUnless { belongsToVerificationFlow }
 }
 
 @Composable
@@ -1144,12 +1155,12 @@ fun StudentSignInScreen(
     var visible by remember { mutableStateOf(reduceMotion) }
     LaunchedEffect(Unit) { visible = true }
 
-    val visibleFeedback = filterSignInFeedback(authState)
+    val visibleFeedback = filterLoginFeedback(authState)
 
     CosmicAuthTheme {
         Scaffold(
             containerColor = CosmicAuthPalette.BgBottom,
-            modifier = Modifier.testTag("student_sign_in_screen"),
+            modifier = Modifier.fillMaxSize().testTag("student_sign_in_screen"),
         ) { padding ->
             BoxWithConstraints(
                 modifier = Modifier
