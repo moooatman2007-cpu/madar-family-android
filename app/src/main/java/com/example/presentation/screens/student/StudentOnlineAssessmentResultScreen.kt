@@ -36,6 +36,7 @@ fun StudentOnlineAssessmentResultScreen(
     attemptId: String,
     onLoadResult: suspend (String) -> Result<OnlineAssessmentAttemptResultV2>,
     onBack: () -> Unit,
+    activityLabel: String = "الامتحان",
 ) {
     var reloadToken by remember(attemptId) { mutableIntStateOf(0) }
     var state by remember(attemptId) { mutableStateOf<ExamResultUiState>(ExamResultUiState.Loading) }
@@ -67,8 +68,8 @@ fun StudentOnlineAssessmentResultScreen(
                     .windowInsetsPadding(WindowInsets.systemBars),
             ) {
                 CosmicTopBar(
-                    title = "نتيجة الامتحان",
-                    subtitle = "النتيجة المعتمدة من الخادم",
+                    title = "نتيجة $activityLabel",
+                    subtitle = "النتيجة الموثوقة من الخادم",
                     showBack = true,
                     onBackClick = onBack,
                     modifier = Modifier.testTag("exam_result_back_btn"),
