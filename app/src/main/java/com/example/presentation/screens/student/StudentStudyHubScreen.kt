@@ -114,6 +114,11 @@ fun StudentStudyHubScreen(
                 }
 
                 item(key = "study_hub_orbit") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("student_study_resources_group"),
+                    ) {
                     BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -234,6 +239,7 @@ fun StudentStudyHubScreen(
                                 }
                             }
                         }
+                    }
                     }
                 }
 
