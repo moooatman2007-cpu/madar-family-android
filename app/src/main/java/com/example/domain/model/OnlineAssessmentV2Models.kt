@@ -1,7 +1,9 @@
 package com.example.domain.model
 
 import kotlinx.serialization.Serializable
+import java.text.Normalizer
 import java.time.Instant
+import java.util.Locale
 
 /**
  * Unified V2 Online Examination domain models for MADAR Family Android.
@@ -71,6 +73,40 @@ data class OnlineQuestionV2(
     val isRequired: Boolean = true,
     val options: List<OnlineQuestionOptionV2> = emptyList(),
     val media: List<OnlineQuestionMediaV2> = emptyList(),
+)
+
+/**
+ * True only when the student-facing stem contains an actual question/prompt.
+ * Instruction-only placeholders are rejected so students are not asked to guess
+ * from answer choices when the source assessment omitted its question text.
+ */
+fun OnlineQuestionV2.hasCompleteStudentPrompt(): Boolean {
+    val normalized = Normalizer.normalize(prompt, Normalizer.Form.NFKC)
+        .lowercase(Locale.ROOT)
+        .replace(Regex("[\\u064B-\\u065F\\u0670\\u0640]"), "")
+        .replace(Regex("[أإآٱ]"), "ا")
+        .replace(Regex("[^\\p{L}\\p{N}]"), "")
+
+    if (normalized.isBlank()) return false
+    val looksLikeTruncatedOptionFragment =
+        normalized.matches(Regex("^[0-9]+[ابجد]$")) ||
+            normalized.matches(Regex("^[0-9]+السؤال$"))
+    return normalized !in INCOMPLETE_STUDENT_QUESTION_PROMPTS && !looksLikeTruncatedOptionFragment
+}
+
+private val INCOMPLETE_STUDENT_QUESTION_PROMPTS = setOf(
+    "اخترالاجابةالصحيحة",
+    "اخترالاجابهالصحيحه",
+    "سؤال",
+    "السؤال",
+    "سؤالمقالي",
+    "سؤالاختيارمنمتعدد",
+    "اكتباجابتك",
+    "اجب",
+    "اجبعنالسؤال",
+    "اجبعماريلي",
+    "حددالاجابةالصحيحة",
+    "حددالاجابهالصحيحه",
 )
 
 /**

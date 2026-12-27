@@ -89,6 +89,7 @@ import com.example.domain.model.OnlineAssessment
 import com.example.domain.model.OnlineAssessmentAttemptSnapshotV2
 import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.OnlineQuestionType
+import com.example.domain.model.hasCompleteStudentPrompt
 import com.example.domain.model.QuestionAnswerDraft
 import com.example.domain.model.ScreenUiState
 import com.example.domain.model.toV2Model
@@ -211,6 +212,10 @@ fun StudentOnlineExamSessionScreen(
     }
     val safeIndex = (sessionState?.currentQuestionIndex ?: 0).coerceIn(0, (questions.size - 1).coerceAtLeast(0))
     val currentQuestion = questions.getOrNull(safeIndex)
+    val hasIncompleteQuestionPrompts = remember(questions) {
+        questions.any { !it.hasCompleteStudentPrompt() }
+    }
+    val currentQuestionPromptIncomplete = currentQuestion?.hasCompleteStudentPrompt() == false
 
     var showNavigatorSheet by remember { mutableStateOf(false) }
     var showSubmitConfirm by remember { mutableStateOf(false) }
@@ -808,7 +813,9 @@ fun StudentOnlineExamSessionScreen(
                                 } else {
                                     "تسليم الامتحان"
                                 },
-                                enabled = (!needsServerTimeResync || sessionState?.timedOut == true) && !isResyncingTime,
+                                enabled = (!needsServerTimeResync || sessionState?.timedOut == true) &&
+                                    !isResyncingTime &&
+                                    (sessionState?.timedOut == true || !hasIncompleteQuestionPrompts),
                                 onClick = {
                                     if (sessionState?.timedOut == true) {
                                         performSubmit(ExamSubmitReason.AUTO_TIMEOUT)
@@ -880,6 +887,34 @@ fun StudentOnlineExamSessionScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                if (hasIncompleteQuestionPrompts && !submittedConfirmed) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("exam_incomplete_question_banner"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Text(
+                                text = "يوجد سؤال بنص غير مكتمل",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                            Text(
+                                text = "لا تخمّن الإجابة من الاختيارات وحدها. إجاباتك الحالية محفوظة، لكن يلزم أن يصحّح المدرس نص السؤال ويفتح محاولة جديدة؛ نص الأسئلة في المحاولة الحالية ثابت.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
+                    }
+                }
+
                 // Reboot / clock reset server time resync banner (locks untrusted timer & editing)
                 if (needsServerTimeResync && !submittedConfirmed) {
                     Surface(
@@ -1055,11 +1090,38 @@ fun StudentOnlineExamSessionScreen(
                         }
 
                         Spacer(Modifier.height(12.dp))
-                        Text(
-                            text = currentQuestion.prompt,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = ext.navyHeading,
-                        )
+                        if (currentQuestionPromptIncomplete) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("exam_question_prompt_incomplete_q${currentQuestion.questionNumber}"),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = "نص السؤال غير مكتمل",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                    )
+                                    Text(
+                                        text = "هذا الظاهر تعليمات عامة فقط، وليس نص المسألة. أبلغ المدرس ليصحّح السؤال قبل الإجابة.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = currentQuestion.prompt,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = ext.navyHeading,
+                            )
+                        }
 
                         // Question attached media (via Coil)
                         currentQuestion.media.forEach { media ->
@@ -1094,7 +1156,7 @@ fun StudentOnlineExamSessionScreen(
                                 questionNumber = currentQuestion.questionNumber,
                                 options = currentQuestion.options,
                                 selectedOptionId = draft.selectedOptionId,
-                                enabled = isEditableSession,
+                                enabled = isEditableSession && !currentQuestionPromptIncomplete,
                                 onSelectOption = { optionId ->
                                     val cur = sessionState ?: return@McqAnswerSection
                                     val updated = OnlineExamV2AutosaveStore.updateQuestionDraft(cur, currentQuestion.questionId) { d ->
@@ -1106,7 +1168,7 @@ fun StudentOnlineExamSessionScreen(
                             OnlineQuestionType.SHORT_ANSWER -> ShortAnswerSection(
                                 questionNumber = currentQuestion.questionNumber,
                                 text = draft.shortAnswerText,
-                                enabled = isEditableSession,
+                                enabled = isEditableSession && !currentQuestionPromptIncomplete,
                                 onTextChange = { text ->
                                     val cur = sessionState ?: return@ShortAnswerSection
                                     val updated = OnlineExamV2AutosaveStore.updateQuestionDraft(cur, currentQuestion.questionId) { d ->
@@ -1118,7 +1180,7 @@ fun StudentOnlineExamSessionScreen(
                             OnlineQuestionType.ESSAY -> EssayAnswerSection(
                                 questionNumber = currentQuestion.questionNumber,
                                 pages = draft.essayPages,
-                                enabled = isEditableSession,
+                                enabled = isEditableSession && !currentQuestionPromptIncomplete,
                                 onOpenCamera = { showCameraForQuestionId = currentQuestion.questionId },
                                 onPreviewPage = { page ->
                                     val idx = draft.essayPages.indexOfFirst { it.pageId == page.pageId } + 1
