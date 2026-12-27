@@ -50,7 +50,6 @@ import com.example.data.repository.StudentChatGroupsRepository
 import com.example.presentation.screens.student.cosmic.CosmicBackground
 import com.example.presentation.screens.student.cosmic.CosmicBadge
 import com.example.presentation.screens.student.cosmic.CosmicCard
-import com.example.presentation.screens.student.cosmic.CosmicDimensions
 import com.example.presentation.screens.student.cosmic.CosmicEmptyPlanet
 import com.example.presentation.screens.student.cosmic.CosmicPalette
 import com.example.presentation.screens.student.cosmic.CosmicPillButton
@@ -160,21 +159,23 @@ fun StudentChatGroupsScreen(
                         CosmicEmptyPlanet(
                             title = "لسه مفيش مجموعات",
                             subtitle = "لما مدرسك يضيفك لمجموعة هتظهر هنا برسائلها وملفاتها",
+                            planetSize = 138.dp,
                         )
                     }
                     else -> LazyColumn(
                         contentPadding = PaddingValues(
-                            start = CosmicDimensions.ScreenHorizontalPadding,
-                            end = CosmicDimensions.ScreenHorizontalPadding,
-                            top = 8.dp,
-                            bottom = CosmicDimensions.BottomBarClearance,
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 12.dp,
+                            bottom = 112.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGap),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(groups, key = { it.groupId }) { group ->
                             CosmicCard(
                                 onClick = { onOpenGroup(group.groupId) },
                                 borderColor = CosmicPalette.Border,
+                                contentPadding = PaddingValues(16.dp),
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -336,12 +337,13 @@ fun StudentChatGroupThreadScreen(
                             CosmicEmptyPlanet(
                                 title = "لا توجد رسائل حتى الآن",
                                 subtitle = "تابع تحديثات المدرس وزملائك هنا.",
+                                planetSize = 112.dp,
                             )
                         }
                         else -> LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(CosmicDimensions.CardPadding),
-                            verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGapTight),
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             items(messages, key = { it.messageId }) { message ->
                                 val mine = message.senderRole == "STUDENT"

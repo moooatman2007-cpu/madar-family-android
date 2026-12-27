@@ -155,11 +155,8 @@ fun StudentOnlineRecitationsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("student_online_recitations_list"),
-                contentPadding = PaddingValues(
-                    horizontal = com.example.presentation.screens.student.cosmic.CosmicDimensions.ScreenHorizontalPadding,
-                    vertical = com.example.presentation.screens.student.cosmic.CosmicDimensions.CardGap,
-                ),
-                verticalArrangement = Arrangement.spacedBy(com.example.presentation.screens.student.cosmic.CosmicDimensions.CardGap),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 item(key = "recitations_overview_band") {
                     MadarEditorialBand(shape = MadarThemeTokens.shapes.asymmetricHero) {

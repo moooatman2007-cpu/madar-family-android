@@ -71,7 +71,6 @@ import com.example.presentation.screens.home.OfflineSyncStatusCard
 import com.example.presentation.screens.student.cosmic.CosmicBackground
 import com.example.presentation.screens.student.cosmic.CosmicBadge
 import com.example.presentation.screens.student.cosmic.CosmicCard
-import com.example.presentation.screens.student.cosmic.CosmicDimensions
 import com.example.presentation.screens.student.cosmic.CosmicIconActionButton
 import com.example.presentation.screens.student.cosmic.CosmicPalette
 import com.example.presentation.screens.student.cosmic.CosmicPlanetNode
@@ -117,17 +116,17 @@ fun StudentHomeScreen(
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.systemBars)
                     .testTag("student_home_screen"),
-                contentPadding = PaddingValues(bottom = CosmicDimensions.BottomBarClearance, top = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(CosmicDimensions.SectionGap),
+                contentPadding = PaddingValues(bottom = 112.dp, top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 // 1. Cosmic Brand Top Bar
                 item(key = "student_header") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = CosmicDimensions.ScreenHorizontalPadding, vertical = 2.dp),
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(CosmicDimensions.TopBarGap),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Row(
@@ -174,9 +173,9 @@ fun StudentHomeScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = CosmicDimensions.ScreenHorizontalPadding),
+                            .padding(horizontal = 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
                             text = "أهلًا، $studentName",
@@ -198,13 +197,13 @@ fun StudentHomeScreen(
                 item(key = "student_offline_sync_status") {
                     OfflineSyncStatusCard(
                         status = uiState.offlineSyncStatus,
-                        modifier = Modifier.padding(horizontal = CosmicDimensions.ScreenHorizontalPadding),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
 
                 if (uiState.profile !is ScreenUiState.Success) {
                     item(key = "student_profile_state") {
-                        Box(modifier = Modifier.padding(horizontal = CosmicDimensions.ScreenHorizontalPadding)) {
+                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                             CosmicScreenStateView(
                                 state = uiState.profile,
                                 onRetry = onRetry,
@@ -289,8 +288,9 @@ fun StudentHomeScreen(
                     // 4. Concise Status Line
                     item(key = "student_follow_up_summary") {
                         CosmicCard(
-                            modifier = Modifier.padding(horizontal = CosmicDimensions.ScreenHorizontalPadding),
+                            modifier = Modifier.padding(horizontal = 16.dp),
                             borderColor = CosmicPalette.Border,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                             onClick = onOpenReports,
                         ) {
                             Row(
@@ -326,12 +326,12 @@ fun StudentHomeScreen(
                     // 5. Preserved Secondary Shortcuts (Schedule, Exams/Results, Announcements, Reports)
                     item(key = "student_quick_links_grid") {
                         Column(
-                            modifier = Modifier.padding(horizontal = CosmicDimensions.ScreenHorizontalPadding),
-                            verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGapTight),
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGapTight),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 CosmicQuickLinkTile(
                                     modifier = Modifier
@@ -360,7 +360,7 @@ fun StudentHomeScreen(
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGapTight),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 CosmicQuickLinkTile(
                                     modifier = Modifier.weight(1f),
@@ -391,15 +391,15 @@ fun StudentHomeScreen(
                             .fillMaxWidth()
                             .heightIn(max = 680.dp)
                             .testTag("student_attendance_codes_dialog"),
-                        shape = RoundedCornerShape(CosmicDimensions.CardCorner),
+                        shape = RoundedCornerShape(28.dp),
                         color = CosmicPalette.Surface,
                         border = BorderStroke(1.dp, CosmicPalette.Border),
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(CosmicDimensions.CardPadding),
-                            verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGap),
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -479,30 +479,30 @@ private fun StudentSolarOrbit(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = CosmicDimensions.ScreenHorizontalPadding),
+            .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val compactFallback = maxWidth < CosmicDimensions.CompactWidthBreakpoint || fontScale > CosmicDimensions.LargeFontScaleBreakpoint
+        val compactFallback = maxWidth < 330.dp || fontScale > 1.35f
         if (compactFallback) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGap),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 CosmicSunNode(
-                    size = 116.dp,
+                    size = 136.dp,
                     onClick = onSunClick,
                     modifier = Modifier.testTag("student_today_card"),
                 ) {
                     SolarSunContent(nextItem = nextItem, followUpSentence = followUpSentence)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGapTight)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CosmicPlanetNode(
                         title = "امتحانات",
                         subtitle = availableExamsCount.toString(),
                         accentColor = CosmicPalette.Lime,
                         onClick = onOpenOnlineExams,
-                        size = 72.dp,
+                        size = 78.dp,
                         testTag = "student_home_online_exams_card",
                     )
                     CosmicPlanetNode(
@@ -510,7 +510,7 @@ private fun StudentSolarOrbit(
                         subtitle = pendingRecitationsCount.toString(),
                         accentColor = CosmicPalette.Cyan,
                         onClick = onOpenOnlineRecitations,
-                        size = 72.dp,
+                        size = 78.dp,
                         testTag = "student_home_online_recitations_card",
                     )
                     CosmicPlanetNode(
@@ -518,17 +518,17 @@ private fun StudentSolarOrbit(
                         subtitle = attendanceValue,
                         accentColor = CosmicPalette.Pink,
                         onClick = onOpenAttendance,
-                        size = 72.dp,
+                        size = 78.dp,
                         testTag = "student_qa_attendance",
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGapTight)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CosmicPlanetNode(
                         title = "باركود",
                         icon = Icons.Rounded.QrCodeScanner,
                         accentColor = CosmicPalette.TextPrimary,
                         onClick = onOpenBarcode,
-                        size = 72.dp,
+                        size = 78.dp,
                         testTag = "student_attendance_code_shortcut",
                     )
                     CosmicPlanetNode(
@@ -536,7 +536,7 @@ private fun StudentSolarOrbit(
                         subtitle = if (openPersonalCount > 0) openPersonalCount.toString() else "✓",
                         accentColor = CosmicPalette.Cyan,
                         onClick = onOpenPersonalSchedule,
-                        size = 72.dp,
+                        size = 78.dp,
                         testTag = "student_personal_schedule_card",
                     )
                     CosmicPlanetNode(
@@ -544,17 +544,17 @@ private fun StudentSolarOrbit(
                         subtitle = if (pendingHwCount > 0) pendingHwCount.toString() else "✓",
                         accentColor = CosmicPalette.Lime,
                         onClick = onOpenHomework,
-                        size = 72.dp,
+                        size = 78.dp,
                         testTag = "student_qa_homework",
                     )
                 }
             }
         } else {
             val density = LocalDensity.current
-            val stageSize = minOf(maxWidth, CosmicDimensions.HeroStageMax)
+            val stageSize = minOf(maxWidth, 384.dp)
             val sunSize = stageSize * 0.34f
-            val planetSize = (stageSize * 0.215f).coerceIn(62.dp, 70.dp)
-            val orbitRadius = (stageSize - planetSize) / 2f - 2.dp
+            val planetSize = (stageSize * 0.205f).coerceIn(68.dp, 80.dp)
+            val orbitRadius = (stageSize - planetSize) / 2f - 4.dp
             val orbitRadiusPx = with(density) { orbitRadius.toPx() }
             val sunSizePx = with(density) { sunSize.toPx() }
 
@@ -748,16 +748,17 @@ private fun CosmicQuickLinkTile(
         modifier = modifier,
         onClick = onClick,
         borderColor = CosmicPalette.Border,
+        contentPadding = PaddingValues(14.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGapTight),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .background(accent.copy(alpha = 0.14f), RoundedCornerShape(10.dp)),
+                    .size(38.dp)
+                    .background(accent.copy(alpha = 0.14f), RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

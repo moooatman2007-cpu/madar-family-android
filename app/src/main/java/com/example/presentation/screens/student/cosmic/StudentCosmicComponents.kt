@@ -11,7 +11,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -162,7 +161,7 @@ fun CosmicBackground(
 }
 
 /**
- * Circular 36dp visual outlined back button with 48dp accessible touch target.
+ * Circular 48dp outlined back button matching all 11 cosmic mockups.
  */
 @Composable
 fun CosmicBackButton(
@@ -170,37 +169,22 @@ fun CosmicBackButton(
     modifier: Modifier = Modifier,
     testTag: String = "top_bar_back",
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Box(
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = CosmicPalette.Surface,
+        border = BorderStroke(1.dp, CosmicPalette.Border),
         modifier = modifier
-            .size(CosmicDimensions.IconButtonTouchTarget)
-            .clickable(
-                role = Role.Button,
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            )
+            .size(48.dp)
             .testTag(testTag),
-        contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            shape = CircleShape,
-            color = CosmicPalette.Surface,
-            border = BorderStroke(1.dp, CosmicPalette.Border),
-            modifier = Modifier
-                .size(CosmicDimensions.IconButtonVisualSize)
-                .clip(CircleShape)
-                .indication(interactionSource, ripple(bounded = true, color = CosmicPalette.TextPrimary.copy(alpha = 0.2f)))
-                .background(CosmicPalette.Surface, CircleShape),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "رجوع",
-                    tint = CosmicPalette.TextPrimary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = "رجوع",
+                tint = CosmicPalette.TextPrimary,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }
@@ -217,33 +201,20 @@ fun CosmicIconActionButton(
     testTag: String? = null,
 ) {
     val taggedModifier = if (testTag != null) modifier.testTag(testTag) else modifier
-    val interactionSource = remember { MutableInteractionSource() }
-    Box(
-        modifier = taggedModifier
-            .size(CosmicDimensions.IconButtonTouchTarget)
-            .clickable(
-                role = Role.Button,
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
+    Box(modifier = taggedModifier) {
         Surface(
+            onClick = onClick,
             shape = CircleShape,
             color = CosmicPalette.Surface,
             border = BorderStroke(1.dp, borderColor),
-            modifier = Modifier
-                .size(CosmicDimensions.IconButtonVisualSize)
-                .clip(CircleShape)
-                .indication(interactionSource, ripple(bounded = true, color = tint.copy(alpha = 0.2f))),
+            modifier = Modifier.size(48.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = icon,
                     contentDescription = contentDescription,
                     tint = tint,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -251,8 +222,7 @@ fun CosmicIconActionButton(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 2.dp, end = 2.dp)
-                    .size(17.dp)
+                    .size(19.dp)
                     .clip(CircleShape)
                     .background(CosmicPalette.Pink)
                     .border(1.5.dp, CosmicPalette.BgBottom, CircleShape),
@@ -260,7 +230,7 @@ fun CosmicIconActionButton(
             ) {
                 Text(
                     text = if (badgeCount > 9) "\u20669+\u2069" else badgeCount.toString(),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
                     color = CosmicPalette.TextOnBright,
                     maxLines = 1,
                     softWrap = false,
@@ -282,14 +252,11 @@ fun CosmicTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(
-                horizontal = CosmicDimensions.ScreenHorizontalPadding,
-                vertical = CosmicDimensions.TopBarVerticalPadding,
-            ),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(CosmicDimensions.TopBarGap),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineLarge,
@@ -309,7 +276,7 @@ fun CosmicTopBar(
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             actions()
             if (showBack) {
@@ -475,8 +442,8 @@ fun CosmicCard(
     onClick: (() -> Unit)? = null,
     borderColor: Color = CosmicPalette.Border,
     containerColor: Color = CosmicPalette.Surface,
-    cornerRadius: Dp = CosmicDimensions.CardCorner,
-    contentPadding: PaddingValues = CosmicDimensions.CardPaddingValues,
+    cornerRadius: Dp = 22.dp,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(cornerRadius)
@@ -524,63 +491,35 @@ fun CosmicPillButton(
     val taggedMod = if (testTag != null) modifier.testTag(testTag) else modifier
     val effectiveContainer = if (enabled) containerColor else CosmicPalette.SurfaceElevated
     val effectiveContent = if (enabled) contentColor else CosmicPalette.TextSecondary.copy(alpha = 0.6f)
-    val pillShape = RoundedCornerShape(CosmicDimensions.PillCorner)
-    val verticalTouchInset = ((CosmicDimensions.ControlTouchTarget - CosmicDimensions.ControlVisualHeight) / 2).coerceAtLeast(0.dp)
-    val interactionSource = remember { MutableInteractionSource() }
-
-    // Outer Box reserves >= 44dp (48dp) touch target; propagateMinConstraints preserves fillMaxWidth()
-    // while verticalTouchInset shrinks the visible pill cleanly to 36dp.
-    Box(
-        modifier = taggedMod
-            .defaultMinSize(
-                minWidth = CosmicDimensions.ControlTouchTarget,
-                minHeight = CosmicDimensions.ControlTouchTarget,
-            )
-            .clickable(
-                enabled = enabled,
-                role = Role.Button,
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(vertical = verticalTouchInset),
-        contentAlignment = Alignment.Center,
-        propagateMinConstraints = true,
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(999.dp),
+        color = effectiveContainer,
+        border = if (borderColor != Color.Transparent) BorderStroke(1.dp, borderColor) else null,
+        modifier = taggedMod.heightIn(min = 50.dp),
     ) {
-        Surface(
-            shape = pillShape,
-            color = effectiveContainer,
-            border = if (borderColor != Color.Transparent) BorderStroke(1.dp, borderColor) else null,
-            modifier = Modifier
-                .heightIn(min = CosmicDimensions.ControlVisualHeight)
-                .clip(pillShape)
-                .indication(interactionSource, ripple(bounded = true, color = effectiveContent.copy(alpha = 0.2f))),
+        Row(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
         ) {
-            Row(
-                modifier = Modifier.padding(
-                    horizontal = CosmicDimensions.ControlHorizontalPadding,
-                    vertical = CosmicDimensions.ControlVerticalPadding,
-                ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                if (leadingIcon != null) {
-                    Icon(
-                        imageVector = leadingIcon,
-                        contentDescription = null,
-                        tint = effectiveContent,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                }
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = effectiveContent,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = effectiveContent,
+                    modifier = Modifier.size(18.dp),
                 )
+                Spacer(Modifier.width(8.dp))
             }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                color = effectiveContent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -595,52 +534,27 @@ fun CosmicFilterChip(
     testTag: String? = null,
 ) {
     val taggedMod = if (testTag != null) modifier.testTag(testTag) else modifier
-    val pillShape = RoundedCornerShape(CosmicDimensions.PillCorner)
-    val verticalTouchInset = ((CosmicDimensions.ControlTouchTarget - CosmicDimensions.ControlVisualHeight) / 2).coerceAtLeast(0.dp)
-    val interactionSource = remember { MutableInteractionSource() }
-
-    Box(
-        modifier = taggedMod
-            .defaultMinSize(
-                minWidth = CosmicDimensions.ControlTouchTarget,
-                minHeight = CosmicDimensions.ControlTouchTarget,
-            )
-            .clickable(
-                role = Role.Button,
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(vertical = verticalTouchInset),
-        contentAlignment = Alignment.Center,
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(999.dp),
+        color = if (selected) selectedColor else CosmicPalette.Surface,
+        border = if (selected) null else BorderStroke(1.dp, CosmicPalette.Border),
+        modifier = taggedMod.defaultMinSize(minHeight = 48.dp),
     ) {
-        Surface(
-            shape = pillShape,
-            color = if (selected) selectedColor else CosmicPalette.Surface,
-            border = if (selected) null else BorderStroke(1.dp, CosmicPalette.Border),
-            modifier = Modifier
-                .heightIn(min = CosmicDimensions.ControlVisualHeight)
-                .clip(pillShape)
-                .indication(interactionSource, ripple(bounded = true, color = (if (selected) CosmicPalette.TextOnBright else selectedColor).copy(alpha = 0.2f))),
+        Box(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier.padding(
-                    horizontal = CosmicDimensions.ChipHorizontalPadding,
-                    vertical = CosmicDimensions.ChipVerticalPadding,
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                 ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                    ),
-                    color = if (selected) CosmicPalette.TextOnBright else CosmicPalette.TextPrimary,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+                color = if (selected) CosmicPalette.TextOnBright else CosmicPalette.TextPrimary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -655,25 +569,25 @@ fun CosmicSearchBar(
 ) {
     val taggedMod = if (testTag != null) modifier.testTag(testTag) else modifier
     Surface(
-        shape = RoundedCornerShape(CosmicDimensions.PillCorner),
+        shape = RoundedCornerShape(999.dp),
         color = CosmicPalette.Surface,
         border = BorderStroke(1.dp, CosmicPalette.Border),
         modifier = taggedMod
             .fillMaxWidth()
-            .heightIn(min = CosmicDimensions.SearchBarVisualHeight),
+            .heightIn(min = 50.dp),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = null,
                 tint = CosmicPalette.TextSecondary,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
             Box(
                 modifier = Modifier.weight(1f),
@@ -700,13 +614,13 @@ fun CosmicSearchBar(
             if (query.isNotEmpty()) {
                 IconButton(
                     onClick = { onQueryChange("") },
-                    modifier = Modifier.size(CosmicDimensions.IconButtonTouchTarget),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "مسح البحث",
                         tint = CosmicPalette.TextSecondary,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
@@ -723,7 +637,7 @@ fun CosmicBadge(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(CosmicDimensions.PillCorner),
+        shape = RoundedCornerShape(999.dp),
         color = if (filled) accentColor else accentColor.copy(alpha = 0.14f),
         border = if (filled) null else BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
     ) {
@@ -734,10 +648,7 @@ fun CosmicBadge(
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(
-                horizontal = CosmicDimensions.BadgeHorizontalPadding,
-                vertical = CosmicDimensions.BadgeVerticalPadding,
-            ),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
 }
@@ -844,16 +755,16 @@ fun CosmicEmptyOrErrorCard(
     CosmicCard(
         modifier = modifier,
         borderColor = accentColor.copy(alpha = 0.4f),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(22.dp),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(54.dp)
                     .clip(CircleShape)
                     .background(accentColor.copy(alpha = 0.14f))
                     .border(1.dp, accentColor.copy(alpha = 0.45f), CircleShape),
@@ -863,7 +774,7 @@ fun CosmicEmptyOrErrorCard(
                     imageVector = icon,
                     contentDescription = null,
                     tint = accentColor,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(26.dp),
                 )
             }
             Text(
@@ -879,7 +790,7 @@ fun CosmicEmptyOrErrorCard(
                 textAlign = TextAlign.Center,
             )
             if (actionLabel != null && onAction != null) {
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 CosmicPillButton(
                     text = actionLabel,
                     onClick = onAction,
@@ -898,7 +809,7 @@ fun CosmicEmptyPlanet(
     title: String,
     subtitle: String,
     modifier: Modifier = Modifier,
-    planetSize: Dp = CosmicDimensions.EmptyPlanetSize,
+    planetSize: Dp = 128.dp,
     accentGlow: Color = CosmicPalette.Cyan,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
@@ -906,9 +817,9 @@ fun CosmicEmptyPlanet(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 22.dp),
+            .padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
             modifier = Modifier.size(planetSize),

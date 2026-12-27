@@ -16,8 +16,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -93,7 +91,6 @@ import com.example.notifications.StudentPlannerReminderScheduler
 import com.example.presentation.screens.student.cosmic.CosmicBackground
 import com.example.presentation.screens.student.cosmic.CosmicBadge
 import com.example.presentation.screens.student.cosmic.CosmicCard
-import com.example.presentation.screens.student.cosmic.CosmicDimensions
 import com.example.presentation.screens.student.cosmic.CosmicFilterChip
 import com.example.presentation.screens.student.cosmic.CosmicIconActionButton
 import com.example.presentation.screens.student.cosmic.CosmicPalette
@@ -121,7 +118,6 @@ private enum class StudentPlannerFilter(val label: String) {
     FLASHCARDS("بطاقات"),
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StudentPlannerScreen(
     uiState: StudentDashboardUiState,
@@ -160,12 +156,12 @@ fun StudentPlannerScreen(
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.systemBars),
                 contentPadding = PaddingValues(
-                    start = CosmicDimensions.ScreenHorizontalPadding,
-                    end = CosmicDimensions.ScreenHorizontalPadding,
-                    top = 4.dp,
-                    bottom = CosmicDimensions.BottomBarClearance,
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 6.dp,
+                    bottom = 116.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGap),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 item(key = "planner_top_bar") {
                     CosmicTopBar(
@@ -188,13 +184,12 @@ fun StudentPlannerScreen(
                     CosmicFocusTimerSection()
                 }
 
-                // Filter Pills (wrap neatly onto a second line on narrow screens / large fonts)
+                // Filter Pills
                 item(key = "planner_filters") {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(CosmicDimensions.FilterGap),
-                        verticalArrangement = Arrangement.spacedBy(0.dp),
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        StudentPlannerFilter.entries.forEach { option ->
+                        items(StudentPlannerFilter.entries) { option ->
                             CosmicFilterChip(
                                 label = option.label,
                                 selected = filter == option,
@@ -277,6 +272,7 @@ fun StudentPlannerScreen(
                             item(key = "planner_filtered_empty") {
                                 CosmicCard(
                                     borderColor = CosmicPalette.Border,
+                                    contentPadding = PaddingValues(18.dp),
                                 ) {
                                     Text(
                                         text = "لا توجد عناصر في هذا التصنيف حالياً.",
@@ -353,7 +349,7 @@ private fun CosmicFocusTimerSection() {
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGapTight),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         // Dotted circular dial matching Personal_cd348a18
         Box(
@@ -362,7 +358,7 @@ private fun CosmicFocusTimerSection() {
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val dotCount = 48
-                val radius = size.minDimension / 2f - 8.dp.toPx()
+                val radius = size.minDimension / 2f - 10.dp.toPx()
                 val center = Offset(size.width / 2f, size.height / 2f)
                 val litDots = (dotCount * progress).toInt()
                 for (i in 0 until dotCount) {
@@ -372,7 +368,7 @@ private fun CosmicFocusTimerSection() {
                     val isLit = i < litDots
                     drawCircle(
                         color = if (isLit) CosmicPalette.Lime else CosmicPalette.Border,
-                        radius = if (isLit) 3.2.dp.toPx() else 2.0.dp.toPx(),
+                        radius = if (isLit) 3.4.dp.toPx() else 2.2.dp.toPx(),
                         center = Offset(x, y),
                     )
                 }
@@ -380,16 +376,13 @@ private fun CosmicFocusTimerSection() {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = "%02d:%02d".format(Locale.US, secondsRemaining / 60, secondsRemaining % 60),
-                    style = MaterialTheme.typography.displayLarge,
+                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 38.sp),
                     color = CosmicPalette.TextPrimary,
-                    maxLines = 1,
-                    softWrap = false,
                 )
                 Text(
                     text = if (isRunning) "جارٍ التركيز..." else "مؤقت التركيز",
                     style = MaterialTheme.typography.bodySmall,
                     color = CosmicPalette.TextSecondary,
-                    maxLines = 1,
                 )
             }
         }
@@ -468,6 +461,7 @@ private fun CosmicPersonalItemCard(
     CosmicCard(
         onClick = onEdit,
         borderColor = accent.copy(alpha = 0.45f),
+        contentPadding = PaddingValues(14.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
@@ -681,8 +675,8 @@ private fun StudentPersonalItemEditorDialog(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = CosmicDimensions.ScreenHorizontalPadding, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGap),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 CosmicTopBar(
                     title = if (initialItem == null) "نجم جديد" else "تعديل النجم",
@@ -691,7 +685,7 @@ private fun StudentPersonalItemEditorDialog(
                     modifier = Modifier.padding(horizontal = 0.dp),
                 )
 
-                // 4 Glowing Type Circles (High contrast #F4F6FF text, fits cleanly on 360dp)
+                // 4 Glowing Type Circles (High contrast #F4F6FF text!)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -707,7 +701,7 @@ private fun StudentPersonalItemEditorDialog(
                         val selected = type == option
                         Box(
                             modifier = Modifier
-                                .size(66.dp)
+                                .size(74.dp)
                                 .drawBehind {
                                     if (selected) {
                                         drawCircle(
@@ -731,11 +725,9 @@ private fun StudentPersonalItemEditorDialog(
                         ) {
                             Text(
                                 text = shortLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                 color = if (selected) CosmicPalette.TextOnBright else CosmicPalette.TextPrimary,
                                 textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -747,7 +739,7 @@ private fun StudentPersonalItemEditorDialog(
                     label = { Text(if (type == StudentPersonalItemType.FLASHCARD) "السؤال أو المصطلح" else "العنوان") },
                     placeholder = { Text("مثلاً: مراجعة درس الكسور") },
                     singleLine = true,
-                    shape = RoundedCornerShape(CosmicDimensions.CardCorner),
+                    shape = RoundedCornerShape(22.dp),
                     colors = fieldColors,
                     modifier = Modifier.fillMaxWidth(),
                 )

@@ -101,6 +101,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -291,6 +292,7 @@ fun StudentAnnouncementsScreen(
                                     }
                                     CosmicCard(
                                         borderColor = accent.copy(alpha = 0.45f),
+                                        contentPadding = PaddingValues(16.dp),
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -595,17 +597,18 @@ fun StudentNotificationsScreen(
                             .fillMaxSize()
                             .testTag("student_notifications_activity_list"),
                         contentPadding = PaddingValues(
-                            start = com.example.presentation.screens.student.cosmic.CosmicDimensions.ScreenHorizontalPadding,
-                            end = com.example.presentation.screens.student.cosmic.CosmicDimensions.ScreenHorizontalPadding,
-                            top = 8.dp,
-                            bottom = com.example.presentation.screens.student.cosmic.CosmicDimensions.BottomBarClearance,
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 12.dp,
+                            bottom = MadarSizes.bottomBarClearance + 24.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(com.example.presentation.screens.student.cosmic.CosmicDimensions.CardGap),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         item(key = "student_progress_overview") {
                             CosmicCard(
                                 modifier = Modifier.testTag("student_academic_overview"),
                                 borderColor = CosmicPalette.Border,
+                                contentPadding = PaddingValues(18.dp),
                             ) {
                                 if (totalHw == 0 && gradedCount == 0) {
                                     Text(
@@ -781,7 +784,8 @@ private fun CosmicNotificationCard(
     CosmicCard(
         onClick = onClick,
         borderColor = borderColor,
-        contentPadding = PaddingValues(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 14.dp),
+        cornerRadius = 16.dp,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -791,7 +795,6 @@ private fun CosmicNotificationCard(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(top = 4.dp),
             ) {
                 Box(
                     modifier = Modifier
@@ -818,14 +821,14 @@ private fun CosmicNotificationCard(
             }
         }
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(end = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
                 text = notification.title,
                 style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
                     fontWeight = if (!notification.isRead) FontWeight.ExtraBold else FontWeight.Bold,
                 ),
                 color = CosmicPalette.TextPrimary,
@@ -833,7 +836,10 @@ private fun CosmicNotificationCard(
             if (notification.body.isNotBlank()) {
                 Text(
                     text = notification.body,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    ),
                     color = CosmicPalette.TextSecondary,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
@@ -841,7 +847,10 @@ private fun CosmicNotificationCard(
             }
             Text(
                 text = notification.timestampLabel,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                ),
                 color = CosmicPalette.TextSecondary.copy(alpha = 0.85f),
             )
         }
@@ -958,16 +967,17 @@ fun StudentNotificationSettingsScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
-                        start = com.example.presentation.screens.student.cosmic.CosmicDimensions.ScreenHorizontalPadding,
-                        end = com.example.presentation.screens.student.cosmic.CosmicDimensions.ScreenHorizontalPadding,
-                        top = 6.dp,
-                        bottom = 32.dp,
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 8.dp,
+                        bottom = 40.dp,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(com.example.presentation.screens.student.cosmic.CosmicDimensions.CardGap),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     item(key = "st_notif_all") {
                         CosmicCard(
                             borderColor = CosmicPalette.Lime.copy(alpha = 0.5f),
+                            contentPadding = PaddingValues(16.dp),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1148,7 +1158,7 @@ fun StudentMessagingListScreen(
                 com.example.presentation.screens.student.cosmic.CosmicScreenStateView(
                     state = uiState.messageThreads,
                     onRetry = onRetry,
-                    modifier = Modifier.padding(horizontal = com.example.presentation.screens.student.cosmic.CosmicDimensions.ScreenHorizontalPadding),
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 ) { threads ->
                     val visibleThreads = threads.filter { thread ->
                         search.isBlank() ||
@@ -1160,12 +1170,12 @@ fun StudentMessagingListScreen(
 
                     LazyColumn(
                         contentPadding = PaddingValues(
-                            start = com.example.presentation.screens.student.cosmic.CosmicDimensions.ScreenHorizontalPadding,
-                            end = com.example.presentation.screens.student.cosmic.CosmicDimensions.ScreenHorizontalPadding,
-                            top = 4.dp,
-                            bottom = com.example.presentation.screens.student.cosmic.CosmicDimensions.BottomBarClearance,
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 6.dp,
+                            bottom = 112.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(com.example.presentation.screens.student.cosmic.CosmicDimensions.CardGap),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         item(key = "student_chat_search") {
                             com.example.presentation.screens.student.cosmic.CosmicSearchBar(
@@ -1318,6 +1328,7 @@ fun StudentMessagingListScreen(
                             item {
                                 com.example.presentation.screens.student.cosmic.CosmicCard(
                                     borderColor = com.example.presentation.screens.student.cosmic.CosmicPalette.Border,
+                                    contentPadding = PaddingValues(18.dp),
                                 ) {
                                     Column(
                                         modifier = Modifier.fillMaxWidth(),
@@ -1342,6 +1353,7 @@ fun StudentMessagingListScreen(
                             item {
                                 com.example.presentation.screens.student.cosmic.CosmicCard(
                                     borderColor = com.example.presentation.screens.student.cosmic.CosmicPalette.Border,
+                                    contentPadding = PaddingValues(18.dp),
                                 ) {
                                     Text(
                                         text = "لا توجد نتائج مطابقة للبحث.",
@@ -1362,6 +1374,7 @@ fun StudentMessagingListScreen(
                                 com.example.presentation.screens.student.cosmic.CosmicCard(
                                     onClick = { onOpenThread(thread.id) },
                                     borderColor = statusAccent.copy(alpha = 0.45f),
+                                    contentPadding = PaddingValues(14.dp),
                                     modifier = Modifier.testTag("student_thread_card_${thread.id}"),
                                 ) {
                                     Row(
@@ -1699,7 +1712,8 @@ fun StudentMessageThreadScreen(
                                 item(key = "student_pending_guardian_consent") {
                                     CosmicCard(
                                         borderColor = CosmicPalette.Gold.copy(alpha = 0.5f),
-                                        modifier = Modifier.padding(bottom = 8.dp),
+                                        contentPadding = PaddingValues(14.dp),
+                                        modifier = Modifier.padding(bottom = 10.dp),
                                     ) {
                                         CosmicBadge(text = "بانتظار موافقة ولي الأمر", accentColor = CosmicPalette.Gold)
                                         Spacer(Modifier.height(6.dp))
@@ -1715,7 +1729,8 @@ fun StudentMessageThreadScreen(
                                 item(key = "student_chat_service_notice") {
                                     CosmicCard(
                                         borderColor = CosmicPalette.Cyan.copy(alpha = 0.5f),
-                                        modifier = Modifier.padding(bottom = 8.dp),
+                                        contentPadding = PaddingValues(14.dp),
+                                        modifier = Modifier.padding(bottom = 10.dp),
                                     ) {
                                         CosmicBadge(text = "الخدمة قيد التفعيل", accentColor = CosmicPalette.Cyan)
                                         Spacer(Modifier.height(6.dp))
@@ -1732,7 +1747,8 @@ fun StudentMessageThreadScreen(
                                 item(key = "student_closed_thread_notice") {
                                     CosmicCard(
                                         borderColor = CosmicPalette.Gold.copy(alpha = 0.5f),
-                                        modifier = Modifier.padding(bottom = 8.dp),
+                                        contentPadding = PaddingValues(14.dp),
+                                        modifier = Modifier.padding(bottom = 10.dp),
                                     ) {
                                         CosmicBadge(text = "المحادثة مغلقة", accentColor = CosmicPalette.Gold)
                                         Spacer(Modifier.height(6.dp))
@@ -1749,6 +1765,7 @@ fun StudentMessageThreadScreen(
                                 item(key = "student_empty_message_thread") {
                                     CosmicCard(
                                         borderColor = CosmicPalette.Cyan.copy(alpha = 0.4f),
+                                        contentPadding = PaddingValues(16.dp),
                                     ) {
                                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(

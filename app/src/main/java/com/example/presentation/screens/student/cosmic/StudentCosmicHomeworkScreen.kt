@@ -10,8 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -64,7 +62,6 @@ import com.example.domain.model.ScreenUiState
 import com.example.presentation.state.StudentDashboardUiState
 import java.io.ByteArrayOutputStream
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StudentCosmicHomeworkScreen(
     uiState: StudentDashboardUiState,
@@ -155,7 +152,7 @@ fun StudentCosmicHomeworkScreen(
                 CosmicScreenStateView(
                     state = uiState.homework,
                     onRetry = onRetry,
-                    modifier = Modifier.padding(horizontal = CosmicDimensions.ScreenHorizontalPadding),
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 ) { tasks ->
                     val pendingCount = tasks.count { it.status != HomeworkStatus.COMPLETED }
                     val completedCount = tasks.count { it.status == HomeworkStatus.COMPLETED }
@@ -176,12 +173,12 @@ fun StudentCosmicHomeworkScreen(
                             .fillMaxSize()
                             .testTag("student_homework_list"),
                         contentPadding = PaddingValues(
-                            start = CosmicDimensions.ScreenHorizontalPadding,
-                            end = CosmicDimensions.ScreenHorizontalPadding,
-                            top = 4.dp,
-                            bottom = CosmicDimensions.BottomBarClearance,
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 6.dp,
+                            bottom = 112.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGap),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         // Black Hole Hero — ONLY shows "ابتلعت كل واجباتك" when pendingCount == 0 && tasks.isNotEmpty()
                         item(key = "st_hw_blackhole") {
@@ -202,11 +199,8 @@ fun StudentCosmicHomeworkScreen(
                         }
 
                         item(key = "st_hw_categories") {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(CosmicDimensions.FilterGap),
-                                verticalArrangement = Arrangement.spacedBy(0.dp),
-                            ) {
-                                HomeworkStatus.entries.forEach { status ->
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(HomeworkStatus.entries) { status ->
                                     val count = if (status == HomeworkStatus.ALL) tasks.size else tasks.count { it.status == status }
                                     CosmicFilterChip(
                                         label = "${status.labelAr} ($count)",
@@ -220,7 +214,7 @@ fun StudentCosmicHomeworkScreen(
 
                         if (teachers.isNotEmpty()) {
                             item(key = "st_hw_teachers") {
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(CosmicDimensions.FilterGap)) {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     item {
                                         CosmicFilterChip(
                                             label = "كل المدرسين",
@@ -245,7 +239,7 @@ fun StudentCosmicHomeworkScreen(
 
                         if (filtered.isEmpty()) {
                             item(key = "st_hw_empty") {
-                                CosmicCard(borderColor = CosmicPalette.Border) {
+                                CosmicCard(borderColor = CosmicPalette.Border, contentPadding = PaddingValues(20.dp)) {
                                     Column(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -253,7 +247,7 @@ fun StudentCosmicHomeworkScreen(
                                     ) {
                                         Text(
                                             "لا توجد واجبات مطابقة",
-                                            style = MaterialTheme.typography.titleMedium,
+                                            style = MaterialTheme.typography.titleSmall,
                                             color = CosmicPalette.TextPrimary,
                                         )
                                         Text(
@@ -274,6 +268,7 @@ fun StudentCosmicHomeworkScreen(
                                 CosmicCard(
                                     onClick = { selectedTask = task },
                                     borderColor = statusColor.copy(alpha = 0.45f),
+                                    contentPadding = PaddingValues(14.dp),
                                     modifier = Modifier.testTag("student_homework_card_${task.id}"),
                                 ) {
                                     Row(
@@ -479,10 +474,10 @@ private fun HomeworkBlackHoleHero(
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGapTight),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(
-            modifier = Modifier.size(CosmicDimensions.HeroRingLargeSize),
+            modifier = Modifier.size(196.dp),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -523,15 +518,13 @@ private fun HomeworkBlackHoleHero(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = if (allSwallowed) "0" else pendingCount.toString(),
-                    style = MaterialTheme.typography.displayLarge,
+                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 40.sp),
                     color = CosmicPalette.TextPrimary,
-                    maxLines = 1,
                 )
                 Text(
                     text = if (totalCount == 0) "لا توجد واجبات" else if (allSwallowed) "تم الإنجاز" else "باقي عليك",
                     style = MaterialTheme.typography.labelSmall,
                     color = ringColor,
-                    maxLines = 1,
                 )
             }
         }

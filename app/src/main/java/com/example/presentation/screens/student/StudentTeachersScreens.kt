@@ -51,7 +51,6 @@ import com.example.domain.model.TeacherLink
 import com.example.presentation.screens.student.cosmic.CosmicBackground
 import com.example.presentation.screens.student.cosmic.CosmicBadge
 import com.example.presentation.screens.student.cosmic.CosmicCard
-import com.example.presentation.screens.student.cosmic.CosmicDimensions
 import com.example.presentation.screens.student.cosmic.CosmicEmptyPlanet
 import com.example.presentation.screens.student.cosmic.CosmicPalette
 import com.example.presentation.screens.student.cosmic.CosmicPillButton
@@ -110,10 +109,10 @@ fun StudentTeachersScreen(
 
                     LazyColumn(
                         contentPadding = PaddingValues(
-                            top = 4.dp,
-                            bottom = CosmicDimensions.BottomBarClearance,
+                            top = 6.dp,
+                            bottom = MadarSizes.bottomBarClearance + 24.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGap),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         item(key = "st_teachers_search") {
                             CosmicSearchBar(
@@ -175,6 +174,7 @@ private fun CosmicTeacherListCard(
     CosmicCard(
         onClick = onClick,
         borderColor = CosmicPalette.Border,
+        contentPadding = PaddingValues(18.dp),
         modifier = Modifier.testTag("student_teacher_card_${teacher.id}"),
     ) {
         Row(
@@ -296,16 +296,17 @@ fun StudentTeacherDetailsScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
-                        start = CosmicDimensions.ScreenHorizontalPadding,
-                        end = CosmicDimensions.ScreenHorizontalPadding,
-                        top = 4.dp,
-                        bottom = CosmicDimensions.BottomBarClearance,
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 8.dp,
+                        bottom = 112.dp,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGap),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     item(key = "st_teacher_hdr") {
                         CosmicCard(
                             borderColor = CosmicPalette.Lime.copy(alpha = 0.45f),
+                            contentPadding = PaddingValues(18.dp),
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -440,7 +441,7 @@ fun StudentTeacherDetailsScreen(
                                 AttendanceStatus.LATE -> CosmicPalette.Gold
                                 AttendanceStatus.EXCUSED -> CosmicPalette.Cyan
                             }
-                            CosmicCard(borderColor = accent.copy(alpha = 0.35f)) {
+                            CosmicCard(borderColor = accent.copy(alpha = 0.35f), contentPadding = PaddingValues(14.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -538,7 +539,7 @@ private fun CosmicSectionLabel(text: String) {
 
 @Composable
 private fun CosmicMiniEmptyCard(message: String) {
-    CosmicCard(borderColor = CosmicPalette.BorderSubtle) {
+    CosmicCard(borderColor = CosmicPalette.BorderSubtle, contentPadding = PaddingValues(14.dp)) {
         Text(text = message, style = MaterialTheme.typography.bodySmall, color = CosmicPalette.TextSecondary)
     }
 }

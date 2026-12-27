@@ -18,7 +18,6 @@ import com.example.domain.model.OnlineAssessmentAttemptResultV2
 import com.example.presentation.screens.student.cosmic.CosmicBackground
 import com.example.presentation.screens.student.cosmic.CosmicBadge
 import com.example.presentation.screens.student.cosmic.CosmicCard
-import com.example.presentation.screens.student.cosmic.CosmicDimensions
 import com.example.presentation.screens.student.cosmic.CosmicPalette
 import com.example.presentation.screens.student.cosmic.CosmicPillButton
 import com.example.presentation.screens.student.cosmic.CosmicTopBar
@@ -79,19 +78,20 @@ fun StudentOnlineAssessmentResultScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = CosmicDimensions.ScreenHorizontalPadding, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGap),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     when (val current = state) {
                         ExamResultUiState.Loading -> {
                             CosmicCard(
                                 modifier = Modifier.testTag("exam_result_loading"),
                                 borderColor = CosmicPalette.Border,
+                                contentPadding = PaddingValues(28.dp),
                             ) {
                                 Column(
                                     Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGapTight),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     CircularProgressIndicator(
                                         color = CosmicPalette.Lime,
@@ -110,6 +110,7 @@ fun StudentOnlineAssessmentResultScreen(
                             CosmicCard(
                                 modifier = Modifier.testTag("exam_result_load_error"),
                                 borderColor = CosmicPalette.Pink.copy(alpha = 0.5f),
+                                contentPadding = PaddingValues(18.dp),
                             ) {
                                 Column(
                                     Modifier.fillMaxWidth(),
@@ -173,6 +174,7 @@ fun StudentOnlineAssessmentResultScreen(
                                 CosmicCard(
                                     modifier = Modifier.testTag("exam_result_counts"),
                                     borderColor = CosmicPalette.Border,
+                                    contentPadding = PaddingValues(16.dp),
                                 ) {
                                     Text(
                                         "ملخص الإجابات",
@@ -265,6 +267,7 @@ private fun ScoreCard(
         modifier = Modifier.testTag(tag),
         borderColor = accentColor.copy(alpha = 0.6f),
         containerColor = CosmicPalette.SurfaceElevated,
+        contentPadding = PaddingValues(22.dp),
     ) {
         CosmicBadge(text = title, accentColor = accentColor)
         Spacer(Modifier.height(14.dp))
@@ -339,6 +342,7 @@ private fun NoticeCard(
             .semantics(mergeDescendants = true) {}
             .testTag(tag),
         borderColor = accentColor.copy(alpha = 0.45f),
+        contentPadding = PaddingValues(16.dp),
     ) {
         Text(
             text = title,

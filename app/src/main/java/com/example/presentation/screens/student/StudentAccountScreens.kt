@@ -64,7 +64,6 @@ import com.example.presentation.screens.account.ChangePasswordDialog
 import com.example.presentation.screens.student.cosmic.CosmicBackground
 import com.example.presentation.screens.student.cosmic.CosmicBadge
 import com.example.presentation.screens.student.cosmic.CosmicCard
-import com.example.presentation.screens.student.cosmic.CosmicDimensions
 import com.example.presentation.screens.student.cosmic.CosmicPalette
 import com.example.presentation.screens.student.cosmic.CosmicPillButton
 import com.example.presentation.screens.student.cosmic.CosmicTopBar
@@ -111,29 +110,30 @@ fun StudentJoinTeacherScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
-                        start = CosmicDimensions.ScreenHorizontalPadding,
-                        end = CosmicDimensions.ScreenHorizontalPadding,
-                        top = 4.dp,
-                        bottom = CosmicDimensions.BottomBarClearance,
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 8.dp,
+                        bottom = 112.dp,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGap),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     item(key = "st_join_info") {
                         CosmicCard(
                             borderColor = CosmicPalette.Border,
+                            contentPadding = PaddingValues(18.dp),
                         ) {
                             Text(
                                 text = "• حساب طالب موحد",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 color = CosmicPalette.Lime,
                             )
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(8.dp))
                             Text(
                                 text = "كل معلميك في حساب واحد",
                                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
                                 color = CosmicPalette.TextPrimary,
                             )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(6.dp))
                             Text(
                                 text = "أدخل كود الدعوة أو امسح رمز QR. نعرض بيانات الدعوة أولًا، ولا يتم الربط إلا بعد تأكيدك.",
                                 style = MaterialTheme.typography.bodySmall,
@@ -145,6 +145,7 @@ fun StudentJoinTeacherScreen(
                     item(key = "st_join_form") {
                         CosmicCard(
                             borderColor = CosmicPalette.Border,
+                            contentPadding = PaddingValues(18.dp),
                         ) {
                             Text(
                                 text = "كود دعوة المعلم",
@@ -367,12 +368,12 @@ fun StudentAccountSettingsScreen(
                         .fillMaxSize()
                         .testTag("student_account_list"),
                     contentPadding = PaddingValues(
-                        start = CosmicDimensions.ScreenHorizontalPadding,
-                        end = CosmicDimensions.ScreenHorizontalPadding,
-                        top = 4.dp,
-                        bottom = CosmicDimensions.BottomBarClearance,
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 6.dp,
+                        bottom = 116.dp,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGap),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     item(key = "st_acc_identity") {
                         CosmicAccountIdentityPanel(
@@ -631,6 +632,7 @@ private fun CosmicAccountIdentityPanel(
 ) {
     CosmicCard(
         borderColor = CosmicPalette.Border,
+        contentPadding = PaddingValues(18.dp),
         modifier = Modifier.testTag("student_account_identity_panel"),
     ) {
         Text(

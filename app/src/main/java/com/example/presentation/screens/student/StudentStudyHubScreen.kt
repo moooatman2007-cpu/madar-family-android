@@ -48,7 +48,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.presentation.screens.student.cosmic.CosmicBackground
 import com.example.presentation.screens.student.cosmic.CosmicCard
-import com.example.presentation.screens.student.cosmic.CosmicDimensions
 import com.example.presentation.screens.student.cosmic.CosmicPalette
 import com.example.presentation.screens.student.cosmic.CosmicPillButton
 import com.example.presentation.screens.student.cosmic.CosmicPlanetNode
@@ -99,8 +98,8 @@ fun StudentStudyHubScreen(
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.systemBars)
                     .testTag("student_study_hub"),
-                contentPadding = PaddingValues(bottom = CosmicDimensions.BottomBarClearance, top = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(CosmicDimensions.SectionGap),
+                contentPadding = PaddingValues(bottom = 112.dp, top = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 item(key = "study_hub_header") {
                     CosmicTopBar(
@@ -113,29 +112,29 @@ fun StudentStudyHubScreen(
                     BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = CosmicDimensions.ScreenHorizontalPadding)
+                            .padding(horizontal = 12.dp)
                             .testTag("student_study_hero"),
                         contentAlignment = Alignment.Center,
                     ) {
                         val fontScale = LocalDensity.current.fontScale
-                        if (maxWidth < CosmicDimensions.CompactWidthBreakpoint || fontScale > CosmicDimensions.LargeFontScaleBreakpoint) {
+                        if (maxWidth < 330.dp || fontScale > 1.35f) {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGap),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 CosmicPlanetNode(
                                     title = "مدرس جديد",
                                     icon = Icons.Rounded.Add,
                                     accentColor = CosmicPalette.Lime,
-                                    size = 92.dp,
+                                    size = 104.dp,
                                     onClick = onOpenJoinTeacher,
                                     testTag = "student_study_join_teacher",
                                 )
                                 planets.chunked(2).forEach { pair ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(CosmicDimensions.CardGapTight),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
                                         pair.forEach { planet ->
                                             CosmicCard(
@@ -144,25 +143,24 @@ fun StudentStudyHubScreen(
                                                     .testTag(planet.tag),
                                                 onClick = planet.onClick,
                                                 borderColor = planet.accent.copy(alpha = 0.5f),
+                                                contentPadding = PaddingValues(14.dp),
                                             ) {
                                                 Column(
                                                     modifier = Modifier.fillMaxWidth(),
                                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp),
                                                 ) {
                                                     Icon(
                                                         planet.icon,
                                                         contentDescription = planet.title,
                                                         tint = planet.accent,
-                                                        modifier = Modifier.size(20.dp),
+                                                        modifier = Modifier.size(22.dp),
                                                     )
                                                     Text(
                                                         planet.title,
                                                         style = MaterialTheme.typography.titleSmall,
                                                         color = CosmicPalette.TextPrimary,
                                                         textAlign = TextAlign.Center,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
                                                     )
                                                 }
                                             }
@@ -172,10 +170,10 @@ fun StudentStudyHubScreen(
                             }
                         } else {
                             val density = LocalDensity.current
-                            val stageSize = minOf(maxWidth, CosmicDimensions.HeroStageMax)
-                            val centerSize = stageSize * 0.275f
-                            val planetSize = (stageSize * 0.21f).coerceIn(60.dp, 68.dp)
-                            val orbitRadius = (stageSize - planetSize) / 2f - 2.dp
+                            val stageSize = minOf(maxWidth, 384.dp)
+                            val centerSize = stageSize * 0.27f
+                            val planetSize = (stageSize * 0.195f).coerceIn(66.dp, 76.dp)
+                            val orbitRadius = (stageSize - planetSize) / 2f - 4.dp
                             val orbitRadiusPx = with(density) { orbitRadius.toPx() }
 
                             Box(
@@ -241,7 +239,7 @@ fun StudentStudyHubScreen(
                         leadingIcon = Icons.Rounded.CalendarMonth,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = CosmicDimensions.ScreenHorizontalPadding),
+                            .padding(horizontal = 16.dp),
                         testTag = "student_study_schedule",
                     )
                 }
@@ -249,10 +247,11 @@ fun StudentStudyHubScreen(
                 item(key = "study_hub_planner_card") {
                     CosmicCard(
                         modifier = Modifier
-                            .padding(horizontal = CosmicDimensions.ScreenHorizontalPadding)
+                            .padding(horizontal = 16.dp)
                             .testTag("student_study_planner"),
                         onClick = onOpenPlanner,
                         borderColor = CosmicPalette.Cyan.copy(alpha = 0.5f),
+                        contentPadding = PaddingValues(16.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
