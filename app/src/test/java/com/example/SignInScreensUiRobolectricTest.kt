@@ -168,6 +168,7 @@ class SignInScreensUiRobolectricTest {
             )
         }
         composeRule.waitForIdle()
+        sessionViewModel.updateAuthField(identifier = "parent@example.com")
 
         composeRule.onNodeWithTag("signin_verify_button").performScrollTo().performClick()
         composeRule.waitForIdle()
