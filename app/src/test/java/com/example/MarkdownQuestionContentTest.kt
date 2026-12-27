@@ -1,19 +1,18 @@
 package com.example
 
 import com.example.presentation.screens.student.parseMarkdownQuestionPrompt
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
 
 class MarkdownQuestionContentTest {
     @Test
     fun parsesArabicPromptAndTechnicalCellsWithoutChangingProse() {
         val parsed = parseMarkdownQuestionPrompt(
-            "هل يقع الجهازان في الشبكة الفرعية نفسها؟\n\n| الجهاز | عنوان IPv4 | قناع الشبكة |\n| --- | --- | --- |\n| PC-A | 192.168.1.10 | 255.255.255.0 |\n| PC-B | 192.168.1.20 | 255.255.255.0 |",
+            "هل يقع الجهازان في الشبكة الفرعية نفسها؟\\n\\n| الجهاز | عنوان IPv4 | قناع الشبكة |\\n| --- | --- | --- |\\n| PC-A | 192.168.1.10 | 255.255.255.0 |\\n| PC-B | 192.168.1.20 | 255.255.255.0 |",
         )
         assertEquals("هل يقع الجهازان في الشبكة الفرعية نفسها؟", parsed.prose)
-        val table = assertNotNull(parsed.table)
+        val table = requireNotNull(parsed.table) { "Expected a Markdown table in the prompt" }
         assertEquals(listOf("الجهاز", "عنوان IPv4", "قناع الشبكة"), table.headers)
         assertEquals("192.168.1.20", table.rows[1][1])
     }
