@@ -179,6 +179,29 @@ data class QuestionAnswerDraft(
     }
 }
 
+/**
+ * Prevents an instruction-only MCQ from receiving an automatic score when an
+ * old/local selection exists from before the incomplete-prompt guard was added.
+ *
+ * This only changes the outbound timeout payload. The encrypted local draft is
+ * not mutated, and all other question types keep their saved work for review.
+ */
+fun OnlineQuestionV2.prepareAnswerForSubmission(
+    draft: QuestionAnswerDraft,
+    reason: ExamSubmitReason,
+): QuestionAnswerDraft {
+    val sanitized = draft.sanitizedForQuestionType(questionType)
+    return if (
+        reason == ExamSubmitReason.AUTO_TIMEOUT &&
+        questionType == OnlineQuestionType.MCQ &&
+        !hasCompleteStudentPrompt()
+    ) {
+        sanitized.copy(selectedOptionId = null, flaggedForReview = true)
+    } else {
+        sanitized
+    }
+}
+
 data class OnlineAssessmentV2(
     val targetId: String,
     val assessmentId: String,

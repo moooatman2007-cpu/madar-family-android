@@ -90,6 +90,7 @@ import com.example.domain.model.OnlineAssessmentAttemptSnapshotV2
 import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.OnlineQuestionType
 import com.example.domain.model.hasCompleteStudentPrompt
+import com.example.domain.model.prepareAnswerForSubmission
 import com.example.domain.model.QuestionAnswerDraft
 import com.example.domain.model.ScreenUiState
 import com.example.domain.model.toV2Model
@@ -340,7 +341,7 @@ fun StudentOnlineExamSessionScreen(
         if (exam != null && active != null && !submittedConfirmed) {
             val allAnswers = questions.map { q ->
                 val raw = active.answersByQuestionId[q.questionId] ?: QuestionAnswerDraft(questionId = q.questionId)
-                raw.sanitizedForQuestionType(q.questionType)
+                q.prepareAnswerForSubmission(raw, reason)
             }
             val allEssayPages = active.answersByQuestionId.values
                 .flatMap { it.essayPages }
