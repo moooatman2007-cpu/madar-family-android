@@ -67,6 +67,8 @@ class OnlineExamAnswerInteractionTest {
 
     private val syncSnapshots = CopyOnWriteArrayList<List<QuestionAnswerDraft>>()
     private var recreateExamScreen: (() -> Unit)? = null
+    private var completeDeferredSubmitSave: ((Result<Unit>) -> Unit)? = null
+    private var deferredSubmitSnapshot: PersistedExamSessionV2? = null
 
     private class ThreadRecordingCipher : AtRestCipher {
         val encryptThreads = CopyOnWriteArrayList<Thread>()
@@ -167,6 +169,7 @@ class OnlineExamAnswerInteractionTest {
         onSubmit: (ExamSubmitReason, List<QuestionAnswerDraft>) -> Unit = { _, _ -> },
         confirmOnSubmit: Boolean = false,
         onResultOpened: (String) -> Unit = {},
+        deferSubmitSnapshotPersistence: Boolean = false,
     ) {
         composeRule.setContent {
             var screenGeneration by remember { mutableIntStateOf(0) }
@@ -186,7 +189,12 @@ class OnlineExamAnswerInteractionTest {
                     onExitSession = {},
                     onOpenResult = onResultOpened,
                     onPersistSessionV2 = { snapshot, onComplete ->
-                        viewModel.persistExamSessionLocally(context, snapshot, onComplete)
+                        if (deferSubmitSnapshotPersistence && !snapshot.submissionReason.isNullOrBlank()) {
+                            deferredSubmitSnapshot = snapshot
+                            completeDeferredSubmitSave = onComplete
+                        } else {
+                            viewModel.persistExamSessionLocally(context, snapshot, onComplete)
+                        }
                     },
                     onClearSessionV2 = { sid, target, attempt ->
                         viewModel.clearExamSessionLocally(context, sid, target, attempt)
@@ -226,6 +234,7 @@ class OnlineExamAnswerInteractionTest {
             questionList = tenQuestions,
             confirmOnSubmit = true,
             onResultOpened = { openedAttemptId = it },
+            deferSubmitSnapshotPersistence = true,
             onSubmit = { reason, answers ->
                 assertEquals(ExamSubmitReason.MANUAL, reason)
                 submitCalls++
@@ -248,7 +257,15 @@ class OnlineExamAnswerInteractionTest {
         composeRule.onNodeWithTag("exam_session_submit_btn").performScrollTo().performClick()
         composeRule.onNodeWithTag("exam_session_confirm_submit_btn").performClick()
 
-        assertEquals(1, submitCalls)
+        // The server RPC must wait for the encrypted snapshot's successful completion.
+        assertEquals(0, submitCalls)
+        val frozen = requireNotNull(deferredSubmitSnapshot)
+        assertEquals("MANUAL", frozen.submissionReason)
+        assertEquals(10, frozen.answersByQuestionId.size)
+        assertEquals((1..10).map { "ten-q-$it" }, frozen.answersByQuestionId.keys.toList())
+        composeRule.runOnIdle { completeDeferredSubmitSave?.invoke(Result.success(Unit)) }
+
+        composeRule.waitUntil(10_000) { submitCalls == 1 && openedAttemptId == attemptId }
         assertEquals(10, submittedAnswers.size)
         assertEquals(10, submittedAnswers.map { it.questionId }.distinct().size)
         assertEquals((1..10).map { "ten-q-$it" }, submittedAnswers.map { it.questionId })
