@@ -1090,6 +1090,8 @@ class SupabaseParentRepository : ParentDataRepository {
             NotificationType.NEW_HOMEWORK in prefs.enabledTypes
         val examsEnabled = prefs.allChildrenEnabled &&
             (NotificationType.EXAM in prefs.enabledTypes || NotificationType.RESULT in prefs.enabledTypes)
+        val recitationsEnabled = prefs.allChildrenEnabled &&
+            NotificationType.RECITATION in prefs.enabledTypes
         val announcementsEnabled = prefs.allChildrenEnabled &&
             NotificationType.ANNOUNCEMENT in prefs.enabledTypes
         val paymentsEnabled = prefs.allChildrenEnabled &&
@@ -1104,6 +1106,7 @@ class SupabaseParentRepository : ParentDataRepository {
                 preferenceAttendanceEnabled = attendanceEnabled,
                 preferenceHomeworkEnabled = homeworkEnabled,
                 preferenceExamsEnabled = examsEnabled,
+                preferenceRecitationsEnabled = recitationsEnabled,
                 preferenceAnnouncementsEnabled = announcementsEnabled,
                 preferencePaymentsEnabled = paymentsEnabled,
                 preferenceImportantAlertsEnabled = importantAlertsEnabled,
@@ -1122,6 +1125,7 @@ class SupabaseParentRepository : ParentDataRepository {
                     put("p_attendance_enabled", attendanceEnabled)
                     put("p_homework_enabled", homeworkEnabled)
                     put("p_exams_enabled", examsEnabled)
+                    put("p_recitations_enabled", recitationsEnabled)
                     put("p_announcements_enabled", announcementsEnabled)
                     put("p_payments_enabled", paymentsEnabled)
                     put("p_important_alerts_enabled", importantAlertsEnabled)
