@@ -390,6 +390,8 @@ class OnlineExamAnswerInteractionTest {
         composeRule.onNodeWithTag("exam_session_submit_btn").performClick()
         composeRule.onNodeWithTag("exam_session_confirm_submit_btn").performClick()
 
+        // The encrypted snapshot is committed on IO before the submit callback is invoked.
+        composeRule.waitUntil(10_000) { submittedReason == ExamSubmitReason.MANUAL }
         assertEquals(ExamSubmitReason.MANUAL, submittedReason)
         assertEquals("opt-a", submittedAnswers.first { it.questionId == "q-1" }.selectedOptionId)
         composeRule.waitUntil(10_000) {
