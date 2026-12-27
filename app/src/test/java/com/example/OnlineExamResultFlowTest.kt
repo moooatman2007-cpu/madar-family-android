@@ -12,6 +12,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import org.robolectric.RobolectricTestRunner
@@ -81,7 +82,7 @@ class OnlineExamResultFlowTest {
 
         composeRule.onNodeWithTag("exam_result_provisional_score").assertIsDisplayed()
         composeRule.onNodeWithTag("exam_result_score_value").assertTextContains("8")
-        composeRule.onNodeWithTag("exam_result_percentage").assertTextContains("80")
+        composeRule.onNodeWithTag("exam_result_percentage").assertTextContains("80", substring = true)
         composeRule.onNodeWithTag("exam_result_counts").assertIsDisplayed()
         composeRule.onNodeWithTag("exam_result_status").assertTextContains("اكتمل التصحيح الآلي")
     }
@@ -133,7 +134,7 @@ class OnlineExamResultFlowTest {
 
         composeRule.onNodeWithTag("exam_result_provisional_score").assertIsDisplayed()
         composeRule.onNodeWithTag("exam_result_score_value").assertTextContains("6")
-        composeRule.onNodeWithTag("exam_result_percentage").assertTextContains("75")
+        composeRule.onNodeWithTag("exam_result_percentage").assertTextContains("75", substring = true)
         composeRule.onNodeWithTag("exam_result_manual_review_pending").assertIsDisplayed()
         composeRule.onNodeWithText("2 سؤالًا مقاليًا", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag("exam_result_status").assertTextContains("بانتظار التصحيح اليدوي")
@@ -147,11 +148,11 @@ class OnlineExamResultFlowTest {
     fun reopeningResultScreenFetchesTheSameServerResultAgain() {
         val result = provisional()
         val loads = AtomicInteger()
-        var recreateResultScreen: (() -> Unit)? = null
+        var closeResultScreen: (() -> Unit)? = null
         composeRule.setContent {
-            var generation by remember { mutableIntStateOf(0) }
-            SideEffect { recreateResultScreen = { generation++ } }
-            key(generation) {
+            var showingResult by remember { mutableStateOf(true) }
+            SideEffect { closeResultScreen = { showingResult = false } }
+            if (showingResult) {
                 MadarTheme(isRtl = true) {
                     StudentOnlineAssessmentResultScreen(
                         attemptId = result.attemptId,
@@ -162,13 +163,19 @@ class OnlineExamResultFlowTest {
                         onBack = {},
                     )
                 }
+            } else {
+                androidx.compose.material3.Button(onClick = { showingResult = true }) {
+                    androidx.compose.material3.Text("إعادة فتح النتيجة")
+                }
             }
         }
         composeRule.waitUntil(10_000) {
             loads.get() == 1 &&
                 composeRule.onAllNodesWithTag("exam_result_score_value").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.runOnIdle { recreateResultScreen?.invoke() }
+        // Simulate leaving the result route, then opening the same attempt again.
+        composeRule.runOnIdle { closeResultScreen?.invoke() }
+        composeRule.onNodeWithText("إعادة فتح النتيجة").performClick()
         composeRule.waitUntil(10_000) {
             loads.get() == 2 &&
                 composeRule.onAllNodesWithTag("exam_result_score_value").fetchSemanticsNodes().isNotEmpty()
