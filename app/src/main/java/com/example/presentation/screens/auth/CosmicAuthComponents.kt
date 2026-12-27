@@ -570,13 +570,13 @@ internal fun CosmicGradientButton(
                     Modifier.background(CosmicAuthPalette.CtaDisabledBg)
                 },
             )
+            .padding(horizontal = 20.dp, vertical = 14.dp)
             .clickable(
                 enabled = interactive,
                 role = Role.Button,
                 onClick = onClick,
             )
-            .then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         if (isLoading) {
@@ -777,7 +777,7 @@ internal fun CosmicRoleTogglePill(
         border = BorderStroke(1.25.dp, CosmicAuthPalette.FieldBorder),
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp),
+            .height(56.dp),
     ) {
         Row(
             modifier = Modifier
@@ -826,7 +826,7 @@ private fun CosmicRolePillItem(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .defaultMinSize(minHeight = 46.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(bg)
             .clickable(role = Role.Tab, onClick = onClick)
