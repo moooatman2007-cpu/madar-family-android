@@ -555,6 +555,8 @@ private fun StudentSolarOrbit(
                         size = 78.dp,
                         testTag = "student_personal_schedule_card",
                     )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CosmicPlanetNode(
                         title = "الواجبات",
                         subtitle = if (pendingHwCount > 0) pendingHwCount.toString() else "✓",
