@@ -7,6 +7,12 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import org.robolectric.RobolectricTestRunner
 import com.example.core.designsystem.MadarTheme
 import com.example.domain.model.OnlineAssessmentAttemptResultV2
@@ -139,13 +145,28 @@ class OnlineExamResultFlowTest {
     fun reopeningResultScreenFetchesTheSameServerResultAgain() {
         val result = provisional()
         val loads = AtomicInteger()
-        render(result, loads)
-        composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithTag("exam_result_score_value").fetchSemanticsNodes().isNotEmpty()
+        var recreateResultScreen: (() -> Unit)? = null
+        composeRule.setContent {
+            var generation by remember { mutableIntStateOf(0) }
+            SideEffect { recreateResultScreen = { generation++ } }
+            key(generation) {
+                MadarTheme(isRtl = true) {
+                    StudentOnlineAssessmentResultScreen(
+                        attemptId = result.attemptId,
+                        onLoadResult = {
+                            loads.incrementAndGet()
+                            Result.success(result)
+                        },
+                        onBack = {},
+                    )
+                }
+            }
         }
-        assertEquals(1, loads.get())
-
-        render(result, loads)
+        composeRule.waitUntil(10_000) {
+            loads.get() == 1 &&
+                composeRule.onAllNodesWithTag("exam_result_score_value").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.runOnIdle { recreateResultScreen?.invoke() }
         composeRule.waitUntil(10_000) {
             loads.get() == 2 &&
                 composeRule.onAllNodesWithTag("exam_result_score_value").fetchSemanticsNodes().isNotEmpty()
