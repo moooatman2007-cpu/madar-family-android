@@ -1307,6 +1307,97 @@ class SupabaseStudentRepository(
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الإعلانات") }
     }
 
+    suspend fun getStudentNotificationPreferences(): Result<NotificationSettingsState> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
+        }
+        return runCatching {
+            val snapshot = cachedRemoteSnapshot(
+                role = "STUDENT",
+                cacheKey = "student_notification_preferences:$boundStudentId",
+                maxAgeMillis = 30L * 24L * 60L * 60L * 1000L,
+            ) {
+                client.postgrest.rpc("get_notification_preferences")
+                    .decodeList<NotificationPreferencesDto>()
+            }
+            val dto = snapshot.value.firstOrNull()
+                ?: error("لم يُرجع الخادم تفضيلات إشعارات الطالب.")
+            val enabledTypes = buildSet {
+                add(NotificationType.TEACHER_UPDATE)
+                if (dto.attendanceEnabled) {
+                    add(NotificationType.ATTENDANCE)
+                    add(NotificationType.ABSENCE)
+                }
+                if (dto.homeworkEnabled) add(NotificationType.NEW_HOMEWORK)
+                if (dto.examsEnabled) {
+                    add(NotificationType.EXAM)
+                    add(NotificationType.RESULT)
+                }
+                if (dto.recitationsEnabled) add(NotificationType.RECITATION)
+                if (dto.announcementsEnabled) add(NotificationType.ANNOUNCEMENT)
+                // Payment notifications are always disabled for student accounts by Production.
+            }
+            NotificationSettingsState(
+                allChildrenEnabled = dto.importantAlertsEnabled,
+                enabledTypes = enabledTypes,
+            )
+        }
+    }
+
+    suspend fun saveStudentNotificationPreferences(
+        allEnabled: Boolean,
+        enabledTypes: Set<NotificationType>,
+    ): Result<Unit> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
+        }
+        val attendanceEnabled = allEnabled &&
+            (NotificationType.ATTENDANCE in enabledTypes || NotificationType.ABSENCE in enabledTypes)
+        val homeworkEnabled = allEnabled && NotificationType.NEW_HOMEWORK in enabledTypes
+        val examsEnabled = allEnabled &&
+            (NotificationType.EXAM in enabledTypes || NotificationType.RESULT in enabledTypes)
+        val recitationsEnabled = allEnabled && NotificationType.RECITATION in enabledTypes
+        val announcementsEnabled = allEnabled && NotificationType.ANNOUNCEMENT in enabledTypes
+
+        suspend fun enqueue() {
+            MadarOfflineOutbox.enqueue(
+                id = UUID.randomUUID().toString(),
+                role = "STUDENT",
+                boundStudentId = boundStudentId,
+                operationType = MadarOfflineOutbox.OP_UPDATE_NOTIFICATION_PREFERENCES,
+                preferenceAttendanceEnabled = attendanceEnabled,
+                preferenceHomeworkEnabled = homeworkEnabled,
+                preferenceExamsEnabled = examsEnabled,
+                preferenceRecitationsEnabled = recitationsEnabled,
+                preferenceAnnouncementsEnabled = announcementsEnabled,
+                preferencePaymentsEnabled = false,
+                preferenceImportantAlertsEnabled = allEnabled,
+            )
+        }
+
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            return runCatching { enqueue() }
+        }
+        return runCatching {
+            client.postgrest.rpc(
+                function = "update_notification_preferences",
+                parameters = buildJsonObject {
+                    put("p_attendance_enabled", attendanceEnabled)
+                    put("p_homework_enabled", homeworkEnabled)
+                    put("p_exams_enabled", examsEnabled)
+                    put("p_recitations_enabled", recitationsEnabled)
+                    put("p_announcements_enabled", announcementsEnabled)
+                    put("p_payments_enabled", false)
+                    put("p_important_alerts_enabled", allEnabled)
+                },
+            )
+        }.recoverCatching { error ->
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
+            enqueue()
+        }
+    }
+
     override suspend fun getNotifications(): ScreenUiState<List<NotificationItem>> {
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
