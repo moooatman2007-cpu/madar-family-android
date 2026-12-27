@@ -1124,6 +1124,17 @@ fun StudentOnlineExamSessionScreen(
                             )
                         }
 
+                        currentQuestion.diagramData?.let { diagram ->
+                            Spacer(Modifier.height(12.dp))
+                            QuestionDiagramCanvas(
+                                diagram = diagram,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 180.dp, max = 360.dp)
+                                    .testTag("exam_question_diagram_${currentQuestion.questionNumber}"),
+                            )
+                        }
+
                         // Question attached media (via Coil)
                         currentQuestion.media.forEach { media ->
                             val url = media.urlOrPath
