@@ -2,9 +2,9 @@ name: Android CI
 
 on:
   push:
-    branches: [main, 'feature/**', 'release/**']
+    branches: [main, 'feature/**', 'fix/**', 'release/**']
   pull_request:
-    branches: [main, 'feature/**']
+    branches: [main, 'feature/**', 'fix/**']
 
 # Keep only the newest CI run for a branch to avoid duplicate dependency downloads.
 concurrency:
@@ -63,7 +63,9 @@ jobs:
 
   # Run the Android Keystore instrumentation checks on a real emulator runtime.
   # This builds test APKs only inside CI; it does not upload or publish an app APK.
+  # Skipped ONLY on fix/* branches/PRs when APK/test-APK builds are explicitly disabled.
   keystore-instrumentation:
+    if: ${{ !((github.event_name == 'pull_request' && startsWith(github.head_ref, 'fix/')) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fix/'))) }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

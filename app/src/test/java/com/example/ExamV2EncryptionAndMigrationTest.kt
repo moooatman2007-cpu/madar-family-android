@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.util.ExamSessionLoadResult
 import com.example.core.util.OnlineExamV2AutosaveStore
@@ -281,5 +282,117 @@ class ExamV2EncryptionAndMigrationTest {
         assertTrue(saved.isFailure)
         val leftoverFiles = root.walkTopDown().filter { it.isFile }.toList()
         assertTrue(leftoverFiles.isEmpty())
+    }
+
+    @Test
+    fun `KeyPermanentlyInvalidatedException returns Corrupted and never turns into empty session`() {
+        val encKey = "enc_v2_session_stu-sec-1_tgt-sec-1"
+        val legacyKey = "v2_session_stu-sec-1_tgt-sec-1"
+        val validStore = EncryptedExamV2SessionStore(prefs, FakeXorCipher(0x5A))
+        assertTrue(validStore.saveEncrypted(encKey, json.encodeToString(richSession())).isSuccess)
+
+        val keyLostCipher = object : AtRestCipher {
+            override fun encrypt(plainText: ByteArray): ByteArray = plainText
+            override fun decrypt(cipherText: ByteArray): ByteArray =
+                throw KeyPermanentlyInvalidatedException("Biometric/Keystore key permanently invalidated")
+        }
+        val outcome = EncryptedExamV2SessionStore(prefs, keyLostCipher)
+            .loadOrMigrate(encKey, legacyKey) { true }
+
+        assertTrue(outcome is EncryptedSessionReadOutcome.Corrupted)
+        assertEquals("SESSION_DECRYPTION_FAILED", (outcome as EncryptedSessionReadOutcome.Corrupted).errorCode)
+        // Encrypted payload MUST remain intact until recovery/server check
+        assertTrue(prefs.contains(encKey))
+    }
+
+    @Test
+    fun `write commit failure during save and migration preserves legacy plaintext intact`() {
+        val encKey = "enc_v2_session_stu-sec-1_tgt-sec-1"
+        val legacyKey = "v2_session_stu-sec-1_tgt-sec-1"
+        val legacyJson = json.encodeToString(richSession())
+        assertTrue(prefs.edit().putString(legacyKey, legacyJson).commit())
+
+        val failingWritePrefs = object : SharedPreferences by prefs {
+            override fun edit(): SharedPreferences.Editor {
+                val real = prefs.edit()
+                return object : SharedPreferences.Editor by real {
+                    override fun putString(key: String?, value: String?): SharedPreferences.Editor {
+                        real.putString(key, value)
+                        return this
+                    }
+                    override fun remove(key: String?): SharedPreferences.Editor {
+                        real.remove(key)
+                        return this
+                    }
+                    override fun clear(): SharedPreferences.Editor {
+                        real.clear()
+                        return this
+                    }
+                    override fun commit(): Boolean = false
+                }
+            }
+        }
+        val store = EncryptedExamV2SessionStore(failingWritePrefs, FakeXorCipher(0x5A))
+
+        assertTrue(store.saveEncrypted(encKey, legacyJson).isFailure)
+
+        val migrationOutcome = store.loadOrMigrate(encKey, legacyKey) { true }
+        assertTrue(migrationOutcome is EncryptedSessionReadOutcome.Corrupted)
+        val corrupted = migrationOutcome as EncryptedSessionReadOutcome.Corrupted
+        assertEquals("LEGACY_MIGRATION_WRITE_FAILED", corrupted.errorCode)
+        assertTrue(corrupted.legacyPreserved)
+        assertEquals(legacyJson, prefs.getString(legacyKey, null))
+        assertFalse(prefs.contains(encKey))
+    }
+
+    @Test
+    fun `read back null after commit triggers verify failure and removes unverified enc copy`() {
+        val encKey = "enc_v2_session_stu-sec-1_tgt-sec-1"
+        val legacyKey = "v2_session_stu-sec-1_tgt-sec-1"
+        val legacyJson = json.encodeToString(richSession())
+        assertTrue(prefs.edit().putString(legacyKey, legacyJson).commit())
+
+        var readsAfterWrite = 0
+        val vanishingReadPrefs = object : SharedPreferences by prefs {
+            override fun getString(key: String?, defValue: String?): String? {
+                if (key == encKey) {
+                    readsAfterWrite++
+                    // 1st read checks whether encKey already exists (null -> proceed to migrate)
+                    // 2nd read is Step 5 read-back verification -> simulate vanishing write!
+                    return null
+                }
+                return prefs.getString(key, defValue)
+            }
+        }
+        val store = EncryptedExamV2SessionStore(vanishingReadPrefs, FakeXorCipher(0x5A))
+        val outcome = store.loadOrMigrate(encKey, legacyKey) { true }
+
+        assertTrue(readsAfterWrite >= 2)
+        assertTrue(outcome is EncryptedSessionReadOutcome.Corrupted)
+        val corrupted = outcome as EncryptedSessionReadOutcome.Corrupted
+        assertEquals("LEGACY_MIGRATION_VERIFY_FAILED", corrupted.errorCode)
+        assertTrue(corrupted.legacyPreserved)
+        assertFalse(prefs.contains(encKey))
+        assertEquals(legacyJson, prefs.getString(legacyKey, null))
+    }
+
+    @Test
+    fun `app restart after interrupted migration preserves legacy plaintext alongside corrupt encKey`() {
+        val encKey = "enc_v2_session_stu-sec-1_tgt-sec-1"
+        val legacyKey = "v2_session_stu-sec-1_tgt-sec-1"
+        val legacyJson = json.encodeToString(richSession())
+        // Simulate crash mid-migration leaving a truncated encrypted copy and intact legacy copy
+        assertTrue(
+            prefs.edit()
+                .putString(legacyKey, legacyJson)
+                .putString(encKey, "ENC_V2:AAAA")
+                .commit(),
+        )
+
+        val restartOutcome = OnlineExamV2AutosaveStore.loadSessionResult(context, "stu-sec-1", "tgt-sec-1")
+        assertTrue(restartOutcome is ExamSessionLoadResult.Corrupted)
+        val corrupted = restartOutcome as ExamSessionLoadResult.Corrupted
+        assertTrue(corrupted.legacyPreserved)
+        assertEquals(legacyJson, prefs.getString(legacyKey, null))
     }
 }

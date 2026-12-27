@@ -917,8 +917,11 @@ class StudentDataViewModel(
                     )
                 },
             )
+            val mutationId = UUID.nameUUIDFromBytes(
+                "v2_save:$studentId:$attemptId".toByteArray(),
+            ).toString()
             com.example.data.MadarOfflineOutbox.enqueue(
-                id = UUID.randomUUID().toString(),
+                id = mutationId,
                 role = "STUDENT",
                 operationType = com.example.data.MadarOfflineOutbox.OP_SAVE_ONLINE_ASSESSMENT_ANSWERS_V2,
                 boundStudentId = studentId,
@@ -967,8 +970,11 @@ class StudentDataViewModel(
                     )
                 },
             )
+            val mutationId = UUID.nameUUIDFromBytes(
+                "v2_submit:$studentId:$attemptId:$idempotencyKey".toByteArray(),
+            ).toString()
             com.example.data.MadarOfflineOutbox.enqueue(
-                id = UUID.randomUUID().toString(),
+                id = mutationId,
                 role = "STUDENT",
                 operationType = com.example.data.MadarOfflineOutbox.OP_SUBMIT_ONLINE_ASSESSMENT_V2,
                 boundStudentId = studentId,

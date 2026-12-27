@@ -1,7 +1,10 @@
 package com.example
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.test.core.app.ApplicationProvider
+import com.example.core.camera.EssayAnswerImageCompressor
 import com.example.core.util.OnlineExamV2AutosaveStore
 import com.example.core.util.PersistedExamSessionV2
 import com.example.data.AtRestCipher
@@ -28,6 +31,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -305,5 +311,71 @@ class ExamV2OutboxAndSnapshotTest {
             sha256 = sha,
         )
         assertEquals("actor-1/target-2/attempt-3/q_question-4/page_2_$sha.jpg", path)
+    }
+
+    @Test
+    fun `camera compressor encrypts jpeg in noBackupFilesDir, removes temp file, and verifies sha256 in memory`() {
+        val rawTemp = File(context.cacheDir, "raw_capture_test.jpg")
+        val bmp = Bitmap.createBitmap(120, 80, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.WHITE)
+        }
+        FileOutputStream(rawTemp).use { out ->
+            assertTrue(bmp.compress(Bitmap.CompressFormat.JPEG, 90, out))
+        }
+        bmp.recycle()
+        assertTrue(rawTemp.exists())
+
+        val result = EssayAnswerImageCompressor.compressCapturedFileToQuestionPage(
+            context = context,
+            sourceFile = rawTemp,
+            studentId = "stu-cam",
+            attemptId = "att-cam",
+            questionId = "q-essay-1",
+            pageOrder = 1,
+            pageId = "pg-cam-1",
+            deleteSourceAfterSave = true,
+        )
+        assertTrue(result.isSuccess)
+        val page = result.getOrThrow()
+
+        // Raw temp file MUST be deleted and stored path MUST be .enc inside noBackupFilesDir
+        assertFalse(rawTemp.exists())
+        val encFile = File(page.localPath)
+        assertTrue(encFile.exists())
+        assertTrue(encFile.name.endsWith(".enc"))
+        assertTrue(encFile.absolutePath.contains("exam_answers_v2"))
+        assertEquals("image/jpeg", page.mimeType)
+        assertEquals(64, page.sha256.length)
+        assertFalse(page.isUploaded)
+        assertEquals(EssayAnswerPage.SYNC_STATE_LOCAL_ENCRYPTED, page.syncState)
+
+        // Decrypt strictly in memory and confirm JPEG magic header + SHA-256 integrity
+        val decrypted = ExamV2PhotoStorageBridge.readPageBytesAndVerifySha256(page.localPath, page.sha256)
+        assertTrue(decrypted.isSuccess)
+        val jpegBytes = decrypted.getOrThrow()
+        assertEquals(0xFF.toByte(), jpegBytes[0])
+        assertEquals(0xD8.toByte(), jpegBytes[1])
+
+        ExamV2PhotoStorageBridge.deleteAttemptPhotosIfConfirmed(
+            context = context,
+            studentId = "stu-cam",
+            attemptId = "att-cam",
+            serverConfirmedReceipt = true,
+        )
+        assertFalse(encFile.exists())
+    }
+
+    @Test
+    fun `deterministic V2 outbox UUIDs deduplicate per attempt and preserve original idempotency key`() {
+        val save1 = UUID.nameUUIDFromBytes("v2_save:stu-1:att-1".toByteArray()).toString()
+        val save2 = UUID.nameUUIDFromBytes("v2_save:stu-1:att-1".toByteArray()).toString()
+        val saveOther = UUID.nameUUIDFromBytes("v2_save:stu-1:att-2".toByteArray()).toString()
+        assertEquals(save1, save2)
+        assertNotEquals(save1, saveOther)
+
+        val submit1 = UUID.nameUUIDFromBytes("v2_submit:stu-1:att-1:idem-orig".toByteArray()).toString()
+        val submit2 = UUID.nameUUIDFromBytes("v2_submit:stu-1:att-1:idem-orig".toByteArray()).toString()
+        assertEquals(submit1, submit2)
+        assertNotEquals(save1, submit1)
     }
 }

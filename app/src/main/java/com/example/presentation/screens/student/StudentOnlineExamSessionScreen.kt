@@ -322,9 +322,9 @@ fun StudentOnlineExamSessionScreen(
         }
     }
 
-    // Automatically request server time resync when reboot / clock reset is detected.
-    LaunchedEffect(needsServerTimeResync, sessionState?.idempotencyKey) {
-        if (needsServerTimeResync && sessionState != null && !submittedConfirmed) {
+    // Automatically request server time resync when reboot / clock reset is detected or connectivity returns.
+    LaunchedEffect(needsServerTimeResync, sessionState?.idempotencyKey, isOnline) {
+        if (needsServerTimeResync && sessionState != null && !submittedConfirmed && isOnline != false) {
             triggerServerResync()
         }
     }
@@ -808,6 +808,7 @@ fun StudentOnlineExamSessionScreen(
                                 } else {
                                     "تسليم الامتحان"
                                 },
+                                enabled = (!needsServerTimeResync || sessionState?.timedOut == true) && !isResyncingTime,
                                 onClick = {
                                     if (sessionState?.timedOut == true) {
                                         performSubmit(ExamSubmitReason.AUTO_TIMEOUT)

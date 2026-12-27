@@ -64,6 +64,7 @@ import com.example.core.components.MadarSectionHeader
 import com.example.core.components.MadarTopBar
 import com.example.core.designsystem.MadarEditorialText
 import com.example.core.designsystem.MadarThemeTokens
+import com.example.core.util.ExamSessionLoadResult
 import com.example.core.util.OnlineAttemptPersistence
 import com.example.core.util.OnlineExamFocusController
 import com.example.core.util.OnlineExamV2AutosaveStore
@@ -97,6 +98,7 @@ fun StudentOnlineExamsScreen(
     onRefresh: () -> Unit,
     onDismissNotice: () -> Unit,
     onBack: () -> Unit,
+    onStartExamV2: ((OnlineAssessmentV2, String, (OnlineAssessmentAttemptSnapshotV2) -> Unit) -> Unit)? = null,
 ) {
     BackHandler(onBack = onBack)
 
@@ -180,11 +182,17 @@ fun StudentOnlineExamsScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) { assessments ->
-            val persistedByTarget = remember(assessments, uiState.boundStudentId) {
+            val sessionResultsByTarget = remember(assessments, uiState.boundStudentId) {
                 if (uiState.boundStudentId.isBlank()) emptyMap()
                 else assessments.associate { a ->
-                    a.targetId to OnlineExamV2AutosaveStore.load(context, uiState.boundStudentId, a.targetId)
+                    a.targetId to OnlineExamV2AutosaveStore.loadSessionResult(context, uiState.boundStudentId, a.targetId)
                 }
+            }
+            val persistedByTarget = remember(sessionResultsByTarget) {
+                sessionResultsByTarget.mapValues { (_, res) -> (res as? ExamSessionLoadResult.Loaded)?.session }
+            }
+            val corruptedTargets = remember(sessionResultsByTarget) {
+                sessionResultsByTarget.filterValues { it is ExamSessionLoadResult.Corrupted }.keys
             }
 
             val availableCount = assessments.count { item ->
@@ -364,14 +372,17 @@ fun StudentOnlineExamsScreen(
                     }
                     items(filtered, key = { it.targetId }) { assessment ->
                         val localSession = persistedByTarget[assessment.targetId]
+                        val isCorruptedLocal = assessment.targetId in corruptedTargets
                         val displayStatus = assessment.resolveDisplayStatus(
                             hasLocalDraftAnswers = localSession?.hasAnySavedAnswers() == true,
                             hasActiveLocalAttempt = localSession?.attemptId?.isNotBlank() == true,
                         )
                         val isStarting = uiState.isStartingOnlineAssessment && startingTargetId == assessment.targetId
-                        val canResumeLocal = localSession != null &&
-                            localSession.attemptId.isNotBlank() &&
-                            !localSession.submissionConfirmed
+                        val canResumeLocal = isCorruptedLocal || (
+                            localSession != null &&
+                                localSession.attemptId.isNotBlank() &&
+                                !localSession.submissionConfirmed
+                            )
 
                         OnlineExamV2Card(
                             assessment = assessment,
@@ -394,7 +405,8 @@ fun StudentOnlineExamsScreen(
                                     } else {
                                         UUID.randomUUID().toString()
                                     }
-                                    onStartExam(assessment, idempotencyKey) { startResult ->
+                                    val startDispatcher = onStartExamV2 ?: onStartExam
+                                    startDispatcher(assessment, idempotencyKey) { startResult ->
                                         startingTargetId = null
                                         val startedAtMs = parseIsoMillis(startResult.startedAt) ?: System.currentTimeMillis()
                                         val expiresAtMs = parseIsoMillis(startResult.expiresAt)
@@ -405,6 +417,7 @@ fun StudentOnlineExamsScreen(
                                             serverStartedAtIso = startResult.startedAt,
                                             timeLimitMinutes = assessment.timeLimitMinutes,
                                         )
+                                        val currentBootCount = OnlineExamV2AutosaveStore.readBootCount(context)
                                         if (studentId.isNotBlank()) {
                                             OnlineAttemptPersistence.saveExamDraft(
                                                 context = context,
@@ -427,8 +440,11 @@ fun StudentOnlineExamsScreen(
                                                     idempotencyKey = idempotencyKey,
                                                     serverStartedAtIso = startResult.startedAt,
                                                     serverExpiresAtIso = startResult.expiresAt ?: assessment.endsAt,
+                                                    serverNowIso = startResult.serverNowAt ?: assessment.serverNowAt,
                                                     serverRemainingAtAnchorMs = serverRemainingMs,
                                                     monotonicAnchorElapsedMs = SystemClock.elapsedRealtime(),
+                                                    bootCount = currentBootCount,
+                                                    frozenQuestions = startResult.questions.ifEmpty { assessment.questions },
                                                 ),
                                             )
                                         }
