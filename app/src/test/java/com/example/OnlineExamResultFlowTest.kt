@@ -6,7 +6,8 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.compose.ui.test.performClick
+import org.robolectric.RobolectricTestRunner
 import com.example.core.designsystem.MadarTheme
 import com.example.domain.model.OnlineAssessmentAttemptResultV2
 import com.example.presentation.screens.student.StudentOnlineAssessmentResultScreen
@@ -19,7 +20,7 @@ import org.robolectric.annotation.Config
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 
-@RunWith(AndroidJUnit4::class)
+@RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
 class OnlineExamResultFlowTest {
 
