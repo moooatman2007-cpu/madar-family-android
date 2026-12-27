@@ -23,6 +23,7 @@ import com.example.presentation.screens.student.cosmic.CosmicPillButton
 import com.example.presentation.screens.student.cosmic.CosmicTopBar
 import com.example.presentation.screens.student.cosmic.StudentCosmicTheme
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 private sealed interface ExamResultUiState {
     data object Loading : ExamResultUiState
@@ -37,22 +38,34 @@ fun StudentOnlineAssessmentResultScreen(
     onLoadResult: suspend (String) -> Result<OnlineAssessmentAttemptResultV2>,
     onBack: () -> Unit,
 ) {
-    var reloadToken by remember(attemptId) { mutableIntStateOf(0) }
     var state by remember(attemptId) { mutableStateOf<ExamResultUiState>(ExamResultUiState.Loading) }
+    val latestLoader = rememberUpdatedState(onLoadResult)
+    val retryScope = rememberCoroutineScope()
 
-    LaunchedEffect(attemptId, reloadToken) {
-        state = ExamResultUiState.Loading
+    suspend fun loadLatestResult(): ExamResultUiState {
         val loaded = try {
-            onLoadResult(attemptId)
+            latestLoader.value(attemptId)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
             Result.failure(error)
         }
-        state = loaded.fold(
+        return loaded.fold(
             { ExamResultUiState.Loaded(it) },
             { ExamResultUiState.Failed(it.message?.takeIf(String::isNotBlank) ?: "تعذر تحميل النتيجة. تحقق من الاتصال ثم أعد المحاولة.") },
         )
+    }
+
+    LaunchedEffect(attemptId) {
+        state = ExamResultUiState.Loading
+        state = loadLatestResult()
+    }
+
+    val retryLoading: () -> Unit = {
+        retryScope.launch {
+            state = ExamResultUiState.Loading
+            state = loadLatestResult()
+        }
     }
 
     StudentCosmicTheme {
@@ -129,7 +142,7 @@ fun StudentOnlineAssessmentResultScreen(
                                     )
                                     CosmicPillButton(
                                         text = "إعادة المحاولة",
-                                        onClick = { reloadToken++ },
+                                        onClick = retryLoading,
                                         modifier = Modifier.fillMaxWidth(),
                                         testTag = "exam_result_retry_btn",
                                     )
