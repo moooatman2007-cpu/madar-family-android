@@ -14,14 +14,21 @@ val hasGoogleServicesConfig = listOf(
   "src/release/google-services.json"
 ).any { file(it).exists() }
 
-if (!hasGoogleServicesConfig) {
+val skipGoogleServicesPluginForVerification =
+  providers.environmentVariable("MADAR_SKIP_GOOGLE_SERVICES_PLUGIN").orNull == "true"
+
+if (!hasGoogleServicesConfig && !skipGoogleServicesPluginForVerification) {
   throw GradleException(
     "Missing Firebase Android configuration. Add app/google-services.json for " +
       "com.aistudio.madarfamily.xqrmkp so FCM token registration and notifications remain enabled."
   )
 }
 
-apply(plugin = libs.plugins.google.services.get().pluginId)
+// Verification-only jobs compile and test app code without packaging Firebase resources.
+// Real local/release builds still require google-services.json so FCM remains configured.
+if (hasGoogleServicesConfig) {
+  apply(plugin = libs.plugins.google.services.get().pluginId)
+}
 
 fun loadPropertiesMap(content: String?): Map<String, String> {
   if (content.isNullOrBlank()) return emptyMap()
