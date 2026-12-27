@@ -72,6 +72,7 @@ import com.example.core.util.PersistedExamDraft
 import com.example.core.util.PersistedExamSessionV2
 import com.example.domain.model.OnlineAssessmentAttemptSnapshotV2
 import com.example.domain.model.OnlineAssessment
+import com.example.domain.model.OnlineAssessmentActivityType
 import com.example.domain.model.OnlineAssessmentDisplayStatus
 import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.ScreenUiState
@@ -114,6 +115,7 @@ fun StudentOnlineExamsScreen(
     onBack: () -> Unit,
     onStartExamV2: ((OnlineAssessmentV2, String, (OnlineAssessmentAttemptSnapshotV2) -> Unit) -> Unit)? = null,
     onOpenExamResult: ((targetId: String, attemptId: String) -> Unit)? = null,
+    activityTypeFilter: OnlineAssessmentActivityType = OnlineAssessmentActivityType.EXAM,
 ) {
     BackHandler(onBack = onBack)
 
@@ -128,11 +130,12 @@ fun StudentOnlineExamsScreen(
     val resolvedState: ScreenUiState<List<OnlineAssessmentV2>> = remember(
         uiState.onlineAssessmentsV2,
         uiState.onlineAssessments,
+        activityTypeFilter,
     ) {
         val mapV1ToV2: (ScreenUiState<List<OnlineAssessment>>) -> ScreenUiState<List<OnlineAssessmentV2>> = { v1 ->
             when (v1) {
                 is ScreenUiState.Success -> ScreenUiState.Success(
-                    data = v1.data.map { it.toV2Model() }.filterNot { it.isDraft },
+                    data = v1.data.map { it.toV2Model() }.filter { !it.isDraft && it.activityType == activityTypeFilter },
                     isPartial = v1.isPartial,
                     partialNotice = v1.partialNotice,
                 )
@@ -146,7 +149,7 @@ fun StudentOnlineExamsScreen(
         }
         when (val v2 = uiState.onlineAssessmentsV2) {
             is ScreenUiState.Success -> ScreenUiState.Success(
-                data = v2.data.filterNot { it.isDraft },
+                data = v2.data.filter { !it.isDraft && it.activityType == activityTypeFilter },
                 isPartial = v2.isPartial,
                 partialNotice = v2.partialNotice,
             )
@@ -175,14 +178,14 @@ fun StudentOnlineExamsScreen(
                     .windowInsetsPadding(WindowInsets.systemBars),
             ) {
                 CosmicTopBar(
-                    title = "الكسوف",
-                    subtitle = "امتحانات أونلاين • وضع التركيز",
+                    title = if (activityTypeFilter == OnlineAssessmentActivityType.RECITATION) "التسميع الإلكتروني" else "الامتحانات الإلكترونية",
+                    subtitle = if (activityTypeFilter == OnlineAssessmentActivityType.RECITATION) "تسميع بالأسئلة • نفس محرك الامتحان" else "امتحانات أونلاين • وضع التركيز",
                     showBack = true,
                     onBackClick = onBack,
                     actions = {
                         CosmicIconActionButton(
                             icon = Icons.Rounded.Refresh,
-                            contentDescription = "تحديث الامتحانات",
+                            contentDescription = if (activityTypeFilter == OnlineAssessmentActivityType.RECITATION) "تحديث التسميع" else "تحديث الامتحانات",
                             onClick = onRefresh,
                             testTag = "online_exams_refresh_btn",
                         )
