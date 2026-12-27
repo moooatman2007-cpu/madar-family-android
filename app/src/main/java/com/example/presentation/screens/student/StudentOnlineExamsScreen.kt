@@ -148,11 +148,19 @@ fun StudentOnlineExamsScreen(
             }
         }
         when (val v2 = uiState.onlineAssessmentsV2) {
-            is ScreenUiState.Success -> ScreenUiState.Success(
-                data = v2.data.filter { !it.isDraft && it.activityType == activityTypeFilter },
-                isPartial = v2.isPartial,
-                partialNotice = v2.partialNotice,
-            )
+            is ScreenUiState.Success -> {
+                val unsupportedActivityCount = v2.data.count {
+                    !it.isDraft && it.activityType == OnlineAssessmentActivityType.UNKNOWN
+                }
+                val unsupportedNotice = unsupportedActivityCount.takeIf { it > 0 }?.let {
+                    "تم إخفاء $it نشاط منشور لأن نوعه غير معروف لهذا الإصدار. حدّث التطبيق أو راجع المدرس."
+                }
+                ScreenUiState.Success(
+                    data = v2.data.filter { !it.isDraft && it.activityType == activityTypeFilter },
+                    isPartial = v2.isPartial || unsupportedNotice != null,
+                    partialNotice = v2.partialNotice ?: unsupportedNotice,
+                )
+            }
             is ScreenUiState.Empty -> when (uiState.onlineAssessments) {
                 is ScreenUiState.Success -> mapV1ToV2(uiState.onlineAssessments)
                 else -> v2
