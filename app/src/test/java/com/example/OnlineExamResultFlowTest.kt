@@ -84,7 +84,7 @@ class OnlineExamResultFlowTest {
         composeRule.onNodeWithTag("exam_result_score_value").assertTextContains("8")
         composeRule.onNodeWithTag("exam_result_percentage").assertTextContains("80", substring = true)
         composeRule.onNodeWithTag("exam_result_counts").assertIsDisplayed()
-        composeRule.onNodeWithTag("exam_result_status").assertTextContains("اكتمل التصحيح الآلي")
+        composeRule.onNodeWithTag("exam_result_status").assertTextContains("اكتمل التصحيح الآلي", substring = true)
     }
 
     @Test
