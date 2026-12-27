@@ -55,7 +55,7 @@ class StudentScreensOrganizationUiTest {
         composeRule.onNodeWithTag("student_study_weekly_goals").assertIsDisplayed()
 
         composeRule.onNodeWithTag("student_study_hub_list")
-            .performScrollToNode(hasTestTag("student_study_hero"))
+            .performScrollToNode(hasTestTag("student_study_schedule"))
         composeRule.onNodeWithTag("student_study_schedule").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_schedule_screen").assertIsDisplayed()
