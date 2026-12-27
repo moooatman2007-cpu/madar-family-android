@@ -118,6 +118,10 @@ fun StudentOnlineExamSessionScreen(
     onSubmitAnswer: (OnlineAssessment, List<MessageAttachment>) -> Unit,
     onDismissNotice: () -> Unit,
     onExitSession: () -> Unit,
+    onPersistSessionV2: (PersistedExamSessionV2, (Result<Unit>) -> Unit) -> Unit = { _, onComplete ->
+        onComplete(Result.success(Unit))
+    },
+    onClearSessionV2: ((studentId: String, targetId: String, attemptId: String) -> Unit)? = null,
     onSyncDraftV2: (attemptId: String, currentQuestionIndex: Int, answers: List<QuestionAnswerDraft>) -> Unit = { _, _, _ -> },
     onSubmitExamV2: (
         assessment: OnlineAssessmentV2,
@@ -227,6 +231,7 @@ fun StudentOnlineExamSessionScreen(
     var submittedConfirmed by remember { mutableStateOf(sessionState?.submissionConfirmed == true) }
     var resyncErrorMessage by remember { mutableStateOf<String?>(null) }
     var isResyncingTime by remember { mutableStateOf(false) }
+    var localSaveError by remember(studentId, targetId) { mutableStateOf<String?>(null) }
 
     val timerState = remember(
         sessionState?.attemptId,
@@ -250,10 +255,14 @@ fun StudentOnlineExamSessionScreen(
         sessionState?.timedOut != true &&
         !needsServerTimeResync
 
+    // Publish the new state immediately. Encryption and the synchronous SharedPreferences
+    // commit are delegated to the ViewModel's serialized IO writer so a tap never waits for disk.
     val persistSession: (PersistedExamSessionV2) -> Unit = { updated ->
         sessionState = updated
         if (studentId.isNotBlank()) {
-            OnlineExamV2AutosaveStore.save(context, updated)
+            onPersistSessionV2(updated) { result ->
+                localSaveError = result.exceptionOrNull()?.message
+            }
         }
     }
 
@@ -263,7 +272,9 @@ fun StudentOnlineExamSessionScreen(
         if (submittedConfirmed) return@LaunchedEffect
         val activeSession = sessionState ?: return@LaunchedEffect
         if (studentId.isNotBlank() && OnlineExamV2AutosaveStore.load(context, studentId, targetId) == null) {
-            OnlineExamV2AutosaveStore.save(context, activeSession)
+            onPersistSessionV2(activeSession) { result ->
+                localSaveError = result.exceptionOrNull()?.message
+            }
         }
         OnlineExamFocusController.activate(
             context = context,
@@ -369,14 +380,21 @@ fun StudentOnlineExamSessionScreen(
                     submittedConfirmed = true
                     pendingServerConfirmationBanner = false
                     if (studentId.isNotBlank()) {
-                        OnlineExamV2AutosaveStore.clearAfterServerConfirmation(
-                            context = context,
-                            studentId = studentId,
-                            targetId = targetId,
-                            attemptId = active.attemptId,
-                            serverConfirmedReceipt = true,
-                        )
-                        OnlineAttemptPersistence.clearExamDraft(context, studentId, targetId)
+                        val clearLocalSession = onClearSessionV2
+                        if (clearLocalSession != null) {
+                            clearLocalSession(studentId, targetId, active.attemptId)
+                        } else {
+                            // Compatibility fallback for isolated screen previews/tests. The real
+                            // navigation host supplies the ViewModel's serialized IO cleanup.
+                            OnlineExamV2AutosaveStore.clearAfterServerConfirmation(
+                                context = context,
+                                studentId = studentId,
+                                targetId = targetId,
+                                attemptId = active.attemptId,
+                                serverConfirmedReceipt = true,
+                            )
+                            OnlineAttemptPersistence.clearExamDraft(context, studentId, targetId)
+                        }
                     }
                     OnlineExamFocusController.deactivate(context)
                 },
@@ -888,6 +906,23 @@ fun StudentOnlineExamSessionScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                localSaveError?.let { error ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("exam_local_save_error"),
+                    ) {
+                        Text(
+                            text = "تعذر حفظ نسخة الإجابة المشفّرة على الجهاز. لا تغلق الامتحان قبل إعادة المحاولة. ($error)",
+                            modifier = Modifier.padding(12.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                }
+
                 if (hasIncompleteQuestionPrompts && !submittedConfirmed) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
