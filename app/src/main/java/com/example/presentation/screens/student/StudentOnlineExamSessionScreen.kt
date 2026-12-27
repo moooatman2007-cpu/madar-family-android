@@ -275,6 +275,28 @@ fun StudentOnlineExamSessionScreen(
         }
     }
 
+    // Submission must not reach Supabase until the exact frozen payload is durably encrypted
+    // on-device. This closes the process-death window between scheduling an IO save and RPC.
+    val persistSessionBeforeSubmit: (PersistedExamSessionV2, (Result<Unit>) -> Unit) -> Unit =
+        { updated, onComplete ->
+            sessionState = updated
+            if (studentId.isBlank()) {
+                onComplete(Result.success(Unit))
+            } else {
+                val persistOnIo = onPersistSessionV2
+                if (persistOnIo != null) {
+                    persistOnIo(updated) { result ->
+                        localSaveError = result.isFailure
+                        onComplete(result)
+                    }
+                } else {
+                    val result = OnlineExamV2AutosaveStore.save(context, updated)
+                    localSaveError = result.isFailure
+                    onComplete(result)
+                }
+            }
+        }
+
     // Activate & persist distraction-free Notification Focus Mode.
     LaunchedEffect(assessmentV2?.targetId, studentId, isEditableSession) {
         val current = assessmentV2 ?: return@LaunchedEffect
@@ -373,62 +395,67 @@ fun StudentOnlineExamSessionScreen(
                 .flatMap { it.essayPages }
                 .sortedWith(compareBy<EssayAnswerPage> { it.questionId }.thenBy { it.pageOrder })
 
-            // Freeze the exact payload before the network call. If the process is killed or
-            // connectivity drops, reconnect replays this same attempt/idempotency key and payload.
-            persistSession(
-                active.copy(
-                    timedOut = reason == ExamSubmitReason.AUTO_TIMEOUT || active.timedOut,
-                    autoSubmitTriggered = reason == ExamSubmitReason.AUTO_TIMEOUT || active.autoSubmitTriggered,
-                    pendingServerSync = true,
-                    submissionReason = reason.wireValue,
-                    syncStatus = PersistedExamSessionV2.SYNC_QUEUED_OUTBOX,
-                ),
+            // Freeze and persist the exact payload first. Only a successful encrypted local
+            // commit is allowed to begin the server submission.
+            val frozenSubmission = active.copy(
+                timedOut = reason == ExamSubmitReason.AUTO_TIMEOUT || active.timedOut,
+                autoSubmitTriggered = reason == ExamSubmitReason.AUTO_TIMEOUT || active.autoSubmitTriggered,
+                pendingServerSync = true,
+                submissionReason = reason.wireValue,
+                syncStatus = PersistedExamSessionV2.SYNC_QUEUED_OUTBOX,
             )
-            onSubmitExamV2(
-                exam,
-                active.attemptId,
-                active.idempotencyKey,
-                reason,
-                allAnswers,
-                allEssayPages,
-                { confirmedAttemptId ->
+            persistSessionBeforeSubmit(frozenSubmission) { saveResult ->
+                if (saveResult.isFailure) {
+                    // Do not send an answer payload whose last local snapshot could not be saved.
+                    sessionState = active
                     submitRequestInFlight = false
-                    submittedConfirmed = true
                     pendingServerConfirmationBanner = false
-                    if (studentId.isNotBlank()) {
-                        val clearLocalSession = onClearSessionV2
-                        if (clearLocalSession != null) {
-                            clearLocalSession(studentId, targetId, active.attemptId)
-                        } else {
-                            // Compatibility fallback for isolated screen previews/tests. The real
-                            // navigation host supplies the ViewModel's serialized IO cleanup.
-                            OnlineExamV2AutosaveStore.clearAfterServerConfirmation(
-                                context = context,
-                                studentId = studentId,
-                                targetId = targetId,
-                                attemptId = active.attemptId,
-                                serverConfirmedReceipt = true,
+                } else {
+                    onSubmitExamV2(
+                        exam,
+                        active.attemptId,
+                        active.idempotencyKey,
+                        reason,
+                        allAnswers,
+                        allEssayPages,
+                        { confirmedAttemptId ->
+                            submitRequestInFlight = false
+                            submittedConfirmed = true
+                            pendingServerConfirmationBanner = false
+                            if (studentId.isNotBlank()) {
+                                val clearLocalSession = onClearSessionV2
+                                if (clearLocalSession != null) {
+                                    clearLocalSession(studentId, targetId, active.attemptId)
+                                } else {
+                                    // Compatibility fallback for isolated screen previews/tests. The real
+                                    // navigation host supplies the ViewModel's serialized IO cleanup.
+                                    OnlineExamV2AutosaveStore.clearAfterServerConfirmation(
+                                        context = context,
+                                        studentId = studentId,
+                                        targetId = targetId,
+                                        attemptId = active.attemptId,
+                                        serverConfirmedReceipt = true,
+                                    )
+                                    OnlineAttemptPersistence.clearExamDraft(context, studentId, targetId)
+                                }
+                            }
+                            OnlineExamFocusController.deactivate(context)
+                            onOpenResult(confirmedAttemptId.ifBlank { active.attemptId })
+                        },
+                        {
+                            submitRequestInFlight = false
+                            pendingServerConfirmationBanner = true
+                            // NEVER delete encrypted local essay photos or answers here.
+                            persistSession(
+                                frozenSubmission.copy(
+                                    pendingServerSync = true,
+                                    syncStatus = PersistedExamSessionV2.SYNC_QUEUED_OUTBOX,
+                                ),
                             )
-                            OnlineAttemptPersistence.clearExamDraft(context, studentId, targetId)
-                        }
-                    }
-                    OnlineExamFocusController.deactivate(context)
-                    onOpenResult(confirmedAttemptId.ifBlank { active.attemptId })
-                },
-                {
-                    submitRequestInFlight = false
-                    pendingServerConfirmationBanner = true
-                    // NEVER delete encrypted local essay photos or answers here.
-                    persistSession(
-                        active.copy(
-                            timedOut = reason == ExamSubmitReason.AUTO_TIMEOUT || active.timedOut,
-                            pendingServerSync = true,
-                            submissionReason = reason.wireValue,
-                            syncStatus = PersistedExamSessionV2.SYNC_QUEUED_OUTBOX,
-                        ),
+                        },
                     )
-                },
-            )
+                }
+            }
         }
     }
 
