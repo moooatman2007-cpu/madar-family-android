@@ -39,6 +39,8 @@ object MadarNotificationDeepLinks {
                 "ATTENDANCE" -> "/attendance"
                 "HOMEWORK" -> "/homework"
                 "EXAMS" -> "/exams"
+                "ONLINE_EXAMS" -> "/online-exams"
+                "ONLINE_RECITATIONS" -> "/online-question-recitations"
                 "ANNOUNCEMENTS" -> "/announcements"
                 "CHAT_GROUP" -> if (groupId.isUuid()) "/chat-groups/$groupId" else "/chat-groups"
                 "TEACHER_DETAILS" -> when {
@@ -88,6 +90,7 @@ object MadarNotificationDeepLinks {
     private val PARENT_STUDENT_PATHS = setOf("attendance", "exams", "reports", "child", "messages")
     private val STUDENT_STATIC_PATHS = setOf(
         "home", "teachers", "schedule", "attendance", "homework", "exams",
+        "online-exams", "online-question-recitations",
         "announcements", "notifications", "notification-settings", "messages",
         "join-teacher", "account", "planner", "chat-groups",
     )
