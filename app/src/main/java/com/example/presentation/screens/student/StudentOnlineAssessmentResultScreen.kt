@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.OnlineAssessmentAttemptResultV2
@@ -195,7 +196,7 @@ private fun CountMetric(label: String, value: Int?) {
 @Composable
 private fun NoticeCard(title: String, message: String, tag: String) {
     Card(
-        Modifier.fillMaxWidth().testTag(tag),
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.testTag(tag),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
     ) {
