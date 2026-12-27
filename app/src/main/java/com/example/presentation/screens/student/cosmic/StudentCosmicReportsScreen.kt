@@ -81,6 +81,15 @@ fun StudentCosmicReportsScreen(
                     onRetry = onRetry,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 ) { reports ->
+                    Text(
+                        text = "${reports.size} تقريرًا دراسيًا",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("student_reports_count"),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                        color = CosmicPalette.TextPrimary,
+                        textAlign = TextAlign.Center,
+                    )
                     val examsList = (uiState.exams as? ScreenUiState.Success)?.data.orEmpty()
                     val gradedCount = examsList.count { it.status == ExamStatus.GRADED }
                     val homeworkList = (uiState.homework as? ScreenUiState.Success)?.data.orEmpty()
