@@ -139,7 +139,11 @@ fun StudentOnlineAssessmentResultScreen(
                             "exam_result_manual_review_pending",
                         )
                     } else if (!result.isApproved && result.gradingStatus.equals("PROVISIONAL_RESULT", true)) {
-                        NoticeCard("تم التصحيح الآلي", "اكتمل تصحيح الأسئلة الموضوعية على الخادم. النتيجة مبدئية إلى أن يعتمدها المدرس.", "exam_result_auto_graded_notice")
+                        NoticeCard(
+                            "اكتمل التصحيح الآلي",
+                            "تم تصحيح جميع أسئلة الامتحان آليًا على الخادم باستخدام نموذج الإجابة المعتمد. هذه درجتك الحالية ولا توجد أسئلة بانتظار تصحيح يدوي.",
+                            "exam_result_auto_graded_notice",
+                        )
                     }
 
                     NoticeCard(
@@ -148,7 +152,9 @@ fun StudentOnlineAssessmentResultScreen(
                             result.isApproved -> "معتمدة ونهائية"
                             result.isAnswerKeyIncomplete -> "نموذج الإجابة يحتاج مراجعة"
                             result.pendingManualCount > 0 -> "بانتظار التصحيح اليدوي"
-                            result.mcqKeyValid == true -> "اكتمل التصحيح الآلي • بانتظار الاعتماد"
+                            result.mcqKeyValid == true && result.gradingStatus.equals("PROVISIONAL_RESULT", true) &&
+                                result.pendingManualCount == 0 -> "اكتمل التصحيح الآلي لجميع الأسئلة"
+                            result.mcqKeyValid == true -> "تم تصحيح الأسئلة الموضوعية • بانتظار التصحيح اليدوي"
                             else -> "لم تكتمل بيانات التصحيح"
                         },
                         "exam_result_status",
