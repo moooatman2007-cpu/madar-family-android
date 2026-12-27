@@ -213,24 +213,30 @@ jobs:
   # Keep packaging independent from network-dependent Robolectric tests so an APK
   # can still be produced when Maven test-fixture downloads are temporarily unavailable.
   build-debug-apk:
-    # Build a downloadable APK only for an explicit release branch push.
-    # Feature PR CI remains test/lint/compile-only.
+    # Build the installable debug APK for this feature PR only when real shared Firebase config is available.
     if: ${{ (github.event_name == 'pull_request' && (github.head_ref == 'feature/family-online-assessment-recitation' || startsWith(github.head_ref, 'feat/family-parent-essay-results-'))) || (github.event_name == 'push' && (github.ref == 'refs/heads/feature/family-online-assessment-recitation' || startsWith(github.ref, 'refs/heads/release/'))) }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Restore and validate required shared production Firebase configuration
+      - name: Check shared production Firebase configuration for APK packaging
+        id: firebase_config
         env:
-          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          GOOGLE_SERVICES_JSON_BASE64: \${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ ! -f app/google-services.json && -z "$GOOGLE_SERVICES_JSON_BASE64" ]]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::No shared Firebase secret is available in this repository context. Tests/lint/compilation will run, but no installable APK will be emitted."
+            {
+              echo "### Debug APK not produced"
+              echo
+              echo "The real Firebase configuration was not available. Add the shared GOOGLE_SERVICES_JSON_BASE64 Actions secret used by Madar Teacher to enable a real Family APK. No placeholder config is used."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           if [[ ! -f app/google-services.json ]]; then
-            if [[ -z "$GOOGLE_SERVICES_JSON_BASE64" ]]; then
-              echo "::error::Cannot build an installable APK without production Firebase config. Add the shared GOOGLE_SERVICES_JSON_BASE64 Actions secret used by Madar Teacher."
-              exit 1
-            fi
             printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
           fi
           python3 - <<'PY'
@@ -243,6 +249,7 @@ jobs:
           except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
               print(f"::error::app/google-services.json is invalid: {type(error).__name__}")
               sys.exit(1)
+
           expected = {
               "com.aistudio.studentmanager.xpseeg",
               "com.aistudio.madarfamily.xqrmkp",
@@ -260,6 +267,7 @@ jobs:
               sys.exit(1)
           print("Shared production Firebase configuration validated for Teacher and Family.")
           PY
+          echo "available=true" >> "$GITHUB_OUTPUT"
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -278,8 +286,10 @@ jobs:
       - name: Make Gradle executable
         run: chmod +x gradlew
       - name: Assemble installable debug APK
+        if: steps.firebase_config.outputs.available == 'true'
         run: ./gradlew assembleDebug --no-daemon
       - name: Generate APK metadata and SHA-256
+        if: steps.firebase_config.outputs.available == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -310,16 +320,17 @@ jobs:
           if manifest["applicationId"] != "com.aistudio.madarfamily.xqrmkp":
               raise SystemExit("Unexpected APK applicationId.")
           (Path("APK-METADATA.json")).write_text(
-              json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n",
+              json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
               encoding="utf-8",
           )
           (Path("SHA256SUMS.txt")).write_text(
-              f"{digest}  {apk.name}\\n",
+              f"\n"
               encoding="utf-8",
           )
           print(json.dumps(manifest, ensure_ascii=False))
           PY
       - name: Upload installable debug APK, metadata and SHA-256
+        if: steps.firebase_config.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: madar-family-debug-apk-${{ github.sha }}
@@ -329,3 +340,7 @@ jobs:
             SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
+      - name: Summarize Firebase APK prerequisite
+        if: steps.firebase_config.outputs.available != 'true'
+        run: |
+          echo "::notice::APK packaging skipped. CI checks remain independent; add GOOGLE_SERVICES_JSON_BASE64 to produce a real Firebase-enabled APK."
