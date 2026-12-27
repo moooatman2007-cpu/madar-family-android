@@ -14,6 +14,8 @@ import com.example.domain.model.EssayAnswerPage
 import com.example.domain.model.OnlineAssessmentDisplayStatus
 import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.OnlineQuestionType
+import com.example.domain.model.ExamSubmitReason
+import com.example.domain.model.prepareAnswerForSubmission
 import com.example.domain.model.OnlineQuestionV2
 import com.example.domain.model.hasCompleteStudentPrompt
 import com.example.domain.model.QuestionAnswerDraft
@@ -127,6 +129,43 @@ class OnlineAssessmentV2UnitTest {
         val rawDraft = rawPublished.replace("\"PUBLISHED\"", "\"DRAFT\"")
         val draftDto = json.decodeFromString<StudentOnlineAssessmentV2Dto>(rawDraft)
         assertNull(draftDto.toDomainOrNull())
+    }
+
+    @Test
+    fun `timeout submission does not auto-grade stale answers for malformed MCQs`() {
+        val incompleteMcq = OnlineQuestionV2(
+            questionId = "q-invalid",
+            questionNumber = 1,
+            questionType = OnlineQuestionType.MCQ,
+            prompt = "اختر الإجابة الصحيحة (",
+            maxScore = 1.0,
+        )
+        val selectedBeforeGuard = QuestionAnswerDraft(
+            questionId = "q-invalid",
+            selectedOptionId = "opt-a",
+        )
+
+        val timeoutPayload = incompleteMcq.prepareAnswerForSubmission(
+            selectedBeforeGuard,
+            ExamSubmitReason.AUTO_TIMEOUT,
+        )
+        assertNull(timeoutPayload.selectedOptionId)
+        assertTrue(timeoutPayload.flaggedForReview)
+        // Preparing an outbound payload must never mutate the encrypted local draft.
+        assertEquals("opt-a", selectedBeforeGuard.selectedOptionId)
+
+        val validMcq = incompleteMcq.copy(prompt = "ما وظيفة المبدّل داخل الشبكة؟")
+        val validTimeoutPayload = validMcq.prepareAnswerForSubmission(
+            selectedBeforeGuard,
+            ExamSubmitReason.AUTO_TIMEOUT,
+        )
+        assertEquals("opt-a", validTimeoutPayload.selectedOptionId)
+
+        val manualPayload = incompleteMcq.prepareAnswerForSubmission(
+            selectedBeforeGuard,
+            ExamSubmitReason.MANUAL,
+        )
+        assertEquals("opt-a", manualPayload.selectedOptionId)
     }
 
     @Test
