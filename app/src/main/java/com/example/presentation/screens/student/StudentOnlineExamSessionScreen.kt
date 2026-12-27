@@ -90,6 +90,7 @@ import com.example.domain.model.ExamTimerState
 import com.example.domain.model.MessageAttachment
 import com.example.domain.model.OnlineAssessment
 import com.example.domain.model.OnlineAssessmentAttemptSnapshotV2
+import com.example.domain.model.OnlineAssessmentActivityType
 import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.OnlineQuestionType
 import com.example.domain.model.hasCompleteStudentPrompt
@@ -154,6 +155,7 @@ fun StudentOnlineExamSessionScreen(
             ?.data?.firstOrNull { it.targetId == targetId }?.toV2Model()
     }
 
+    val activityLabel = if (assessmentV2?.activityType == OnlineAssessmentActivityType.RECITATION) "التسميع" else "الامتحان"
     val currentBootCount = remember(context) { OnlineExamV2AutosaveStore.readBootCount(context) }
 
     // Restore or initialize durable encrypted session state scoped strictly to (studentId, targetId).
@@ -654,12 +656,12 @@ fun StudentOnlineExamSessionScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "الخروج من الامتحان",
+                                contentDescription = "الخروج من جلسة $activityLabel",
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = assessmentV2?.title ?: "جلسة امتحان",
+                                text = assessmentV2?.title ?: "جلسة $activityLabel",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = ext.navyHeading,
@@ -885,7 +887,7 @@ fun StudentOnlineExamSessionScreen(
                                 text = if (sessionState?.timedOut == true) {
                                     "إعادة إرسال الإجابات للخادم"
                                 } else {
-                                    "تسليم الامتحان"
+                                    "تسليم $activityLabel"
                                 },
                                 enabled = (!needsServerTimeResync || sessionState?.timedOut == true) &&
                                     !isResyncingTime &&
@@ -1364,11 +1366,11 @@ fun StudentOnlineExamSessionScreen(
         val totalUnanswered = remainingCount
         AlertDialog(
             onDismissRequest = { showSubmitConfirm = false },
-            title = { Text("تأكيد تسليم الامتحان") },
+            title = { Text("تأكيد تسليم $activityLabel") },
             text = {
                 Text(
                     if (totalUnanswered > 0) {
-                        "أجبت عن $answeredCount من ${questions.size} سؤال (يتبقى $totalUnanswered سؤال بدون إجابة). هل تريد تسليم الامتحان نهائياً الآن؟"
+                        "أجبت عن $answeredCount من ${questions.size} سؤال (يتبقى $totalUnanswered سؤال بدون إجابة). هل تريد تسليم $activityLabel نهائياً الآن؟"
                     } else {
                         "أجبت عن جميع الأسئلة ($answeredCount من ${questions.size}). لن تظهر الدرجة النهائية إلا بعد اعتماد المدرس."
                     },
@@ -1421,7 +1423,7 @@ fun StudentOnlineExamSessionScreen(
 
             uiState.onlineAssessmentNotice?.let { notice ->
                 MadarInfoDialog(
-                    title = if (submittedConfirmed) "تم تأكيد التسليم" else "حالة الامتحان",
+                    title = if (submittedConfirmed) "تم تأكيد التسليم" else "حالة $activityLabel",
                     message = notice,
                     onDismiss = {
                         onDismissNotice()
