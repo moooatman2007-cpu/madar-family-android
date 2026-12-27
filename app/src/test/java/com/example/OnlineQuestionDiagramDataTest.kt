@@ -7,7 +7,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.add
-import kotlinx.serialization.json.addJsonNull
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -37,7 +37,7 @@ class OnlineQuestionDiagramDataTest {
             put("elements", buildJsonArray {
                 add(buildJsonObject { put("type", "rect") })
                 add(kotlinx.serialization.json.JsonPrimitive("not-an-object"))
-                addJsonNull()
+                add(JsonNull)
             })
         }
 
