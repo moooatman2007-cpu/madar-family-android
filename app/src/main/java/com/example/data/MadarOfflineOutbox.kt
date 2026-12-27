@@ -200,7 +200,8 @@ internal object MadarOfflineOutbox {
             preferenceAttendanceEnabled = preferenceAttendanceEnabled,
             preferenceHomeworkEnabled = preferenceHomeworkEnabled,
             preferenceExamsEnabled = preferenceExamsEnabled,
-            preferenceRecitationsEnabled = preferenceRecitationsEnabled,
+            preferenceRecitationsEnabled = preferenceRecitationsEnabled
+                ?: error("Missing recitation notification preference."),
             preferenceAnnouncementsEnabled = preferenceAnnouncementsEnabled,
             preferencePaymentsEnabled = preferencePaymentsEnabled,
             preferenceImportantAlertsEnabled = preferenceImportantAlertsEnabled,
