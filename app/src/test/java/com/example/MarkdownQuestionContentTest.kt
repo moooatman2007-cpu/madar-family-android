@@ -9,7 +9,7 @@ class MarkdownQuestionContentTest {
     @Test
     fun parsesArabicPromptAndTechnicalCellsWithoutChangingProse() {
         val parsed = parseMarkdownQuestionPrompt(
-            "هل يقع الجهازان في الشبكة الفرعية نفسها؟\\n\\n| الجهاز | عنوان IPv4 | قناع الشبكة |\\n| --- | --- | --- |\\n| PC-A | 192.168.1.10 | 255.255.255.0 |\\n| PC-B | 192.168.1.20 | 255.255.255.0 |",
+            "هل يقع الجهازان في الشبكة الفرعية نفسها؟\n\n| الجهاز | عنوان IPv4 | قناع الشبكة |\n| --- | --- | --- |\n| PC-A | 192.168.1.10 | 255.255.255.0 |\n| PC-B | 192.168.1.20 | 255.255.255.0 |",
         )
         assertEquals("هل يقع الجهازان في الشبكة الفرعية نفسها؟", parsed.prose)
         val table = requireNotNull(parsed.table) { "Expected a Markdown table in the prompt" }
