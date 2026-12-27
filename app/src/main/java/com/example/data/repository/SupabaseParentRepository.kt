@@ -1081,6 +1081,43 @@ class SupabaseParentRepository : ParentDataRepository {
         }
     }
 
+    suspend fun getNotificationPreferences(): Result<NotificationSettingsState> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
+        }
+        return runCatching {
+            val snapshot = cachedRemoteSnapshot(
+                role = "PARENT",
+                cacheKey = "notification_preferences",
+                maxAgeMillis = 30L * 24L * 60L * 60L * 1000L,
+            ) {
+                client.postgrest.rpc("get_notification_preferences")
+                    .decodeList<NotificationPreferencesDto>()
+            }
+            val dto = snapshot.value.firstOrNull()
+                ?: error("Notification preferences were not returned by Production.")
+            val enabledTypes = buildSet {
+                add(NotificationType.TEACHER_UPDATE)
+                if (dto.attendanceEnabled) {
+                    add(NotificationType.ATTENDANCE)
+                    add(NotificationType.ABSENCE)
+                }
+                if (dto.homeworkEnabled) add(NotificationType.NEW_HOMEWORK)
+                if (dto.examsEnabled) {
+                    add(NotificationType.EXAM)
+                    add(NotificationType.RESULT)
+                }
+                if (dto.recitationsEnabled) add(NotificationType.RECITATION)
+                if (dto.announcementsEnabled) add(NotificationType.ANNOUNCEMENT)
+                if (dto.paymentsEnabled) add(NotificationType.PAYMENT)
+            }
+            NotificationSettingsState(
+                allChildrenEnabled = dto.importantAlertsEnabled,
+                enabledTypes = enabledTypes,
+            )
+        }
+    }
+
     suspend fun saveNotificationPreferences(prefs: NotificationSettingsState) {
         if (!SupabaseClientProvider.isConfigured) return
 
