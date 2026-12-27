@@ -1117,10 +1117,10 @@ fun StudentOnlineExamSessionScreen(
                                 }
                             }
                         } else {
-                            Text(
-                                text = currentQuestion.prompt,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = ext.navyHeading,
+                            QuestionPromptText(
+                                prompt = currentQuestion.prompt,
+                                modifier = Modifier.fillMaxWidth(),
+                                testTag = "exam_question_prompt_q\${currentQuestion.questionNumber}",
                             )
                         }
 
