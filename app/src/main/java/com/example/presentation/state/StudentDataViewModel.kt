@@ -27,6 +27,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -763,12 +764,17 @@ class StudentDataViewModel(
             return
         }
         viewModelScope.launch {
-            val result = runCatching {
+            val result = try {
                 examSessionPersistenceMutex.withLock {
                     withContext(Dispatchers.IO) {
                         OnlineExamV2AutosaveStore.save(context.applicationContext, session).getOrThrow()
                     }
                 }
+                Result.success(Unit)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                Result.failure(error)
             }
             onComplete(result)
         }
