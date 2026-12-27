@@ -11,6 +11,7 @@ import com.example.data.remote.StudentOnlineAssessmentV2Dto
 import com.example.data.remote.toDomain
 import com.example.data.remote.toDomainOrNull
 import com.example.domain.model.EssayAnswerPage
+import com.example.domain.model.OnlineAssessmentActivityType
 import com.example.domain.model.OnlineAssessmentDisplayStatus
 import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.OnlineQuestionType
@@ -117,8 +118,23 @@ class OnlineAssessmentV2UnitTest {
         assertNotNull(domain)
         // max_attempts MUST be capped to 2
         assertEquals(2, domain!!.effectiveMaxAttempts)
+        assertEquals(OnlineAssessmentActivityType.EXAM, domain.activityType)
         assertEquals(OnlineQuestionType.MCQ, domain.questions.first().questionType)
         assertEquals(listOf("opt-a", "opt-b"), domain.questions.first().options.map { it.optionId })
+
+        val recitationJson = rawPublished.replace(
+            "\"publication_status\": \"PUBLISHED\",",
+            "\"publication_status\": \"PUBLISHED\", \"activity_type\": \"RECITATION\",",
+        )
+        val questionRecitation = json.decodeFromString<StudentOnlineAssessmentV2Dto>(recitationJson).toDomainOrNull()
+        assertEquals(OnlineAssessmentActivityType.RECITATION, questionRecitation?.activityType)
+
+        val unsupportedJson = rawPublished.replace(
+            "\"publication_status\": \"PUBLISHED\",",
+            "\"publication_status\": \"PUBLISHED\", \"activity_type\": \"FUTURE_ACTIVITY\",",
+        )
+        val unsupported = json.decodeFromString<StudentOnlineAssessmentV2Dto>(unsupportedJson).toDomainOrNull()
+        assertEquals(OnlineAssessmentActivityType.UNKNOWN, unsupported?.activityType)
         // Domain class string must never contain answer_key, rubric, or is_correct values
         val serializedDomain = domain.toString()
         assertFalse(serializedDomain.contains("secret teacher rubric"))
