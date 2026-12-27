@@ -83,7 +83,8 @@ internal object MadarOfflineOutbox {
                 if (role == "STUDENT") require(!boundStudentId.isNullOrBlank())
             }
             OP_UPDATE_NOTIFICATION_PREFERENCES -> {
-                require(role == "PARENT")
+                require(role == "PARENT" || role == "STUDENT")
+                if (role == "STUDENT") require(!boundStudentId.isNullOrBlank())
                 require(preferenceAttendanceEnabled != null)
                 require(preferenceHomeworkEnabled != null)
                 require(preferenceExamsEnabled != null)
