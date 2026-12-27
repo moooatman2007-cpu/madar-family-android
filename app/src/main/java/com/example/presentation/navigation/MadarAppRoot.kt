@@ -78,6 +78,7 @@ import com.example.core.designsystem.MadarTheme
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.domain.model.AccountRole
 import com.example.domain.model.NotificationDestination
+import com.example.domain.model.OnlineAssessmentActivityType
 import com.example.presentation.screens.academics.AttendanceScreen
 import com.example.presentation.screens.academics.ExamsAndResultsScreen
 import com.example.presentation.screens.academics.HomeworkScreen
@@ -175,6 +176,7 @@ private val studentRoutesSet = setOf(
     MadarRoutes.STUDENT_HOMEWORK,
     MadarRoutes.STUDENT_EXAMS,
     MadarRoutes.STUDENT_ONLINE_EXAMS,
+    MadarRoutes.STUDENT_ONLINE_QUESTION_RECITATIONS,
     MadarRoutes.STUDENT_ONLINE_EXAM_SESSION,
     MadarRoutes.STUDENT_ONLINE_EXAM_RESULT,
     MadarRoutes.STUDENT_ONLINE_RECITATIONS,
@@ -1008,7 +1010,9 @@ fun MadarAppRoot(
                                     when (notif.destination) {
                                         NotificationDestination.ATTENDANCE -> navController.navigate(MadarRoutes.attendance(notif.studentId))
                                         NotificationDestination.HOMEWORK -> navController.navigate(MadarRoutes.HOMEWORK)
-                                        NotificationDestination.EXAMS -> navController.navigate(MadarRoutes.exams(notif.studentId))
+                                        NotificationDestination.EXAMS,
+                                        NotificationDestination.ONLINE_EXAMS,
+                                        NotificationDestination.ONLINE_RECITATIONS -> navController.navigate(MadarRoutes.exams(notif.studentId))
                                         NotificationDestination.ANNOUNCEMENTS -> navController.navigate(MadarRoutes.ANNOUNCEMENTS)
                                         NotificationDestination.PAYMENTS -> navController.navigate(MadarRoutes.PAYMENTS)
                                         NotificationDestination.TEACHER_DETAILS -> navController.navigate(MadarRoutes.teacherDetails(notif.studentId, notif.teacherId))
@@ -1368,6 +1372,7 @@ fun MadarAppRoot(
                                 onOpenPersonalSchedule = { navController.navigate(MadarRoutes.STUDENT_PLANNER) },
                                 onOpenOnlineExams = { navController.navigate(MadarRoutes.STUDENT_ONLINE_EXAMS) },
                                 onOpenOnlineRecitations = { navController.navigate(MadarRoutes.STUDENT_ONLINE_RECITATIONS) },
+                                onOpenQuestionRecitations = { navController.navigate(MadarRoutes.STUDENT_ONLINE_QUESTION_RECITATIONS) },
                                 onRetry = { studentDataViewModel.refresh() },
                             )
                         }
@@ -1392,6 +1397,9 @@ fun MadarAppRoot(
                                 onOpenWeeklyGoals = { navController.navigate(MadarRoutes.STUDENT_WEEKLY_GOALS) },
                                 onOpenFlashcards = { navController.navigate(MadarRoutes.STUDENT_FLASHCARD_PRACTICE) },
                                 onOpenSchedule = { navController.navigate(MadarRoutes.STUDENT_SCHEDULE) },
+                                onOpenOnlineExams = { navController.navigate(MadarRoutes.STUDENT_ONLINE_EXAMS) },
+                                onOpenQuestionRecitations = { navController.navigate(MadarRoutes.STUDENT_ONLINE_QUESTION_RECITATIONS) },
+                                onOpenAudioRecitations = { navController.navigate(MadarRoutes.STUDENT_ONLINE_RECITATIONS) },
                             )
                         }
 
@@ -1602,6 +1610,35 @@ fun MadarAppRoot(
                         }
 
                         composable(
+                            route = MadarRoutes.STUDENT_ONLINE_QUESTION_RECITATIONS,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/online-question-recitations" }),
+                        ) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentOnlineExamsScreen(
+                                uiState = studentUiState,
+                                onStartExam = { assessment, idemKey, onStarted ->
+                                    studentDataViewModel.startOnlineAssessmentV2(assessment, idemKey, onStarted)
+                                },
+                                onStartExamV2 = { assessmentV2, idemKey, onStarted ->
+                                    studentDataViewModel.startOnlineAssessmentV2(assessmentV2, idemKey, onStarted)
+                                },
+                                onOpenExamSession = { targetId ->
+                                    navController.navigate(MadarRoutes.studentOnlineExamSession(targetId))
+                                },
+                                onOpenExamResult = { targetId, attemptId ->
+                                    navController.navigate(MadarRoutes.studentOnlineExamResult(targetId, attemptId))
+                                },
+                                onRefresh = { studentDataViewModel.refreshOnlineAssessments() },
+                                onDismissNotice = { studentDataViewModel.clearOnlineAssessmentNotice() },
+                                onBack = { navController.popBackStack() },
+                                activityTypeFilter = OnlineAssessmentActivityType.RECITATION,
+                            )
+                        }
+
+                        composable(
                             route = MadarRoutes.STUDENT_ONLINE_EXAM_SESSION,
                             arguments = listOf(navArgument("targetId") { type = NavType.StringType }),
                         ) { entry ->
@@ -1786,6 +1823,8 @@ fun MadarAppRoot(
                                         NotificationDestination.ATTENDANCE -> navController.navigate(MadarRoutes.STUDENT_ATTENDANCE)
                                         NotificationDestination.HOMEWORK -> navController.navigate(MadarRoutes.STUDENT_HOMEWORK)
                                         NotificationDestination.EXAMS -> navController.navigate(MadarRoutes.STUDENT_EXAMS)
+                                        NotificationDestination.ONLINE_EXAMS -> navController.navigate(MadarRoutes.STUDENT_ONLINE_EXAMS)
+                                        NotificationDestination.ONLINE_RECITATIONS -> navController.navigate(MadarRoutes.STUDENT_ONLINE_QUESTION_RECITATIONS)
                                         NotificationDestination.ANNOUNCEMENTS -> navController.navigate(MadarRoutes.STUDENT_ANNOUNCEMENTS)
                                         NotificationDestination.TEACHER_DETAILS -> navController.navigate(MadarRoutes.studentTeacherDetails(notif.teacherId))
                                         NotificationDestination.PAYMENTS -> navigateToRouteTab(navController, StudentBottomTab.ACCOUNT.route)
