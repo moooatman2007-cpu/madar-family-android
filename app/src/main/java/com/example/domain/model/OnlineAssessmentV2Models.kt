@@ -88,7 +88,10 @@ fun OnlineQuestionV2.hasCompleteStudentPrompt(): Boolean {
         .replace(Regex("[^\\p{L}\\p{N}]"), "")
 
     if (normalized.isBlank()) return false
-    return normalized !in INCOMPLETE_STUDENT_QUESTION_PROMPTS
+    val looksLikeTruncatedOptionFragment =
+        normalized.matches(Regex("^[0-9]+[ابجد]$")) ||
+            normalized.matches(Regex("^[0-9]+السؤال$"))
+    return normalized !in INCOMPLETE_STUDENT_QUESTION_PROMPTS && !looksLikeTruncatedOptionFragment
 }
 
 private val INCOMPLETE_STUDENT_QUESTION_PROMPTS = setOf(
