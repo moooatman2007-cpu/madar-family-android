@@ -173,6 +173,7 @@ class SignInScreensUiRobolectricTest {
         composeRule.onNodeWithTag("signin_verify_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("otp_confirm_button").performScrollTo().assertIsDisplayed()
+        composeRule.waitUntil(5_000) { !sessionViewModel.authState.value.isSubmitting }
 
         // Generate OTP feedback message while on VERIFY_CODE
         sessionViewModel.submitVerifyCode()
