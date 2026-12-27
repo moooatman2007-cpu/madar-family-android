@@ -228,11 +228,19 @@ class OnlineExamAnswerInteractionTest {
         assertTrue(cipher.encryptThreadNames.isNotEmpty())
         assertTrue(cipher.encryptThreadNames.none { it == "main" })
 
+        // While offline, the latest draft is still stored locally and the UI's sync callback
+        // receives the immutable snapshot for the outbox/queue path.
+        composeRule.waitUntil(10_000) {
+            syncSnapshots.lastOrNull()?.any {
+                it.questionId == "q-2" && it.selectedOptionId == "opt-d"
+            } == true
+        }
         val syncCountBeforeReconnect = syncSnapshots.size
         MadarNetworkMonitor.setOnlineForTest(true)
         composeRule.waitUntil(10_000) {
             syncSnapshots.size > syncCountBeforeReconnect &&
-                syncSnapshots.lastOrNull()?.any { it.questionId == "q-1" && it.selectedOptionId == "opt-b" } == true
+                syncSnapshots.lastOrNull()?.any { it.questionId == "q-1" && it.selectedOptionId == "opt-b" } == true &&
+                syncSnapshots.lastOrNull()?.any { it.questionId == "q-2" && it.selectedOptionId == "opt-d" } == true
         }
 
         // Recreate the whole exam Composable: its state must be restored from encrypted storage.
