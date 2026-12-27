@@ -23,6 +23,7 @@ import com.example.core.designsystem.MadarTheme
 import com.example.core.util.OnlineAttemptPersistence
 import com.example.core.util.OnlineExamFocusController
 import com.example.core.util.OnlineExamV2AutosaveStore
+import com.example.core.util.PersistedExamSessionV2
 import com.example.core.util.PersistedExamDraft
 import com.example.data.AtRestCipher
 import com.example.data.ExamV2CryptoProvider
