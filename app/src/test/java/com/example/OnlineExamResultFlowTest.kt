@@ -133,7 +133,9 @@ class OnlineExamResultFlowTest {
         composeRule.onNodeWithTag("exam_result_provisional_score").assertIsDisplayed()
         composeRule.onNodeWithTag("exam_result_score_value").assertTextContains("6")
         composeRule.onNodeWithTag("exam_result_percentage").assertTextContains("75")
-        composeRule.onNodeWithTag("exam_result_manual_review_pending").assertIsDisplayed()
+        composeRule.onNodeWithTag("exam_result_manual_review_pending")
+            .assertIsDisplayed()
+            .assertTextContains("2 سؤالًا مقاليًا")
         composeRule.onNodeWithTag("exam_result_status").assertTextContains("بانتظار التصحيح اليدوي")
         assertEquals(
             0,
