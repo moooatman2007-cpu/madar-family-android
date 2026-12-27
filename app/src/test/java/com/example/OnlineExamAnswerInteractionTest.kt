@@ -47,6 +47,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -271,6 +272,37 @@ class OnlineExamAnswerInteractionTest {
         assertEquals((1..10).map { "ten-q-$it" }, submittedAnswers.map { it.questionId })
         assertTrue(submittedAnswers.all { it.selectedOptionId?.startsWith("ten-b-") == true })
         assertEquals(attemptId, openedAttemptId)
+    }
+
+    @Test
+    fun submissionIsNotSentWhenEncryptedLocalSnapshotCannotBeSaved() {
+        var submitCalls = 0
+        renderExam(
+            deferSubmitSnapshotPersistence = true,
+            confirmOnSubmit = true,
+            onSubmit = { _, _ -> submitCalls++ },
+        )
+        composeRule.waitUntil(10_000) {
+            OnlineExamV2AutosaveStore.load(context, studentId, targetId) != null
+        }
+        composeRule.onNodeWithTag("exam_mcq_option_opt-a", useUnmergedTree = true)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag("exam_session_submit_btn").performClick()
+        composeRule.onNodeWithTag("exam_session_confirm_submit_btn").performClick()
+
+        assertEquals(0, submitCalls)
+        assertTrue(deferredSubmitSnapshot != null)
+        composeRule.runOnIdle {
+            completeDeferredSubmitSave?.invoke(Result.failure(IOException("encrypted storage unavailable")))
+        }
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithTag("exam_local_save_error").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        assertEquals(0, submitCalls)
+        composeRule.onNodeWithTag("exam_local_save_error").assertIsDisplayed()
+        composeRule.onNodeWithTag("exam_mcq_option_opt-a", useUnmergedTree = true).assertIsSelected()
     }
 
     @Test
