@@ -9,6 +9,7 @@ import com.example.domain.model.OnlineQuestionType
 import com.example.domain.model.OnlineQuestionV2
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 /**
  * Student-facing V2 Online Assessment DTOs.
@@ -41,6 +42,7 @@ data class OnlineQuestionV2Dto(
     @SerialName("is_required") val isRequired: Boolean = true,
     val options: List<OnlineQuestionOptionV2Dto> = emptyList(),
     val media: List<OnlineQuestionMediaV2Dto> = emptyList(),
+    @SerialName("diagram_data") val diagramData: JsonObject? = null,
 )
 
 @Serializable
@@ -112,6 +114,7 @@ internal fun OnlineQuestionV2Dto.toDomain(): OnlineQuestionV2 = OnlineQuestionV2
             optionText = opt.optionText,
         )
     },
+    diagramData = diagramData,
     media = media.map { m ->
         OnlineQuestionMediaV2(
             mediaId = m.mediaId,
