@@ -93,7 +93,12 @@ fun StudentCosmicExamsScreen(
 
                     LazyColumn(
                         modifier = Modifier.testTag("student_exam_results_list"),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 6.dp,
+                            bottom = 112.dp,
+                        ),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         // Glowing Sun Result Hero matching Results_84e6ae53
@@ -116,7 +121,6 @@ fun StudentCosmicExamsScreen(
                                             center = c,
                                             style = Stroke(width = 1.dp.toPx()),
                                         )
-                                        // Orbiting cyan moon dot
                                         drawCircle(
                                             color = CosmicPalette.Cyan,
                                             radius = 7.dp.toPx(),

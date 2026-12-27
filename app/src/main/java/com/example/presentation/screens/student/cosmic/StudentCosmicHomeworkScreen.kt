@@ -172,7 +172,12 @@ fun StudentCosmicHomeworkScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("student_homework_list"),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 6.dp,
+                            bottom = 112.dp,
+                        ),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         // Black Hole Hero — ONLY shows "ابتلعت كل واجباتك" when pendingCount == 0 && tasks.isNotEmpty()

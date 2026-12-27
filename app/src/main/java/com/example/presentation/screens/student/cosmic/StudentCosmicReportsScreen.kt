@@ -108,7 +108,12 @@ fun StudentCosmicReportsScreen(
                     val scorePoints = (completedHw * 5) + (presentAtt * 5) + (gradedCount * 2)
 
                     LazyColumn(
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 6.dp,
+                            bottom = 112.dp,
+                        ),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         // 3 Concentric Orbital Rings matching Reports_e9f2be6f

@@ -101,6 +101,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -144,6 +145,7 @@ import com.example.domain.model.HomeworkStatus
 import com.example.domain.model.MessageAttachment
 import com.example.domain.model.NotificationItem
 import com.example.domain.model.NotificationType
+import com.example.presentation.screens.notifications.formatNotificationTimestamp
 import com.example.domain.model.ScreenUiState
 import com.example.presentation.screens.student.cosmic.CosmicBackground
 import com.example.presentation.screens.student.cosmic.CosmicBadge
@@ -783,7 +785,8 @@ private fun CosmicNotificationCard(
     CosmicCard(
         onClick = onClick,
         borderColor = borderColor,
-        contentPadding = PaddingValues(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 14.dp),
+        cornerRadius = 16.dp,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -793,7 +796,6 @@ private fun CosmicNotificationCard(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(top = 4.dp),
             ) {
                 Box(
                     modifier = Modifier
@@ -820,14 +822,14 @@ private fun CosmicNotificationCard(
             }
         }
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(end = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
                 text = notification.title,
                 style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
                     fontWeight = if (!notification.isRead) FontWeight.ExtraBold else FontWeight.Bold,
                 ),
                 color = CosmicPalette.TextPrimary,
@@ -835,17 +837,56 @@ private fun CosmicNotificationCard(
             if (notification.body.isNotBlank()) {
                 Text(
                     text = notification.body,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    ),
                     color = CosmicPalette.TextSecondary,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = notification.timestampLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = CosmicPalette.TextSecondary.copy(alpha = 0.85f),
-            )
+            val timestamp = formatNotificationTimestamp(notification.timestampLabel)
+            if (timestamp != null) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(CosmicPalette.SurfaceElevated)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = timestamp.date,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 15.sp,
+                        ),
+                        color = CosmicPalette.TextPrimary,
+                        textAlign = TextAlign.End,
+                    )
+                    Text(
+                        text = timestamp.time,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp,
+                        ),
+                        color = CosmicPalette.TextSecondary,
+                        textAlign = TextAlign.End,
+                    )
+                }
+            } else {
+                Text(
+                    text = notification.timestampLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                    ),
+                    color = CosmicPalette.TextSecondary.copy(alpha = 0.85f),
+                )
+            }
         }
     }
 }
@@ -959,7 +1000,12 @@ fun StudentNotificationSettingsScreen(
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 40.dp),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 8.dp,
+                        bottom = 40.dp,
+                    ),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     item(key = "st_notif_all") {
@@ -1157,7 +1203,12 @@ fun StudentMessagingListScreen(
                     val topThread = threads.firstOrNull()
 
                     LazyColumn(
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 6.dp,
+                            bottom = 112.dp,
+                        ),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         item(key = "student_chat_search") {

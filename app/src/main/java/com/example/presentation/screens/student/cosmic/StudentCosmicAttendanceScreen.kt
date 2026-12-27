@@ -119,7 +119,12 @@ fun StudentCosmicAttendanceScreen(
                     val pct = if (filtered.isNotEmpty()) ((presentCount + lateCount) * 100) / filtered.size else 0
 
                     LazyColumn(
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 6.dp,
+                            bottom = 112.dp,
+                        ),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         // Constellation Canvas hero matching OrbitAttendance_caf5ada6
