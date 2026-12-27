@@ -31,7 +31,7 @@ private fun Color.Companion.fromHex(raw: String): Color = runCatching {
 @Composable
 fun QuestionDiagramCanvas(diagram: JsonObject, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier.heightIn(min = 180.dp, max = 360.dp)) {
-        drawColor(Color.White)
+        drawRect(color = Color.White, topLeft = Offset.Zero, size = size)
         val elements = diagram["elements"]?.jsonArray ?: return@Canvas
         elements.forEach { raw ->
             val el = raw.jsonObject
