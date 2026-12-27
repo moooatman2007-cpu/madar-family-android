@@ -156,6 +156,7 @@ fun StudentOnlineExamSessionScreen(
     }
 
     val activityLabel = if (assessmentV2?.activityType == OnlineAssessmentActivityType.RECITATION) "التسميع" else "الامتحان"
+    val activityReference = if (assessmentV2?.activityType == OnlineAssessmentActivityType.RECITATION) "هذا التسميع" else "هذا الامتحان"
     val currentBootCount = remember(context) { OnlineExamV2AutosaveStore.readBootCount(context) }
 
     // Restore or initialize durable encrypted session state scoped strictly to (studentId, targetId).
@@ -933,7 +934,7 @@ fun StudentOnlineExamSessionScreen(
                     )
                     Spacer(Modifier.height(14.dp))
                     MadarOutlinedButton(
-                        text = "العودة لقائمة الامتحانات",
+                        text = if (assessmentV2?.activityType == OnlineAssessmentActivityType.RECITATION) "العودة لقائمة التسميع" else "العودة لقائمة الامتحانات",
                         onClick = exitAndRestore,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -948,8 +949,8 @@ fun StudentOnlineExamSessionScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 MadarEmptyState(
-                    title = "الامتحان غير متاح",
-                    description = "تعذر العثور على تفاصيل هذا الامتحان. عد إلى امتحاناتي وحدّث البيانات.",
+                    title = "$activityLabel غير متاح",
+                    description = "تعذر العثور على تفاصيل $activityReference. عد إلى القائمة وحدّث البيانات.",
                     actionLabel = "العودة",
                     onActionClick = exitAndRestore,
                 )
@@ -972,7 +973,7 @@ fun StudentOnlineExamSessionScreen(
                             .testTag("exam_local_save_error"),
                     ) {
                         Text(
-                            text = "تعذر حفظ نسخة الإجابة المشفّرة على الجهاز. لا تغلق الامتحان قبل إعادة المحاولة.",
+                            text = "تعذر حفظ نسخة الإجابة المشفّرة على الجهاز. لا تغلق $activityLabel قبل إعادة المحاولة.",
                             modifier = Modifier.padding(12.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
@@ -1113,7 +1114,7 @@ fun StudentOnlineExamSessionScreen(
                 if (currentQuestion == null) {
                     MadarCard {
                         Text(
-                            text = "لا توجد أسئلة مضافة لهذا الامتحان بعد.",
+                            text = if (assessmentV2.activityType == OnlineAssessmentActivityType.RECITATION) "لا توجد أسئلة مضافة لهذا التسميع بعد." else "لا توجد أسئلة مضافة لهذا الامتحان بعد.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
