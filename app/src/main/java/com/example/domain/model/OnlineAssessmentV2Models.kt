@@ -1,6 +1,7 @@
 package com.example.domain.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import java.text.Normalizer
 import java.time.Instant
 import java.util.Locale
@@ -73,6 +74,7 @@ data class OnlineQuestionV2(
     val isRequired: Boolean = true,
     val options: List<OnlineQuestionOptionV2> = emptyList(),
     val media: List<OnlineQuestionMediaV2> = emptyList(),
+    val diagramData: JsonObject? = null,
 )
 
 /**
