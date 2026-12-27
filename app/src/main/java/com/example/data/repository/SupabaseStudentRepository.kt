@@ -1391,6 +1391,7 @@ class SupabaseStudentRepository(
                     put("p_important_alerts_enabled", allEnabled)
                 },
             )
+            Unit
         }.recoverCatching { error ->
             if (error is kotlinx.coroutines.CancellationException) throw error
             if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
