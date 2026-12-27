@@ -226,7 +226,9 @@ fun StudentOnlineExamSessionScreen(
     var showExitConfirm by remember { mutableStateOf(false) }
     var showCameraForQuestionId by remember { mutableStateOf<String?>(null) }
     var previewingPage by remember { mutableStateOf<Pair<EssayAnswerPage, String>?>(null) }
-    var pendingServerConfirmationBanner by remember { mutableStateOf(false) }
+    var pendingServerConfirmationBanner by remember(sessionState?.attemptId, sessionState?.pendingServerSync) {
+        mutableStateOf(sessionState?.pendingServerSync == true)
+    }
     var submittedConfirmed by remember { mutableStateOf(sessionState?.submissionConfirmed == true) }
     var submitRequestInFlight by remember(sessionState?.attemptId) { mutableStateOf(false) }
     var resyncErrorMessage by remember { mutableStateOf<String?>(null) }
