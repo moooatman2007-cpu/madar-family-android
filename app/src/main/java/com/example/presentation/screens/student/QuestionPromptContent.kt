@@ -12,13 +12,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Text
 
 internal data class MarkdownQuestionTable(
@@ -32,7 +32,7 @@ internal data class ParsedQuestionPrompt(
 )
 
 internal fun parseMarkdownQuestionPrompt(prompt: String): ParsedQuestionPrompt {
-    val lines = prompt.replace("\r", "").lines()
+    val lines = prompt.replace("\\r", "").lines()
     val separatorIndex = lines.indexOfFirst { line ->
         val cells = line.trim().trim('|').split('|').map { it.trim() }
         cells.size >= 2 && cells.all { it.matches(Regex("^:?-{3,}:?$")) }
@@ -49,7 +49,7 @@ internal fun parseMarkdownQuestionPrompt(prompt: String): ParsedQuestionPrompt {
         .map(::cells)
         .filter { it.size == headers.size && it.any(String::isNotBlank) }
     if (headers.size < 2 || rows.isEmpty()) return ParsedQuestionPrompt(prompt, null)
-    val prose = lines.take(separatorIndex - 1).joinToString("\n").trimEnd()
+    val prose = lines.take(separatorIndex - 1).joinToString("\\n").trimEnd()
     return ParsedQuestionPrompt(prose, MarkdownQuestionTable(headers, rows))
 }
 
@@ -81,10 +81,7 @@ internal fun QuestionPromptText(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        table.headers.forEachIndexed { index, header ->
-                            val isHeader = index == 0
-                            TableCell(header, isHeader)
-                        }
+                        TableCell(table.headers.firstOrNull().orEmpty(), true)
                         table.rows.forEach { row ->
                             TableCell(row.firstOrNull().orEmpty(), false)
                         }
