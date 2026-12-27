@@ -3,6 +3,12 @@ package com.example
 import android.content.Context
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -60,6 +66,7 @@ class OnlineExamAnswerInteractionTest {
     private lateinit var idempotencyKey: String
 
     private val syncSnapshots = CopyOnWriteArrayList<List<QuestionAnswerDraft>>()
+    private var recreateExamScreen: (() -> Unit)? = null
 
     private class ThreadRecordingCipher : AtRestCipher {
         val encryptThreads = CopyOnWriteArrayList<Thread>()
@@ -160,8 +167,11 @@ class OnlineExamAnswerInteractionTest {
         onSubmit: (ExamSubmitReason, List<QuestionAnswerDraft>) -> Unit = { _, _ -> },
     ) {
         composeRule.setContent {
-            MadarTheme(isRtl = true) {
-                StudentOnlineExamSessionScreen(
+            var screenGeneration by remember { mutableIntStateOf(0) }
+            SideEffect { recreateExamScreen = { screenGeneration++ } }
+            key(screenGeneration) {
+                MadarTheme(isRtl = true) {
+                    StudentOnlineExamSessionScreen(
                     targetId = targetId,
                     uiState = StudentDashboardUiState(
                         boundStudentId = studentId,
@@ -185,7 +195,8 @@ class OnlineExamAnswerInteractionTest {
                         onSubmit(reason, answers)
                         onPending()
                     },
-                )
+                    )
+                }
             }
         }
     }
@@ -244,8 +255,8 @@ class OnlineExamAnswerInteractionTest {
                 syncSnapshots.lastOrNull()?.any { it.questionId == "q-2" && it.selectedOptionId == "opt-d" } == true
         }
 
-        // Recreate the whole exam Composable: its state must be restored from encrypted storage.
-        renderExam()
+        // Change the key to dispose and recreate the complete exam session Composable.
+        composeRule.runOnIdle { recreateExamScreen?.invoke() }
         composeRule.waitUntil(10_000) {
             val saved = OnlineExamV2AutosaveStore.load(context, studentId, targetId)
             saved?.answersByQuestionId?.get("q-1")?.selectedOptionId == "opt-b"
