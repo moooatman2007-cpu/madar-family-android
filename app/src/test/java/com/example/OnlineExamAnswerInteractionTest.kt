@@ -401,6 +401,7 @@ class OnlineExamAnswerInteractionTest {
         // and must not be used as the starting fixture for an editable exam session.
         renderExam(
             lastAttemptStatus = "IN_PROGRESS",
+            deferSubmitSnapshotPersistence = true,
             onSubmit = { reason, answers ->
                 submittedReason = reason
                 submittedAnswers = answers
@@ -421,8 +422,14 @@ class OnlineExamAnswerInteractionTest {
         composeRule.onNodeWithTag("exam_session_submit_btn").performClick()
         composeRule.onNodeWithTag("exam_session_confirm_submit_btn").performClick()
 
-        // The encrypted snapshot is committed on IO before the submit callback is invoked.
-        composeRule.waitUntil(10_000) { submittedReason == ExamSubmitReason.MANUAL }
+        // The submission must remain blocked until the encrypted frozen snapshot is acknowledged.
+        assertEquals(null, submittedReason)
+        val frozen = requireNotNull(deferredSubmitSnapshot)
+        assertEquals("MANUAL", frozen.submissionReason)
+        assertEquals("opt-a", frozen.answersByQuestionId["q-1"]?.selectedOptionId)
+        composeRule.runOnIdle {
+            completeDeferredSubmitSave?.invoke(Result.success(Unit))
+        }
         assertEquals(ExamSubmitReason.MANUAL, submittedReason)
         assertEquals("opt-a", submittedAnswers.first { it.questionId == "q-1" }.selectedOptionId)
         composeRule.waitUntil(10_000) {
