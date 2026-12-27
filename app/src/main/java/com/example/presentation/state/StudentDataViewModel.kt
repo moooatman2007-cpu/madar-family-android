@@ -1,5 +1,6 @@
 package com.example.presentation.state
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.config.MadarCodeConfig
@@ -7,6 +8,9 @@ import com.example.core.util.MadarChatTimeFormatter
 import com.example.data.MadarChatRealtimeObserver
 import com.example.data.MadarOfflineCache
 import com.example.data.MadarNetworkMonitor
+import com.example.core.util.OnlineExamV2AutosaveStore
+import com.example.core.util.OnlineAttemptPersistence
+import com.example.core.util.PersistedExamSessionV2
 import com.example.data.OfflineSyncStatus
 import com.example.data.SupabaseClientProvider
 import com.example.data.repository.SupabaseStudentRepository
@@ -24,6 +28,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.nio.ByteBuffer
 import java.security.MessageDigest
@@ -164,6 +170,9 @@ class StudentDataViewModel(
     private var lastLoadedStudentId: String? = null
     private var loadJob: Job? = null
     private var loadGeneration: Long = 0L
+    // Every immutable exam snapshot is encrypted and synchronously committed on IO.
+    // The mutex serializes writes so an older tap can never overwrite a newer answer.
+    private val examSessionPersistenceMutex = Mutex()
 
     private val _uiState = MutableStateFlow(StudentDashboardUiState())
     val uiState: StateFlow<StudentDashboardUiState> = _uiState.asStateFlow()
@@ -735,6 +744,64 @@ class StudentDataViewModel(
                     onFailed(msg)
                 },
             )
+        }
+    }
+
+    /**
+     * Persist the current encrypted local exam snapshot away from the UI thread.
+     *
+     * Answer state is already published by Compose before this call. A FIFO mutex preserves
+     * snapshot order while the AES-GCM encryption and SharedPreferences commit run on IO.
+     */
+    fun persistExamSessionLocally(
+        context: Context,
+        session: PersistedExamSessionV2,
+        onComplete: (Result<Unit>) -> Unit = {},
+    ) {
+        if (session.studentId.isBlank() || session.targetId.isBlank()) {
+            onComplete(Result.failure(IllegalArgumentException("SESSION_SCOPE_MISSING")))
+            return
+        }
+        viewModelScope.launch {
+            val result = runCatching {
+                examSessionPersistenceMutex.withLock {
+                    withContext(Dispatchers.IO) {
+                        OnlineExamV2AutosaveStore.save(context.applicationContext, session).getOrThrow()
+                    }
+                }
+            }
+            onComplete(result)
+        }
+    }
+
+    /**
+     * Run local cleanup through the same serialized IO writer as autosaves. This prevents a
+     * queued snapshot from recreating a draft after the server has confirmed final submission.
+     */
+    fun clearExamSessionLocally(
+        context: Context,
+        studentId: String,
+        targetId: String,
+        attemptId: String,
+    ) {
+        if (studentId.isBlank() || targetId.isBlank() || attemptId.isBlank()) return
+        viewModelScope.launch {
+            examSessionPersistenceMutex.withLock {
+                withContext(Dispatchers.IO) {
+                    OnlineExamV2AutosaveStore.clearAfterServerConfirmation(
+                        context = context.applicationContext,
+                        studentId = studentId,
+                        targetId = targetId,
+                        attemptId = attemptId,
+                        serverConfirmedReceipt = true,
+                    )
+                    OnlineAttemptPersistence.clearExamDraft(
+                        context = context.applicationContext,
+                        studentId = studentId,
+                        targetId = targetId,
+                    )
+                }
+            }
         }
     }
 
