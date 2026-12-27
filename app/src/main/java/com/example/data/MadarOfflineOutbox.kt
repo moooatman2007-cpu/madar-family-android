@@ -30,6 +30,7 @@ internal object MadarOfflineOutbox {
         preferenceAttendanceEnabled: Boolean? = null,
         preferenceHomeworkEnabled: Boolean? = null,
         preferenceExamsEnabled: Boolean? = null,
+        preferenceRecitationsEnabled: Boolean? = true,
         preferenceAnnouncementsEnabled: Boolean? = null,
         preferencePaymentsEnabled: Boolean? = null,
         preferenceImportantAlertsEnabled: Boolean? = null,
@@ -86,6 +87,7 @@ internal object MadarOfflineOutbox {
                 require(preferenceAttendanceEnabled != null)
                 require(preferenceHomeworkEnabled != null)
                 require(preferenceExamsEnabled != null)
+                require(preferenceRecitationsEnabled != null)
                 require(preferenceAnnouncementsEnabled != null)
                 require(preferencePaymentsEnabled != null)
                 require(preferenceImportantAlertsEnabled != null)
@@ -197,6 +199,7 @@ internal object MadarOfflineOutbox {
             preferenceAttendanceEnabled = preferenceAttendanceEnabled,
             preferenceHomeworkEnabled = preferenceHomeworkEnabled,
             preferenceExamsEnabled = preferenceExamsEnabled,
+            preferenceRecitationsEnabled = preferenceRecitationsEnabled,
             preferenceAnnouncementsEnabled = preferenceAnnouncementsEnabled,
             preferencePaymentsEnabled = preferencePaymentsEnabled,
             preferenceImportantAlertsEnabled = preferenceImportantAlertsEnabled,
