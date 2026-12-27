@@ -165,6 +165,8 @@ class OnlineExamAnswerInteractionTest {
         questionList: List<OnlineQuestionV2> = questions(),
         lastAttemptStatus: String? = "IN_PROGRESS",
         onSubmit: (ExamSubmitReason, List<QuestionAnswerDraft>) -> Unit = { _, _ -> },
+        confirmOnSubmit: Boolean = false,
+        onResultOpened: (String) -> Unit = {},
     ) {
         composeRule.setContent {
             var screenGeneration by remember { mutableIntStateOf(0) }
@@ -182,6 +184,7 @@ class OnlineExamAnswerInteractionTest {
                     onSubmitAnswer = { _, _ -> },
                     onDismissNotice = {},
                     onExitSession = {},
+                    onOpenResult = onResultOpened,
                     onPersistSessionV2 = { snapshot, onComplete ->
                         viewModel.persistExamSessionLocally(context, snapshot, onComplete)
                     },
@@ -191,14 +194,66 @@ class OnlineExamAnswerInteractionTest {
                     onSyncDraftV2 = { _, _, answers ->
                         syncSnapshots += answers
                     },
-                    onSubmitExamV2 = { _, _, _, reason, answers, _, _, onPending ->
+                    onSubmitExamV2 = { _, _, _, reason, answers, _, onConfirmed, onPending ->
                         onSubmit(reason, answers)
-                        onPending()
+                        if (confirmOnSubmit) onConfirmed(attemptId) else onPending()
                     },
                     )
                 }
             }
         }
+    }
+
+    @Test
+    fun tenMcqAnswersAreSubmittedOnceAndOpenTheResultAfterServerConfirmation() {
+        val tenQuestions = (1..10).map { number ->
+            OnlineQuestionV2(
+                questionId = "ten-q-$number",
+                questionNumber = number,
+                questionType = OnlineQuestionType.MCQ,
+                prompt = "السؤال رقم $number",
+                maxScore = 1.0,
+                options = listOf(
+                    OnlineQuestionOptionV2("ten-a-$number", "اختيار أ"),
+                    OnlineQuestionOptionV2("ten-b-$number", "اختيار ب"),
+                ),
+            )
+        }
+        var submitCalls = 0
+        var submittedAnswers: List<QuestionAnswerDraft> = emptyList()
+        var openedAttemptId: String? = null
+        renderExam(
+            questionList = tenQuestions,
+            confirmOnSubmit = true,
+            onResultOpened = { openedAttemptId = it },
+            onSubmit = { reason, answers ->
+                assertEquals(ExamSubmitReason.MANUAL, reason)
+                submitCalls++
+                submittedAnswers = answers
+            },
+        )
+        composeRule.waitUntil(10_000) {
+            OnlineExamV2AutosaveStore.load(context, studentId, targetId) != null
+        }
+
+        for (number in 1..10) {
+            composeRule.onNodeWithTag("exam_mcq_option_ten-b-$number", useUnmergedTree = true)
+                .performScrollTo()
+                .performClick()
+            if (number < 10) {
+                composeRule.onNodeWithTag("exam_next_question_btn").performClick()
+            }
+        }
+
+        composeRule.onNodeWithTag("exam_session_submit_btn").performScrollTo().performClick()
+        composeRule.onNodeWithTag("exam_session_confirm_submit_btn").performClick()
+
+        assertEquals(1, submitCalls)
+        assertEquals(10, submittedAnswers.size)
+        assertEquals(10, submittedAnswers.map { it.questionId }.distinct().size)
+        assertEquals((1..10).map { "ten-q-$it" }, submittedAnswers.map { it.questionId })
+        assertTrue(submittedAnswers.all { it.selectedOptionId?.startsWith("ten-b-") == true })
+        assertEquals(attemptId, openedAttemptId)
     }
 
     @Test
