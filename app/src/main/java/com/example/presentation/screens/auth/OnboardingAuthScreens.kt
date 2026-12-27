@@ -485,11 +485,11 @@ fun SignInScreen(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.End)
-                                .defaultMinSize(minHeight = 48.dp)
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable(role = Role.Button, onClick = onRecoverClick)
-                                .padding(horizontal = 6.dp)
-                                .testTag("signin_recover_button"),
+                                .testTag("signin_recover_button")
+                                .padding(horizontal = 6.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -1160,7 +1160,6 @@ fun StudentSignInScreen(
     CosmicAuthTheme {
         Scaffold(
             containerColor = CosmicAuthPalette.BgBottom,
-            modifier = Modifier.fillMaxSize().testTag("student_sign_in_screen"),
         ) { padding ->
             BoxWithConstraints(
                 modifier = Modifier
@@ -1168,7 +1167,8 @@ fun StudentSignInScreen(
                     .background(CosmicAuthPalette.BgBottom)
                     .padding(bottom = padding.calculateBottomPadding())
                     .consumeWindowInsets(padding)
-                    .imePadding(),
+                    .imePadding()
+                    .testTag("student_sign_in_screen"),
             ) {
                 val minScreenHeight = maxHeight
                 Column(
@@ -1243,11 +1243,11 @@ fun StudentSignInScreen(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.End)
-                                .defaultMinSize(minHeight = 48.dp)
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable(role = Role.Button, onClick = onRecoverClick)
-                                .padding(horizontal = 6.dp)
-                                .testTag("student_signin_recover_button"),
+                                .testTag("student_signin_recover_button")
+                                .padding(horizontal = 6.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
