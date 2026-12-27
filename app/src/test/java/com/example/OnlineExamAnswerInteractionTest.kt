@@ -326,10 +326,13 @@ class OnlineExamAnswerInteractionTest {
     fun manualSubmitSendsCurrentAnswersAndDoesNotRevealUnapprovedScore() {
         var submittedReason: ExamSubmitReason? = null
         var submittedAnswers: List<QuestionAnswerDraft> = emptyList()
-        renderExam(lastAttemptStatus = "PENDING_REVIEW") { reason, answers ->
-            submittedReason = reason
-            submittedAnswers = answers
-        }
+        renderExam(
+            lastAttemptStatus = "PENDING_REVIEW",
+            onSubmit = { reason, answers ->
+                submittedReason = reason
+                submittedAnswers = answers
+            },
+        )
 
         composeRule.onNodeWithTag("exam_mcq_option_opt-a", useUnmergedTree = true)
             .performScrollTo()
