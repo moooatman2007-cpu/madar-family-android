@@ -154,7 +154,8 @@ fun StudentPlannerScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.systemBars),
+                    .windowInsetsPadding(WindowInsets.systemBars)
+                    .testTag("student_planner_list"),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 116.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
