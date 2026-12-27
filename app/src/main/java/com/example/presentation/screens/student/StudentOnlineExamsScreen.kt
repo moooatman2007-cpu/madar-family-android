@@ -291,12 +291,12 @@ fun StudentOnlineExamsScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.PlayArrow,
-                                            contentDescription = "متابعة الامتحان",
+                                            contentDescription = if (activityTypeFilter == OnlineAssessmentActivityType.RECITATION) "متابعة التسميع" else "متابعة الامتحان",
                                             tint = CosmicPalette.Lime,
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = "لديك جلسة امتحان مفتوحة",
+                                                text = if (activityTypeFilter == OnlineAssessmentActivityType.RECITATION) "لديك جلسة تسميع مفتوحة" else "لديك جلسة امتحان مفتوحة",
                                                 style = MaterialTheme.typography.titleSmall,
                                                 color = CosmicPalette.Lime,
                                             )
@@ -603,10 +603,11 @@ private fun OnlineExamV2Card(
 ) {
     val ext = MadarThemeTokens.colors
     val badgeTone = statusToBadgeTone(displayStatus)
+    val activityLabel = if (assessment.activityType == OnlineAssessmentActivityType.RECITATION) "التسميع" else "الامتحان"
     val canStart = assessment.canStartNewAttempt() || canResumeLocal
     val ctaLabel = when {
         canResumeLocal || displayStatus == OnlineAssessmentDisplayStatus.STARTED ||
-            displayStatus == OnlineAssessmentDisplayStatus.DRAFT_SAVED -> "متابعة الامتحان"
+            displayStatus == OnlineAssessmentDisplayStatus.DRAFT_SAVED -> "متابعة $activityLabel"
         displayStatus == OnlineAssessmentDisplayStatus.APPROVED_RESULT -> "عرض تفاصيل النتيجة"
         displayStatus == OnlineAssessmentDisplayStatus.PROVISIONAL_RESULT -> "عرض حالة التصحيح"
         displayStatus == OnlineAssessmentDisplayStatus.SUBMITTED ||
@@ -615,7 +616,7 @@ private fun OnlineExamV2Card(
         displayStatus == OnlineAssessmentDisplayStatus.TIME_EXPIRED -> "انتهى الوقت"
         displayStatus == OnlineAssessmentDisplayStatus.NOT_STARTED -> "لم يبدأ بعد"
         canStart && assessment.attemptsCount > 0 -> "بدء المحاولة الثانية"
-        canStart -> "ابدأ الامتحان"
+        canStart -> "ابدأ $activityLabel"
         else -> "عرض التفاصيل"
     }
 
