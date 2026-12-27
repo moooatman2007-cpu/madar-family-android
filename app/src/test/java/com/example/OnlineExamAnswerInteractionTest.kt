@@ -38,7 +38,6 @@ import com.example.domain.model.ScreenUiState
 import com.example.presentation.screens.student.EssayAnswerSection
 import com.example.presentation.screens.student.StudentOnlineExamSessionScreen
 import com.example.presentation.state.StudentDashboardUiState
-import com.example.presentation.state.StudentDataViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -395,17 +394,27 @@ class OnlineExamAnswerInteractionTest {
     fun manualSubmitSendsCurrentAnswersAndDoesNotRevealUnapprovedScore() {
         var submittedReason: ExamSubmitReason? = null
         var submittedAnswers: List<QuestionAnswerDraft> = emptyList()
+        // This scenario submits an active attempt; PENDING_REVIEW is a terminal server state
+        // and must not be used as the starting fixture for an editable exam session.
         renderExam(
-            lastAttemptStatus = "PENDING_REVIEW",
+            lastAttemptStatus = "IN_PROGRESS",
             onSubmit = { reason, answers ->
                 submittedReason = reason
                 submittedAnswers = answers
             },
         )
+        composeRule.waitUntil(10_000) {
+            OnlineExamV2AutosaveStore.load(context, studentId, targetId) != null
+        }
 
         composeRule.onNodeWithTag("exam_mcq_option_opt-a", useUnmergedTree = true)
             .performScrollTo()
             .performClick()
+        // Do not race the submission snapshot against the preceding answer autosave.
+        composeRule.waitUntil(10_000) {
+            OnlineExamV2AutosaveStore.load(context, studentId, targetId)
+                ?.answersByQuestionId?.get("q-1")?.selectedOptionId == "opt-a"
+        }
         composeRule.onNodeWithTag("exam_session_submit_btn").performClick()
         composeRule.onNodeWithTag("exam_session_confirm_submit_btn").performClick()
 
