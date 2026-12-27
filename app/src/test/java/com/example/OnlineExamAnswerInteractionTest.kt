@@ -9,12 +9,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -289,7 +289,10 @@ class OnlineExamAnswerInteractionTest {
             saved?.pendingServerSync == true &&
                 saved.answersByQuestionId["q-1"]?.selectedOptionId == "opt-a"
         }
-        composeRule.onNodeWithTag("exam_session_approved_score_banner").assertDoesNotExist()
+        assertEquals(
+            0,
+            composeRule.onAllNodesWithTag("exam_session_approved_score_banner").fetchSemanticsNodes().size,
+        )
     }
 
     @Test
