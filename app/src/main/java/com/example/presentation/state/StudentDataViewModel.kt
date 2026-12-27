@@ -196,11 +196,46 @@ class StudentDataViewModel(
         lastLoadedStudentId = boundStudentId
 
         loadAll(boundStudentId)
+        refreshNotificationPreferences()
     }
 
     fun refresh() {
         val sid = lastLoadedStudentId ?: repository.boundStudentId
         loadAll(sid)
+        refreshNotificationPreferences()
+    }
+
+    private fun refreshNotificationPreferences() {
+        val sourceRepository = repository as? SupabaseStudentRepository ?: return
+        val requestedStudentId = lastLoadedStudentId ?: sourceRepository.boundStudentId
+        viewModelScope.launch {
+            val preferences = sourceRepository.getStudentNotificationPreferences().getOrNull()
+                ?: return@launch
+            if (
+                repository !== sourceRepository ||
+                lastLoadedStudentId != requestedStudentId ||
+                sourceRepository.boundStudentId != requestedStudentId
+            ) return@launch
+            _uiState.update { state ->
+                state.copy(
+                    notificationSettings = StudentNotificationSettingsState(
+                        allEnabled = preferences.allChildrenEnabled,
+                        perTeacherEnabled = state.notificationSettings.perTeacherEnabled,
+                        enabledTypes = preferences.enabledTypes,
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun persistStudentNotificationPreferences(settings: StudentNotificationSettingsState) {
+        val sourceRepository = repository as? SupabaseStudentRepository ?: return
+        viewModelScope.launch {
+            sourceRepository.saveStudentNotificationPreferences(
+                allEnabled = settings.allEnabled,
+                enabledTypes = settings.enabledTypes,
+            )
+        }
     }
 
     fun clearSessionData() {
@@ -433,7 +468,9 @@ class StudentDataViewModel(
 
     fun toggleAllNotificationsSetting(enabled: Boolean) {
         _uiState.update {
-            it.copy(notificationSettings = it.notificationSettings.copy(allEnabled = enabled))
+            val next = it.notificationSettings.copy(allEnabled = enabled)
+            persistStudentNotificationPreferences(next)
+            it.copy(notificationSettings = next)
         }
     }
 
@@ -450,7 +487,9 @@ class StudentDataViewModel(
         _uiState.update {
             val set = it.notificationSettings.enabledTypes.toMutableSet()
             if (type in set) set.remove(type) else set.add(type)
-            it.copy(notificationSettings = it.notificationSettings.copy(enabledTypes = set))
+            val next = it.notificationSettings.copy(enabledTypes = set)
+            persistStudentNotificationPreferences(next)
+            it.copy(notificationSettings = next)
         }
     }
 
