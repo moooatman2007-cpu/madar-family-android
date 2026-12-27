@@ -249,7 +249,6 @@ class OnlineExamAnswerInteractionTest {
 
         for (number in 1..10) {
             composeRule.onNodeWithTag("exam_mcq_option_ten-b-$number", useUnmergedTree = true)
-                .performScrollTo()
                 .performClick()
             if (number < 10) {
                 composeRule.onNodeWithTag("exam_next_question_btn").performClick()
@@ -378,6 +377,7 @@ class OnlineExamAnswerInteractionTest {
         var submittedAnswers: List<QuestionAnswerDraft> = emptyList()
         renderExam(
             lastAttemptStatus = "PENDING_REVIEW",
+            confirmOnSubmit = true,
             onSubmit = { reason, answers ->
                 submittedReason = reason
                 submittedAnswers = answers
