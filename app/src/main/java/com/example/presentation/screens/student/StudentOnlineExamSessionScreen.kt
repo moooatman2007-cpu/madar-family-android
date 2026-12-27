@@ -118,9 +118,7 @@ fun StudentOnlineExamSessionScreen(
     onSubmitAnswer: (OnlineAssessment, List<MessageAttachment>) -> Unit,
     onDismissNotice: () -> Unit,
     onExitSession: () -> Unit,
-    onPersistSessionV2: (PersistedExamSessionV2, (Result<Unit>) -> Unit) -> Unit = { _, onComplete ->
-        onComplete(Result.success(Unit))
-    },
+    onPersistSessionV2: ((PersistedExamSessionV2, (Result<Unit>) -> Unit) -> Unit)? = null,
     onClearSessionV2: ((studentId: String, targetId: String, attemptId: String) -> Unit)? = null,
     onSyncDraftV2: (attemptId: String, currentQuestionIndex: Int, answers: List<QuestionAnswerDraft>) -> Unit = { _, _, _ -> },
     onSubmitExamV2: (
@@ -255,13 +253,19 @@ fun StudentOnlineExamSessionScreen(
         sessionState?.timedOut != true &&
         !needsServerTimeResync
 
-    // Publish the new state immediately. Encryption and the synchronous SharedPreferences
-    // commit are delegated to the ViewModel's serialized IO writer so a tap never waits for disk.
+    // Publish the new state immediately. The production navigation host injects the
+    // ViewModel's serialized IO writer. Standalone previews/tests keep the original local-store
+    // behavior so callers without a ViewModel callback never silently lose their draft.
     val persistSession: (PersistedExamSessionV2) -> Unit = { updated ->
         sessionState = updated
         if (studentId.isNotBlank()) {
-            onPersistSessionV2(updated) { result ->
-                localSaveError = result.isFailure
+            val persistOnIo = onPersistSessionV2
+            if (persistOnIo != null) {
+                persistOnIo(updated) { result ->
+                    localSaveError = result.isFailure
+                }
+            } else {
+                localSaveError = OnlineExamV2AutosaveStore.save(context, updated).isFailure
             }
         }
     }
@@ -272,8 +276,13 @@ fun StudentOnlineExamSessionScreen(
         if (submittedConfirmed) return@LaunchedEffect
         val activeSession = sessionState ?: return@LaunchedEffect
         if (studentId.isNotBlank() && OnlineExamV2AutosaveStore.load(context, studentId, targetId) == null) {
-            onPersistSessionV2(activeSession) { result ->
-                localSaveError = result.isFailure
+            val persistOnIo = onPersistSessionV2
+            if (persistOnIo != null) {
+                persistOnIo(activeSession) { result ->
+                    localSaveError = result.isFailure
+                }
+            } else {
+                localSaveError = OnlineExamV2AutosaveStore.save(context, activeSession).isFailure
             }
         }
         OnlineExamFocusController.activate(
