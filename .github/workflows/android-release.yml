@@ -39,6 +39,48 @@ jobs:
         with:
           ref: main
 
+      - name: Restore and validate required shared production Firebase configuration
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f app/google-services.json ]]; then
+            if [[ -z "$GOOGLE_SERVICES_JSON_BASE64" ]]; then
+              echo "::error::Missing production Firebase config. Add the same GOOGLE_SERVICES_JSON_BASE64 Actions secret used by Madar Teacher."
+              exit 1
+            fi
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+          fi
+          python3 - <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          try:
+              config = json.loads(Path("app/google-services.json").read_text(encoding="utf-8"))
+          except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+              print(f"::error::app/google-services.json is invalid: {type(error).__name__}")
+              sys.exit(1)
+
+          expected = {
+              "com.aistudio.studentmanager.xpseeg",
+              "com.aistudio.madarfamily.xqrmkp",
+          }
+          actual = {
+              client.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              for client in config.get("client", [])
+          }
+          if not expected.issubset(actual):
+              missing = ", ".join(sorted(expected - actual))
+              print(f"::error::Shared Firebase config is missing Android clients: {missing}")
+              sys.exit(1)
+          if config.get("project_info", {}).get("project_id") != "modar-f206f":
+              print("::error::Shared Firebase config targets an unexpected Firebase project.")
+              sys.exit(1)
+          print("Shared production Firebase configuration validated for Teacher and Family.")
+          PY
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
