@@ -255,7 +255,7 @@ class OnlineExamAnswerInteractionTest {
             }
         }
 
-        composeRule.onNodeWithTag("exam_session_submit_btn").performScrollTo().performClick()
+        composeRule.onNodeWithTag("exam_session_submit_btn").performClick()
         composeRule.onNodeWithTag("exam_session_confirm_submit_btn").performClick()
 
         // The server RPC must wait for the encrypted snapshot's successful completion.
@@ -377,7 +377,6 @@ class OnlineExamAnswerInteractionTest {
         var submittedAnswers: List<QuestionAnswerDraft> = emptyList()
         renderExam(
             lastAttemptStatus = "PENDING_REVIEW",
-            confirmOnSubmit = true,
             onSubmit = { reason, answers ->
                 submittedReason = reason
                 submittedAnswers = answers
