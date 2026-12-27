@@ -1596,6 +1596,21 @@ fun MadarAppRoot(
                                 },
                                 onDismissNotice = { studentDataViewModel.clearOnlineAssessmentNotice() },
                                 onExitSession = { navController.popBackStack() },
+                                onPersistSessionV2 = { snapshot, onComplete ->
+                                    studentDataViewModel.persistExamSessionLocally(
+                                        context = context,
+                                        session = snapshot,
+                                        onComplete = onComplete,
+                                    )
+                                },
+                                onClearSessionV2 = { studentId, targetId, attemptId ->
+                                    studentDataViewModel.clearExamSessionLocally(
+                                        context = context,
+                                        studentId = studentId,
+                                        targetId = targetId,
+                                        attemptId = attemptId,
+                                    )
+                                },
                                 onSyncDraftV2 = { attemptId, currentIdx, answers ->
                                     studentDataViewModel.syncExamDraftAnswersV2(attemptId, currentIdx, answers)
                                 },

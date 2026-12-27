@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -104,6 +107,7 @@ fun McqAnswerSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .selectableGroup()
             .testTag("exam_mcq_options_q$questionNumber"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -123,7 +127,14 @@ fun McqAnswerSection(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = enabled) { onSelectOption(opt.optionId) }
+                    .selectable(
+                        selected = isSelected,
+                        enabled = enabled,
+                        role = Role.RadioButton,
+                        onClick = {
+                            if (!isSelected) onSelectOption(opt.optionId)
+                        },
+                    )
                     .testTag("exam_mcq_option_${opt.optionId}"),
             ) {
                 Row(
