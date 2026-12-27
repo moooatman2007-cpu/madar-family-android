@@ -231,7 +231,7 @@ fun StudentOnlineExamSessionScreen(
     var submittedConfirmed by remember { mutableStateOf(sessionState?.submissionConfirmed == true) }
     var resyncErrorMessage by remember { mutableStateOf<String?>(null) }
     var isResyncingTime by remember { mutableStateOf(false) }
-    var localSaveError by remember(studentId, targetId) { mutableStateOf<String?>(null) }
+    var localSaveError by remember(studentId, targetId) { mutableStateOf(false) }
 
     val timerState = remember(
         sessionState?.attemptId,
@@ -261,7 +261,7 @@ fun StudentOnlineExamSessionScreen(
         sessionState = updated
         if (studentId.isNotBlank()) {
             onPersistSessionV2(updated) { result ->
-                localSaveError = result.exceptionOrNull()?.message
+                localSaveError = result.isFailure
             }
         }
     }
@@ -906,7 +906,7 @@ fun StudentOnlineExamSessionScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                localSaveError?.let { error ->
+                if (localSaveError) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.errorContainer,
@@ -915,7 +915,7 @@ fun StudentOnlineExamSessionScreen(
                             .testTag("exam_local_save_error"),
                     ) {
                         Text(
-                            text = "تعذر حفظ نسخة الإجابة المشفّرة على الجهاز. لا تغلق الامتحان قبل إعادة المحاولة. ($error)",
+                            text = "تعذر حفظ نسخة الإجابة المشفّرة على الجهاز. لا تغلق الامتحان قبل إعادة المحاولة.",
                             modifier = Modifier.padding(12.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
