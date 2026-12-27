@@ -1713,11 +1713,16 @@ fun MadarAppRoot(
                                 RoleBlockedPlaceholder()
                                 return@composable
                             }
+                            val targetId = android.net.Uri.decode(entry.arguments?.getString("targetId").orEmpty())
                             val attemptId = android.net.Uri.decode(entry.arguments?.getString("attemptId").orEmpty())
+                            val activityLabel = ((studentUiState.onlineAssessmentsV2 as? com.example.domain.model.ScreenUiState.Success)
+                                ?.data?.firstOrNull { it.targetId == targetId && !it.isDraft }
+                                ?.activityType?.labelAr ?: "النشاط")
                             StudentOnlineAssessmentResultScreen(
                                 attemptId = attemptId,
                                 onLoadResult = { id -> studentDataViewModel.getStudentOnlineAssessmentAttemptResultV2(id) },
                                 onBack = { navController.popBackStack() },
+                                activityLabel = activityLabel,
                             )
                         }
 
