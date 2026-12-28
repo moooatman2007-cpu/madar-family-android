@@ -827,6 +827,98 @@ class SupabaseStudentRepository(
         }
     }
 
+    override suspend fun uploadStudentOnlineAssessmentEssayPageV1(
+        targetId: String,
+        attemptId: String,
+        page: EssayAnswerPage,
+    ): Result<EssayAnswerPage> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
+        }
+        if (targetId.isBlank() || attemptId.isBlank() || page.questionId.isBlank() || page.pageOrder !in 1..30) {
+            return Result.failure(IllegalArgumentException("بيانات صفحة المقال غير صالحة."))
+        }
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            return Result.failure(java.io.IOException("ESSAY_UPLOAD_OFFLINE"))
+        }
+        return runCatching {
+            val actorUserId = client.auth.currentUserOrNull()?.id
+                ?: error("انتهت جلسة الطالب. سجّل الدخول مرة أخرى.")
+            val requestKey = page.uploadRequestKey.ifBlank { page.pageId }
+            // The key is persisted with the encrypted local page and is reused on every retry.
+            UUID.fromString(requestKey)
+            val plainBytes = com.example.data.ExamV2PhotoStorageBridge
+                .readPageBytesAndVerifySha256(page.localPath, page.sha256)
+                .getOrThrow()
+            val sha256 = page.sha256.ifBlank { madarSha256Hex(plainBytes) }
+            require(sha256.matches(Regex("^[0-9a-f]{64}$"))) { "ESSAY_PAGE_HASH_INVALID" }
+            require(page.byteSize <= 0L || page.byteSize == plainBytes.size.toLong()) {
+                "ESSAY_PAGE_SIZE_MISMATCH"
+            }
+            val expectedPath = OnlineAssessmentV2.buildEssayStoragePath(
+                actorUserId = actorUserId,
+                targetId = targetId,
+                attemptId = attemptId,
+                questionId = page.questionId,
+                pageOrder = page.pageOrder,
+                sha256 = sha256,
+            )
+
+            val intentResponse = client.postgrest.rpc(
+                function = "create_student_online_assessment_essay_upload_intent_v1",
+                parameters = buildJsonObject {
+                    put("p_attempt_id", attemptId)
+                    put("p_question_id", page.questionId)
+                    put("p_page_order", page.pageOrder)
+                    put("p_byte_size", plainBytes.size)
+                    put("p_sha256", sha256)
+                    put("p_request_key", requestKey)
+                },
+            )
+            val intent = intentResponse.decodeAs<StudentEssayUploadIntentV1Dto>()
+            require(intent.intentId.isNotBlank() && intent.storagePath == expectedPath &&
+                intent.transferExpiresAt.isNotBlank()
+            ) { "ESSAY_UPLOAD_INTENT_INVALID" }
+
+            if (!intent.confirmed && !(page.isUploaded && page.uploadedStoragePath == intent.storagePath)) {
+                try {
+                    client.storage.from(OnlineAssessmentV2.PRIVATE_SUBMISSION_BUCKET)
+                        .upload(intent.storagePath, plainBytes) {
+                            upsert = false
+                            contentType = io.ktor.http.ContentType.Image.JPEG
+                        }
+                } catch (uploadError: Throwable) {
+                    val msg = (uploadError.message.orEmpty() + " " + uploadError.cause?.message.orEmpty()).lowercase()
+                    val alreadyExists = msg.contains("already exists") ||
+                        msg.contains("resource already exists") ||
+                        msg.contains("object already exists")
+                    if (!alreadyExists) throw uploadError
+                }
+            }
+
+            val receiptResponse = client.postgrest.rpc(
+                function = "confirm_student_online_assessment_essay_upload_intent_v1",
+                parameters = buildJsonObject { put("p_intent_id", intent.intentId) },
+            )
+            val receipt = receiptResponse.decodeAs<StudentEssayUploadReceiptV1Dto>()
+            require(receipt.confirmed && receipt.storagePath == intent.storagePath) {
+                "ESSAY_UPLOAD_NOT_CONFIRMED"
+            }
+
+            page.copy(
+                uploadRequestKey = requestKey,
+                uploadIntentId = intent.intentId,
+                uploadTransferExpiresAt = intent.transferExpiresAt,
+                uploadedStoragePath = intent.storagePath,
+                byteSize = plainBytes.size.toLong(),
+                sha256 = sha256,
+                isUploaded = true,
+                uploadConfirmed = true,
+                syncState = EssayAnswerPage.SYNC_STATE_CONFIRMED,
+            )
+        }
+    }
+
     override suspend fun submitStudentOnlineAssessmentV2(
         targetId: String,
         attemptId: String,
@@ -853,9 +945,15 @@ class SupabaseStudentRepository(
             return Result.failure(java.io.IOException("OFFLINE_PENDING_SYNC"))
         }
         return runCatching {
-            // Timeout is finalized from server-confirmed answer rows only. Never upload local
-            // pages or send late client answers after the server deadline.
+            // Only pages that already have a pre-deadline server intent can be transferred
+            // after timeout. A failed attempt stays encrypted locally and is never re-authorized.
             if (reason == ExamSubmitReason.AUTO_TIMEOUT) {
+                essayPages.sortedWith(compareBy<EssayAnswerPage> { it.questionId }.thenBy { it.pageOrder })
+                    .forEach { page ->
+                        runCatching {
+                            uploadStudentOnlineAssessmentEssayPageV1(targetId, attemptId, page).getOrThrow()
+                        }
+                    }
                 val timeoutResponse = client.postgrest.rpc(
                     function = "submit_student_online_assessment_v2",
                     parameters = buildJsonObject {
@@ -871,49 +969,23 @@ class SupabaseStudentRepository(
                     .getOrNull()?.takeIf { it.isNotBlank() } ?: attemptId
             }
 
-            val userId = client.auth.currentUserOrNull()?.id
-                ?: error("انتهت جلسة الطالب. سجّل الدخول مرة أخرى.")
-            val bucket = client.storage.from(OnlineAssessmentV2.PRIVATE_SUBMISSION_BUCKET)
             val essayPayload = mutableListOf<kotlinx.serialization.json.JsonObject>()
 
-            // Decrypt in memory, verify SHA-256, upload deterministically before calling submit RPC.
+            // Every newly transferred page is bound to a server-issued intent before Storage
+            // accepts it. The same page/request key/path is replayed for any network retry.
             essayPages.sortedWith(compareBy<EssayAnswerPage> { it.questionId }.thenBy { it.pageOrder })
                 .forEach { page ->
-                    val plainBytes = com.example.data.ExamV2PhotoStorageBridge
-                        .readPageBytesAndVerifySha256(page.localPath, page.sha256)
-                        .getOrThrow()
-                    val sha256 = page.sha256.ifBlank { madarSha256Hex(plainBytes) }
-                    val storagePath = page.uploadedStoragePath?.takeIf { it.isNotBlank() }
-                        ?: OnlineAssessmentV2.buildEssayStoragePath(
-                            actorUserId = userId,
-                            targetId = targetId,
-                            attemptId = attemptId,
-                            questionId = page.questionId,
-                            pageOrder = page.pageOrder,
-                            sha256 = sha256,
-                        )
-                    if (!page.isUploaded) {
-                        try {
-                            bucket.upload(storagePath, plainBytes) {
-                                upsert = false
-                                contentType = io.ktor.http.ContentType.Image.JPEG
-                            }
-                        } catch (uploadError: Throwable) {
-                            val msg = (uploadError.message.orEmpty() + " " + uploadError.cause?.message.orEmpty()).lowercase()
-                            val alreadyExists = msg.contains("already exists") ||
-                                msg.contains("resource already exists") ||
-                                msg.contains("object already exists")
-                            if (!alreadyExists) throw uploadError
-                        }
-                    }
+                    val uploaded = uploadStudentOnlineAssessmentEssayPageV1(targetId, attemptId, page).getOrThrow()
+                    val storagePath = uploaded.uploadedStoragePath
+                        ?: error("ESSAY_UPLOAD_STORAGE_PATH_MISSING")
                     essayPayload += buildJsonObject {
-                        put("question_id", page.questionId)
-                        put("page_order", page.pageOrder)
+                        put("question_id", uploaded.questionId)
+                        put("page_order", uploaded.pageOrder)
                         put("storage_path", storagePath)
-                        put("original_file_name", page.originalFileName.ifBlank { "page_${page.pageOrder}.jpg" }.take(255))
+                        put("original_file_name", uploaded.originalFileName.ifBlank { "page_${uploaded.pageOrder}.jpg" }.take(255))
                         put("mime_type", "image/jpeg")
-                        put("byte_size", plainBytes.size)
-                        put("sha256", sha256)
+                        put("byte_size", uploaded.byteSize)
+                        put("sha256", uploaded.sha256)
                     }
                 }
 
