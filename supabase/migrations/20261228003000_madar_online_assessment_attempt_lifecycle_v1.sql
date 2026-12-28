@@ -317,6 +317,7 @@ DECLARE
 BEGIN
   IF v_actor IS NULL THEN RAISE EXCEPTION 'UNAUTHENTICATED'; END IF;
   IF p_attempt_id IS NULL OR p_exit_request_key IS NULL
+     OR p_expected_exit_count IS NULL
      OR p_expected_exit_count NOT IN (0,1) THEN
     RAISE EXCEPTION 'INVALID_ARGUMENT' USING errcode = '22023';
   END IF;
