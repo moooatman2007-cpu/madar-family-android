@@ -1718,6 +1718,13 @@ fun MadarAppRoot(
                                         onPendingConfirmation = { onPending() },
                                     )
                                 },
+                                onUploadEssayPageV1 = { uploadTargetId, uploadAttemptId, page ->
+                                    studentDataViewModel.uploadOnlineAssessmentEssayPageV1(
+                                        targetId = uploadTargetId,
+                                        attemptId = uploadAttemptId,
+                                        page = page,
+                                    )
+                                },
                             )
                         }
 
