@@ -375,6 +375,7 @@ fun EssayAnswerCameraScreen(
                                         )
                                     }
                                 }
+                                }
                                 Text(
                                     text = when (page.syncState) {
                                         EssayAnswerPage.SYNC_STATE_CONFIRMED -> "تم رفعها"
