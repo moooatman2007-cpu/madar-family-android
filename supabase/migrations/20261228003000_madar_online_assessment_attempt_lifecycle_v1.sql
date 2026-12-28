@@ -242,7 +242,9 @@ BEGIN
     pg_catalog.sha256(convert_to(v_payload_answers::text || '|[]|AUTO_TIMEOUT','UTF8')),
     'hex'
   );
-  v_submit_key := coalesce(p_submit_idempotency_key, v_session.submit_idempotency_key, gen_random_uuid());
+  -- Use the attempt's original start idempotency key when Cron finalizes first.
+  -- A client retry after server finalization can then present the same key and recover the receipt.
+  v_submit_key := coalesce(v_session.submit_idempotency_key, p_submit_idempotency_key, v_session.idempotency_key);
 
   -- Compatibility row for the existing Teacher/OCR/final-results workflow.
   INSERT INTO public.assessment_attempts(
@@ -500,7 +502,7 @@ begin
   -- exclusively from answer rows saved before the authoritative deadline.
   IF p_submit_reason = 'AUTO_TIMEOUT' THEN
     IF v_session.status IN ('PENDING_REVIEW','PROVISIONAL_RESULT','SUBMITTED','APPROVED') THEN
-      IF v_session.submit_reason = 'AUTO_TIMEOUT' THEN
+      IF v_session.submit_idempotency_key = p_idempotency_key THEN
         RETURN p_attempt_id;
       END IF;
       RAISE EXCEPTION 'ATTEMPT_ALREADY_SUBMITTED';
