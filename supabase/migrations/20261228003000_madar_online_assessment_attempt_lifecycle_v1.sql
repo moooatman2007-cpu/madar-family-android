@@ -426,6 +426,7 @@ DECLARE
   v_payload_hash text;
   v_document_number integer := 0;
   v_page record;
+  v_question_scope_exists boolean;
 BEGIN
   IF p_attempt_id IS NULL THEN
     RETURN false;
@@ -570,19 +571,32 @@ BEGIN
     IF v_page.byte_size IS NULL OR v_page.byte_size < 1 OR v_page.byte_size > 26214400 THEN
       CONTINUE;
     END IF;
+
+    SELECT EXISTS (
+      SELECT 1 FROM public.assessment_questions q
+      WHERE q.id = v_page.question_id
+        AND q.assessment_id = v_session.assessment_id
+        AND q.teacher_id = v_session.teacher_id
+        AND q.organization_id = v_session.organization_id
+    ) INTO v_question_scope_exists;
+
     v_document_number := v_document_number + 1;
     INSERT INTO public.assessment_attempt_documents(
       attempt_id,target_id,student_id,assessment_id,teacher_id,organization_id,
       document_number,storage_bucket,storage_path,original_file_name,mime_type,
       byte_size,sha256,page_count,ocr_status,verification_status,
-      teacher_review_required,question_id,page_order
+      teacher_review_required,question_id,page_order,processing_error_code
     ) VALUES (
       p_attempt_id,v_session.target_id,v_session.student_id,v_session.assessment_id,
       v_session.teacher_id,v_session.organization_id,v_document_number,
       'madar-assessment-submissions',v_page.storage_path,
       left(storage.filename(v_page.storage_path),255),'image/jpeg',
-      v_page.byte_size,v_page.sha256,1,'PENDING_OCR','UNVERIFIED',true,
-      v_page.question_id,v_page.page_order
+      v_page.byte_size,v_page.sha256,1,
+      CASE WHEN v_question_scope_exists THEN 'PENDING_OCR' ELSE 'NEEDS_TEACHER_REVIEW' END,
+      'UNVERIFIED',true,
+      CASE WHEN v_question_scope_exists THEN v_page.question_id ELSE NULL END,
+      CASE WHEN v_question_scope_exists THEN v_page.page_order ELSE NULL END,
+      CASE WHEN v_question_scope_exists THEN NULL ELSE 'QUESTION_REMOVED_AFTER_ATTEMPT_START' END
     )
     ON CONFLICT DO NOTHING;
   END LOOP;
@@ -944,6 +958,7 @@ declare
   v_selected_option_id uuid;
   v_short text;
   v_page record;
+  v_question_scope_exists boolean;
   v_folders text[];
   v_file_name text;
   v_hash text;
@@ -1224,20 +1239,32 @@ begin
     select value from jsonb_array_elements(p_essay_pages)
     order by (value->>'question_id'),(value->>'page_order')::integer
   loop
+    SELECT EXISTS (
+      SELECT 1 FROM public.assessment_questions q
+      WHERE q.id = (v_page.value->>'question_id')::uuid
+        AND q.assessment_id = v_session.assessment_id
+        AND q.teacher_id = v_session.teacher_id
+        AND q.organization_id = v_session.organization_id
+    ) INTO v_question_scope_exists;
+
     v_document_number := v_document_number + 1;
     insert into public.assessment_attempt_documents(
       attempt_id,target_id,student_id,assessment_id,teacher_id,organization_id,
       document_number,storage_bucket,storage_path,original_file_name,mime_type,
       byte_size,sha256,page_count,ocr_status,verification_status,
-      teacher_review_required,question_id,page_order
+      teacher_review_required,question_id,page_order,processing_error_code
     ) values (
       p_attempt_id,p_target_id,v_session.student_id,v_session.assessment_id,
       v_session.teacher_id,v_session.organization_id,v_document_number,
       'madar-assessment-submissions',v_page.value->>'storage_path',
       left(coalesce(v_page.value->>'original_file_name','essay_page.jpg'),255),
       'image/jpeg',(v_page.value->>'byte_size')::bigint,
-      v_page.value->>'sha256',1,'PENDING_OCR','UNVERIFIED',true,
-      (v_page.value->>'question_id')::uuid,(v_page.value->>'page_order')::integer
+      v_page.value->>'sha256',1,
+      CASE WHEN v_question_scope_exists THEN 'PENDING_OCR' ELSE 'NEEDS_TEACHER_REVIEW' END,
+      'UNVERIFIED',true,
+      CASE WHEN v_question_scope_exists THEN (v_page.value->>'question_id')::uuid ELSE NULL END,
+      CASE WHEN v_question_scope_exists THEN (v_page.value->>'page_order')::integer ELSE NULL END,
+      CASE WHEN v_question_scope_exists THEN NULL ELSE 'QUESTION_REMOVED_AFTER_ATTEMPT_START' END
     );
   end loop;
 
