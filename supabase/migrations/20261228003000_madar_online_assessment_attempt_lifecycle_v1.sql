@@ -172,6 +172,237 @@ $function$;
 REVOKE ALL ON FUNCTION public.save_student_online_assessment_answers_v2(uuid,integer,jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.save_student_online_assessment_answers_v2(uuid,integer,jsonb) TO authenticated, service_role;
 
+CREATE OR REPLACE FUNCTION public.start_student_online_assessment_v2(p_target_id uuid, p_assessment_id uuid, p_idempotency_key uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_actor uuid := auth.uid();
+  v_family_student_id uuid := public.require_bound_student_id();
+  v_target public.assessment_targets%rowtype;
+  v_ass public.assessments%rowtype;
+  v_session private.assessment_attempt_sessions_v2%rowtype;
+  v_snapshot jsonb;
+  v_now timestamptz := clock_timestamp();
+  v_deadline timestamptz;
+  v_attempts_v2 integer;
+  v_attempts_v1 integer;
+  v_max_number_v2 integer;
+  v_max_number_v1 integer;
+  v_attempt_count integer;
+  v_attempt_number integer;
+  v_max_attempts integer;
+  v_last_status text;
+begin
+  if v_actor is null then raise exception 'UNAUTHENTICATED'; end if;
+  if p_target_id is null or p_assessment_id is null or p_idempotency_key is null then
+    raise exception 'INVALID_ARGUMENT' using errcode = '22023';
+  end if;
+
+  select t.* into v_target
+  from public.assessment_targets t
+  join public.student_teacher_links stl
+    on stl.teacher_student_id = t.student_id
+   and stl.teacher_id = t.teacher_id
+   and stl.organization_id = t.organization_id
+   and stl.family_student_id = v_family_student_id
+   and stl.status = 'active'
+   and stl.verified_at is not null
+  join public.family_students fs
+    on fs.id = stl.family_student_id
+   and fs.student_user_id = v_actor
+   and fs.status = 'active'
+  where t.id = p_target_id
+    and t.assessment_id = p_assessment_id
+  for update of t;
+  if not found then raise exception 'NOT_LINKED' using errcode = '42501'; end if;
+
+  select * into v_ass
+  from public.assessments a
+  where a.id = p_assessment_id
+    and a.teacher_id = v_target.teacher_id
+    and a.organization_id = v_target.organization_id
+    and a.delivery_mode = 'ONLINE'
+    and a.publication_status = 'PUBLISHED';
+  if not found then raise exception 'ASSESSMENT_NOT_AVAILABLE'; end if;
+
+  select * into v_session
+  from private.assessment_attempt_sessions_v2 s
+  where s.target_id = p_target_id
+    and s.idempotency_key = p_idempotency_key
+  for update;
+  if found then
+    return jsonb_build_object(
+      'attempt_id',v_session.attempt_id,
+      'assessment_id',v_session.assessment_id,
+      'target_id',v_session.target_id,
+      'attempt_number',v_session.attempt_number,
+      'attempt_status',v_session.status,
+      'started_at',v_session.started_at,
+      'expires_at',v_session.expires_at,
+      'server_now',v_now,
+      'questions',v_session.question_snapshot
+    );
+  end if;
+
+  update private.assessment_attempt_sessions_v2 s
+  set status = 'EXPIRED', updated_at = v_now
+  where s.target_id = p_target_id
+    and s.status = 'IN_PROGRESS'
+    and s.expires_at is not null
+    and s.expires_at < v_now;
+
+  select * into v_session
+  from private.assessment_attempt_sessions_v2 s
+  where s.target_id = p_target_id and s.status = 'IN_PROGRESS'
+  order by s.attempt_number desc
+  limit 1
+  for update;
+  if found then
+    return jsonb_build_object(
+      'attempt_id',v_session.attempt_id,
+      'assessment_id',v_session.assessment_id,
+      'target_id',v_session.target_id,
+      'attempt_number',v_session.attempt_number,
+      'attempt_status',v_session.status,
+      'started_at',v_session.started_at,
+      'expires_at',v_session.expires_at,
+      'server_now',v_now,
+      'questions',v_session.question_snapshot
+    );
+  end if;
+
+  if exists (
+    select 1 from private.assessment_attempt_starts old_start
+    where old_start.target_id = p_target_id and old_start.consumed_at is null
+  ) then
+    raise exception 'LEGACY_ATTEMPT_IN_PROGRESS';
+  end if;
+
+  select count(*) filter (where s.status <> 'VOID')::integer,
+    coalesce(max(s.attempt_number),0)::integer
+  into v_attempts_v2,v_max_number_v2
+  from private.assessment_attempt_sessions_v2 s
+  where s.target_id = p_target_id;
+
+  select count(*) filter (where x.status <> 'VOID')::integer,
+    coalesce(max(x.attempt_number),0)::integer
+  into v_attempts_v1,v_max_number_v1
+  from public.assessment_attempts x
+  where x.target_id = p_target_id
+    and x.student_id = v_target.student_id
+    and x.assessment_id = p_assessment_id
+    and x.teacher_id = v_target.teacher_id
+    and x.organization_id = v_target.organization_id
+    and not exists (
+      select 1 from private.assessment_attempt_sessions_v2 s where s.attempt_id = x.id
+    );
+
+  v_attempt_count := coalesce(v_attempts_v2,0) + coalesce(v_attempts_v1,0);
+  v_attempt_number := greatest(coalesce(v_max_number_v2,0),coalesce(v_max_number_v1,0)) + 1;
+  v_max_attempts := case when v_ass.retakes_allowed then least(v_ass.max_attempts,2) else 1 end;
+
+  select s.status into v_last_status
+  from private.assessment_attempt_sessions_v2 s
+  where s.target_id = p_target_id
+  order by s.attempt_number desc limit 1;
+  if v_last_status is null then
+    select x.status into v_last_status
+    from public.assessment_attempts x
+    where x.target_id = p_target_id
+      and x.student_id = v_target.student_id
+      and x.assessment_id = p_assessment_id
+      and x.teacher_id = v_target.teacher_id
+      and x.organization_id = v_target.organization_id
+    order by x.attempt_number desc limit 1;
+  end if;
+  -- A CLOSED_BY_EXIT attempt is terminal. Return that same attempt so a reinstalled
+  -- client can display its closed state instead of receiving a generic retry error.
+  IF v_last_status = 'CLOSED_BY_EXIT' THEN
+    SELECT * INTO v_session
+    FROM private.assessment_attempt_sessions_v2 s
+    WHERE s.target_id = p_target_id
+      AND s.status = 'CLOSED_BY_EXIT'
+    ORDER BY s.attempt_number DESC
+    LIMIT 1;
+    IF FOUND THEN
+      RETURN jsonb_build_object(
+        'attempt_id',v_session.attempt_id,
+        'assessment_id',v_session.assessment_id,
+        'target_id',v_session.target_id,
+        'attempt_number',v_session.attempt_number,
+        'attempt_status',v_session.status,
+        'started_at',v_session.started_at,
+        'expires_at',v_session.expires_at,
+        'server_now',v_now,
+        'questions',v_session.question_snapshot
+      );
+    END IF;
+  END IF;
+
+  if v_last_status is not null and v_last_status not in ('APPROVED','VOID','EXPIRED') then
+    raise exception 'PREVIOUS_ATTEMPT_PENDING_REVIEW';
+  end if;
+
+  if v_target.target_status in ('EXEMPT','CANCELLED','ABSENT','EXCUSED_ABSENCE') then
+    raise exception 'ASSESSMENT_TARGET_NOT_AVAILABLE';
+  end if;
+  if v_attempt_count >= v_max_attempts then raise exception 'ATTEMPTS_EXHAUSTED'; end if;
+  if v_attempt_count > 0 and not v_ass.retakes_allowed then raise exception 'RETAKES_NOT_ALLOWED'; end if;
+
+  if v_attempt_count = 0 then
+    if v_ass.starts_at > v_now or (v_ass.ends_at is not null and v_ass.ends_at < v_now) then
+      raise exception 'ASSESSMENT_WINDOW_CLOSED';
+    end if;
+  else
+    if coalesce(v_ass.retake_starts_at,v_ass.starts_at) > v_now
+       or (coalesce(v_ass.retake_ends_at,v_ass.ends_at) is not null
+           and coalesce(v_ass.retake_ends_at,v_ass.ends_at) < v_now) then
+      raise exception 'RETAKE_WINDOW_CLOSED';
+    end if;
+  end if;
+
+  perform private.madar_v2_ensure_legacy_options(p_assessment_id);
+  v_snapshot := private.madar_v2_build_student_question_snapshot(p_assessment_id);
+  if jsonb_array_length(v_snapshot) < 1 then raise exception 'ASSESSMENT_QUESTIONS_MISSING'; end if;
+
+  v_deadline := case
+    when v_ass.time_limit_minutes is not null
+      then v_now + make_interval(mins => v_ass.time_limit_minutes)
+    else v_ass.ends_at
+  end;
+  if v_ass.ends_at is not null and (v_deadline is null or v_ass.ends_at < v_deadline) then
+    v_deadline := v_ass.ends_at;
+  end if;
+
+  insert into private.assessment_attempt_sessions_v2(
+    target_id, assessment_id, student_id, teacher_id, organization_id,
+    family_student_id, actor_user_id, attempt_number, idempotency_key,
+    status, started_at, expires_at, current_question_index, question_snapshot
+  ) values (
+    p_target_id, p_assessment_id, v_target.student_id, v_target.teacher_id, v_target.organization_id,
+    v_family_student_id, v_actor, v_attempt_number, p_idempotency_key,
+    'IN_PROGRESS', v_now, v_deadline, 0, v_snapshot
+  )
+  returning * into v_session;
+
+  return jsonb_build_object(
+    'attempt_id',v_session.attempt_id,
+    'assessment_id',v_session.assessment_id,
+    'target_id',v_session.target_id,
+    'attempt_number',v_session.attempt_number,
+    'attempt_status',v_session.status,
+    'started_at',v_session.started_at,
+    'expires_at',v_session.expires_at,
+    'server_now',v_now,
+    'questions',v_snapshot
+  );
+end;
+$function$;
+
+
 -- Internal finalizer: only confirmed server-expired sessions are eligible.
 -- It persists no client-supplied late answers; it uses rows already saved by the V2 autosave RPC.
 CREATE OR REPLACE FUNCTION private.madar_v2_finalize_expired_attempt(
@@ -324,6 +555,7 @@ BEGIN
         o.owner_id = v_session.actor_user_id::text
         OR (o.owner_id IS NULL AND o.owner = v_session.actor_user_id)
       )
+      AND o.created_at <= v_session.expires_at
       AND EXISTS (
         SELECT 1
         FROM jsonb_array_elements(v_session.question_snapshot) q(value)
@@ -918,6 +1150,10 @@ begin
       select 1 from storage.objects o
       where o.bucket_id='madar-assessment-submissions'
         and o.name=v_page.value->>'storage_path'
+        and (
+          o.owner_id = v_actor::text
+          OR (o.owner_id IS NULL AND o.owner = v_actor)
+        )
     ) then raise exception 'ESSAY_PAGE_UPLOAD_NOT_FOUND'; end if;
 
     v_total_bytes := v_total_bytes + (v_page.value->>'byte_size')::bigint;
