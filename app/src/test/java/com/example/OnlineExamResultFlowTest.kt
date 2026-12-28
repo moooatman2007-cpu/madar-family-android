@@ -202,6 +202,7 @@ class OnlineExamResultFlowTest {
                 )
             }
         }
+        composeRule.waitForIdle()
         composeRule.waitUntil(10_000) {
             composeRule.onAllNodesWithTag("exam_result_retry_btn").fetchSemanticsNodes().isNotEmpty()
         }

@@ -160,7 +160,11 @@ class SignInScreensUiRobolectricTest {
 
     @Test
     fun navigationBackFromVerifyCodeToSignInClearsOtpFeedback() {
-        val sessionViewModel = ParentSessionViewModel(initialPreviewMode = false)
+        val sessionViewModel = ParentSessionViewModel(
+            authContract = createUiTestAuthContract(),
+            initialPreviewMode = false,
+        )
+        sessionViewModel.updateAuthField(identifier = "parent@example.com")
         composeRule.setContent {
             MadarAppRoot(
                 sessionViewModel = sessionViewModel,

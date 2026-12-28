@@ -826,7 +826,7 @@ private fun CosmicRolePillItem(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .defaultMinSize(minHeight = 46.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(bg)
             .clickable(role = Role.Tab, onClick = onClick)

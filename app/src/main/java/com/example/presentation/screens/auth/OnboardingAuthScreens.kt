@@ -397,7 +397,7 @@ fun SignInScreen(
     var visible by remember { mutableStateOf(reduceMotion) }
     LaunchedEffect(Unit) { visible = true }
 
-    val visibleFeedback = filterSignInFeedback(authState)
+    val visibleFeedback = filterCredentialEntryFeedback(authState)
 
     CosmicAuthTheme {
         Scaffold(
@@ -579,6 +579,14 @@ private fun filterSignInFeedback(authState: AuthUiState): Pair<String, String>? 
     val msg = authState.feedbackMessage?.takeIf { it.isNotBlank() } ?: return null
     val title = authState.feedbackTitle?.takeIf { it.isNotBlank() } ?: "تنبيه"
     return title to msg
+}
+
+private fun filterCredentialEntryFeedback(authState: AuthUiState): Pair<String, String>? {
+    val feedback = filterSignInFeedback(authState) ?: return null
+    val message = "${feedback.first} ${feedback.second}"
+    return feedback.takeUnless {
+        message.contains("رمز التحقق") || message.contains("رمز الدخول")
+    }
 }
 
 @Composable
@@ -1144,7 +1152,7 @@ fun StudentSignInScreen(
     var visible by remember { mutableStateOf(reduceMotion) }
     LaunchedEffect(Unit) { visible = true }
 
-    val visibleFeedback = filterSignInFeedback(authState)
+    val visibleFeedback = filterCredentialEntryFeedback(authState)
 
     CosmicAuthTheme {
         Scaffold(

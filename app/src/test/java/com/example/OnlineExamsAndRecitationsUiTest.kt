@@ -58,6 +58,7 @@ class OnlineExamsAndRecitationsUiTest {
     fun `student home shows both online exams and recitations cards with counts and routes independently`() {
         var openedExams = 0
         var openedRecitations = 0
+        var openedQuestionRecitations = 0
 
         val uiState = StudentDashboardUiState(
             boundStudentId = "stu-1",
@@ -139,6 +140,7 @@ class OnlineExamsAndRecitationsUiTest {
                     onRetry = {},
                     onOpenOnlineExams = { openedExams++ },
                     onOpenOnlineRecitations = { openedRecitations++ },
+                    onOpenQuestionRecitations = { openedQuestionRecitations++ },
                 )
             }
         }
@@ -146,15 +148,18 @@ class OnlineExamsAndRecitationsUiTest {
 
         composeRule.onNodeWithTag("student_home_screen").performScrollToNode(hasTestTag("student_home_online_exams_card"))
         composeRule.onNodeWithTag("student_home_online_exams_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("student_home_online_recitations_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("student_home_online_exams_count", useUnmergedTree = true).assertTextContains("1 متاح")
-        composeRule.onNodeWithTag("student_home_online_recitations_count", useUnmergedTree = true).assertTextContains("2 بانتظارك")
+        composeRule.onNodeWithTag("student_home_audio_recitations_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("student_home_question_recitations_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("student_home_online_exams_card").assertTextContains("1")
+        composeRule.onNodeWithTag("student_home_audio_recitations_card").assertTextContains("2")
 
         composeRule.onNodeWithTag("student_home_online_exams_card").performClick()
-        composeRule.onNodeWithTag("student_home_online_recitations_card").performClick()
+        composeRule.onNodeWithTag("student_home_audio_recitations_card").performClick()
+        composeRule.onNodeWithTag("student_home_question_recitations_card").performClick()
 
         assertEquals(1, openedExams)
         assertEquals(1, openedRecitations)
+        assertEquals(1, openedQuestionRecitations)
     }
 
     @Test

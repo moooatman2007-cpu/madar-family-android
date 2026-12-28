@@ -179,7 +179,7 @@ class Batch1UiRegressionRobolectricTest {
         // Switch to Homework filter (Error -> MadarErrorState + Retry)
         composeRule.onNodeWithTag("followup_filter_homework").performClick()
         composeRule.onNodeWithText("تعذر تحميل الواجبات").assertIsDisplayed()
-        composeRule.onNodeWithText("حاول تاني").performScrollTo().performClick()
+        composeRule.onNodeWithText("إعادة المحاولة").performScrollTo().performClick()
         assertEquals(1, retryCount)
     }
 
@@ -224,7 +224,7 @@ class Batch1UiRegressionRobolectricTest {
         }
         composeRule.onNodeWithText("تعذر جلب المعلم").assertIsDisplayed()
         composeRule.onAllNodesWithTag("madar_empty_state").assertCountEquals(0)
-        composeRule.onNodeWithText("حاول تاني").performClick()
+        composeRule.onNodeWithText("إعادة المحاولة").performClick()
         assertEquals(1, teacherRetries)
     }
 
@@ -279,7 +279,7 @@ class Batch1UiRegressionRobolectricTest {
         }
         composeRule.onNodeWithText("لا يوجد اتصال بالإنترنت").assertIsDisplayed()
         composeRule.onAllNodesWithTag("madar_empty_state").assertCountEquals(0)
-        composeRule.onNodeWithText("حاول تاني").performClick()
+        composeRule.onNodeWithText("إعادة المحاولة").performClick()
         assertEquals(1, chatRetries)
     }
 

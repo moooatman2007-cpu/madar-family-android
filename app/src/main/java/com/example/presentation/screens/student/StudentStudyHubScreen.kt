@@ -125,7 +125,9 @@ fun StudentStudyHubScreen(
                         val fontScale = LocalDensity.current.fontScale
                         if (maxWidth < 330.dp || fontScale > 1.35f) {
                             Column(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("student_study_hub_list"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {

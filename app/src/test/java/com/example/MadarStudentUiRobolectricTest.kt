@@ -31,7 +31,10 @@ class MadarStudentUiRobolectricTest {
 
     @Test
     fun `student sign in preview opens student home with only own teachers and no siblings or payments`() {
-        val sessionViewModel = ParentSessionViewModel(initialPreviewMode = false)
+        val sessionViewModel = ParentSessionViewModel(
+            authContract = createUiTestAuthContract(),
+            initialPreviewMode = false,
+        )
         composeRule.setContent {
             MadarAppRoot(
                 sessionViewModel = sessionViewModel,
@@ -67,7 +70,7 @@ class MadarStudentUiRobolectricTest {
         assertEquals(0, composeRule.onAllNodesWithTag("student_teachers_row").fetchSemanticsNodes().size)
         composeRule.onNodeWithTag("student_nav_study").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("student_study_hub_list")
+        composeRule.onNodeWithTag("student_study_hub")
             .performScrollToNode(hasTestTag("student_study_teachers"))
         composeRule.onNodeWithTag("student_study_teachers").performClick()
         composeRule.waitForIdle()
@@ -130,7 +133,7 @@ class MadarStudentUiRobolectricTest {
 
         composeRule.onNodeWithTag("student_nav_study").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("student_study_hub_list")
+        composeRule.onNodeWithTag("student_study_hub")
             .performScrollToNode(hasTestTag("student_study_teachers"))
         composeRule.onNodeWithTag("student_study_teachers").performClick()
         composeRule.waitForIdle()
@@ -191,7 +194,7 @@ class MadarStudentUiRobolectricTest {
 
         composeRule.onNodeWithTag("student_nav_study").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("student_study_hub_list")
+        composeRule.onNodeWithTag("student_study_hub")
             .performScrollToNode(hasTestTag("student_study_join_teacher"))
         composeRule.onNodeWithTag("student_study_join_teacher").performClick()
         composeRule.waitForIdle()
@@ -215,7 +218,7 @@ class MadarStudentUiRobolectricTest {
 
         composeRule.onNodeWithTag("student_nav_study").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("student_study_hub_list")
+        composeRule.onNodeWithTag("student_study_hub")
             .performScrollToNode(hasTestTag("student_study_planner"))
         composeRule.onNodeWithTag("student_study_planner").performClick()
         composeRule.waitForIdle()
