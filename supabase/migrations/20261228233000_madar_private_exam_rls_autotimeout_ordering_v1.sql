@@ -713,4 +713,133 @@ $function$
 ;
 
 
+
+-- The three-segment V1 Storage policy remains available only for targets that have
+-- never been claimed by V2. It must not create orphan V1 objects after V2 approval/closure.
+-- V2 uploads use their separate four-segment, server-intent policy and are unaffected.
+CREATE OR REPLACE FUNCTION private.madar_assessment_student_can_upload(p_object_name text)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_actor uuid := auth.uid();
+  v_folders text[];
+  v_target_status text;
+  v_retakes_allowed boolean;
+  v_max_attempts integer;
+  v_starts_at timestamptz;
+  v_ends_at timestamptz;
+  v_retake_starts_at timestamptz;
+  v_retake_ends_at timestamptz;
+  v_attempt_count integer;
+  v_has_pending_attempt boolean;
+begin
+  if v_actor is null or nullif(p_object_name, '') is null then
+    return false;
+  end if;
+
+  v_folders := storage.foldername(p_object_name);
+  if coalesce(array_length(v_folders, 1), 0) <> 3
+     or v_folders[1] <> v_actor::text
+     or coalesce(v_folders[2], '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+     or coalesce(v_folders[3], '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+    return false;
+  end if;
+
+  select
+    t.target_status,
+    a.retakes_allowed,
+    a.max_attempts,
+    a.starts_at,
+    a.ends_at,
+    a.retake_starts_at,
+    a.retake_ends_at,
+    (
+      select count(*)::integer
+      from public.assessment_attempts x
+      where x.target_id = t.id
+        and x.student_id = t.student_id
+        and x.assessment_id = t.assessment_id
+        and x.teacher_id = t.teacher_id
+        and x.organization_id = t.organization_id
+        and x.status <> 'VOID'
+    ),
+    exists (
+      select 1
+      from public.assessment_attempts x
+      where x.target_id = t.id
+        and x.student_id = t.student_id
+        and x.assessment_id = t.assessment_id
+        and x.teacher_id = t.teacher_id
+        and x.organization_id = t.organization_id
+        and x.status not in ('APPROVED', 'VOID')
+    )
+  into
+    v_target_status,
+    v_retakes_allowed,
+    v_max_attempts,
+    v_starts_at,
+    v_ends_at,
+    v_retake_starts_at,
+    v_retake_ends_at,
+    v_attempt_count,
+    v_has_pending_attempt
+  from public.family_students fs
+  join public.student_teacher_links stl
+    on stl.family_student_id = fs.id
+   and stl.status = 'active'
+   and stl.verified_at is not null
+  join public.assessment_targets t
+    on t.id = v_folders[2]::uuid
+   and t.student_id = stl.teacher_student_id
+   and t.teacher_id = stl.teacher_id
+  join public.assessments a
+    on a.id = t.assessment_id
+   and a.teacher_id = t.teacher_id
+   and a.organization_id = t.organization_id
+  where fs.student_user_id = v_actor
+    and fs.status = 'active'
+    and a.delivery_mode = 'ONLINE'
+    and a.publication_status = 'PUBLISHED';
+
+  if not found then
+    return false;
+  end if;
+
+  -- V1 three-segment uploads cannot coexist with an active, timed-out or exit-closed V2
+  -- attempt on the same target. The legacy route remains available when no V2 session owns it.
+  if exists (
+    select 1
+    from private.assessment_attempt_sessions_v2 s
+    where s.target_id::text = v_folders[2]
+  ) then
+    return false;
+  end if;
+
+  v_attempt_count := coalesce(v_attempt_count, 0);
+  v_has_pending_attempt := coalesce(v_has_pending_attempt, false);
+
+  if v_has_pending_attempt then
+    return false;
+  end if;
+
+  if v_attempt_count = 0 then
+    return v_target_status in ('NOT_RECORDED', 'PERFORMED')
+       and v_starts_at <= now()
+       and (v_ends_at is null or v_ends_at >= now());
+  end if;
+
+  return v_target_status = 'PERFORMED'
+     and v_retakes_allowed
+     and v_attempt_count < v_max_attempts
+     and coalesce(v_retake_starts_at, v_starts_at) <= now()
+     and (coalesce(v_retake_ends_at, v_ends_at) is null
+          or coalesce(v_retake_ends_at, v_ends_at) >= now());
+end;
+$function$
+;
+
+
 COMMIT;
