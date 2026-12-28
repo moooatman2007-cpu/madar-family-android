@@ -502,6 +502,11 @@ fun StudentOnlineExamSessionScreen(
         remainingSeconds = displayedRemainingSeconds,
     )
 
+    val awaitingServerReturn = !sessionState?.attemptId.isNullOrBlank() &&
+        sessionState?.serverLifecycleStatus.equals("IN_PROGRESS", ignoreCase = true) &&
+        sessionState?.serverExplicitExitCount == 1 &&
+        sessionState?.serverReturnRecorded != true
+
     val isEditableSession = assessmentV2 != null &&
         corruptedSessionError == null &&
         (assessmentV2.canStartNewAttempt() || !sessionState?.attemptId.isNullOrBlank()) &&
@@ -823,8 +828,9 @@ fun StudentOnlineExamSessionScreen(
     BackHandler {
         if (showCameraForQuestionId != null) {
             showCameraForQuestionId = null
-        } else if (returnRequestInFlight) {
-            exitErrorMessage = "جارٍ تأكيد العودة من الخادم. لن تُسجل مغادرة ثانية قبل اكتمال التأكيد."
+        } else if (returnRequestInFlight || awaitingServerReturn) {
+            exitErrorMessage = "لا يمكن تسجيل المغادرة الثانية قبل تأكيد العودة إلى المحاولة من الخادم."
+            showExitConfirm = true
         } else if (lifecycleState?.isClosedByExit == true) {
             exitAndRestore()
         } else if (!sessionState?.attemptId.isNullOrBlank() &&
@@ -916,8 +922,9 @@ fun StudentOnlineExamSessionScreen(
                     ) {
                         IconButton(
                             onClick = {
-                                if (returnRequestInFlight) {
-                                    exitErrorMessage = "جارٍ تأكيد العودة من الخادم. لن تُسجل مغادرة ثانية قبل اكتمال التأكيد."
+                                if (returnRequestInFlight || awaitingServerReturn) {
+                                    exitErrorMessage = "لا يمكن تسجيل المغادرة الثانية قبل تأكيد العودة إلى المحاولة من الخادم."
+                                    showExitConfirm = true
                                 } else if (isEditableSession) {
                                     showExitConfirm = true
                                 } else {
@@ -1763,7 +1770,7 @@ fun StudentOnlineExamSessionScreen(
                 OutlinedButton(
                     enabled = !exitRequestInFlight && !returnRequestInFlight &&
                         (sessionState?.attemptId.isNullOrBlank() ||
-                            (isOnline == true && lifecycleState != null)),
+                            (isOnline == true && lifecycleState?.canExplicitlyExit == true)),
                     onClick = {
                         showExitConfirm = false
                         val activeAttemptId = sessionState?.attemptId.orEmpty()
