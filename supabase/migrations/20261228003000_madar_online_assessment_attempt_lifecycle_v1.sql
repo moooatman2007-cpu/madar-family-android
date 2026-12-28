@@ -800,8 +800,7 @@ begin
 
   return p_attempt_id;
 end;
-$function$
-
+$function$;
 
 REVOKE ALL ON FUNCTION public.submit_student_online_assessment_v2(uuid,uuid,uuid,text,jsonb,jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.submit_student_online_assessment_v2(uuid,uuid,uuid,text,jsonb,jsonb) TO authenticated, service_role;
