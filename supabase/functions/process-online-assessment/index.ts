@@ -1,3 +1,4 @@
+/// <reference types="jsr:@supabase/functions-js/edge-runtime.d.ts" />
 // MADAR Family: private OCR + AI-assisted essay grading worker.
 // Requires: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, GEMINI_API_KEY.
 // Optional: GEMINI_MODEL (defaults to gemini-3.8-flash).
@@ -354,29 +355,37 @@ Deno.serve(async (request: Request): Promise<Response> => {
     return response({ error: "ATTEMPT_NOT_ELIGIBLE_OR_JOB_CLAIM_FAILED" }, 403);
   }
 
-  const counts = {
-    processed: 0,
-    preliminary_ready: 0,
-    needs_teacher_review: 0,
-    retry_wait: 0,
-    failed: 0,
-  };
-  for (const job of (jobs ?? []) as GradingJob[]) {
-    const status = await processJob(admin, job, apiKey, model);
-    counts.processed++;
-    if (status === "PRELIMINARY_READY") counts.preliminary_ready++;
-    else if (status === "NEEDS_TEACHER_REVIEW") counts.needs_teacher_review++;
-    else if (status === "RETRY_WAIT") counts.retry_wait++;
-    else counts.failed++;
+  const claimedJobs = (jobs ?? []) as GradingJob[];
+  if (claimedJobs.length === 0) {
+    return response({
+      status: "no_pending_jobs",
+      provider: "google-gemini",
+      final_grade_changed: false,
+      teacher_approval_required: true,
+    });
   }
 
+  // The student receives an immediate accepted response; OCR/model work continues
+  // in the Edge Runtime background and cannot delay final submission/result loading.
+  const background = (async () => {
+    for (const job of claimedJobs) {
+      try {
+        await processJob(admin, job, apiKey, model);
+      } catch {
+        // Errors are recorded per job; never log a prompt, rubric, image, key or student data.
+        console.error("assessment_ai_job_unhandled_failure");
+      }
+    }
+  })();
+  EdgeRuntime.waitUntil(background);
+
   return response({
-    status: counts.processed === 0 ? "no_pending_jobs" : "processed",
+    status: "accepted",
+    queued: claimedJobs.length,
     provider: "google-gemini",
     model,
-    counts,
     final_grade_changed: false,
     teacher_approval_required: true,
     confidence_is_model_estimate: true,
-  });
+  }, 202);
 });
