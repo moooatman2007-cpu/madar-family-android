@@ -501,6 +501,25 @@ data class OnlineAssessmentAttemptSnapshotV2(
     val questions: List<OnlineQuestionV2> = emptyList(),
 )
 
+data class OnlineAssessmentAttemptLifecycleStateV1(
+    val attemptId: String,
+    val status: String,
+    val explicitExitCount: Int = 0,
+    val startedAt: String? = null,
+    val expiresAt: String? = null,
+    val serverNowAt: String? = null,
+    val deadlineExpired: Boolean = false,
+    val closedAt: String? = null,
+    val closeReason: String? = null,
+    val canReturn: Boolean = false,
+) {
+    val isClosedByExit: Boolean
+        get() = status.equals("CLOSED_BY_EXIT", ignoreCase = true)
+
+    val canExplicitlyExit: Boolean
+        get() = status.equals("IN_PROGRESS", ignoreCase = true) && explicitExitCount < 2
+}
+
 data class OnlineAssessmentAttemptResultV2(
     val attemptId: String,
     val status: String,
