@@ -511,4 +511,206 @@ begin
 end;
 $function$
 ;
+
+-- Prevent the legacy V1 start RPC from creating a second attempt while or after V2
+-- owns this target. Legacy targets without a V2 session continue to use the V1 engine.
+-- The V2 start function itself already refuses unconsumed V1 start records.
+CREATE OR REPLACE FUNCTION public.start_student_online_assessment(p_target_id uuid)
+ RETURNS TABLE(attempt_id uuid, attempt_number integer, status text, questions jsonb)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'private', 'pg_temp'
+AS $function$
+declare
+  v_student_id uuid := public.require_bound_student_id();
+  v_target public.assessment_targets%rowtype;
+  v_assessment public.assessments%rowtype;
+  v_start private.assessment_attempt_starts%rowtype;
+  v_attempt_count integer := 0;
+  v_attempt_number integer := 1;
+  v_questions jsonb;
+begin
+  if p_target_id is null then
+    raise exception 'INVALID_ARGUMENT' using errcode = '22023';
+  end if;
+
+  select t.* into v_target
+  from public.assessment_targets t
+  join public.student_teacher_links stl
+    on stl.family_student_id = v_student_id
+   and stl.teacher_student_id = t.student_id
+   and stl.teacher_id = t.teacher_id
+   and stl.organization_id = t.organization_id
+   and stl.status = 'active'
+   and stl.verified_at is not null
+  where t.id = p_target_id
+    and t.student_id = stl.teacher_student_id
+  for update of t;
+
+  if not found then
+    raise exception 'NOT_LINKED' using errcode = 'insufficient_privilege';
+  end if;
+
+  select a.* into v_assessment
+  from public.assessments a
+  where a.id = v_target.assessment_id
+    and a.teacher_id = v_target.teacher_id
+    and a.organization_id = v_target.organization_id
+    and a.delivery_mode = 'ONLINE'
+    and a.publication_status = 'PUBLISHED';
+
+  if not found then
+    raise exception 'NOT_FOUND';
+  end if;
+
+  -- Once V2 has ever claimed this target, legacy V1 must not create a parallel
+  -- start row or bypass the V2 server deadline/exit/return lifecycle. The V1 route
+  -- remains active for older targets that have never had a V2 session.
+  if exists (
+    select 1
+    from private.assessment_attempt_sessions_v2 s
+    where s.target_id = v_target.id
+  ) then
+    raise exception 'V2_ATTEMPT_LIFECYCLE_OWNS_TARGET' using errcode='55000';
+  end if;
+
+  -- Resume the same still-open attempt after an app restart or a network loss.
+  select s.* into v_start
+  from private.assessment_attempt_starts s
+  where s.target_id = v_target.id
+    and s.student_id = v_student_id
+    and s.consumed_at is null
+  for update;
+
+  if found then
+    if v_assessment.ends_at is not null and v_assessment.ends_at < now() then
+      delete from private.assessment_attempt_starts
+      where attempt_id = v_start.attempt_id
+        and consumed_at is null;
+    else
+      return query
+      select v_start.attempt_id, v_start.attempt_number, 'IN_PROGRESS'::text,
+        coalesce((
+          select jsonb_agg(
+            jsonb_build_object(
+              'id', q.item->>'id',
+              'question_number', (q.item->>'question_number')::integer,
+              'question_type', q.item->>'question_type',
+              'prompt', q.item->>'prompt',
+              'max_score', (q.item->>'max_score')::numeric,
+              'options', coalesce(q.item->'options', '[]'::jsonb),
+              'is_required', coalesce((q.item->>'is_required')::boolean, true)
+            ) order by (q.item->>'question_number')::integer
+          )
+          from jsonb_array_elements(v_start.question_snapshot) q(item)
+        ), '[]'::jsonb);
+      return;
+    end if;
+  end if;
+
+  if exists (
+    select 1 from public.assessment_attempts x
+    where x.target_id = v_target.id
+      and x.student_id = v_student_id
+      and x.assessment_id = v_assessment.id
+      and x.teacher_id = v_assessment.teacher_id
+      and x.organization_id = v_assessment.organization_id
+      and x.status not in ('APPROVED', 'VOID')
+  ) then
+    raise exception 'PREVIOUS_ATTEMPT_PENDING_REVIEW';
+  end if;
+
+  select count(*) filter (where x.status <> 'VOID')::integer,
+         coalesce(max(x.attempt_number), 0)::integer
+  into v_attempt_count, v_attempt_number
+  from public.assessment_attempts x
+  where x.target_id = v_target.id
+    and x.student_id = v_student_id
+    and x.assessment_id = v_assessment.id
+    and x.teacher_id = v_assessment.teacher_id
+    and x.organization_id = v_assessment.organization_id;
+
+  v_attempt_count := coalesce(v_attempt_count, 0);
+  v_attempt_number := coalesce(v_attempt_number, 0) + 1;
+
+  if v_target.target_status not in ('NOT_RECORDED', 'PERFORMED') then
+    raise exception 'SUBMISSION_NOT_ALLOWED';
+  end if;
+  if v_attempt_count > 0 and not v_assessment.retakes_allowed then
+    raise exception 'RETAKES_NOT_ALLOWED';
+  end if;
+  if v_attempt_count >= (
+    case
+      when v_assessment.retakes_allowed then v_assessment.max_attempts
+      else 1
+    end
+  ) then
+    raise exception 'ATTEMPTS_EXHAUSTED';
+  end if;
+
+  if v_attempt_count = 0 then
+    if v_assessment.starts_at > now()
+       or (v_assessment.ends_at is not null and v_assessment.ends_at < now()) then
+      raise exception 'ASSESSMENT_CLOSED';
+    end if;
+  else
+    if coalesce(v_assessment.retake_starts_at, v_assessment.starts_at) > now()
+       or (coalesce(v_assessment.retake_ends_at, v_assessment.ends_at) is not null
+           and coalesce(v_assessment.retake_ends_at, v_assessment.ends_at) < now()) then
+      raise exception 'RETAKE_WINDOW_CLOSED';
+    end if;
+  end if;
+
+  select jsonb_agg(
+    jsonb_build_object(
+      'id', q.id,
+      'question_number', q.question_number,
+      'question_type', q.question_type,
+      'prompt', q.prompt,
+      'max_score', q.max_score,
+      'options', q.options,
+      'answer_key', q.answer_key,
+      'rubric', q.rubric,
+      'is_required', q.is_required
+    ) order by q.question_number
+  ) into v_questions
+  from public.assessment_questions q
+  where q.assessment_id = v_assessment.id
+    and q.teacher_id = v_assessment.teacher_id
+    and q.organization_id = v_assessment.organization_id;
+
+  if coalesce(jsonb_array_length(v_questions), 0) = 0 then
+    raise exception 'ASSESSMENT_QUESTIONS_MISSING';
+  end if;
+
+  insert into private.assessment_attempt_starts (
+    attempt_id, target_id, assessment_id, student_id, teacher_id,
+    organization_id, attempt_number, question_snapshot
+  ) values (
+    gen_random_uuid(), v_target.id, v_assessment.id, v_student_id,
+    v_assessment.teacher_id, v_assessment.organization_id, v_attempt_number, v_questions
+  )
+  returning * into v_start;
+
+  return query
+  select v_start.attempt_id, v_start.attempt_number, 'IN_PROGRESS'::text,
+    coalesce((
+      select jsonb_agg(
+        jsonb_build_object(
+          'id', q.item->>'id',
+          'question_number', (q.item->>'question_number')::integer,
+          'question_type', q.item->>'question_type',
+          'prompt', q.item->>'prompt',
+          'max_score', (q.item->>'max_score')::numeric,
+          'options', coalesce(q.item->'options', '[]'::jsonb),
+          'is_required', coalesce((q.item->>'is_required')::boolean, true)
+        ) order by (q.item->>'question_number')::integer
+      )
+      from jsonb_array_elements(v_start.question_snapshot) q(item)
+    ), '[]'::jsonb);
+end;
+$function$
+;
+
+
 COMMIT;
