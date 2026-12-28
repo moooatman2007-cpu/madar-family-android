@@ -392,7 +392,7 @@ GRANT EXECUTE ON FUNCTION public.record_student_online_assessment_exit_v1(uuid,u
 CREATE OR REPLACE FUNCTION public.get_student_online_assessment_attempt_state_v1(p_attempt_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
-STABLE
+VOLATILE
 SECURITY DEFINER
 SET search_path TO ''
 AS $function$
@@ -431,42 +431,61 @@ GRANT EXECUTE ON FUNCTION public.get_student_online_assessment_attempt_state_v1(
 
 -- The existing V2 submit RPC remains source- and wire-compatible. AUTO_TIMEOUT now enters
 -- the internal server finalizer before the legacy 15-minute code path; no client payload is trusted.
-CREATE OR REPLACE FUNCTION public.submit_student_online_assessment_v2(
-  p_target_id uuid,
-  p_attempt_id uuid,
-  p_idempotency_key uuid,
-  p_submit_reason text,
-  p_answers jsonb,
-  p_essay_pages jsonb
-)
-RETURNS uuid
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path TO ''
+CREATE OR REPLACE FUNCTION public.submit_student_online_assessment_v2(p_target_id uuid, p_attempt_id uuid, p_idempotency_key uuid, p_submit_reason text, p_answers jsonb, p_essay_pages jsonb)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
 AS $function$
-DECLARE
-  v_session private.assessment_attempt_sessions_v2%rowtype;
+declare
   v_actor uuid := auth.uid();
   v_family_student_id uuid := public.require_bound_student_id();
+  v_session private.assessment_attempt_sessions_v2%rowtype;
+  v_target public.assessment_targets%rowtype;
+  v_ass public.assessments%rowtype;
+  v_item jsonb;
+  v_q jsonb;
+  v_question_id uuid;
+  v_selected_option_id uuid;
+  v_short text;
+  v_page record;
+  v_folders text[];
+  v_file_name text;
+  v_hash text;
+  v_total_bytes bigint := 0;
+  v_page_count integer := 0;
+  v_document_number integer := 0;
+  v_mcq_score numeric(10,2) := 0;
+  v_required_missing boolean := false;
+  v_has_review_questions boolean := false;
+  v_payload_hash text;
   v_now timestamptz := clock_timestamp();
-BEGIN
-  IF v_actor IS NULL THEN RAISE EXCEPTION 'UNAUTHENTICATED'; END IF;
-  IF p_target_id IS NULL OR p_attempt_id IS NULL OR p_idempotency_key IS NULL
-     OR p_submit_reason NOT IN ('MANUAL','AUTO_TIMEOUT')
-     OR jsonb_typeof(p_answers) IS DISTINCT FROM 'array'
-     OR jsonb_typeof(p_essay_pages) IS DISTINCT FROM 'array' THEN
-    RAISE EXCEPTION 'INVALID_ARGUMENT' USING ERRCODE = '22023';
-  END IF;
+  v_existing_attempt public.assessment_attempts%rowtype;
+begin
+  if v_actor is null then raise exception 'UNAUTHENTICATED'; end if;
+  if p_target_id is null or p_attempt_id is null or p_idempotency_key is null
+     or p_submit_reason not in ('MANUAL','AUTO_TIMEOUT')
+     or jsonb_typeof(p_answers) is distinct from 'array'
+     or jsonb_typeof(p_essay_pages) is distinct from 'array' then
+    raise exception 'INVALID_ARGUMENT' using errcode = '22023';
+  end if;
 
-  SELECT * INTO v_session
-  FROM private.assessment_attempt_sessions_v2 s
-  WHERE s.attempt_id = p_attempt_id
-    AND s.target_id = p_target_id
-    AND s.actor_user_id = v_actor
-    AND s.family_student_id = v_family_student_id
-  FOR UPDATE;
-  IF NOT FOUND THEN RAISE EXCEPTION 'ATTEMPT_NOT_FOUND' USING ERRCODE = '42501'; END IF;
+  v_payload_hash := encode(
+    pg_catalog.sha256(convert_to(p_answers::text || '|' || p_essay_pages::text || '|' || p_submit_reason,'UTF8')),
+    'hex'
+  );
 
+  select * into v_session
+  from private.assessment_attempt_sessions_v2 s
+  where s.attempt_id = p_attempt_id
+    and s.target_id = p_target_id
+    and s.actor_user_id = v_actor
+    and s.family_student_id = v_family_student_id
+  for update;
+  if not found then raise exception 'ATTEMPT_NOT_FOUND' using errcode = '42501'; end if;
+
+  -- AUTO_TIMEOUT is server-only: honor an already accepted attempt first, then finalize
+  -- exclusively from answer rows saved before the authoritative deadline.
   IF p_submit_reason = 'AUTO_TIMEOUT' THEN
     IF v_session.status IN ('PENDING_REVIEW','PROVISIONAL_RESULT','SUBMITTED','APPROVED') THEN
       IF v_session.submit_reason = 'AUTO_TIMEOUT' THEN
@@ -484,11 +503,278 @@ BEGIN
     RETURN p_attempt_id;
   END IF;
 
-  -- Manual V2 submissions continue through the established validation and compatibility bridge.
-  -- This body is replaced below with the original implementation for the MANUAL reason.
-  RAISE EXCEPTION 'MANUAL_SUBMIT_REQUIRES_COMPATIBILITY_BODY';
-END;
-$function$;
+  if v_session.status in ('PENDING_REVIEW','PROVISIONAL_RESULT','SUBMITTED','APPROVED') then
+    if v_session.submit_idempotency_key = p_idempotency_key
+       and v_session.submission_payload_hash = v_payload_hash then
+      return p_attempt_id;
+    end if;
+    raise exception 'ATTEMPT_ALREADY_SUBMITTED';
+  end if;
+  if v_session.status not in ('IN_PROGRESS','EXPIRED') then
+    raise exception 'ATTEMPT_NOT_SUBMITTABLE';
+  end if;
+
+  if p_submit_reason = 'MANUAL' then
+    if v_session.status = 'EXPIRED'
+       or (v_session.expires_at is not null and v_now >= v_session.expires_at) then
+      raise exception 'ATTEMPT_TIME_EXPIRED';
+    end if;
+  else
+    if v_session.expires_at is null or v_now < v_session.expires_at then
+      raise exception 'AUTO_TIMEOUT_NOT_CONFIRMED_BY_SERVER';
+    end if;
+    if v_now > v_session.expires_at + interval '15 minutes' then
+      raise exception 'AUTO_TIMEOUT_SUBMISSION_GRACE_EXPIRED';
+    end if;
+  end if;
+
+  select * into v_target
+  from public.assessment_targets t
+  where t.id = v_session.target_id
+    and t.student_id = v_session.student_id
+    and t.assessment_id = v_session.assessment_id
+    and t.teacher_id = v_session.teacher_id
+    and t.organization_id = v_session.organization_id
+  for update;
+  if not found then raise exception 'ASSESSMENT_TARGET_NOT_FOUND'; end if;
+
+  select * into v_ass
+  from public.assessments a
+  where a.id = v_session.assessment_id
+    and a.teacher_id = v_session.teacher_id
+    and a.organization_id = v_session.organization_id
+    and a.delivery_mode = 'ONLINE'
+    and a.publication_status = 'PUBLISHED';
+  if not found then raise exception 'ASSESSMENT_NOT_AVAILABLE'; end if;
+
+  if jsonb_array_length(p_answers) > jsonb_array_length(v_session.question_snapshot)
+     or jsonb_array_length(p_essay_pages) > 50 then
+    raise exception 'SUBMISSION_LIMIT_EXCEEDED' using errcode = '22023';
+  end if;
+
+  -- Validate every answer against the immutable question/option snapshot.
+  for v_item in select value from jsonb_array_elements(p_answers)
+  loop
+    if jsonb_typeof(v_item) is distinct from 'object'
+       or nullif(v_item->>'question_id','') is null then
+      raise exception 'INVALID_ANSWER_OBJECT' using errcode = '22023';
+    end if;
+    v_question_id := (v_item->>'question_id')::uuid;
+    select q.value into v_q
+    from jsonb_array_elements(v_session.question_snapshot) q(value)
+    where q.value->>'question_id' = v_question_id::text;
+    if not found then raise exception 'QUESTION_NOT_IN_ATTEMPT' using errcode = '42501'; end if;
+
+    v_selected_option_id := nullif(v_item->>'selected_option_id','')::uuid;
+    v_short := coalesce(v_item->>'short_answer_text','');
+    if v_q->>'question_type' = 'MCQ' then
+      if v_selected_option_id is not null and not exists (
+        select 1 from jsonb_array_elements(coalesce(v_q->'options','[]'::jsonb)) opt(value)
+        where opt.value->>'option_id' = v_selected_option_id::text
+      ) then raise exception 'OPTION_NOT_IN_QUESTION' using errcode = '42501'; end if;
+      if length(v_short) > 0 then raise exception 'MCQ_TEXT_ANSWER_NOT_ALLOWED'; end if;
+    else
+      if v_selected_option_id is not null then raise exception 'NON_MCQ_OPTION_NOT_ALLOWED'; end if;
+      if length(v_short) > 20000 then raise exception 'ANSWER_TEXT_TOO_LONG'; end if;
+    end if;
+    insert into private.assessment_attempt_answers_v2(
+      attempt_id,question_id,selected_option_id,short_answer_text,flagged_for_review,updated_at
+    ) values (
+      p_attempt_id,v_question_id,v_selected_option_id,v_short,
+      coalesce((v_item->>'flagged_for_review')::boolean,false),v_now
+    )
+    on conflict (attempt_id,question_id) do update
+      set selected_option_id=excluded.selected_option_id,
+          short_answer_text=excluded.short_answer_text,
+          flagged_for_review=excluded.flagged_for_review,
+          updated_at=excluded.updated_at;
+  end loop;
+
+  -- Validate all required responses for a manual submission. Timeout submissions preserve blanks.
+  if p_submit_reason = 'MANUAL' then
+    for v_q in select value from jsonb_array_elements(v_session.question_snapshot)
+    loop
+      if coalesce((v_q->>'is_required')::boolean,true) then
+        if v_q->>'question_type' = 'ESSAY' and not exists (
+          select 1 from jsonb_array_elements(p_essay_pages) pg(value)
+          where pg.value->>'question_id' = v_q->>'question_id'
+        ) then
+          raise exception 'REQUIRED_ESSAY_ANSWER_MISSING';
+        elsif v_q->>'question_type' = 'MCQ' and not exists (
+          select 1 from private.assessment_attempt_answers_v2 a
+          where a.attempt_id=p_attempt_id and a.question_id=(v_q->>'question_id')::uuid
+            and a.selected_option_id is not null
+        ) then
+          raise exception 'REQUIRED_MCQ_ANSWER_MISSING';
+        elsif v_q->>'question_type' = 'SHORT_ANSWER' and not exists (
+          select 1 from private.assessment_attempt_answers_v2 a
+          where a.attempt_id=p_attempt_id and a.question_id=(v_q->>'question_id')::uuid
+            and length(btrim(a.short_answer_text)) > 0
+        ) then
+          raise exception 'REQUIRED_SHORT_ANSWER_MISSING';
+        end if;
+      end if;
+    end loop;
+  end if;
+
+  -- Validate each essay page and the exact private Storage path before linking it to the attempt.
+  for v_page in
+    select value from jsonb_array_elements(p_essay_pages)
+  loop
+    if jsonb_typeof(v_page.value) is distinct from 'object'
+       or nullif(v_page.value->>'question_id','') is null then
+      raise exception 'INVALID_ESSAY_PAGE_OBJECT' using errcode = '22023';
+    end if;
+    v_question_id := (v_page.value->>'question_id')::uuid;
+    select q.value into v_q
+    from jsonb_array_elements(v_session.question_snapshot) q(value)
+    where q.value->>'question_id' = v_question_id::text
+      and q.value->>'question_type' = 'ESSAY';
+    if not found then raise exception 'ESSAY_PAGE_QUESTION_NOT_IN_ATTEMPT' using errcode = '42501'; end if;
+
+    if coalesce(v_page.value->>'mime_type','image/jpeg') <> 'image/jpeg'
+       or nullif(v_page.value->>'storage_path','') is null
+       or (v_page.value->>'page_order')::integer not between 1 and 30
+       or coalesce((v_page.value->>'byte_size')::bigint,0) not between 1 and 26214400
+       or coalesce(v_page.value->>'sha256','') !~ '^[0-9a-f]{64}$' then
+      raise exception 'INVALID_ESSAY_PAGE_METADATA' using errcode = '22023';
+    end if;
+
+    v_folders := storage.foldername(v_page.value->>'storage_path');
+    v_file_name := storage.filename(v_page.value->>'storage_path');
+    v_hash := substring(v_file_name from '^page_[1-9][0-9]*_([0-9a-f]{64})[.]jpg$');
+    if coalesce(array_length(v_folders,1),0) <> 4
+       or v_folders[1] is distinct from v_actor::text
+       or v_folders[2] is distinct from p_target_id::text
+       or v_folders[3] is distinct from p_attempt_id::text
+       or v_folders[4] is distinct from ('q_' || v_question_id::text)
+       or v_file_name !~* '^page_[1-9][0-9]*_[0-9a-f]{64}[.]jpg$'
+       or v_hash is distinct from v_page.value->>'sha256'
+       or substring(v_file_name from '^page_([1-9][0-9]*)_')::integer
+          is distinct from (v_page.value->>'page_order')::integer then
+      raise exception 'ESSAY_PAGE_STORAGE_PATH_INVALID' using errcode = '42501';
+    end if;
+    if not exists (
+      select 1 from storage.objects o
+      where o.bucket_id='madar-assessment-submissions'
+        and o.name=v_page.value->>'storage_path'
+    ) then raise exception 'ESSAY_PAGE_UPLOAD_NOT_FOUND'; end if;
+
+    v_total_bytes := v_total_bytes + (v_page.value->>'byte_size')::bigint;
+    if v_total_bytes > 52428800 then raise exception 'ESSAY_TOTAL_SIZE_EXCEEDED'; end if;
+    v_page_count := v_page_count + 1;
+  end loop;
+
+  -- Ensure every question has an answer row so unanswered MCQs are stored and score zero.
+  for v_q in select value from jsonb_array_elements(v_session.question_snapshot)
+  loop
+    insert into private.assessment_attempt_answers_v2(
+      attempt_id,question_id,selected_option_id,short_answer_text,flagged_for_review,updated_at
+    ) values (
+      p_attempt_id,(v_q->>'question_id')::uuid,null,'',false,v_now
+    )
+    on conflict (attempt_id,question_id) do nothing;
+  end loop;
+
+  -- MCQ points are calculated by the database against the private option key.
+  update private.assessment_attempt_answers_v2 answer
+  set graded_score = case when exists (
+        select 1
+        from private.assessment_question_options_v2 chosen
+        where chosen.question_id=answer.question_id
+          and chosen.option_id=answer.selected_option_id
+          and chosen.is_correct
+      ) then (question.value->>'max_score')::numeric else 0 end,
+      grading_status='AUTO_GRADED',
+      updated_at=v_now
+  from jsonb_array_elements(v_session.question_snapshot) question(value)
+  where answer.attempt_id=p_attempt_id
+    and answer.question_id=(question.value->>'question_id')::uuid
+    and question.value->>'question_type'='MCQ';
+
+  select coalesce(sum(answer.graded_score),0)
+  into v_mcq_score
+  from private.assessment_attempt_answers_v2 answer
+  join jsonb_array_elements(v_session.question_snapshot) question(value)
+    on (question.value->>'question_id')::uuid=answer.question_id
+  where answer.attempt_id=p_attempt_id
+    and question.value->>'question_type'='MCQ';
+
+  v_has_review_questions := exists (
+    select 1 from jsonb_array_elements(v_session.question_snapshot) q(value)
+    where q.value->>'question_type' in ('ESSAY','SHORT_ANSWER')
+  );
+
+  -- Create the legacy attempt row as a compatibility bridge for the established teacher/OCR
+  -- workflow and final-results/parent-results tables. The V2 session remains authoritative.
+  insert into public.assessment_attempts(
+    id,target_id,assessment_id,student_id,teacher_id,organization_id,
+    attempt_number,status,score,max_score,submitted_at,idempotency_key
+  ) values (
+    p_attempt_id,p_target_id,v_session.assessment_id,v_session.student_id,
+    v_session.teacher_id,v_session.organization_id,v_session.attempt_number,
+    'RECORDED',null,v_ass.max_score,v_now,p_idempotency_key
+  );
+
+  v_document_number := 0;
+  for v_page in
+    select value from jsonb_array_elements(p_essay_pages)
+    order by (value->>'question_id'),(value->>'page_order')::integer
+  loop
+    v_document_number := v_document_number + 1;
+    insert into public.assessment_attempt_documents(
+      attempt_id,target_id,student_id,assessment_id,teacher_id,organization_id,
+      document_number,storage_bucket,storage_path,original_file_name,mime_type,
+      byte_size,sha256,page_count,ocr_status,verification_status,
+      teacher_review_required,question_id,page_order
+    ) values (
+      p_attempt_id,p_target_id,v_session.student_id,v_session.assessment_id,
+      v_session.teacher_id,v_session.organization_id,v_document_number,
+      'madar-assessment-submissions',v_page.value->>'storage_path',
+      left(coalesce(v_page.value->>'original_file_name','essay_page.jpg'),255),
+      'image/jpeg',(v_page.value->>'byte_size')::bigint,
+      v_page.value->>'sha256',1,'PENDING_OCR','UNVERIFIED',true,
+      (v_page.value->>'question_id')::uuid,(v_page.value->>'page_order')::integer
+    );
+  end loop;
+
+  update private.assessment_attempt_sessions_v2
+  set status=case when v_has_review_questions then 'PENDING_REVIEW' else 'PROVISIONAL_RESULT' end,
+      submitted_at=v_now,
+      submit_reason=p_submit_reason,
+      submit_idempotency_key=p_idempotency_key,
+      submission_payload_hash=v_payload_hash,
+      mcq_auto_score=round(coalesce(v_mcq_score,0),2),
+      provisional_score=round(coalesce(v_mcq_score,0),2),
+      updated_at=v_now
+  where attempt_id=p_attempt_id;
+
+  update public.assessment_targets
+  set target_status='PERFORMED'
+  where id=p_target_id
+    and student_id=v_session.student_id
+    and teacher_id=v_session.teacher_id
+    and organization_id=v_session.organization_id;
+
+  insert into public.evaluation_audit_log(
+    teacher_id,organization_id,actor_id,entity_type,entity_id,action,
+    after_data,reason
+  ) values (
+    v_session.teacher_id,v_session.organization_id,v_actor,
+    'ASSESSMENT_ATTEMPT',p_attempt_id,'STUDENT_SUBMITTED',
+    jsonb_build_object(
+      'attempt_number',v_session.attempt_number,
+      'submit_reason',p_submit_reason,
+      'essay_page_count',v_page_count,
+      'mcq_auto_score',round(coalesce(v_mcq_score,0),2)
+    ),
+    'تسليم امتحان إلكتروني'
+  );
+
+  return p_attempt_id;
+end;
+$function$
+
 
 REVOKE ALL ON FUNCTION public.submit_student_online_assessment_v2(uuid,uuid,uuid,text,jsonb,jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.submit_student_online_assessment_v2(uuid,uuid,uuid,text,jsonb,jsonb) TO authenticated, service_role;
