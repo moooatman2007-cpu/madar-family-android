@@ -203,7 +203,7 @@ class SupabaseParentRepository : ParentDataRepository {
                         teacherName = dto.teacherName,
                         eventTypeLabel = dto.eventType,
                         title = dto.title,
-                        timestampLabel = dto.createdAt.take(16).replace("T", " "),
+                        timestampLabel = dto.createdAt,
                         destination = dest,
                     )
                 },

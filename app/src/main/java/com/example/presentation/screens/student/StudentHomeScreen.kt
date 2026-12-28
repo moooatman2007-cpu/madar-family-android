@@ -735,7 +735,7 @@ private fun SolarSunContent(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = nextItem.timeLabel,
+                text = com.example.core.util.MadarDateTimeFormatter.formatScheduleLabel(nextItem.timeLabel),
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                 color = CosmicPalette.TextOnBright.copy(alpha = 0.9f),
                 maxLines = 1,

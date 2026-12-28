@@ -31,8 +31,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -49,7 +51,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,11 +68,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.components.Avatar
+import com.example.core.components.MadarBadge
+import com.example.core.components.MadarBadgeTone
 import com.example.core.components.MadarCard
 import com.example.core.components.MadarScreenStateView
 import com.example.core.components.MadarSkeletonVariant
+import com.example.core.components.PaymentReceiptDetailSheet
 import com.example.core.components.SectionHeader
 import com.example.core.components.SkeletonLoader
+import com.example.core.util.HomePaymentSummary
+import com.example.core.util.PaymentSummaryCalculator
+import com.example.domain.model.PaymentReceipt
 import com.example.core.designsystem.MadarSizes
 import com.example.core.designsystem.MadarStaggeredReveal
 import com.example.core.designsystem.MadarTextScale
@@ -82,9 +93,7 @@ import com.example.domain.model.ScreenUiState
 import com.example.domain.model.TeacherLink
 import com.example.domain.model.TrackingStatus
 import com.example.presentation.state.ParentDashboardUiState
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
 @Composable
@@ -118,7 +127,7 @@ fun HomeDashboardScreen(
         if (hour in 4..11) "صباح الخير" else "مساء الخير"
     }
     val todayArabicDate = remember {
-        SimpleDateFormat("EEEE d MMMM yyyy", Locale("ar")).format(Date())
+        com.example.core.util.MadarDateTimeFormatter.formatTodayArabicDate()
     }
 
     val childHomework = remember(uiState.homework, selectedChild?.id) {
@@ -162,22 +171,26 @@ fun HomeDashboardScreen(
     }
     val latestAttendance = childAttendance.firstOrNull()
 
-    val childPayments = remember(uiState.payments, selectedChild?.id) {
+    val allPaymentsList = remember(uiState.payments) {
+        (uiState.payments as? ScreenUiState.Success)?.data.orEmpty()
+    }
+    val allReceiptsList = remember(uiState.paymentReceipts) {
+        (uiState.paymentReceipts as? ScreenUiState.Success)?.data.orEmpty()
+    }
+    val childPayments = remember(allPaymentsList, selectedChild?.id) {
         if (selectedChild == null) emptyList()
-        else (uiState.payments as? ScreenUiState.Success)?.data.orEmpty()
-            .filter { it.studentId == selectedChild.id }
+        else allPaymentsList.filter { it.studentId == selectedChild.id }
     }
-    val duePayTotal = remember(childPayments) {
-        childPayments
-            .filter {
-                it.status == PaymentStatus.DUE ||
-                    it.status == PaymentStatus.OVERDUE ||
-                    it.status == PaymentStatus.PARTIAL
-            }
-            .sumOf { it.remainingAmountSar }
+    val homePaymentSummary = remember(selectedChild, allPaymentsList, allReceiptsList) {
+        PaymentSummaryCalculator.computeHomePaymentSummary(
+            child = selectedChild,
+            allPayments = allPaymentsList,
+            allReceipts = allReceiptsList,
+        )
     }
-    val visibleDuePayTotal = if (selectedChild?.canViewPayments == true) duePayTotal else 0.0
+    val visibleDuePayTotal = homePaymentSummary?.totalRemaining ?: 0.0
     val latestPayment = childPayments.firstOrNull().takeIf { selectedChild?.canViewPayments == true }
+    var selectedHomeReceipt by remember(selectedChild?.id) { mutableStateOf<PaymentReceipt?>(null) }
 
     val upcomingExamCount = childExams.count { it.status == ExamStatus.UPCOMING }
     val incomingTeacherReplies = (uiState.messageThreads as? ScreenUiState.Success)?.data.orEmpty()
@@ -408,13 +421,14 @@ fun HomeDashboardScreen(
                 }
             }
 
-            if (selectedChild.canViewPayments) {
+            if (selectedChild.canViewPayments && homePaymentSummary != null) {
                 item(key = "payment_summary") {
                     ParentPaymentSummaryCard(
-                        dueAmount = visibleDuePayTotal,
-                        latestPaymentTitle = latestPayment?.title,
-                        latestPaymentStatus = latestPayment?.status?.labelAr,
-                        onClick = onOpenPayments,
+                        summary = homePaymentSummary,
+                        onOpenPayments = onOpenPayments,
+                        onOpenLatestReceipt = homePaymentSummary.latestReceipt?.let { rec ->
+                            { selectedHomeReceipt = rec }
+                        },
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
@@ -446,12 +460,16 @@ fun HomeDashboardScreen(
                                     latestAttendanceSub = latestAttendance?.let {
                                         "${it.teacherName} · ${it.status.labelAr}"
                                     } ?: selectedChild.todayAttendanceLabel,
-                                    latestAttendanceTime = latestAttendance?.dateLabel ?: "اليوم",
+                                    latestAttendanceTime = latestAttendance?.let {
+                                        com.example.core.util.MadarDateTimeFormatter.formatDate(it.dateLabel)
+                                    } ?: "اليوم",
                                     nextTitle = nextItem?.title ?: "الحصة القادمة",
                                     nextSub = nextItem?.let {
                                         "${it.subjectName} · ${it.teacherName}"
                                     } ?: "لا توجد حصص مجدولة",
-                                    nextTime = nextItem?.timeLabel ?: "",
+                                    nextTime = nextItem?.let {
+                                        com.example.core.util.MadarDateTimeFormatter.formatScheduleLabel(it.timeLabel)
+                                    } ?: "",
                                     onNextClick = {
                                         if (nextItem != null) {
                                             if (nextItem.isExam) onOpenExams(selectedChild.id)
@@ -488,40 +506,38 @@ fun HomeDashboardScreen(
             }
 
             item(key = "teachers_list") {
-                MadarStaggeredReveal(index = 3) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        SectionHeader(
-                            title = "مدرسو الابن",
-                            actionLabel = "عرض الكل",
-                            onActionClick = onOpenAllTeachers,
-                            actionTag = "home_all_teachers_btn",
-                            showArrow = false,
-                        )
-                        if (uiState.selectedChildTeachers is ScreenUiState.Loading) {
-                            SkeletonLoader(variant = MadarSkeletonVariant.LIST_ROW, itemCount = 2)
-                        } else {
-                            MadarScreenStateView(
-                                state = uiState.selectedChildTeachers,
-                                onRetry = onRetry,
-                                enablePullToRefresh = false,
-                            ) { teachers ->
-                                LazyRow(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("home_teachers_row"),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    items(teachers, key = { it.id }) { teacher ->
-                                        Box(modifier = Modifier.width(280.dp)) {
-                                            HomeTeacherRowCard(
-                                                teacher = teacher,
-                                                onCardClick = { onOpenTeacherDetails(selectedChild.id, teacher.id) },
-                                                onMessageClick = onOpenMessaging,
-                                            )
-                                        }
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    SectionHeader(
+                        title = "مدرسو الابن",
+                        actionLabel = "عرض الكل",
+                        onActionClick = onOpenAllTeachers,
+                        actionTag = "home_all_teachers_btn",
+                        showArrow = false,
+                    )
+                    if (uiState.selectedChildTeachers is ScreenUiState.Loading) {
+                        SkeletonLoader(variant = MadarSkeletonVariant.LIST_ROW, itemCount = 2)
+                    } else {
+                        MadarScreenStateView(
+                            state = uiState.selectedChildTeachers,
+                            onRetry = onRetry,
+                            enablePullToRefresh = false,
+                        ) { teachers ->
+                            LazyRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("home_teachers_row"),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                items(teachers, key = { it.id }) { teacher ->
+                                    Box(modifier = Modifier.width(280.dp)) {
+                                        HomeTeacherRowCard(
+                                            teacher = teacher,
+                                            onCardClick = { onOpenTeacherDetails(selectedChild.id, teacher.id) },
+                                            onMessageClick = onOpenMessaging,
+                                        )
                                     }
                                 }
                             }
@@ -529,6 +545,23 @@ fun HomeDashboardScreen(
                     }
                 }
             }
+        }
+    }
+
+    selectedHomeReceipt?.let { rec ->
+        if (selectedChild?.canViewPayments == true) {
+            val balanceContext = remember(rec, allReceiptsList, allPaymentsList) {
+                PaymentSummaryCalculator.computeReceiptBalanceContext(
+                    receipt = rec,
+                    allReceipts = allReceiptsList,
+                    records = allPaymentsList,
+                )
+            }
+            PaymentReceiptDetailSheet(
+                receipt = rec,
+                balanceContext = balanceContext,
+                onDismiss = { selectedHomeReceipt = null },
+            )
         }
     }
 }
@@ -964,69 +997,188 @@ private fun ParentShortcutCard(
 
 @Composable
 private fun ParentPaymentSummaryCard(
-    dueAmount: Double,
-    latestPaymentTitle: String?,
-    latestPaymentStatus: String?,
-    onClick: () -> Unit,
+    summary: HomePaymentSummary,
+    onOpenPayments: () -> Unit,
+    onOpenLatestReceipt: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val ext = MadarThemeTokens.colors
+    val monthStatus = summary.currentMonthStatus
+    val statusBadgeText = monthStatus?.let { PaymentSummaryCalculator.displayStatusLabel(it) } ?: "لا يوجد مستحق للشهر الحالي"
+    val statusBadgeTone = when (monthStatus) {
+        PaymentStatus.PAID -> MadarBadgeTone.POSITIVE
+        PaymentStatus.PARTIAL -> MadarBadgeTone.INFO
+        PaymentStatus.DUE -> MadarBadgeTone.WARNING
+        PaymentStatus.OVERDUE -> MadarBadgeTone.DANGER
+        PaymentStatus.PENDING_CONFIRMATION -> MadarBadgeTone.INFO
+        null -> MadarBadgeTone.NEUTRAL
+    }
+
     Surface(
-        onClick = onClick,
+        onClick = onOpenPayments,
         modifier = modifier.fillMaxWidth().testTag("qa_payments"),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         color = Color(0xFFFFF8E9),
         border = BorderStroke(1.dp, Color(0xFFE8D7AC)),
-        shadowElevation = 1.dp,
+        shadowElevation = 2.dp,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 15.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(11.dp),
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            Surface(
-                shape = RoundedCornerShape(13.dp),
-                color = Color(0xFFEEDFB8),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.School,
-                        contentDescription = null,
-                        tint = Color(0xFF805711),
-                        modifier = Modifier.size(22.dp),
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFFEEDFB8),
+                ) {
+                    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.AccountBalanceWallet,
+                            contentDescription = "المدفوعات",
+                            tint = Color(0xFF805711),
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                ) {
+                    Text(
+                        text = "المدفوعات",
+                        style = MadarTextScale.BodyStrong,
+                        color = Color(0xFF3D3019),
+                    )
+                    Text(
+                        text = summary.latestPaymentLabel?.let { "آخر عملية دفع: $it" }
+                            ?: "لا توجد عمليات دفع مسجلة بعد",
+                        style = MadarTextScale.Caption,
+                        color = Color(0xFF77613A),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
+                MadarBadge(
+                    text = statusBadgeText,
+                    tone = statusBadgeTone,
+                    showDot = monthStatus != null,
+                )
             }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = "التحصيلات والمصروفات",
-                    style = MadarTextScale.BodyStrong,
-                    color = Color(0xFF3D3019),
-                )
-                Text(
-                    text = listOfNotNull(latestPaymentTitle, latestPaymentStatus).joinToString(" · ")
-                        .ifBlank { "متابعة مستحقات المدرسين" },
-                    style = MadarTextScale.Caption,
-                    color = Color(0xFF77613A),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.White.copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, Color(0xFFE8D7AC)),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "إجمالي المدفوع",
+                            style = MadarTextScale.Caption,
+                            color = Color(0xFF77613A),
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = PaymentSummaryCalculator.formatEgp(summary.totalPaid),
+                            style = MadarTextScale.BodyStrong,
+                            color = ext.success,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.White.copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, Color(0xFFE8D7AC)),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "إجمالي المتبقي",
+                            style = MadarTextScale.Caption,
+                            color = Color(0xFF77613A),
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = PaymentSummaryCalculator.formatEgp(summary.totalRemaining),
+                            style = MadarTextScale.BodyStrong,
+                            color = if (summary.totalRemaining > 0.005) MaterialTheme.colorScheme.error else ext.success,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = if (dueAmount > 0.0) "${dueAmount.toInt()} ج.م" else "لا يوجد مستحق",
-                    style = MadarTextScale.BodyStrong,
-                    color = Color(0xFF805711),
-                    maxLines = 1,
-                )
-                Text(
-                    text = "عرض التفاصيل",
-                    style = MadarTextScale.CaptionStrong,
-                    color = ext.goldLink,
-                )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
+                        contentDescription = null,
+                        tint = Color(0xFF805711),
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "الإيصالات المتاحة: ${summary.receiptsCount}",
+                        style = MadarTextScale.CaptionStrong,
+                        color = Color(0xFF5A431B),
+                    )
+                }
+
+                if (onOpenLatestReceipt != null) {
+                    Surface(
+                        onClick = onOpenLatestReceipt,
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFF0C2D55),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = MadarSizes.minTouchTarget)
+                            .testTag("home_latest_receipt_button"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
+                                contentDescription = null,
+                                tint = Color(0xFFE6BD69),
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                text = "عرض آخر إيصال",
+                                style = MadarTextScale.CaptionStrong,
+                                color = Color.White,
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "عرض المركز المالي",
+                        style = MadarTextScale.CaptionStrong,
+                        color = ext.goldLink,
+                    )
+                }
             }
         }
     }

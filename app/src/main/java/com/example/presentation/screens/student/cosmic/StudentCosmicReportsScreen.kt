@@ -257,7 +257,7 @@ fun StudentCosmicReportsScreen(
                                     ) {
                                         CosmicBadge(text = report.periodLabel, accentColor = CosmicPalette.Lime)
                                         Text(
-                                            text = report.reportDateLabel,
+                                            text = com.example.core.util.MadarDateTimeFormatter.formatDate(report.reportDateLabel),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = CosmicPalette.TextSecondary,
                                         )

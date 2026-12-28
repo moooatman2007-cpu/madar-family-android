@@ -281,7 +281,7 @@ fun StudentCosmicHomeworkScreen(
                                             accentColor = statusColor,
                                         )
                                         Text(
-                                            text = task.dueDateLabel,
+                                            text = com.example.core.util.MadarDateTimeFormatter.formatDate(task.dueDateLabel),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = CosmicPalette.TextSecondary,
                                         )
@@ -410,8 +410,8 @@ fun StudentCosmicHomeworkScreen(
                         Text(
                             buildString {
                                 appendLine("المادة والمعلم: ${task.subjectName} • ${task.teacherName}")
-                                appendLine("تاريخ الإضافة: ${task.createdAtLabel}")
-                                appendLine("موعد التسليم: ${task.dueDateLabel}")
+                                appendLine("تاريخ الإضافة: ${com.example.core.util.MadarDateTimeFormatter.formatDate(task.createdAtLabel)}")
+                                appendLine("موعد التسليم: ${com.example.core.util.MadarDateTimeFormatter.formatDate(task.dueDateLabel)}")
                                 appendLine("الحالة: ${task.status.labelAr}")
                                 appendLine()
                                 appendLine("التعليمات:")

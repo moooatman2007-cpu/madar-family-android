@@ -631,7 +631,7 @@ fun ChildProfileScreen(
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
                                                 Text(
-                                                    text = "${teacher.subjectName} · ${teacher.nextSessionLabel}",
+                                                    text = "${teacher.subjectName} · ${com.example.core.util.MadarDateTimeFormatter.formatScheduleLabel(teacher.nextSessionLabel)}",
                                                     style = MadarTextScale.Caption,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     maxLines = 2,
@@ -706,7 +706,7 @@ fun ChildProfileScreen(
                                                 tone = MadarSemanticTone.PRIMARY,
                                             )
                                             Text(
-                                                text = ann.publishedAtLabel,
+                                                text = com.example.core.util.MadarDateTimeFormatter.formatDate(ann.publishedAtLabel),
                                                 style = MadarTextScale.Caption,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
@@ -853,7 +853,7 @@ fun ChildProfileScreen(
                                                             overflow = TextOverflow.Ellipsis,
                                                         )
                                                         Text(
-                                                            text = "${rec.teacherName} · ${rec.dateLabel}",
+                                                            text = "${rec.teacherName} · ${com.example.core.util.MadarDateTimeFormatter.formatDate(rec.dateLabel)}",
                                                             style = MadarTextScale.Caption,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                             maxLines = 2,
@@ -920,7 +920,7 @@ fun ChildProfileScreen(
                                                 }
                                                 Spacer(Modifier.height(4.dp))
                                                 Text(
-                                                    text = "${task.subjectName} · ${task.teacherName} · ${task.dueDateLabel}",
+                                                    text = "${task.subjectName} · ${task.teacherName} · ${com.example.core.util.MadarDateTimeFormatter.formatDate(task.dueDateLabel)}",
                                                     style = MadarTextScale.Caption,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     maxLines = 2,
@@ -994,7 +994,7 @@ fun ChildProfileScreen(
                                                 }
                                                 Spacer(Modifier.height(4.dp))
                                                 Text(
-                                                    text = "${ex.subjectName} · ${ex.teacherName} · ${ex.dateLabel}",
+                                                    text = "${ex.subjectName} · ${ex.teacherName} · ${com.example.core.util.MadarDateTimeFormatter.formatDate(ex.dateLabel)}",
                                                     style = MadarTextScale.Caption,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     maxLines = 2,

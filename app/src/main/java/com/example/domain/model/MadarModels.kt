@@ -457,28 +457,22 @@ data class OnlineRecitation(
         if (attemptsCount >= maxAttempts && effectiveStatus != OnlineRecitationStatus.IN_PROGRESS && effectiveStatus != OnlineRecitationStatus.VOID) {
             return false
         }
-        val startMillis = startsAt?.takeIf { it.isNotBlank() }?.let {
-            runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
-        }
-        val endMillis = endsAt?.takeIf { it.isNotBlank() }?.let {
-            runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
-        }
+        val startMillis = com.example.core.util.MadarDateTimeFormatter.parseInstantEpochMillis(startsAt)
+        val endMillis = com.example.core.util.MadarDateTimeFormatter.parseInstantEpochMillis(endsAt)
         if (startMillis != null && nowMillis < startMillis) return false
         if (endMillis != null && nowMillis > endMillis) return false
         return true
     }
 
     fun isExpiredAt(nowMillis: Long): Boolean {
-        val endMillis = endsAt?.takeIf { it.isNotBlank() }?.let {
-            runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
-        } ?: return false
+        val endMillis = com.example.core.util.MadarDateTimeFormatter.parseInstantEpochMillis(endsAt)
+            ?: return false
         return nowMillis > endMillis
     }
 
     fun isUpcomingAt(nowMillis: Long): Boolean {
-        val startMillis = startsAt?.takeIf { it.isNotBlank() }?.let {
-            runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
-        } ?: return false
+        val startMillis = com.example.core.util.MadarDateTimeFormatter.parseInstantEpochMillis(startsAt)
+            ?: return false
         return nowMillis < startMillis
     }
 }
@@ -806,10 +800,8 @@ data class LinkCodePreviewResult(
 
 /** Checks whether the signed-in student may start another upload at the supplied clock time. */
 fun OnlineAssessment.canSubmitAt(nowMillis: Long): Boolean {
-    fun parseInstant(value: String?): Long? {
-        if (value.isNullOrBlank()) return null
-        return runCatching { java.time.Instant.parse(value).toEpochMilli() }.getOrNull()
-    }
+    fun parseInstant(value: String?): Long? =
+        com.example.core.util.MadarDateTimeFormatter.parseInstantEpochMillis(value)
 
     val firstStart = parseInstant(startsAt) ?: return false
     val firstEnd = if (endsAt == null) null else parseInstant(endsAt) ?: return false

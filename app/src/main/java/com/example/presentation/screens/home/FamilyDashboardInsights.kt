@@ -43,9 +43,8 @@ import com.example.domain.model.ExamStatus
 import com.example.domain.model.FamilyWeeklyInsight
 import com.example.domain.model.HomeworkStatus
 import com.example.domain.model.HomeworkTask
+import com.example.core.util.MadarDateTimeFormatter
 import com.example.domain.model.SubjectProgressSeries
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 @Composable
@@ -61,7 +60,7 @@ fun OfflineSyncStatusCard(status: OfflineSyncStatus?, modifier: Modifier = Modif
         null -> Triple("جارٍ تحديد حالة الاتصال", "سيتم تحديث حالة المزامنة تلقائيًا.", MaterialTheme.colorScheme.onSurfaceVariant)
     }
     val lastUpdated = status?.lastSnapshotAtMillis?.takeIf { it > 0L }?.let {
-        SimpleDateFormat("dd MMM yyyy · HH:mm", Locale("ar", "EG")).format(Date(it))
+        MadarDateTimeFormatter.formatEpochDateTime(it)
     } ?: "لم تكتمل مزامنة بيانات بعد"
 
     Surface(

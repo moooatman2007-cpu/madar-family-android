@@ -13,7 +13,7 @@ import java.util.TimeZone
 object MadarChatTimeFormatter {
 
     private val isoRegex = Regex(
-        """^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})?$""",
+        """^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})?$""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -44,7 +44,7 @@ object MadarChatTimeFormatter {
         val day = match.groupValues[3].toIntOrNull() ?: return null
         val hour = match.groupValues[4].toIntOrNull() ?: return null
         val minute = match.groupValues[5].toIntOrNull() ?: return null
-        val second = match.groupValues[6].toIntOrNull() ?: return null
+        val second = match.groupValues[6].ifEmpty { "0" }.toIntOrNull() ?: return null
         val fracRaw = match.groupValues[7]
         val millis = if (fracRaw.isEmpty()) {
             0

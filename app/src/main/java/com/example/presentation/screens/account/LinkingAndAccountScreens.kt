@@ -365,7 +365,7 @@ fun LinkChildScreen(
                                     }
                                     Spacer(Modifier.height(4.dp))
                                     Text("${req.teacherName} • ${req.subjectName}", style = MaterialTheme.typography.bodySmall)
-                                    Text(req.requestedAtLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(com.example.core.util.MadarDateTimeFormatter.formatDate(req.requestedAtLabel), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }

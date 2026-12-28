@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -156,81 +158,144 @@ fun StudentBarcodeCard(
 fun PaymentReceiptCard(
     receipt: PaymentReceipt,
     onClick: (() -> Unit)? = null,
+    pdfContext: com.example.core.util.ReceiptPdfContext? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    MadarCard(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(20.dp)) {
+    val ext = com.example.core.designsystem.MadarThemeTokens.colors
+    MadarCard(
+        onClick = onClick,
+        modifier = modifier.testTag("payment_receipt_card_${receipt.transactionId}"),
+        shape = RoundedCornerShape(20.dp),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ext.coralContainer,
+                ) {
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier.size(40.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PictureAsPdf,
+                            contentDescription = "إيصال PDF",
+                            tint = ext.error,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "إيصال ${receipt.receiptNumber}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = receipt.studentName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(Modifier.size(8.dp))
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "إيصال ${receipt.receiptNumber}",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold,
+                    text = com.example.core.util.PaymentSummaryCalculator.formatEgp(receipt.amount),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                    fontWeight = FontWeight.ExtraBold,
                 )
-                Text(
-                    text = receipt.studentName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                MadarBadge(
+                    text = "إيصال مؤكد",
+                    tone = MadarBadgeTone.POSITIVE,
+                    showDot = true,
                 )
             }
-            Text(
-                text = "${receipt.amount.toReceiptAmount()} ج.م",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.secondary,
-                fontWeight = FontWeight.Bold,
-            )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         Text(
-            text = "${receipt.teacherName} • ${receipt.subjectName}",
+            text = "${receipt.subjectName} • ${receipt.teacherName}",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
+        Spacer(Modifier.height(2.dp))
         Text(
-            text = "عن شهر ${receipt.paymentMonth.toString().padStart(2, '0')}/${receipt.paymentYear} • ${receipt.paidAt.take(10)}",
+            text = "${com.example.core.util.PaymentSummaryCalculator.formatMonthYearArabic(receipt.paymentMonth, receipt.paymentYear)} • ${com.example.core.util.PaymentSummaryCalculator.paymentMethodLabel(receipt.paymentMethod)}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            text = "طريقة الدفع: ${receipt.paymentMethod.toPaymentMethodLabel()}",
+            text = "تاريخ الدفع: ${com.example.core.util.MadarDateTimeFormatter.formatDateTime(receipt.paidAt)}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (!receipt.note.isNullOrBlank()) {
             Spacer(Modifier.height(4.dp))
-            Text(receipt.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = receipt.note,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = { PaymentReceiptPdfExporter.share(context, receipt) }) {
-                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(17.dp))
-                Text("مشاركة PDF")
+            TextButton(
+                onClick = {
+                    val result = PaymentReceiptPdfExporter.open(context, receipt, pdfContext)
+                    if (result is com.example.core.util.PdfOpenResult.NoViewer) {
+                        onClick?.invoke()
+                            ?: PaymentReceiptPdfExporter.share(context, receipt, pdfContext)
+                    }
+                },
+                modifier = Modifier.testTag("receipt_card_open_${receipt.transactionId}"),
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(4.dp))
+                Text("فتح PDF")
             }
-            TextButton(onClick = { PaymentReceiptPdfExporter.saveToDownloads(context, receipt) }) {
-                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(17.dp))
-                Text("حفظ PDF")
+            TextButton(
+                onClick = { PaymentReceiptPdfExporter.saveToDownloads(context, receipt, pdfContext) },
+                modifier = Modifier.testTag("receipt_card_download_${receipt.transactionId}"),
+            ) {
+                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(4.dp))
+                Text("تحميل")
+            }
+            TextButton(
+                onClick = { PaymentReceiptPdfExporter.share(context, receipt, pdfContext) },
+                modifier = Modifier.testTag("receipt_card_share_${receipt.transactionId}"),
+            ) {
+                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(4.dp))
+                Text("مشاركة")
             }
         }
     }
 }
 
-private fun Double.toReceiptAmount(): String =
-    if (this % 1.0 == 0.0) toLong().toString() else String.format(java.util.Locale.US, "%.2f", this)
-
-private fun String.toPaymentMethodLabel(): String = when (lowercase()) {
-    "cash" -> "نقدًا"
-    "bank_transfer" -> "تحويل بنكي"
-    "mobile_wallet" -> "محفظة إلكترونية"
-    else -> "أخرى"
-}
 
 /**
  * Use the same attendance barcode contract as Madar Teacher's student list:

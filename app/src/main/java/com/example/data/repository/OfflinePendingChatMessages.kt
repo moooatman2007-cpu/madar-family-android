@@ -3,11 +3,9 @@ package com.example.data.repository
 import com.example.data.MadarOfflineCache
 import com.example.data.MadarOfflineOutbox
 import com.example.data.OfflineMutationPayload
+import com.example.core.util.MadarChatTimeFormatter
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.MessageThread
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * Restores locally queued chat messages into the visible thread after process recreation.
@@ -40,9 +38,7 @@ internal suspend fun appendPendingOfflineChatMessages(
 }
 
 private fun OfflineMutationPayload.toPendingChatMessage(role: String): ChatMessage {
-    val timeLabel = runCatching {
-        SimpleDateFormat("hh:mm a", Locale("ar")).format(Date(createdAtMillis))
-    }.getOrDefault("الآن")
+    val timeLabel = MadarChatTimeFormatter.formatMessageTime(createdAtMillis).ifBlank { "الآن" }
     return ChatMessage(
         id = "local-$id",
         // The legacy flag means "sent by this session", not "sender role is PARENT".

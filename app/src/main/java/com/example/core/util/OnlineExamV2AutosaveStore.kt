@@ -14,7 +14,6 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.time.Instant
 
 sealed interface ExamSessionLoadResult {
     data object Missing : ExamSessionLoadResult
@@ -194,14 +193,14 @@ object OnlineExamV2AutosaveStore {
         timeLimitMinutes: Int?,
         fallbackWallClockMs: Long = System.currentTimeMillis(),
     ): Long? {
-        val serverNowMs = serverNowIso?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
+        val serverNowMs = MadarDateTimeFormatter.parseInstantEpochMillis(serverNowIso)
             ?: fallbackWallClockMs
-        val expiresMs = serverExpiresAtIso?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
+        val expiresMs = MadarDateTimeFormatter.parseInstantEpochMillis(serverExpiresAtIso)
         if (expiresMs != null) {
             return (expiresMs - serverNowMs).coerceAtLeast(0L)
         }
         val limit = timeLimitMinutes?.takeIf { it > 0 } ?: return null
-        val startedMs = serverStartedAtIso?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
+        val startedMs = MadarDateTimeFormatter.parseInstantEpochMillis(serverStartedAtIso)
             ?: serverNowMs
         return ((startedMs + limit * 60_000L) - serverNowMs).coerceAtLeast(0L)
     }

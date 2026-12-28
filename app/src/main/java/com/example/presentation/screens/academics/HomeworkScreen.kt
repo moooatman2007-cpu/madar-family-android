@@ -245,7 +245,7 @@ fun HomeworkScreen(
                                         modifier = Modifier.size(13.dp),
                                     )
                                     Text(
-                                        text = task.dueDateLabel,
+                                        text = com.example.core.util.MadarDateTimeFormatter.formatDate(task.dueDateLabel),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -323,8 +323,8 @@ fun HomeworkScreen(
         val details = buildString {
             appendLine("الطالب: ${task.studentName}")
             appendLine("المادة والمدرس: ${task.subjectName} • ${task.teacherName}")
-            appendLine("تاريخ الإضافة: ${task.createdAtLabel}")
-            appendLine("موعد الاستحقاق: ${task.dueDateLabel}")
+            appendLine("تاريخ الإضافة: ${com.example.core.util.MadarDateTimeFormatter.formatDate(task.createdAtLabel)}")
+            appendLine("موعد الاستحقاق: ${com.example.core.util.MadarDateTimeFormatter.formatDate(task.dueDateLabel)}")
             appendLine("الحالة: ${task.status.labelAr}")
             appendLine()
             appendLine("التعليمات:")

@@ -76,7 +76,7 @@ fun StudentWeeklyGoalsScreen(
             ) {
                 CosmicTopBar(
                     title = "أهداف الأسبوع",
-                    subtitle = "$weekStart — $weekEnd",
+                    subtitle = com.example.core.util.MadarDateTimeFormatter.formatDateRange(weekStart, weekEnd),
                     showBack = true,
                     onBackClick = onBack,
                 )

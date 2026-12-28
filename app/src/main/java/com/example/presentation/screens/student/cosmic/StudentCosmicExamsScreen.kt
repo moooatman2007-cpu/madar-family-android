@@ -172,7 +172,7 @@ fun StudentCosmicExamsScreen(
 
                                 if (latestGraded != null) {
                                     Text(
-                                        text = "${latestGraded.title} • ${latestGraded.dateLabel}",
+                                        text = "${latestGraded.title} • ${com.example.core.util.MadarDateTimeFormatter.formatDate(latestGraded.dateLabel)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = CosmicPalette.TextSecondary,
                                         textAlign = TextAlign.Center,
@@ -317,7 +317,7 @@ fun StudentCosmicExamsScreen(
                             buildString {
                                 appendLine("الاختبار: ${exam.title}")
                                 appendLine("المادة والمعلم: ${exam.subjectName} • ${exam.teacherName}")
-                                appendLine("التاريخ: ${exam.dateLabel}")
+                                appendLine("التاريخ: ${com.example.core.util.MadarDateTimeFormatter.formatDate(exam.dateLabel)}")
                                 if (exam.score != null && exam.maxScore != null) {
                                     appendLine("الدرجة: ${exam.score.toInt()} من ${exam.maxScore.toInt()}")
                                 } else {
@@ -374,7 +374,7 @@ private fun CosmicExamCard(
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "${exam.subjectName} • ${exam.teacherName} • ${exam.dateLabel}",
+            text = "${exam.subjectName} • ${exam.teacherName} • ${com.example.core.util.MadarDateTimeFormatter.formatDate(exam.dateLabel)}",
             style = MaterialTheme.typography.bodySmall,
             color = CosmicPalette.TextSecondary,
         )

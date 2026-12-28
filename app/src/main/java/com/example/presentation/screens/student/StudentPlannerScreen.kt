@@ -777,13 +777,13 @@ private fun StudentPersonalItemEditorDialog(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     CosmicPillButton(
-                        text = dueAt?.format(plannerDateFormatter) ?: "تحديد اليوم",
+                        text = dueAt?.toPlannerButtonDate() ?: "تحديد اليوم",
                         onClick = ::openDatePicker,
                         isPrimary = false,
                         modifier = Modifier.weight(1f),
                     )
                     CosmicPillButton(
-                        text = dueAt?.format(plannerTimeFormatter) ?: "تحديد الوقت",
+                        text = dueAt?.toPlannerButtonTime() ?: "تحديد الوقت",
                         onClick = ::openTimePicker,
                         isPrimary = false,
                         modifier = Modifier.weight(1f),
@@ -900,14 +900,29 @@ private fun StudentPersonalItemEditorDialog(
     }
 }
 
-private val plannerDateFormatter: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("EEEE، d MMMM", Locale("ar"))
+private fun LocalDateTime.toPlannerButtonDate(): String {
+    val epochMillis = atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    return com.example.core.util.MadarDateTimeFormatter.dayOfWeekArabic(dayOfWeek) +
+        "، " +
+        com.example.core.util.MadarDateTimeFormatter.formatEpochDate(epochMillis, includeYear = false)
+}
 
-private val plannerTimeFormatter: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("hh:mm a", Locale("ar"))
+private fun LocalDateTime.toPlannerButtonTime(): String =
+    com.example.core.util.MadarDateTimeFormatter.formatTime12h(
+        "${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}",
+    )
 
 private fun String?.toLocalDateTimeOrNull(): LocalDateTime? {
     if (this.isNullOrBlank()) return null
+    val epochMillis = com.example.core.util.MadarDateTimeFormatter.parseInstantEpochMillis(
+        this,
+        assumeUtcIfNoOffset = false,
+    )
+    if (epochMillis != null) {
+        return java.time.Instant.ofEpochMilli(epochMillis)
+            .atZone(ZoneId.systemDefault())
+            .toLocalDateTime()
+    }
     return runCatching { OffsetDateTime.parse(this).atZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime() }
         .getOrNull()
         ?: runCatching { LocalDateTime.parse(this) }.getOrNull()
@@ -917,5 +932,4 @@ private fun LocalDateTime.toOffsetIso(): String =
     atZone(ZoneId.systemDefault()).toOffsetDateTime().toString()
 
 private fun String.toPlannerDateLabel(): String =
-    toLocalDateTimeOrNull()?.format(DateTimeFormatter.ofPattern("d MMM • hh:mm a", Locale("ar")))
-        ?: take(16).replace('T', ' ')
+    com.example.core.util.MadarDateTimeFormatter.formatDateTime(this, includeYear = false)

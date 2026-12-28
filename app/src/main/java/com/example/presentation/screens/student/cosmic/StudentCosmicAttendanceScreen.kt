@@ -238,7 +238,7 @@ fun StudentCosmicAttendanceScreen(
                                             modifier = Modifier.weight(1f),
                                         )
                                         Text(
-                                            text = rec.dateLabel,
+                                            text = com.example.core.util.MadarDateTimeFormatter.formatDate(rec.dateLabel),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = CosmicPalette.TextSecondary,
                                             maxLines = 1,
@@ -265,7 +265,7 @@ fun StudentCosmicAttendanceScreen(
                                 appendLine("الحصة: ${rec.sessionTitle}")
                                 appendLine("المادة: ${rec.subjectName}")
                                 appendLine("المعلم: ${rec.teacherName}")
-                                appendLine("التاريخ: ${rec.dateLabel}")
+                                appendLine("التاريخ: ${com.example.core.util.MadarDateTimeFormatter.formatDate(rec.dateLabel)}")
                                 appendLine("الحالة: ${rec.status.labelAr}")
                                 if (!rec.absenceReason.isNullOrBlank()) appendLine("السبب: ${rec.absenceReason}")
                                 if (!rec.notes.isNullOrBlank()) appendLine("ملاحظات: ${rec.notes}")

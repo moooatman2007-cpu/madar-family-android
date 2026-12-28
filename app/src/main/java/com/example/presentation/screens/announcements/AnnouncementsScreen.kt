@@ -187,7 +187,7 @@ fun AnnouncementsScreen(
                             ) {
                                 MadarBadge(text = ann.category.labelAr, tone = tone, showDot = ann.category == AnnouncementCategory.IMPORTANT)
                                 Text(
-                                    text = ann.publishedAtLabel,
+                                    text = com.example.core.util.MadarDateTimeFormatter.formatDate(ann.publishedAtLabel),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

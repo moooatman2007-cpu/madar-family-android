@@ -91,10 +91,8 @@ import com.example.presentation.screens.student.cosmic.CosmicPillButton
 import com.example.presentation.screens.student.cosmic.CosmicScreenStateView
 import com.example.presentation.screens.student.cosmic.CosmicTopBar
 import com.example.presentation.screens.student.cosmic.StudentCosmicTheme
+import com.example.core.util.MadarDateTimeFormatter
 import com.example.presentation.state.StudentDashboardUiState
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
 
@@ -963,9 +961,7 @@ internal fun isExamAvailable(assessment: OnlineAssessment): Boolean =
     assessment.toV2Model().canStartNewAttempt()
 
 internal fun parseIsoMillis(raw: String?): Long? =
-    raw?.takeIf { it.isNotBlank() }?.let {
-        runCatching { Instant.parse(it).toEpochMilli() }.getOrNull()
-    }
+    MadarDateTimeFormatter.parseInstantEpochMillis(raw)
 
 internal fun computeExamDeadlineMillis(startedAtMillis: Long, assessment: OnlineAssessment): Long? =
     computeV2DeadlineMillis(startedAtMillis, assessment.toV2Model())
@@ -982,15 +978,8 @@ internal fun computeV2DeadlineMillis(startedAtMillis: Long, assessment: OnlineAs
     }
 }
 
-internal fun formatIsoDisplay(raw: String?): String {
-    if (raw.isNullOrBlank()) return "غير محدد"
-    return runCatching {
-        val instant = Instant.parse(raw)
-        val formatter = DateTimeFormatter.ofPattern("d MMM yyyy • hh:mm a", Locale("ar"))
-            .withZone(ZoneId.systemDefault())
-        formatter.format(instant)
-    }.getOrDefault(raw)
-}
+internal fun formatIsoDisplay(raw: String?): String =
+    MadarDateTimeFormatter.formatDateTime(raw)
 
 internal fun formatExamNum(value: Double): String =
     if (value % 1.0 == 0.0) value.toInt().toString()

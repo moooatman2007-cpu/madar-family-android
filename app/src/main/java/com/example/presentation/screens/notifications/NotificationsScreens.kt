@@ -200,16 +200,9 @@ private enum class NotificationDateBucket(val label: String, val order: Int) {
 }
 
 private fun classifyNotificationDateBucket(timestampLabel: String): NotificationDateBucket {
-    val trimmed = timestampLabel.trim()
-    return when {
-        trimmed.contains("أمس") -> NotificationDateBucket.YESTERDAY
-        trimmed.contains("اليوم") ||
-            trimmed.contains("الآن") ||
-            trimmed.contains("دقيقة") ||
-            trimmed.contains("دقائق") ||
-            trimmed.endsWith(" د") ||
-            trimmed.contains("ساعة") ||
-            trimmed.contains("ساعات") -> NotificationDateBucket.TODAY
+    return when (com.example.core.util.MadarDateTimeFormatter.classifyRelativeDateBucket(timestampLabel)) {
+        0 -> NotificationDateBucket.TODAY
+        1 -> NotificationDateBucket.YESTERDAY
         else -> NotificationDateBucket.EARLIER
     }
 }
@@ -617,7 +610,7 @@ fun NotificationsCenterScreen(
                                                         )
                                                         Spacer(Modifier.width(8.dp))
                                                         Text(
-                                                            text = event.timestampLabel,
+                                                            text = com.example.core.util.MadarDateTimeFormatter.formatActivityTimestamp(event.timestampLabel),
                                                             style = NotifMeta12Regular,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                             maxLines = 1,
@@ -701,7 +694,7 @@ fun NotificationsCenterScreen(
     selectedActivity?.let { ev ->
         MadarInfoDialog(
             title = ev.title,
-            message = "${ev.eventTypeLabel} • ${ev.studentName}\n${ev.teacherName}\n${ev.timestampLabel}",
+            message = "${ev.eventTypeLabel} • ${ev.studentName}\n${ev.teacherName}\n${com.example.core.util.MadarDateTimeFormatter.formatActivityTimestamp(ev.timestampLabel)}",
             onDismiss = { selectedActivity = null },
         )
     }
@@ -1153,7 +1146,7 @@ private fun CompactSwipeNotificationCard(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = notification.timestampLabel,
+                        text = com.example.core.util.MadarDateTimeFormatter.formatNotificationTimestamp(notification.timestampLabel),
                         style = NotifTypeScale.meta12Regular,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

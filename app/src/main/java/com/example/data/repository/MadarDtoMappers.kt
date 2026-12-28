@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import com.example.core.util.MadarChatTimeFormatter
+import com.example.core.util.MadarDateTimeFormatter
 import com.example.data.remote.*
 import com.example.domain.model.*
 
@@ -227,7 +228,7 @@ internal object MadarDtoMappers {
             title = "مصروفات شهر ${dto.paymentMonth}/${dto.paymentYear}",
             amountSar = due,
             dueDateLabel = "${dto.paymentYear}-${dto.paymentMonth.toString().padStart(2, '0')}",
-            paidDateLabel = dto.lastPaidAt?.take(10),
+            paidDateLabel = dto.lastPaidAt,
             status = status,
             receiptNumber = null,
             isBackendConfirmed = true,
@@ -335,7 +336,7 @@ internal object MadarDtoMappers {
             type = type,
             title = dto.title,
             body = dto.body,
-            timestampLabel = dto.createdAt.take(16).replace("T", " "),
+            timestampLabel = dto.createdAt,
             isRead = dto.readAt != null,
             isArchived = false,
             destination = dest,
@@ -351,7 +352,7 @@ internal object MadarDtoMappers {
         val lastMillis = MadarChatTimeFormatter.parseIsoTimestampMillis(threadDto.lastMessageAt)
         val lastTimestampLabel = when {
             lastMillis != null -> MadarChatTimeFormatter.formatThreadListTimestamp(lastMillis)
-            !threadDto.lastMessageAt.isNullOrBlank() -> threadDto.lastMessageAt.take(16).replace("T", " ")
+            !threadDto.lastMessageAt.isNullOrBlank() -> MadarDateTimeFormatter.formatChatTimestamp(threadDto.lastMessageAt)
             else -> ""
         }
         return MessageThread(
@@ -373,7 +374,7 @@ internal object MadarDtoMappers {
                 val formattedTime = if (createdMillis > 0L) {
                     MadarChatTimeFormatter.formatMessageTime(createdMillis)
                 } else {
-                    msg.createdAt.take(16).replace("T", " ")
+                    MadarDateTimeFormatter.formatChatTimestamp(msg.createdAt)
                 }
                 val cleanBody = if (!msg.attachmentPath.isNullOrBlank() &&
                     msg.body.trim() in ChatMessage.LEGACY_ATTACHMENT_PLACEHOLDERS

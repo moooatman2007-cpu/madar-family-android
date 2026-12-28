@@ -338,7 +338,7 @@ private fun ScheduleSessionTimelineRow(
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    text = session.startTime,
+                    text = com.example.core.util.MadarDateTimeFormatter.formatTime12h(session.startTime),
                     style = MadarEditorialText.editorialIndex,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold,
@@ -354,7 +354,7 @@ private fun ScheduleSessionTimelineRow(
                         .background(ext.goldAccent.copy(alpha = 0.6f)),
                 )
                 Text(
-                    text = session.endTime,
+                    text = com.example.core.util.MadarDateTimeFormatter.formatTime12h(session.endTime),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

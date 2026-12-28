@@ -375,7 +375,7 @@ fun StudentChatGroupThreadScreen(
                                                     style = MaterialTheme.typography.bodyMedium,
                                                 )
                                                 Text(
-                                                    text = message.createdAt.replace("T", " ").take(16),
+                                                    text = com.example.core.util.MadarDateTimeFormatter.formatChatTimestamp(message.createdAt),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = if (mine) CosmicPalette.TextOnBright.copy(alpha = 0.72f) else CosmicPalette.TextSecondary,
                                                     modifier = Modifier.align(Alignment.End),

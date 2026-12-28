@@ -255,7 +255,7 @@ fun StudentCosmicScheduleScreen(
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
                                     Text(
-                                        text = "${highlight.dayLabel} • ${highlight.startTime} - ${highlight.endTime}",
+                                        text = "${highlight.dayLabel} • ${com.example.core.util.MadarDateTimeFormatter.formatTimeRange12h(highlight.startTime, highlight.endTime)}",
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                         color = CosmicPalette.Lime,
                                         textAlign = TextAlign.Center,
@@ -450,14 +450,14 @@ private fun CosmicScheduleSessionCard(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = session.startTime,
+                        text = com.example.core.util.MadarDateTimeFormatter.formatTime12h(session.startTime),
                         style = MaterialTheme.typography.labelLarge,
                         color = CosmicPalette.Lime,
                         maxLines = 1,
                         softWrap = false,
                     )
                     Text(
-                        text = session.endTime,
+                        text = com.example.core.util.MadarDateTimeFormatter.formatTime12h(session.endTime),
                         style = MaterialTheme.typography.labelSmall,
                         color = CosmicPalette.TextSecondary,
                         maxLines = 1,

@@ -145,7 +145,9 @@ private fun LearningMaterialCard(material: StudentLearningMaterial) {
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            material.materialDate.ifBlank { material.createdAt.take(10) },
+            com.example.core.util.MadarDateTimeFormatter.formatDate(
+                material.materialDate.ifBlank { material.createdAt },
+            ),
             style = MaterialTheme.typography.labelSmall,
             color = CosmicPalette.TextSecondary.copy(alpha = 0.85f),
         )

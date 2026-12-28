@@ -233,7 +233,7 @@ fun AttendanceScreen(
                                     color = accent,
                                 )
                                 Text(
-                                    text = rec.dateLabel,
+                                    text = com.example.core.util.MadarDateTimeFormatter.formatDate(rec.dateLabel),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -265,7 +265,7 @@ fun AttendanceScreen(
             appendLine("الحصة: ${rec.sessionTitle}")
             appendLine("المادة: ${rec.subjectName}")
             appendLine("المدرس: ${rec.teacherName}")
-            appendLine("التاريخ: ${rec.dateLabel}")
+            appendLine("التاريخ: ${com.example.core.util.MadarDateTimeFormatter.formatDate(rec.dateLabel)}")
             appendLine("الحالة: ${rec.status.labelAr}")
             if (!rec.absenceReason.isNullOrBlank()) appendLine("سبب الغياب: ${rec.absenceReason}")
             if (!rec.notes.isNullOrBlank()) appendLine("ملاحظات: ${rec.notes}")

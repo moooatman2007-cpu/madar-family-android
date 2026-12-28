@@ -273,7 +273,7 @@ fun TeacherDetailsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text("${rec.sessionTitle} (${rec.dateLabel})", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            Text("${rec.sessionTitle} (${com.example.core.util.MadarDateTimeFormatter.formatDate(rec.dateLabel)})", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                             MadarBadge(text = rec.status.labelAr, tone = tone)
                         }
                         if (!rec.absenceReason.isNullOrBlank()) {
@@ -407,7 +407,7 @@ fun TeacherDetailsScreen(
                             MadarBadge(text = pay.status.labelAr, tone = tone)
                         }
                         Spacer(Modifier.height(4.dp))
-                        Text("قيمة الاشتراك: ${pay.amountSar.toInt()} ج.م • الاستحقاق: ${pay.dueDateLabel}", style = MaterialTheme.typography.bodySmall)
+                        Text("قيمة الاشتراك: ${pay.amountSar.toInt()} ج.م • الاستحقاق: ${com.example.core.util.MadarDateTimeFormatter.formatDate(pay.dueDateLabel)}", style = MaterialTheme.typography.bodySmall)
                         Text(
                             "المدفوع: ${pay.paidAmountSar.toInt()} ج.م • المتبقي: ${pay.remainingAmountSar.toInt()} ج.م",
                             style = MaterialTheme.typography.bodySmall,

@@ -304,7 +304,7 @@ fun StudentAnnouncementsScreen(
                                                 accentColor = accent,
                                             )
                                             Text(
-                                                text = ann.publishedAtLabel,
+                                                text = com.example.core.util.MadarDateTimeFormatter.formatDate(ann.publishedAtLabel),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = CosmicPalette.TextSecondary,
                                             )
@@ -713,7 +713,7 @@ fun StudentNotificationsScreen(
                                                             overflow = TextOverflow.Ellipsis,
                                                         )
                                                         Text(
-                                                            text = "${event.eventTypeLabel} · ${event.teacherName} · ${event.timestampLabel}",
+                                                            text = "${event.eventTypeLabel} · ${event.teacherName} · ${com.example.core.util.MadarDateTimeFormatter.formatActivityTimestamp(event.timestampLabel)}",
                                                             style = MaterialTheme.typography.bodySmall,
                                                             color = CosmicPalette.TextSecondary,
                                                             maxLines = 2,
@@ -752,7 +752,7 @@ fun StudentNotificationsScreen(
     selectedActivity?.let { ev ->
         MadarInfoDialog(
             title = ev.title,
-            message = "${ev.eventTypeLabel}\n${ev.teacherName}\n${ev.timestampLabel}",
+            message = "${ev.eventTypeLabel}\n${ev.teacherName}\n${com.example.core.util.MadarDateTimeFormatter.formatActivityTimestamp(ev.timestampLabel)}",
             onDismiss = { selectedActivity = null },
         )
     }
@@ -846,7 +846,7 @@ private fun CosmicNotificationCard(
                 )
             }
             Text(
-                text = notification.timestampLabel,
+                text = com.example.core.util.MadarDateTimeFormatter.formatNotificationTimestamp(notification.timestampLabel),
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = 12.sp,
                     lineHeight = 16.sp,

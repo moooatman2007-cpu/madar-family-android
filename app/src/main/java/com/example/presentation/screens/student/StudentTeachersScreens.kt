@@ -213,7 +213,7 @@ private fun CosmicTeacherListCard(
         Spacer(Modifier.height(12.dp))
         if (teacher.nextSessionLabel.isNotBlank()) {
             Text(
-                text = "الحصة القادمة: ${teacher.nextSessionLabel}",
+                text = "الحصة القادمة: ${com.example.core.util.MadarDateTimeFormatter.formatScheduleLabel(teacher.nextSessionLabel)}",
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                 color = CosmicPalette.Lime,
             )
@@ -447,7 +447,7 @@ fun StudentTeacherDetailsScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text("${rec.sessionTitle} (${rec.dateLabel})", style = MaterialTheme.typography.bodyMedium, color = CosmicPalette.TextPrimary, modifier = Modifier.weight(1f))
+                                    Text("${rec.sessionTitle} (${com.example.core.util.MadarDateTimeFormatter.formatDate(rec.dateLabel)})", style = MaterialTheme.typography.bodyMedium, color = CosmicPalette.TextPrimary, modifier = Modifier.weight(1f))
                                     CosmicBadge(text = rec.status.labelAr, accentColor = accent)
                                 }
                             }

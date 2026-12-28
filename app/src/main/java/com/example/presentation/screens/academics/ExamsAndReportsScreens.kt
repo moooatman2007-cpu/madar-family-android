@@ -260,7 +260,7 @@ fun ExamsAndResultsScreen(
         val details = buildString {
             appendLine("الاختبار: ${ex.title}")
             appendLine("المادة والمدرس: ${ex.subjectName} • ${ex.teacherName}")
-            appendLine("التاريخ: ${ex.dateLabel}")
+            appendLine("التاريخ: ${com.example.core.util.MadarDateTimeFormatter.formatDate(ex.dateLabel)}")
             if (ex.score != null && ex.maxScore != null) {
                 appendLine("الدرجة: ${ex.score.toInt()} من ${ex.maxScore.toInt()}")
             } else {
@@ -311,7 +311,7 @@ private fun ExamCard(
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "${exam.subjectName} • ${exam.teacherName} • ${exam.dateLabel}",
+            text = "${exam.subjectName} • ${exam.teacherName} • ${com.example.core.util.MadarDateTimeFormatter.formatDate(exam.dateLabel)}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -474,7 +474,7 @@ fun ReportsScreen(
                             ) {
                                 MadarBadge(text = report.category.labelAr, tone = MadarBadgeTone.NAVY)
                                 Text(
-                                    text = report.reportDateLabel,
+                                    text = com.example.core.util.MadarDateTimeFormatter.formatDate(report.reportDateLabel),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -651,7 +651,7 @@ private fun ParentApprovedOnlineExamCard(result: ParentOnlineAssessmentResult) {
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "نتيجة نهائية معتمدة • ${result.approvedAt.take(10)}",
+            text = "نتيجة نهائية معتمدة • ${com.example.core.util.MadarDateTimeFormatter.formatDate(result.approvedAt)}",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.secondary,
         )

@@ -250,7 +250,7 @@ fun StudentAttendanceScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text("${rec.subjectName} • ${rec.teacherName}", style = MaterialTheme.typography.labelMedium, color = accent)
-                                Text(rec.dateLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(com.example.core.util.MadarDateTimeFormatter.formatDate(rec.dateLabel), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -266,7 +266,7 @@ fun StudentAttendanceScreen(
                 appendLine("الحصة: ${rec.sessionTitle}")
                 appendLine("المادة: ${rec.subjectName}")
                 appendLine("المعلم: ${rec.teacherName}")
-                appendLine("التاريخ: ${rec.dateLabel}")
+                appendLine("التاريخ: ${com.example.core.util.MadarDateTimeFormatter.formatDate(rec.dateLabel)}")
                 appendLine("الحالة: ${rec.status.labelAr}")
                 if (!rec.absenceReason.isNullOrBlank()) appendLine("السبب: ${rec.absenceReason}")
                 if (!rec.notes.isNullOrBlank()) appendLine("ملاحظات: ${rec.notes}")
@@ -492,7 +492,7 @@ fun StudentHomeworkScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 MadarBadge(text = task.status.labelAr, tone = tone, showDot = true)
-                                Text(task.dueDateLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(com.example.core.util.MadarDateTimeFormatter.formatDate(task.dueDateLabel), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(task.title, style = MaterialTheme.typography.titleMedium, color = ext.navyHeading)
@@ -593,8 +593,8 @@ fun StudentHomeworkScreen(
             title = task.title,
             message = buildString {
                 appendLine("المادة والمعلم: ${task.subjectName} • ${task.teacherName}")
-                appendLine("تاريخ الإضافة: ${task.createdAtLabel}")
-                appendLine("موعد التسليم: ${task.dueDateLabel}")
+                appendLine("تاريخ الإضافة: ${com.example.core.util.MadarDateTimeFormatter.formatDate(task.createdAtLabel)}")
+                appendLine("موعد التسليم: ${com.example.core.util.MadarDateTimeFormatter.formatDate(task.dueDateLabel)}")
                 appendLine("الحالة: ${task.status.labelAr}")
                 appendLine()
                 appendLine("التعليمات:")
@@ -891,7 +891,7 @@ fun StudentExamsScreen(
             message = buildString {
                 appendLine("الاختبار: ${exam.title}")
                 appendLine("المادة والمعلم: ${exam.subjectName} • ${exam.teacherName}")
-                appendLine("التاريخ: ${exam.dateLabel}")
+                appendLine("التاريخ: ${com.example.core.util.MadarDateTimeFormatter.formatDate(exam.dateLabel)}")
                 if (exam.score != null && exam.maxScore != null) {
                     appendLine("الدرجة: ${exam.score.toInt()} من ${exam.maxScore.toInt()}")
                 } else {
@@ -996,18 +996,13 @@ private fun OnlineAssessmentsPanel(
                                 }
                                 val nowMillis = System.currentTimeMillis()
                                 val canSubmit = exam.canSubmitAt(nowMillis)
-                                val startsAtMillis = runCatching {
-                                    java.time.Instant.parse(exam.startsAt).toEpochMilli()
-                                }.getOrDefault(Long.MAX_VALUE)
-                                val endsAtMillis = exam.endsAt?.let { value ->
-                                    runCatching { java.time.Instant.parse(value).toEpochMilli() }.getOrNull()
-                                }
-                                val retakeStartsAtMillis = exam.retakeStartsAt?.let { value ->
-                                    runCatching { java.time.Instant.parse(value).toEpochMilli() }.getOrNull()
-                                } ?: startsAtMillis
-                                val retakeEndsAtMillis = exam.retakeEndsAt?.let { value ->
-                                    runCatching { java.time.Instant.parse(value).toEpochMilli() }.getOrNull()
-                                } ?: endsAtMillis
+                                val startsAtMillis = com.example.core.util.MadarDateTimeFormatter.parseInstantEpochMillis(exam.startsAt)
+                                    ?: Long.MAX_VALUE
+                                val endsAtMillis = com.example.core.util.MadarDateTimeFormatter.parseInstantEpochMillis(exam.endsAt)
+                                val retakeStartsAtMillis = com.example.core.util.MadarDateTimeFormatter.parseInstantEpochMillis(exam.retakeStartsAt)
+                                    ?: startsAtMillis
+                                val retakeEndsAtMillis = com.example.core.util.MadarDateTimeFormatter.parseInstantEpochMillis(exam.retakeEndsAt)
+                                    ?: endsAtMillis
                                 if (!canSubmit && exam.attemptsCount == 0 && nowMillis < startsAtMillis) {
                                     Text("لم يبدأ وقت الامتحان بعد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 } else if (!canSubmit && exam.attemptsCount == 0 && endsAtMillis != null && nowMillis > endsAtMillis) {
@@ -1329,7 +1324,7 @@ private fun StudentScheduleCard(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = session.startTime,
+                text = com.example.core.util.MadarDateTimeFormatter.formatTime12h(session.startTime),
                 style = MadarEditorialText.kpiMediumNumber.copy(
                     fontSize = MaterialTheme.typography.titleSmall.fontSize,
                 ),
@@ -1340,7 +1335,7 @@ private fun StudentScheduleCard(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = session.endTime,
+                text = com.example.core.util.MadarDateTimeFormatter.formatTime12h(session.endTime),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -1383,7 +1378,7 @@ private fun StudentScheduleCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (!session.sessionDate.isNullOrBlank()) {
-                    MadarBadge(text = session.sessionDate, tone = MadarBadgeTone.INFO)
+                    MadarBadge(text = com.example.core.util.MadarDateTimeFormatter.formatDate(session.sessionDate), tone = MadarBadgeTone.INFO)
                     MadarBadge(
                         text = when (session.sessionStatus?.uppercase()) {
                             "COMPLETED" -> "تمت"
@@ -1565,7 +1560,7 @@ fun StudentReportsScreen(
                         ) {
                             MadarBadge(text = report.periodLabel, tone = MadarBadgeTone.NAVY)
                             Text(
-                                report.reportDateLabel,
+                                com.example.core.util.MadarDateTimeFormatter.formatDate(report.reportDateLabel),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

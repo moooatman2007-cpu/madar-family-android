@@ -22,7 +22,6 @@ import com.example.domain.model.HomeworkTask
 import com.example.domain.model.StudentHomeworkSubmission
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.time.LocalDate
 import java.util.Locale
 
 object StudentProgressPdfExporter {
@@ -140,7 +139,7 @@ object StudentProgressPdfExporter {
             drawTextBlock(canvas, "التقرير الدراسي للطالب", 40, 65, 515, 28f, android.graphics.Color.WHITE, true)
             drawTextBlock(
                 canvas,
-                studentName.ifBlank { "الطالب" } + "  •  " + LocalDate.now(),
+                studentName.ifBlank { "الطالب" } + "  •  " + MadarDateTimeFormatter.formatTodayArabicDate(),
                 40, 112, 515, 15f, android.graphics.Color.WHITE, false,
             )
             y = 186
@@ -162,7 +161,7 @@ object StudentProgressPdfExporter {
             if (homework.isEmpty()) addLine("لا توجد واجبات مسجلة حتى تاريخ إنشاء التقرير.", 13f, mutedColor)
             homework.sortedByDescending { it.dueDateLabel }.take(15).forEach { item ->
                 addLine(item.title + " • " + item.subjectName, 14f, bodyColor, true, 3)
-                addLine("المدرس: " + item.teacherName + " • الموعد: " + item.dueDateLabel + " • الحالة: " + item.status.labelAr, 12f, mutedColor, false, 7)
+                addLine("المدرس: " + item.teacherName + " • الموعد: " + MadarDateTimeFormatter.formatDate(item.dueDateLabel) + " • الحالة: " + item.status.labelAr, 12f, mutedColor, false, 7)
             }
             submissions.take(15).forEach { submission ->
                 addLine(
@@ -187,13 +186,13 @@ object StudentProgressPdfExporter {
                     exam.score.toString() + " من " + exam.maxScore
                 } else exam.status.labelAr
                 addLine(exam.title + " • " + exam.subjectName + " • " + grade, 13f, bodyColor)
-                addLine("المدرس: " + exam.teacherName + " • التاريخ: " + exam.dateLabel, 11f, mutedColor, false, 6)
+                addLine("المدرس: " + exam.teacherName + " • التاريخ: " + MadarDateTimeFormatter.formatDate(exam.dateLabel), 11f, mutedColor, false, 6)
             }
 
             addSection("الحضور والغياب")
             if (attendance.isEmpty()) addLine("لا توجد سجلات حضور متاحة.", 13f, mutedColor)
             attendance.take(20).forEach { record ->
-                addLine(record.dateLabel + " • " + record.subjectName + " • " + record.status.labelAr, 12f, bodyColor)
+                addLine(MadarDateTimeFormatter.formatDate(record.dateLabel) + " • " + record.subjectName + " • " + record.status.labelAr, 12f, bodyColor)
             }
 
             addSection("تقارير المدرسين")

@@ -15,14 +15,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -34,7 +41,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.components.MadarBadge
 import com.example.core.components.MadarBadgeTone
@@ -43,14 +54,17 @@ import com.example.core.components.MadarChipOption
 import com.example.core.components.MadarEditorialBand
 import com.example.core.components.MadarEmptyState
 import com.example.core.components.MadarFilterChips
-import com.example.core.components.MadarInfoDialog
 import com.example.core.components.MadarScreenStateView
 import com.example.core.components.MadarSectionHeader
 import com.example.core.components.MadarTopBar
 import com.example.core.components.PaymentReceiptCard
+import com.example.core.components.PaymentReceiptDetailSheet
 import com.example.core.designsystem.MadarEditorialText
 import com.example.core.designsystem.MadarThemeTokens
+import com.example.core.util.MadarDateTimeFormatter
+import com.example.core.util.PaymentSummaryCalculator
 import com.example.domain.model.PaymentReceipt
+import com.example.domain.model.PaymentRecord
 import com.example.domain.model.PaymentStatus
 import com.example.domain.model.ScreenUiState
 import com.example.presentation.state.ParentDashboardUiState
@@ -66,22 +80,71 @@ fun PaymentsScreen(
 
     val ext = MadarThemeTokens.colors
     val children = (uiState.children as? ScreenUiState.Success)?.data.orEmpty()
+    val authorizedChildren = remember(children) { children.filter { it.canViewPayments } }
+    val authorizedStudentIds = remember(authorizedChildren, children) {
+        if (children.isNotEmpty()) authorizedChildren.map { it.id }.toSet() else null
+    }
     var selectedReceipt by remember { mutableStateOf<PaymentReceipt?>(null) }
-    val paymentReceipts = (uiState.paymentReceipts as? ScreenUiState.Success)?.data.orEmpty()
-        .filter { uiState.paymentStudentFilterId == null || it.studentId == uiState.paymentStudentFilterId }
+
+    val allAuthorizedReceipts = remember(uiState.paymentReceipts, authorizedStudentIds) {
+        (uiState.paymentReceipts as? ScreenUiState.Success)?.data.orEmpty().filter { receipt ->
+            authorizedStudentIds == null || receipt.studentId in authorizedStudentIds
+        }
+    }
+    val effectiveStudentFilterId = remember(uiState.paymentStudentFilterId, authorizedStudentIds) {
+        val current = uiState.paymentStudentFilterId
+        if (current != null && authorizedStudentIds != null && current !in authorizedStudentIds) {
+            null
+        } else {
+            current
+        }
+    }
+    val filteredReceipts = remember(allAuthorizedReceipts, effectiveStudentFilterId) {
+        allAuthorizedReceipts.filter {
+            effectiveStudentFilterId == null || it.studentId == effectiveStudentFilterId
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             MadarTopBar(
                 title = "المركز المالي والمدفوعات",
-                subtitle = "شاشة ولي الأمر فقط • مفصولة حسب كل مدرس",
+                subtitle = "شاشة ولي الأمر فقط • مفصولة حسب كل طالب ومدرس",
                 showBack = true,
                 onBackClick = onBack,
+                actions = {
+                    IconButton(
+                        onClick = onRetry,
+                        modifier = Modifier.testTag("payments_refresh_btn"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "تحديث المدفوعات",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                },
             )
         },
         modifier = Modifier.testTag("payments_screen"),
     ) { padding ->
+        if (children.isNotEmpty() && authorizedChildren.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                MadarEmptyState(
+                    title = "لا توجد صلاحية لعرض المدفوعات",
+                    description = "لا يملك حسابك صلاحية الاطلاع على المدفوعات لأي ابن مرتبط حاليًا.",
+                )
+            }
+            return@Scaffold
+        }
+
         MadarScreenStateView(
             state = uiState.payments,
             onRetry = onRetry,
@@ -89,98 +152,101 @@ fun PaymentsScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) { payments ->
-            val filtered = payments.filter {
-                uiState.paymentStudentFilterId == null || it.studentId == uiState.paymentStudentFilterId
+            val authorizedPayments = payments.filter {
+                authorizedStudentIds == null || it.studentId in authorizedStudentIds
+            }
+            val filtered = authorizedPayments.filter {
+                effectiveStudentFilterId == null || it.studentId == effectiveStudentFilterId
             }
 
-            val totalRemaining = filtered.sumOf { it.remainingAmountSar }
-            val totalConfirmedPaid = filtered.sumOf { it.paidAmountSar }
-
+            val totals = PaymentSummaryCalculator.computeTotals(filtered)
             val studentOptions = buildList {
                 add(MadarChipOption<String?>(null, "كل الأبناء"))
-                children.filter { it.canViewPayments }.forEach { add(MadarChipOption(it.id, it.fullName)) }
+                authorizedChildren.forEach { add(MadarChipOption(it.id, it.fullName)) }
             }
 
             // Strictly group by student and teacher so teacher A never mixes with teacher B
             val groupedByTeacher = filtered.groupBy { "${it.studentId}::${it.teacherId}" }
 
             LazyColumn(
+                modifier = Modifier.testTag("payments_list"),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 item(key = "pay_filters") {
                     MadarFilterChips(
                         options = studentOptions,
-                        selected = uiState.paymentStudentFilterId,
+                        selected = effectiveStudentFilterId,
                         onSelect = onSelectStudentFilter,
                         tagPrefix = "pay_student",
                     )
                 }
 
-                // Fintech-grade Editorial Ledger Band
+                // Three Clear Statistical KPI Cards: Paid, Remaining, Due
                 item(key = "pay_summary") {
-                    Surface(
-                        shape = MadarThemeTokens.shapes.ledgerContainer,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, ext.hairlineStrong),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(18.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AccountBalanceWallet,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
                             Text(
-                                text = "ملخص الدفتر المالي",
+                                text = "ملخص المركز المالي (بالجنيه المصري)",
                                 style = MadarEditorialText.editorialIndex,
                                 color = MaterialTheme.colorScheme.primary,
                             )
-                            Spacer(Modifier.height(12.dp))
-                            Row(
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PaymentKpiCard(
+                                label = "إجمالي المدفوع",
+                                value = PaymentSummaryCalculator.formatEgp(totals.totalPaid),
+                                subtitle = "مؤكد من الخادم",
+                                valueColor = ext.success,
+                                containerColor = ext.mintContainer.copy(alpha = if (ext.isDark) 0.45f else 0.55f),
+                                borderColor = ext.mintBorder,
+                                testTag = "pay_kpi_paid",
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(IntrinsicSize.Min),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "المتبقي للسداد",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = "${totalRemaining.toInt()} ج.م",
-                                        style = MadarEditorialText.kpiHeroNumber,
-                                        color = if (totalRemaining > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
-                                    )
-                                    Text(
-                                        text = "بانتظار السداد والتأكيد",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .width(1.dp)
-                                        .fillMaxHeight()
-                                        .background(ext.hairline),
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "المدفوعات المؤكدة",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = "${totalConfirmedPaid.toInt()} ج.م",
-                                        style = MadarEditorialText.kpiHeroNumber,
-                                        color = MaterialTheme.colorScheme.secondary,
-                                    )
-                                    Text(
-                                        text = "مؤكدة من الخادم فقط",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                            )
+                            PaymentKpiCard(
+                                label = "إجمالي المتبقي",
+                                value = PaymentSummaryCalculator.formatEgp(totals.totalRemaining),
+                                subtitle = if (totals.totalRemaining > 0.005) "مستحق السداد" else "لا يوجد متبقٍ",
+                                valueColor = if (totals.totalRemaining > 0.005) MaterialTheme.colorScheme.error else ext.success,
+                                containerColor = if (totals.totalRemaining > 0.005) {
+                                    ext.coralContainer.copy(alpha = if (ext.isDark) 0.45f else 0.55f)
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                },
+                                borderColor = if (totals.totalRemaining > 0.005) ext.coralBorder else ext.hairlineStrong,
+                                testTag = "pay_kpi_remaining",
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                            )
+                            PaymentKpiCard(
+                                label = "إجمالي المستحقات",
+                                value = PaymentSummaryCalculator.formatEgp(totals.totalDue),
+                                subtitle = "قيمة الاشتراكات",
+                                valueColor = ext.navyHeading,
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                borderColor = ext.hairlineStrong,
+                                testTag = "pay_kpi_due",
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                            )
                         }
                     }
                 }
@@ -204,7 +270,7 @@ fun PaymentsScreen(
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "لكل مدرس سجل مالي مستقل تمامًا. لا يطلع أي مدرس على بيانات أو مستحقات مدرس آخر، ولا تُعتمد أي عملية كمدفوعة إلا بعد تأكيد الخادم.",
+                            text = "لكل طالب وكل مدرس سجل مالي مستقل تمامًا. لا يطلع أي مدرس على بيانات أو مستحقات مدرس آخر، ولا تُعتمد أي عملية كمدفوعة بالكامل إلا بعد تأكيد الخادم.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -212,7 +278,7 @@ fun PaymentsScreen(
                 }
 
                 if (groupedByTeacher.isEmpty()) {
-                    item {
+                    item(key = "pay_empty") {
                         MadarEmptyState(
                             title = "لا توجد سجلات مالية",
                             description = "لم يتم تسجيل مستحقات أو دفعات للطالب المحدد.",
@@ -230,89 +296,161 @@ fun PaymentsScreen(
                             )
                         }
                         items(records, key = { it.id }) { pay ->
-                            // Never show unconfirmed payment as PAID
-                            val displayStatus = if (!pay.isBackendConfirmed && pay.status == PaymentStatus.PAID) {
-                                PaymentStatus.PENDING_CONFIRMATION
-                            } else pay.status
-
-                            val tone = when (displayStatus) {
-                                PaymentStatus.PAID -> MadarBadgeTone.POSITIVE
-                                PaymentStatus.PARTIAL -> MadarBadgeTone.INFO
-                                PaymentStatus.DUE -> MadarBadgeTone.WARNING
-                                PaymentStatus.OVERDUE -> MadarBadgeTone.DANGER
-                                PaymentStatus.PENDING_CONFIRMATION -> MadarBadgeTone.INFO
-                            }
-
-                            MadarCard(
-                                accentStripColor = accent,
-                                shape = MadarThemeTokens.shapes.ledgerContainer,
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = pay.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = ext.navyHeading,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    MadarBadge(text = displayStatus.labelAr, tone = tone, showDot = true)
-                                }
-                                Spacer(Modifier.height(8.dp))
-                                HorizontalDivider(color = ext.hairline)
-                                Spacer(Modifier.height(8.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = "قيمة الاشتراك: ${pay.amountSar.toInt()} ج.م",
-                                        style = MadarEditorialText.kpiMediumNumber,
-                                        color = ext.navyHeading,
-                                    )
-                                    Text(
-                                        text = if (pay.paidDateLabel != null) "آخر دفعة: ${pay.paidDateLabel}" else "الاستحقاق: ${pay.dueDateLabel}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Spacer(Modifier.height(8.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        text = "المدفوع: ${pay.paidAmountSar.toInt()} ج.م",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.secondary,
-                                    )
-                                    Text(
-                                        text = "المتبقي: ${pay.remainingAmountSar.toInt()} ج.م",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (pay.remainingAmountSar > 0.0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
-                                    )
-                                }
-                            }
+                            MonthlyPaymentCard(
+                                record = pay,
+                                accentColor = accent,
+                                isLegacyWithoutReceipt = PaymentSummaryCalculator.isLegacyPaidWithoutDigitalReceipt(
+                                    record = pay,
+                                    receipts = allAuthorizedReceipts,
+                                ),
+                            )
                         }
                     }
                 }
 
-                if (paymentReceipts.isNotEmpty()) {
-                    item(key = "actual_payment_receipts_hdr") {
-                        MadarSectionHeader(
-                            title = "إيصالات التحصيل الفعلية",
-                            subtitle = "كل عملية دفع لها إيصال مستقل، بما فيها الدفعات الجزئية.",
-                            showRule = true,
-                        )
+                // Dedicated Payment Receipts Section
+                item(key = "actual_payment_receipts_hdr") {
+                    Spacer(Modifier.height(4.dp))
+                    MadarSectionHeader(
+                        title = "إيصالات الدفع",
+                        subtitle = "كل عملية دفع لها إيصال مستقل، بما فيها الدفعات الجزئية.",
+                        showRule = true,
+                    )
+                }
+
+                when (val receiptsState = uiState.paymentReceipts) {
+                    is ScreenUiState.Error -> {
+                        item(key = "receipts_error") {
+                            MadarEditorialBand {
+                                Text(
+                                    text = receiptsState.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = receiptsState.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
-                    items(paymentReceipts, key = { "parent_receipt_${it.transactionId}" }) { receipt ->
-                        PaymentReceiptCard(
-                            receipt = receipt,
-                            onClick = { selectedReceipt = receipt },
-                        )
+                    is ScreenUiState.NoInternet -> {
+                        item(key = "receipts_no_internet") {
+                            MadarEditorialBand {
+                                Text(
+                                    text = "لا يوجد اتصال بالإنترنت",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = receiptsState.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    is ScreenUiState.NoPermission -> {
+                        item(key = "receipts_no_permission") {
+                            MadarEditorialBand {
+                                Text(
+                                    text = "لا توجد صلاحية لعرض الإيصالات",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = receiptsState.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    is ScreenUiState.DataUnavailable -> {
+                        item(key = "receipts_unavailable") {
+                            MadarEditorialBand {
+                                Text(
+                                    text = receiptsState.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = ext.navyHeading,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = receiptsState.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    is ScreenUiState.Loading -> {
+                        item(key = "receipts_loading") {
+                            MadarEditorialBand {
+                                Text(
+                                    text = "جارٍ تحميل إيصالات الدفع من الخادم...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    is ScreenUiState.Empty, is ScreenUiState.Success -> {
+                        if (filteredReceipts.isEmpty()) {
+                            item(key = "receipts_empty") {
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, ext.hairline),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("payments_receipts_empty"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(26.dp),
+                                        )
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = "لا توجد إيصالات رقمية بعد",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = ext.navyHeading,
+                                            )
+                                            Text(
+                                                text = "ستظهر هنا الإيصالات الرسمية لكل معاملة دفع مسجلة في سجل المدرس.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            items(filteredReceipts, key = { "parent_receipt_${it.transactionId}" }) { receipt ->
+                                val pdfContext = remember(receipt, allAuthorizedReceipts, authorizedPayments) {
+                                    PaymentSummaryCalculator.computeReceiptBalanceContext(
+                                        receipt = receipt,
+                                        allReceipts = allAuthorizedReceipts,
+                                        records = authorizedPayments,
+                                    )
+                                }
+                                PaymentReceiptCard(
+                                    receipt = receipt,
+                                    pdfContext = pdfContext,
+                                    onClick = { selectedReceipt = receipt },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -320,10 +458,212 @@ fun PaymentsScreen(
     }
 
     selectedReceipt?.let { rec ->
-        MadarInfoDialog(
-            title = "إيصال سداد مؤكد",
-            message = "رقم الإيصال: ${rec.receiptNumber}\nالطالب: ${rec.studentName}\nالمدرس: ${rec.teacherName} (${rec.subjectName})\nالبند: شهر ${rec.paymentMonth}/${rec.paymentYear}\nالمبلغ: ${rec.amount.toInt()} ج.م\nطريقة الدفع: ${rec.paymentMethod}\nتاريخ التأكيد: ${rec.paidAt.take(10)}",
+        val authorizedPayments = (uiState.payments as? ScreenUiState.Success)?.data.orEmpty().filter {
+            authorizedStudentIds == null || it.studentId in authorizedStudentIds
+        }
+        val balanceContext = remember(rec, allAuthorizedReceipts, authorizedPayments) {
+            PaymentSummaryCalculator.computeReceiptBalanceContext(
+                receipt = rec,
+                allReceipts = allAuthorizedReceipts,
+                records = authorizedPayments,
+            )
+        }
+        PaymentReceiptDetailSheet(
+            receipt = rec,
+            balanceContext = balanceContext,
             onDismiss = { selectedReceipt = null },
         )
+    }
+}
+
+@Composable
+private fun PaymentKpiCard(
+    label: String,
+    value: String,
+    subtitle: String,
+    valueColor: Color,
+    containerColor: Color,
+    borderColor: Color,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier.testTag(testTag),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = valueColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonthlyPaymentCard(
+    record: PaymentRecord,
+    accentColor: Color,
+    isLegacyWithoutReceipt: Boolean,
+) {
+    val ext = MadarThemeTokens.colors
+    val displayStatus = PaymentSummaryCalculator.resolveDisplayStatus(record)
+    val statusLabel = PaymentSummaryCalculator.displayStatusLabel(displayStatus)
+    val tone = when (displayStatus) {
+        PaymentStatus.PAID -> MadarBadgeTone.POSITIVE
+        PaymentStatus.PARTIAL -> MadarBadgeTone.INFO
+        PaymentStatus.DUE -> MadarBadgeTone.WARNING
+        PaymentStatus.OVERDUE -> MadarBadgeTone.DANGER
+        PaymentStatus.PENDING_CONFIRMATION -> MadarBadgeTone.INFO
+    }
+    val periodLabel = PaymentSummaryCalculator.formatRecordPeriodLabel(record)
+    val due = record.amountSar.coerceAtLeast(0.0)
+    val paid = record.paidAmountSar.coerceIn(0.0, due)
+    val remaining = record.remainingAmountSar.coerceAtLeast(0.0)
+    val progress = if (due > 0.0) (paid / due).toFloat().coerceIn(0f, 1f) else 0f
+
+    MadarCard(
+        accentStripColor = accentColor,
+        shape = MadarThemeTokens.shapes.ledgerContainer,
+        modifier = Modifier.testTag("payment_record_card_${record.id}"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = periodLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = ext.navyHeading,
+                )
+                Text(
+                    text = "${record.subjectName} • ${record.teacherName}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            MadarBadge(text = statusLabel, tone = tone, showDot = true)
+        }
+
+        Spacer(Modifier.height(10.dp))
+        HorizontalDivider(color = ext.hairline)
+        Spacer(Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "قيمة الاشتراك: ${PaymentSummaryCalculator.formatEgp(due)}",
+                style = MadarEditorialText.kpiMediumNumber,
+                color = ext.navyHeading,
+            )
+            Text(
+                text = if (!record.paidDateLabel.isNullOrBlank()) {
+                    "آخر دفعة: ${MadarDateTimeFormatter.formatDate(record.paidDateLabel)}"
+                } else {
+                    "الاستحقاق: ${MadarDateTimeFormatter.formatDate(record.dueDateLabel)}"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "المدفوع: ${PaymentSummaryCalculator.formatEgp(paid)}",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = ext.success,
+            )
+            Text(
+                text = "المتبقي: ${PaymentSummaryCalculator.formatEgp(remaining)}",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (remaining > 0.005) MaterialTheme.colorScheme.error else ext.success,
+            )
+        }
+
+        if (displayStatus == PaymentStatus.PARTIAL && due > 0.0) {
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(
+                progress = { progress },
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = ext.hairline,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(50)),
+            )
+        }
+
+        if (isLegacyWithoutReceipt) {
+            Spacer(Modifier.height(10.dp))
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.background,
+                border = BorderStroke(1.dp, ext.hairline),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("legacy_paid_no_receipt_${record.id}"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "تم السداد مسبقًا — الإيصال الرقمي غير متاح لهذه العملية القديمة.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
     }
 }

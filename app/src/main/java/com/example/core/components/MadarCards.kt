@@ -498,7 +498,7 @@ fun MadarTeacherCard(
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "الحصة القادمة: ${teacher.nextSessionLabel}",
+                        text = "الحصة القادمة: ${com.example.core.util.MadarDateTimeFormatter.formatScheduleLabel(teacher.nextSessionLabel)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
@@ -621,8 +621,10 @@ fun MadarNotificationItem(
     }
 
     val cleanTeacher = notification.teacherName.trim()
-    val cleanTimestamp = notification.timestampLabel.trim().let { raw ->
-        if (raw.isNotEmpty()) "\u2066$raw\u2069" else ""
+    val cleanTimestamp = com.example.core.util.MadarDateTimeFormatter.formatNotificationTimestamp(
+        notification.timestampLabel,
+    ).let { formatted ->
+        if (formatted.isNotEmpty()) "\u2066$formatted\u2069" else ""
     }
 
     Surface(

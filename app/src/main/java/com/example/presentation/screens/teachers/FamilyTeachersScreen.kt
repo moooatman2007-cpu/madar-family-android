@@ -337,7 +337,7 @@ fun FamilyTeachersScreen(
                                     }
                                     Spacer(Modifier.height(8.dp))
                                     Text(
-                                        text = "الحصة القادمة: ${teacher.nextSessionLabel}",
+                                        text = "الحصة القادمة: ${com.example.core.util.MadarDateTimeFormatter.formatScheduleLabel(teacher.nextSessionLabel)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )

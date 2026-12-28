@@ -1,9 +1,9 @@
 package com.example.domain.model
 
+import com.example.core.util.MadarDateTimeFormatter
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import java.text.Normalizer
-import java.time.Instant
 import java.util.Locale
 
 /**
@@ -352,9 +352,7 @@ data class OnlineAssessmentV2(
             (serverNowMs - serverExpiresAtMs) > AUTO_TIMEOUT_GRACE_MILLIS
 
         internal fun parseIsoSafe(raw: String?): Long? =
-            raw?.takeIf { it.isNotBlank() }?.let {
-                runCatching { Instant.parse(it).toEpochMilli() }.getOrNull()
-            }
+            MadarDateTimeFormatter.parseInstantEpochMillis(raw)
     }
 }
 

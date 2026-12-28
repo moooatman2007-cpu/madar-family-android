@@ -345,6 +345,7 @@ fun StudentAccountSettingsScreen(
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     val barcodeTeachers = (uiState.teachers as? ScreenUiState.Success)?.data.orEmpty()
         .filter { !it.studentCode.isNullOrBlank() }
+    var selectedStudentReceipt by remember { mutableStateOf<com.example.domain.model.PaymentReceipt?>(null) }
     val paymentReceipts = (uiState.paymentReceipts as? ScreenUiState.Success)?.data.orEmpty()
 
     StudentCosmicTheme {
@@ -408,7 +409,11 @@ fun StudentAccountSettingsScreen(
                             CosmicAccountSectionTitle("إيصالاتك")
                         }
                         items(paymentReceipts, key = { "student_receipt_${it.transactionId}" }) { receipt ->
-                            PaymentReceiptCard(receipt = receipt)
+                            PaymentReceiptCard(
+                                receipt = receipt,
+                                pdfContext = null,
+                                onClick = { selectedStudentReceipt = receipt },
+                            )
                         }
                     }
 
@@ -583,6 +588,13 @@ fun StudentAccountSettingsScreen(
         }
     }
 
+    selectedStudentReceipt?.let { receipt ->
+        com.example.core.components.PaymentReceiptDetailSheet(
+            receipt = receipt,
+            balanceContext = null,
+            onDismiss = { selectedStudentReceipt = null },
+        )
+    }
     infoDialog?.let { (title, msg) ->
         MadarInfoDialog(title = title, message = msg, onDismiss = { infoDialog = null })
     }
