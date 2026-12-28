@@ -811,6 +811,7 @@ class StudentDataViewModel(
     fun recordOnlineAssessmentExplicitExitV1(
         attemptId: String,
         exitRequestKey: String,
+        expectedExitCount: Int,
         onRecorded: (Result<OnlineAssessmentAttemptLifecycleStateV1>) -> Unit,
     ) {
         if (MadarNetworkMonitor.isOnline.value == false) {
@@ -820,7 +821,11 @@ class StudentDataViewModel(
         val sourceRepository = repository
         val requestStudentId = lastLoadedStudentId ?: sourceRepository.boundStudentId
         viewModelScope.launch {
-            val result = sourceRepository.recordStudentOnlineAssessmentExitV1(attemptId, exitRequestKey)
+            val result = sourceRepository.recordStudentOnlineAssessmentExitV1(
+                attemptId = attemptId,
+                exitRequestKey = exitRequestKey,
+                expectedExitCount = expectedExitCount,
+            )
             if (_uiState.value.boundStudentId != requestStudentId ||
                 lastLoadedStudentId != requestStudentId) return@launch
             result.onSuccess { state ->
