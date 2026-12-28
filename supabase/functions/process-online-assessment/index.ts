@@ -369,8 +369,11 @@ Deno.serve(async (request: Request): Promise<Response> => {
   // in the Edge Runtime background and cannot delay final submission/result loading.
   // Process a bounded number of small parallel batches so essays with more than three
   // confirmed pages do not leave the remaining page jobs permanently queued.
-  const MAX_BATCHES_PER_INVOCATION = 4;
-  const BATCH_SIZE = 3;
+  // The Android encrypted outbox and V2 submit contract cap one attempt at 50
+  // confirmed pages. The database claim RPC caps each batch at 10, so five batches
+  // cover the complete supported attempt without leaving tail jobs unclaimed.
+  const MAX_BATCHES_PER_INVOCATION = 5;
+  const BATCH_SIZE = 10;
   const background = (async () => {
     let batch = claimedJobs;
     for (let batchIndex = 0; batchIndex < MAX_BATCHES_PER_INVOCATION && batch.length > 0; batchIndex++) {
