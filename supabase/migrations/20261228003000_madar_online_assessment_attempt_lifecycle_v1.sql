@@ -320,7 +320,10 @@ BEGIN
       AND f.folders[4] ~* '^q_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
       AND n.file_name ~* '^page_[1-9][0-9]*_[0-9a-f]{64}[.]jpg$'
       AND substring(n.file_name from '^page_([1-9][0-9]*)_')::integer BETWEEN 1 AND 100
-      AND coalesce(o.owner = v_session.actor_user_id, true)
+      AND (
+        o.owner_id = v_session.actor_user_id::text
+        OR (o.owner_id IS NULL AND o.owner = v_session.actor_user_id)
+      )
       AND EXISTS (
         SELECT 1
         FROM jsonb_array_elements(v_session.question_snapshot) q(value)
