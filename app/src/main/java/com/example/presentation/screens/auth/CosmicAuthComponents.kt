@@ -421,15 +421,17 @@ internal fun CosmicPlanetHero(
                     .align(Alignment.TopStart),
             ) {
                 Surface(
-                    onClick = onBack,
                     shape = CircleShape,
                     color = CosmicAuthPalette.BackBtnBg,
                     border = BorderStroke(1.25.dp, CosmicAuthPalette.BackBtnBorder),
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("top_bar_back"),
+                    modifier = Modifier.size(48.dp),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("top_bar_back"),
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "رجوع",

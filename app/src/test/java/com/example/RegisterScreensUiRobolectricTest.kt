@@ -70,7 +70,7 @@ class RegisterScreensUiRobolectricTest {
 
         assertEquals(0, submitClicks)
         composeRule.onNodeWithText("أدخل الاسم الكامل.").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("يرجى إدخال بريد إلكتروني صحيح.").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("أدخل بريدًا إلكترونيًا صحيحًا.").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("كلمة المرور يجب ألا تقل عن 8 أحرف.").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("الطالب يدخل كود التسجيل بدل الاسم").performScrollTo().assertIsDisplayed()
 

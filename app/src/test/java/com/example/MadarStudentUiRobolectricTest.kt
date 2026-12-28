@@ -43,7 +43,9 @@ class MadarStudentUiRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("welcome_student_login").performClick()
+        composeRule.onNodeWithTag("welcome_screen")
+            .performScrollToNode(hasTestTag("welcome_student_login"))
+        composeRule.onNodeWithTag("welcome_student_login").performScrollTo().performClick()
         composeRule.waitUntil(10_000) {
             composeRule.onAllNodesWithTag("student_sign_in_screen").fetchSemanticsNodes().isNotEmpty()
         }
