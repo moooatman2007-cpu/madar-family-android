@@ -1672,6 +1672,14 @@ fun MadarAppRoot(
                                         onRecorded,
                                     )
                                 },
+                                onRecordExplicitReturnV1 = { attemptId, requestKey, expectedCount, onRecorded ->
+                                    studentDataViewModel.recordOnlineAssessmentExplicitReturnV1(
+                                        attemptId,
+                                        requestKey,
+                                        expectedCount,
+                                        onRecorded,
+                                    )
+                                },
                                 onPersistSessionV2 = { snapshot, onComplete ->
                                     studentDataViewModel.persistExamSessionLocally(
                                         context = context,
