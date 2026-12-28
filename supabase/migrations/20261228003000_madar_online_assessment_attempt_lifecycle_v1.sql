@@ -147,7 +147,10 @@ BEGIN
     AND answer.question_id = (question.value->>'question_id')::uuid
     AND question.value->>'question_type' = 'MCQ';
 
-  IF v_mcq_key_valid THEN
+  IF v_mcq_key_valid AND EXISTS (
+    SELECT 1 FROM jsonb_array_elements(v_session.question_snapshot) q(value)
+    WHERE q.value->>'question_type' = 'MCQ'
+  ) THEN
     SELECT round(coalesce(sum(answer.graded_score),0),2)
     INTO v_mcq_score
     FROM private.assessment_attempt_answers_v2 answer
@@ -709,13 +712,20 @@ begin
     and answer.question_id=(question.value->>'question_id')::uuid
     and question.value->>'question_type'='MCQ';
 
-  select coalesce(sum(answer.graded_score),0)
-  into v_mcq_score
-  from private.assessment_attempt_answers_v2 answer
-  join jsonb_array_elements(v_session.question_snapshot) question(value)
-    on (question.value->>'question_id')::uuid=answer.question_id
-  where answer.attempt_id=p_attempt_id
-    and question.value->>'question_type'='MCQ';
+  IF EXISTS (
+    SELECT 1 FROM jsonb_array_elements(v_session.question_snapshot) q(value)
+    WHERE q.value->>'question_type' = 'MCQ'
+  ) THEN
+    select coalesce(sum(answer.graded_score),0)
+    into v_mcq_score
+    from private.assessment_attempt_answers_v2 answer
+    join jsonb_array_elements(v_session.question_snapshot) question(value)
+      on (question.value->>'question_id')::uuid=answer.question_id
+    where answer.attempt_id=p_attempt_id
+      and question.value->>'question_type'='MCQ';
+  ELSE
+    v_mcq_score := NULL;
+  END IF;
 
   v_has_review_questions := exists (
     select 1 from jsonb_array_elements(v_session.question_snapshot) q(value)
@@ -761,8 +771,8 @@ begin
       submit_reason=p_submit_reason,
       submit_idempotency_key=p_idempotency_key,
       submission_payload_hash=v_payload_hash,
-      mcq_auto_score=round(coalesce(v_mcq_score,0),2),
-      provisional_score=round(coalesce(v_mcq_score,0),2),
+      mcq_auto_score=round(v_mcq_score,2),
+      provisional_score=round(v_mcq_score,2),
       updated_at=v_now
   where attempt_id=p_attempt_id;
 
@@ -783,7 +793,7 @@ begin
       'attempt_number',v_session.attempt_number,
       'submit_reason',p_submit_reason,
       'essay_page_count',v_page_count,
-      'mcq_auto_score',round(coalesce(v_mcq_score,0),2)
+      'mcq_auto_score',round(v_mcq_score,2)
     ),
     'تسليم امتحان إلكتروني'
   );
