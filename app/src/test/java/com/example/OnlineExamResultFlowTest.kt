@@ -207,11 +207,11 @@ class OnlineExamResultFlowTest {
             composeRule.onAllNodesWithTag("exam_result_retry_btn").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("exam_result_retry_btn").performClick()
+        composeRule.waitUntil(10_000) { attempts.get() == 2 }
         composeRule.waitUntil(10_000) {
-            attempts.get() >= 2 &&
-                composeRule.onAllNodesWithTag("exam_result_provisional_score").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag("exam_result_provisional_score").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("exam_result_score_value").assertTextContains("8")
-        assertTrue(attempts.get() >= 2)
+        assertTrue(attempts.get() == 2)
     }
 }

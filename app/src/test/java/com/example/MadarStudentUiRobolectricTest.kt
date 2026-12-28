@@ -230,7 +230,7 @@ class MadarStudentUiRobolectricTest {
             .performScrollToNode(hasTestTag("student_planner_add"))
         composeRule.onNodeWithTag("student_planner_add").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("إضافة لجدولك").assertIsDisplayed()
+        composeRule.onNodeWithText("نجم جديد").assertIsDisplayed()
         composeRule.onNodeWithText("التفاصيل أو المعلومة").assertIsDisplayed()
         composeRule.onNodeWithText("منبّه قبل الموعد").performScrollTo().assertIsDisplayed()
     }

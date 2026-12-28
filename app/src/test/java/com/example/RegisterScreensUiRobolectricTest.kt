@@ -69,7 +69,7 @@ class RegisterScreensUiRobolectricTest {
         composeRule.onNodeWithTag("register_submit_button").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
 
         assertEquals(0, submitClicks)
-        composeRule.onNodeWithText("يرجى إدخال الاسم الكامل.").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("أدخل الاسم الكامل.").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("يرجى إدخال بريد إلكتروني صحيح.").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("كلمة المرور يجب ألا تقل عن 8 أحرف.").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("الطالب يدخل كود التسجيل بدل الاسم").performScrollTo().assertIsDisplayed()

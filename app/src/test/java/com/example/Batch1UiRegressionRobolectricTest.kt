@@ -179,7 +179,7 @@ class Batch1UiRegressionRobolectricTest {
         // Switch to Homework filter (Error -> MadarErrorState + Retry)
         composeRule.onNodeWithTag("followup_filter_homework").performClick()
         composeRule.onNodeWithText("تعذر تحميل الواجبات").assertIsDisplayed()
-        composeRule.onNodeWithText("إعادة المحاولة").performScrollTo().performClick()
+        composeRule.onNodeWithText("حاول تاني").performScrollTo().performClick()
         assertEquals(1, retryCount)
     }
 

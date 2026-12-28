@@ -401,10 +401,10 @@ fun SignInScreen(
     CosmicAuthTheme {
         Scaffold(
             containerColor = CosmicAuthPalette.BgBottom,
-            modifier = Modifier.testTag("signin_screen"),
         ) { padding ->
             BoxWithConstraints(
                 modifier = Modifier
+                    .testTag("signin_screen")
                     .fillMaxSize()
                     .background(CosmicAuthPalette.BgBottom)
                     .padding(bottom = padding.calculateBottomPadding())
@@ -481,24 +481,28 @@ fun SignInScreen(
 
                         Spacer(Modifier.height(4.dp))
 
-                        Box(
+                        Surface(
+                            onClick = onRecoverClick,
+                            shape = RoundedCornerShape(12.dp),
+                            color = CosmicAuthPalette.BgBottom.copy(alpha = 0f),
                             modifier = Modifier
                                 .align(Alignment.End)
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable(role = Role.Button, onClick = onRecoverClick)
-                                .padding(horizontal = 6.dp)
                                 .testTag("signin_recover_button"),
-                            contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = "نسيت كلمة المرور؟",
-                                fontFamily = AlexandriaFontFamily,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                textDecoration = TextDecoration.Underline,
-                                color = CosmicAuthPalette.TextPrimary,
-                            )
+                            Box(
+                                modifier = Modifier.padding(horizontal = 6.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "نسيت كلمة المرور؟",
+                                    fontFamily = AlexandriaFontFamily,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textDecoration = TextDecoration.Underline,
+                                    color = CosmicAuthPalette.TextPrimary,
+                                )
+                            }
                         }
 
                         if (visibleFeedback != null) {
@@ -1156,10 +1160,10 @@ fun StudentSignInScreen(
     CosmicAuthTheme {
         Scaffold(
             containerColor = CosmicAuthPalette.BgBottom,
-            modifier = Modifier.testTag("student_sign_in_screen"),
         ) { padding ->
             BoxWithConstraints(
                 modifier = Modifier
+                    .testTag("student_sign_in_screen")
                     .fillMaxSize()
                     .background(CosmicAuthPalette.BgBottom)
                     .padding(bottom = padding.calculateBottomPadding())

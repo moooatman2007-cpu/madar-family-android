@@ -23,6 +23,7 @@ import com.example.presentation.screens.student.cosmic.CosmicPillButton
 import com.example.presentation.screens.student.cosmic.CosmicTopBar
 import com.example.presentation.screens.student.cosmic.StudentCosmicTheme
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 private sealed interface ExamResultUiState {
     data object Loading : ExamResultUiState
@@ -38,13 +39,14 @@ fun StudentOnlineAssessmentResultScreen(
     onBack: () -> Unit,
     activityLabel: String = "الامتحان",
 ) {
-    var reloadToken by remember(attemptId) { mutableIntStateOf(0) }
     var state by remember(attemptId) { mutableStateOf<ExamResultUiState>(ExamResultUiState.Loading) }
+    val retryScope = rememberCoroutineScope()
+    val currentLoader by rememberUpdatedState(onLoadResult)
 
-    LaunchedEffect(attemptId, reloadToken) {
+    suspend fun loadResult() {
         state = ExamResultUiState.Loading
         val loaded = try {
-            onLoadResult(attemptId)
+            currentLoader(attemptId)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
@@ -54,6 +56,10 @@ fun StudentOnlineAssessmentResultScreen(
             { ExamResultUiState.Loaded(it) },
             { ExamResultUiState.Failed(it.message?.takeIf(String::isNotBlank) ?: "تعذر تحميل النتيجة. تحقق من الاتصال ثم أعد المحاولة.") },
         )
+    }
+
+    LaunchedEffect(attemptId) {
+        loadResult()
     }
 
     StudentCosmicTheme {
@@ -130,7 +136,11 @@ fun StudentOnlineAssessmentResultScreen(
                                     )
                                     CosmicPillButton(
                                         text = "إعادة المحاولة",
-                                        onClick = { reloadToken++ },
+                                        onClick = {
+                                            retryScope.launch {
+                                                loadResult()
+                                            }
+                                        },
                                         modifier = Modifier.fillMaxWidth(),
                                         testTag = "exam_result_retry_btn",
                                     )
