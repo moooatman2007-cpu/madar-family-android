@@ -135,6 +135,28 @@ BEGIN
     RAISE EXCEPTION 'ATTEMPT_NOT_OWNED_OR_NOT_SUBMITTED' USING ERRCODE = '42501';
   END IF;
 
+  UPDATE private.assessment_attempt_ai_grading_jobs_v1 j
+  SET status = 'NEEDS_TEACHER_REVIEW',
+      finished_at = clock_timestamp(),
+      error_code = 'AI_WORKER_LEASE_EXHAUSTED',
+      updated_at = clock_timestamp()
+  WHERE j.attempt_id = p_attempt_id
+    AND j.status = 'PROCESSING'
+    AND j.claimed_at < clock_timestamp() - interval '2 minutes'
+    AND j.attempt_count >= j.max_attempts;
+
+  UPDATE public.assessment_attempt_documents d
+  SET ocr_status = 'NEEDS_TEACHER_REVIEW',
+      teacher_review_required = true,
+      processing_error_code = 'AI_WORKER_LEASE_EXHAUSTED',
+      processed_at = clock_timestamp()
+  FROM private.assessment_attempt_ai_grading_jobs_v1 j
+  WHERE j.document_id = d.id
+    AND j.attempt_id = p_attempt_id
+    AND j.status = 'NEEDS_TEACHER_REVIEW'
+    AND j.error_code = 'AI_WORKER_LEASE_EXHAUSTED'
+    AND d.ocr_status IN ('PENDING_OCR','PROCESSING');
+
   RETURN QUERY
   WITH candidates AS (
     SELECT j.id
@@ -142,7 +164,10 @@ BEGIN
     JOIN public.assessment_attempt_documents d ON d.id = j.document_id
     JOIN private.assessment_attempt_sessions_v2 s ON s.attempt_id = j.attempt_id
     WHERE j.attempt_id = p_attempt_id
-      AND j.status IN ('PENDING','RETRY_WAIT')
+      AND (
+        j.status IN ('PENDING','RETRY_WAIT')
+        OR (j.status = 'PROCESSING' AND j.claimed_at < clock_timestamp() - interval '2 minutes')
+      )
       AND (j.next_retry_at IS NULL OR j.next_retry_at <= clock_timestamp())
       AND j.attempt_count < j.max_attempts
       AND s.actor_user_id = p_actor_user_id
