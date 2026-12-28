@@ -391,6 +391,27 @@ BEGIN
     AND (s.explicit_exit_count = 0 OR s.first_return_at IS NOT NULL)
   FOR SHARE OF i, s;
 
+  IF FOUND THEN
+    RETURN true;
+  END IF;
+
+  -- Backward compatibility for already-installed Family builds that upload directly.
+  -- Legacy uploads are accepted only before the authoritative deadline and never receive
+  -- the post-deadline transfer grace reserved for server-issued intents.
+  PERFORM 1
+  FROM private.assessment_attempt_sessions_v2 s
+  JOIN public.family_students fs
+    ON fs.id = s.family_student_id
+   AND fs.student_user_id = v_actor
+   AND fs.status = 'active'
+  WHERE s.attempt_id::text = v_folders[3]
+    AND s.target_id::text = v_folders[2]
+    AND s.actor_user_id = v_actor
+    AND s.status = 'IN_PROGRESS'
+    AND (s.explicit_exit_count = 0 OR s.first_return_at IS NOT NULL)
+    AND (s.expires_at IS NULL OR clock_timestamp() < s.expires_at)
+  FOR SHARE OF s;
+
   RETURN FOUND;
 EXCEPTION WHEN OTHERS THEN
   RETURN false;
@@ -483,4 +504,3 @@ BEGIN
 END;
 $schedule$;
 
-COMMIT;
