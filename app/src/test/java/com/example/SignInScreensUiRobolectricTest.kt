@@ -184,7 +184,9 @@ class SignInScreensUiRobolectricTest {
 
         // Navigate back to SIGN_IN
         composeRule.onNodeWithTag("top_bar_back").performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithTag("signin_screen").fetchSemanticsNodes().isNotEmpty()
+        }
 
         composeRule.onNodeWithTag("signin_screen").assertIsDisplayed()
         assertNull(sessionViewModel.authState.value.feedbackMessage)

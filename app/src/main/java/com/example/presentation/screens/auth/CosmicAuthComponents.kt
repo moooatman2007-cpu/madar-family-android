@@ -421,17 +421,12 @@ internal fun CosmicPlanetHero(
                     .align(Alignment.TopStart),
             ) {
                 Surface(
+                    onClick = onBack,
                     shape = CircleShape,
                     color = CosmicAuthPalette.BackBtnBg,
                     border = BorderStroke(1.25.dp, CosmicAuthPalette.BackBtnBorder),
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(CircleShape)
-                        .clickable(
-                            role = Role.Button,
-                            onClickLabel = "رجوع",
-                            onClick = onBack,
-                        )
                         .testTag("top_bar_back"),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -777,7 +772,7 @@ internal fun CosmicRoleTogglePill(
         border = BorderStroke(1.25.dp, CosmicAuthPalette.FieldBorder),
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp),
+            .height(56.dp),
     ) {
         Row(
             modifier = Modifier

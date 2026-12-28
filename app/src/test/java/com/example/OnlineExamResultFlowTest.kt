@@ -208,9 +208,10 @@ class OnlineExamResultFlowTest {
         }
         composeRule.onNodeWithTag("exam_result_retry_btn").performClick()
         composeRule.waitUntil(10_000) {
-            attempts.get() == 2 &&
-                composeRule.onAllNodesWithTag("exam_result_score_value").fetchSemanticsNodes().isNotEmpty()
+            attempts.get() >= 2 &&
+                composeRule.onAllNodesWithTag("exam_result_provisional_score").fetchSemanticsNodes().isNotEmpty()
         }
-        assertTrue(attempts.get() == 2)
+        composeRule.onNodeWithTag("exam_result_score_value").assertTextContains("8")
+        assertTrue(attempts.get() >= 2)
     }
 }

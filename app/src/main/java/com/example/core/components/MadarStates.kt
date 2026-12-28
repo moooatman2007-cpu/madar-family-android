@@ -128,7 +128,7 @@ fun MadarErrorState(
     description: String,
     icon: ImageVector = Icons.Rounded.ErrorOutline,
     modifier: Modifier = Modifier,
-    actionLabel: String = "حاول تاني",
+    actionLabel: String = "إعادة المحاولة",
     onActionClick: (() -> Unit)? = null,
     isWarning: Boolean = false,
 ) {

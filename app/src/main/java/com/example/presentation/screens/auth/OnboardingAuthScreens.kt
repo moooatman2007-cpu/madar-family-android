@@ -338,14 +338,13 @@ private fun CosmicWelcomeRoleCard(
 ) {
     val shape = RoundedCornerShape(20.dp)
     Surface(
+        onClick = onClick,
         shape = shape,
         color = CosmicAuthPalette.RoleCardBg,
         border = BorderStroke(1.25.dp, CosmicAuthPalette.RoleCardBorder),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 82.dp)
-            .clip(shape)
-            .clickable(role = Role.Button, onClick = onClick)
             .testTag(tag),
     ) {
         Row(

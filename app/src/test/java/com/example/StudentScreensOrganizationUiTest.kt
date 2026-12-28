@@ -52,6 +52,8 @@ class StudentScreensOrganizationUiTest {
         composeRule.onNodeWithTag("student_study_hub")
             .performScrollToNode(hasTestTag("student_study_planner"))
         composeRule.onNodeWithTag("student_study_planner").assertIsDisplayed()
+        composeRule.onNodeWithTag("student_study_hub")
+            .performScrollToNode(hasTestTag("student_study_weekly_goals"))
         composeRule.onNodeWithTag("student_study_weekly_goals").assertIsDisplayed()
 
         composeRule.onNodeWithTag("student_study_hub")
@@ -95,7 +97,9 @@ class StudentScreensOrganizationUiTest {
         composeRule.onNodeWithTag("student_personal_schedule_card").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_planner_screen").assertIsDisplayed()
-        composeRule.onNodeWithTag("student_planner_summary").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("student_planner_list")
+            .performScrollToNode(hasTestTag("student_planner_summary"))
+        composeRule.onNodeWithTag("student_planner_summary").assertIsDisplayed()
     }
 
     @Test
