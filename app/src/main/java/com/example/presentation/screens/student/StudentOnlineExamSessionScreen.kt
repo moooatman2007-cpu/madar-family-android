@@ -823,6 +823,8 @@ fun StudentOnlineExamSessionScreen(
     BackHandler {
         if (showCameraForQuestionId != null) {
             showCameraForQuestionId = null
+        } else if (returnRequestInFlight) {
+            exitErrorMessage = "جارٍ تأكيد العودة من الخادم. لن تُسجل مغادرة ثانية قبل اكتمال التأكيد."
         } else if (lifecycleState?.isClosedByExit == true) {
             exitAndRestore()
         } else if (!sessionState?.attemptId.isNullOrBlank() &&
@@ -914,7 +916,13 @@ fun StudentOnlineExamSessionScreen(
                     ) {
                         IconButton(
                             onClick = {
-                                if (isEditableSession) showExitConfirm = true else exitAndRestore()
+                                if (returnRequestInFlight) {
+                                    exitErrorMessage = "جارٍ تأكيد العودة من الخادم. لن تُسجل مغادرة ثانية قبل اكتمال التأكيد."
+                                } else if (isEditableSession) {
+                                    showExitConfirm = true
+                                } else {
+                                    exitAndRestore()
+                                }
                             },
                             modifier = Modifier.testTag("exam_session_exit_btn"),
                         ) {
@@ -1737,7 +1745,7 @@ fun StudentOnlineExamSessionScreen(
                 "تحذير نهائي: هذه المغادرة الثانية وستغلق المحاولة نهائيًا على الخادم. سيُحتفظ بآخر إجابات أكد الخادم حفظها، ولن تُنشأ درجة أو نتيجة جديدة."
         }
         AlertDialog(
-            onDismissRequest = { if (!exitRequestInFlight) showExitConfirm = false },
+            onDismissRequest = { if (!exitRequestInFlight && !returnRequestInFlight) showExitConfirm = false },
             title = { Text(if (explicitExitCount == 1) "المغادرة الثانية ستغلق المحاولة" else "تأكيد مغادرة الجلسة") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1753,7 +1761,7 @@ fun StudentOnlineExamSessionScreen(
             },
             confirmButton = {
                 OutlinedButton(
-                    enabled = !exitRequestInFlight &&
+                    enabled = !exitRequestInFlight && !returnRequestInFlight &&
                         (sessionState?.attemptId.isNullOrBlank() ||
                             (isOnline == true && lifecycleState != null)),
                     onClick = {
@@ -1822,7 +1830,14 @@ fun StudentOnlineExamSessionScreen(
                     },
                     modifier = Modifier.testTag("exam_session_confirm_exit_btn"),
                 ) {
-                    Text(if (exitRequestInFlight) "جارٍ تأكيد الخادم..." else if (explicitExitCount == 1) "تأكيد الإغلاق النهائي" else "تأكيد المغادرة")
+                    Text(
+                        when {
+                            returnRequestInFlight -> "جارٍ تأكيد العودة..."
+                            exitRequestInFlight -> "جارٍ تأكيد الخادم..."
+                            explicitExitCount == 1 -> "تأكيد الإغلاق النهائي"
+                            else -> "تأكيد المغادرة"
+                        },
+                    )
                 }
             },
             dismissButton = {
