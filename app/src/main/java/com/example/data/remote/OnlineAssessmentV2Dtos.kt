@@ -92,6 +92,34 @@ data class StartOnlineAssessmentV2Dto(
 )
 
 @Serializable
+data class StudentOnlineAssessmentAttemptLifecycleStateV1Dto(
+    @SerialName("attempt_id") val attemptId: String,
+    val status: String = "IN_PROGRESS",
+    @SerialName("explicit_exit_count") val explicitExitCount: Int = 0,
+    @SerialName("started_at") val startedAt: String? = null,
+    @SerialName("expires_at") val expiresAt: String? = null,
+    @SerialName("server_now") val serverNow: String? = null,
+    @SerialName("deadline_expired") val deadlineExpired: Boolean = false,
+    @SerialName("closed_at") val closedAt: String? = null,
+    @SerialName("close_reason") val closeReason: String? = null,
+    @SerialName("can_return") val canReturn: Boolean = false,
+)
+
+internal fun StudentOnlineAssessmentAttemptLifecycleStateV1Dto.toDomain() =
+    OnlineAssessmentAttemptLifecycleStateV1(
+        attemptId = attemptId,
+        status = status,
+        explicitExitCount = explicitExitCount.coerceIn(0, 2),
+        startedAt = startedAt,
+        expiresAt = expiresAt,
+        serverNowAt = serverNow,
+        deadlineExpired = deadlineExpired,
+        closedAt = closedAt,
+        closeReason = closeReason,
+        canReturn = canReturn,
+    )
+
+@Serializable
 data class StudentOnlineAssessmentAttemptResultV2Dto(
     @SerialName("attempt_id") val attemptId: String,
     val status: String = "PENDING_REVIEW",
