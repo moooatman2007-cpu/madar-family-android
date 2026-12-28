@@ -94,7 +94,7 @@ fun EssayAnswerCameraScreen(
     existingPagesCount: Int,
     onPagesConfirmed: (List<EssayAnswerPage>) -> Unit,
     onDismiss: () -> Unit,
-    onPageCapturedImmediately: (EssayAnswerPage) -> Result<Unit> = { Result.success(Unit) },
+    onPageCapturedImmediately: suspend (EssayAnswerPage) -> Result<EssayAnswerPage> = { Result.success(it) },
     onPageDeletedImmediately: (EssayAnswerPage) -> Unit = {},
 ) {
     BackHandler(onBack = onDismiss)
@@ -420,15 +420,14 @@ fun EssayAnswerCameraScreen(
                                             res.onSuccess { page ->
                                                 // Immediately commit encrypted metadata to session store
                                                 // BEFORE showing the thumbnail as saved — survives Force Stop!
-                                                val persisted = withContext(Dispatchers.IO) {
-                                                    onPageCapturedImmediately(page)
-                                                }
+                                                val persisted = onPageCapturedImmediately(page)
                                                 isCapturing = false
-                                                persisted.onSuccess {
-                                                    capturedPages.add(page)
+                                                persisted.onSuccess { savedPage ->
+                                                    capturedPages.add(savedPage)
                                                 }.onFailure { err ->
-                                                    ExamV2PhotoStorageBridge.deleteSingleEncryptedPage(page.localPath)
-                                                    captureError = err.message ?: "تعذر حفظ بيانات الصورة المشفّرة."
+                                                    // The page is already encrypted in app-private storage.
+                                                    // Preserve it even if the session snapshot save fails.
+                                                    captureError = err.message ?: "تعذر تسجيل الصورة محليًا؛ احتفظ مدار بالملف المشفّر للمحاولة."
                                                 }
                                             }.onFailure { err ->
                                                 isCapturing = false
