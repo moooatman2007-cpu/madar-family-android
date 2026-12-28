@@ -20,6 +20,7 @@ local.properties
 debug.keystore
 *.jks
 *.keystore
+gha-creds-*.json
 **/google-services.json
 *-service-account*.json
 service-account*.json
