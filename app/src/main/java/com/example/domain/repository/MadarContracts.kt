@@ -151,6 +151,7 @@ interface StudentDataRepository {
     suspend fun recordStudentOnlineAssessmentExitV1(
         attemptId: String,
         exitRequestKey: String,
+        expectedExitCount: Int,
     ): Result<OnlineAssessmentAttemptLifecycleStateV1> =
         Result.failure(IllegalStateException("تسجيل مغادرة المحاولة غير متاح في هذا الوضع."))
     suspend fun getStudentOnlineRecitations(): ScreenUiState<List<OnlineRecitation>> =
