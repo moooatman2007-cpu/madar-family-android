@@ -809,11 +809,13 @@ class SupabaseStudentRepository(
         if (attemptId.isBlank() || targetId.isBlank() || idempotencyKey.isBlank()) {
             return Result.failure(IllegalArgumentException("معرّف المحاولة أو الامتحان أو مفتاح التكرار غير صالح."))
         }
-        OnlineAssessmentV2Validation.validateAnswersForSave(emptyList(), answers).getOrElse {
-            return Result.failure(it)
-        }
-        OnlineAssessmentV2Validation.validateEssayPagesForSubmit(essayPages).getOrElse {
-            return Result.failure(it)
+        if (reason == ExamSubmitReason.MANUAL) {
+            OnlineAssessmentV2Validation.validateAnswersForSave(emptyList(), answers).getOrElse {
+                return Result.failure(it)
+            }
+            OnlineAssessmentV2Validation.validateEssayPagesForSubmit(essayPages).getOrElse {
+                return Result.failure(it)
+            }
         }
         if (MadarNetworkMonitor.isOnline.value == false) {
             return Result.failure(java.io.IOException("OFFLINE_PENDING_SYNC"))
