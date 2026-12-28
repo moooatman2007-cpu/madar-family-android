@@ -79,6 +79,8 @@ import com.example.core.components.MadarOutlinedButton
 import com.example.core.components.MadarPrimaryButton
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.core.util.ExamSessionLoadResult
+import com.example.core.util.ExamTimerNotice
+import com.example.core.util.ExamTimerNoticeResolver
 import com.example.core.util.OnlineAttemptPersistence
 import com.example.core.util.OnlineExamFocusController
 import com.example.core.util.OnlineExamV2AutosaveStore
@@ -241,20 +243,28 @@ fun StudentOnlineExamSessionScreen(
     var isResyncingTime by remember { mutableStateOf(false) }
     var localSaveError by remember(studentId, targetId) { mutableStateOf(false) }
 
-    val timerState = remember(
-        sessionState?.attemptId,
-        sessionState?.serverRemainingAtAnchorMs,
-        sessionState?.monotonicAnchorElapsedMs,
-        sessionState?.bootCount,
-        sessionState?.needsServerTimeSync,
-        currentBootCount,
-    ) {
-        sessionState?.computeTimerState(
-            currentElapsedRealtimeMs = SystemClock.elapsedRealtime(),
-            currentBootCount = currentBootCount,
-        ) ?: ExamTimerState.NoLimit
-    }
+    // Re-evaluate the server-anchored monotonic deadline on every timer-driven recomposition.
+    // A remembered timer state can lag behind the countdown and leave a positive time on screen
+    // after the session has already expired.
+    val timerState = sessionState?.computeTimerState(
+        currentElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+        currentBootCount = currentBootCount,
+    ) ?: ExamTimerState.NoLimit
     val needsServerTimeResync = timerState is ExamTimerState.NeedsServerResync
+    val displayedRemainingSeconds = when (timerState) {
+        ExamTimerState.NoLimit,
+        is ExamTimerState.NeedsServerResync -> null
+        ExamTimerState.Expired -> 0
+        is ExamTimerState.Active -> minOf(
+            timerState.remainingSeconds,
+            remainingSeconds ?: timerState.remainingSeconds,
+        )
+    }
+    val timerNotice = ExamTimerNoticeResolver.resolve(
+        serverStartedAtIso = sessionState?.serverStartedAtIso,
+        serverExpiresAtIso = sessionState?.serverExpiresAtIso,
+        remainingSeconds = displayedRemainingSeconds,
+    )
 
     val isEditableSession = assessmentV2 != null &&
         corruptedSessionError == null &&
@@ -262,6 +272,8 @@ fun StudentOnlineExamSessionScreen(
         !submittedConfirmed &&
         sessionState?.submissionReason.isNullOrBlank() &&
         sessionState?.timedOut != true &&
+        timerState !is ExamTimerState.Expired &&
+        displayedRemainingSeconds != 0 &&
         !needsServerTimeResync
 
     // Publish the new state immediately. The production navigation host injects the
@@ -684,9 +696,9 @@ fun StudentOnlineExamSessionScreen(
                             }
                         }
 
-                        if (remainingSeconds != null && !submittedConfirmed) {
-                            val sec = remainingSeconds!!.coerceAtLeast(0)
-                            val isUrgent = sec <= 5 * 60
+                        if (displayedRemainingSeconds != null && !submittedConfirmed) {
+                            val sec = displayedRemainingSeconds.coerceAtLeast(0)
+                            val isUrgent = sec <= 10 * 60
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = if (isUrgent) {
@@ -719,6 +731,39 @@ fun StudentOnlineExamSessionScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    val timerWarningText = when (timerNotice) {
+                        ExamTimerNotice.HALF_TIME_ELAPSED -> "تنبيه: استُهلك نصف الوقت المخصص للمحاولة."
+                        ExamTimerNotice.FINAL_TEN_MINUTES -> "تنبيه: تبقى 10 دقائق أو أقل. راجع إجاباتك قبل انتهاء الوقت."
+                        ExamTimerNotice.NONE,
+                        ExamTimerNotice.EXPIRED -> null
+                    }
+                    if (timerWarningText != null && !submittedConfirmed) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (timerNotice == ExamTimerNotice.FINAL_TEN_MINUTES) {
+                                MaterialTheme.colorScheme.errorContainer
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .testTag("exam_timer_warning"),
+                        ) {
+                            Text(
+                                text = timerWarningText,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (timerNotice == ExamTimerNotice.FINAL_TEN_MINUTES) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                },
+                            )
                         }
                     }
 
