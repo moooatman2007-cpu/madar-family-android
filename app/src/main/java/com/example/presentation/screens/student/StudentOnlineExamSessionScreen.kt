@@ -124,6 +124,19 @@ fun StudentOnlineExamSessionScreen(
     onSubmitAnswer: (OnlineAssessment, List<MessageAttachment>) -> Unit,
     onDismissNotice: () -> Unit,
     onExitSession: () -> Unit,
+    onGetAttemptLifecycleStateV1: (
+        attemptId: String,
+        onLoaded: (Result<OnlineAssessmentAttemptLifecycleStateV1>) -> Unit,
+    ) -> Unit = { _, callback ->
+        callback(Result.failure(IllegalStateException("حالة المحاولة غير متاحة.")))
+    },
+    onRecordExplicitExitV1: (
+        attemptId: String,
+        exitRequestKey: String,
+        onRecorded: (Result<OnlineAssessmentAttemptLifecycleStateV1>) -> Unit,
+    ) -> Unit = { _, _, callback ->
+        callback(Result.failure(IllegalStateException("تسجيل المغادرة غير متاح.")))
+    },
     onOpenResult: (attemptId: String) -> Unit = {},
     onPersistSessionV2: ((PersistedExamSessionV2, (Result<Unit>) -> Unit) -> Unit)? = null,
     onClearSessionV2: ((studentId: String, targetId: String, attemptId: String) -> Unit)? = null,
@@ -242,7 +255,25 @@ fun StudentOnlineExamSessionScreen(
     var resyncErrorMessage by remember { mutableStateOf<String?>(null) }
     var isResyncingTime by remember { mutableStateOf(false) }
     var localSaveError by remember(studentId, targetId) { mutableStateOf(false) }
+    var lifecycleState by remember(sessionState?.attemptId) {
+        mutableStateOf<OnlineAssessmentAttemptLifecycleStateV1?>(null)
+    }
+    var isLifecycleStateLoading by remember(sessionState?.attemptId) { mutableStateOf(false) }
+    var exitRequestInFlight by remember(sessionState?.attemptId) { mutableStateOf(false) }
+    var exitRequestKey by remember(sessionState?.attemptId) { mutableStateOf<String?>(null) }
+    var exitErrorMessage by remember(sessionState?.attemptId) { mutableStateOf<String?>(null) }
 
+    // Fetch the authoritative exit count/status before allowing a confirmed leave.
+    LaunchedEffect(sessionState?.attemptId, isOnline) {
+        val attemptId = sessionState?.attemptId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        if (isOnline != true) return@LaunchedEffect
+        isLifecycleStateLoading = true
+        onGetAttemptLifecycleStateV1(attemptId) { result ->
+            isLifecycleStateLoading = false
+            result.onSuccess { lifecycleState = it }
+                .onFailure { exitErrorMessage = it.message ?: "تعذر تحميل حالة المحاولة من الخادم." }
+        }
+    }
 
     // Publish the new state immediately. The production navigation host injects the
     // ViewModel's serialized IO writer. Standalone previews/tests keep the original local-store
@@ -352,6 +383,7 @@ fun StudentOnlineExamSessionScreen(
         !submittedConfirmed &&
         sessionState?.submissionReason.isNullOrBlank() &&
         sessionState?.timedOut != true &&
+        lifecycleState?.isClosedByExit != true &&
         timerState !is ExamTimerState.Expired &&
         displayedRemainingSeconds != 0 &&
         !needsServerTimeResync
@@ -404,7 +436,8 @@ fun StudentOnlineExamSessionScreen(
     val performSubmit: (ExamSubmitReason) -> Unit = { reason ->
         val exam = assessmentV2
         val active = sessionState
-        if (exam != null && active != null && !submittedConfirmed && !submitRequestInFlight) {
+        if (exam != null && active != null && !submittedConfirmed && !submitRequestInFlight &&
+            lifecycleState?.isClosedByExit != true) {
             submitRequestInFlight = true
             val allAnswers = questions.map { q ->
                 val raw = active.answersByQuestionId[q.questionId] ?: QuestionAnswerDraft(questionId = q.questionId)
@@ -502,7 +535,8 @@ fun StudentOnlineExamSessionScreen(
                 }
                 ExamTimerState.Expired -> {
                     remainingSeconds = 0
-                    if (!current.autoSubmitTriggered && !submittedConfirmed) {
+                    if (!current.autoSubmitTriggered && !submittedConfirmed &&
+                        lifecycleState?.isClosedByExit != true) {
                         performSubmit(ExamSubmitReason.AUTO_TIMEOUT)
                     } else if (!current.timedOut) {
                         persistSession(current.copy(timedOut = true))
@@ -576,7 +610,9 @@ fun StudentOnlineExamSessionScreen(
     BackHandler {
         if (showCameraForQuestionId != null) {
             showCameraForQuestionId = null
-        } else if (isEditableSession) {
+        } else if (lifecycleState?.isClosedByExit == true) {
+            exitAndRestore()
+        } else if (isEditableSession || isLifecycleStateLoading) {
             showExitConfirm = true
         } else {
             exitAndRestore()
@@ -1010,6 +1046,37 @@ fun StudentOnlineExamSessionScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                if (lifecycleState?.isClosedByExit == true) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth().testTag("exam_closed_after_second_exit"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "أُغلقت المحاولة نهائيًا",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                            Text(
+                                text = "تم تسجيل المغادرة الصريحة الثانية على الخادم. آخر إجابات أكد الخادم حفظها باقية، ولا توجد درجة أو نتيجة جديدة بسبب هذا الإغلاق.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                            MadarOutlinedButton(
+                                text = "العودة إلى قائمة الأنشطة",
+                                onClick = exitAndRestore,
+                                modifier = Modifier.fillMaxWidth().testTag("exam_closed_return_to_list"),
+                            )
+                        }
+                    }
+                }
+
                 if (localSaveError) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -1443,25 +1510,80 @@ fun StudentOnlineExamSessionScreen(
     }
 
     if (showExitConfirm) {
+        val explicitExitCount = lifecycleState?.explicitExitCount ?: 0
+        val exitWarning = when {
+            lifecycleState?.isClosedByExit == true ->
+                "المحاولة مغلقة بالفعل على الخادم. لا يمكن تعديل الإجابات أو العودة إليها."
+            lifecycleState == null ->
+                if (isLifecycleStateLoading) "جارٍ التحقق من حالة المحاولة وعدد مرات المغادرة من الخادم."
+                else "يلزم اتصال بالإنترنت لتحميل حالة المحاولة وتسجيل المغادرة الصريحة. لن نغادر قبل تأكيد الخادم."
+            explicitExitCount == 0 ->
+                "هذه أول مغادرة صريحة. يسمح لك الخادم بعودة واحدة فقط للمحاولة نفسها، ويستمر المؤقت أثناء غيابك. المكالمات والإشعارات وقفل الشاشة والخروج القسري لا تُحتسب مغادرة."
+            else ->
+                "تحذير نهائي: هذه المغادرة الثانية وستغلق المحاولة نهائيًا على الخادم. سيُحتفظ بآخر إجابات أكد الخادم حفظها، ولن تُنشأ درجة أو نتيجة جديدة."
+        }
         AlertDialog(
-            onDismissRequest = { showExitConfirm = false },
-            title = { Text("مغادرة الجلسة مؤقتاً؟") },
+            onDismissRequest = { if (!exitRequestInFlight) showExitConfirm = false },
+            title = { Text(if (explicitExitCount == 1) "المغادرة الثانية ستغلق المحاولة" else "تأكيد مغادرة الجلسة") },
             text = {
-                Text("إجاباتك وصورك محفوظة تلقائياً على الجهاز. يمكنك العودة لمتابعة المحاولة قبل انتهاء الوقت.")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(exitWarning)
+                    exitErrorMessage?.let { message ->
+                        Text(
+                            text = message,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
             },
             confirmButton = {
                 OutlinedButton(
+                    enabled = !exitRequestInFlight &&
+                        (sessionState?.attemptId.isNullOrBlank() ||
+                            (isOnline == true && lifecycleState != null)),
                     onClick = {
                         showExitConfirm = false
-                        exitAndRestore()
+                        val activeAttemptId = sessionState?.attemptId.orEmpty()
+                        if (activeAttemptId.isBlank()) {
+                            exitAndRestore()
+                        } else {
+                            val requestKey = exitRequestKey ?: UUID.randomUUID().toString().also {
+                                exitRequestKey = it
+                            }
+                            exitRequestInFlight = true
+                            exitErrorMessage = null
+                            onRecordExplicitExitV1(activeAttemptId, requestKey) { result ->
+                                exitRequestInFlight = false
+                                result.fold(
+                                    onSuccess = { state ->
+                                        lifecycleState = state
+                                        exitRequestKey = null
+                                        if (state.isClosedByExit) {
+                                            exitErrorMessage = null
+                                        } else {
+                                            exitAndRestore()
+                                        }
+                                    },
+                                    onFailure = { error ->
+                                        exitErrorMessage = error.message
+                                            ?: "لم يؤكد الخادم تسجيل المغادرة. لم يتم إغلاق المحاولة."
+                                        showExitConfirm = true
+                                    },
+                                )
+                            }
+                        }
                     },
                     modifier = Modifier.testTag("exam_session_confirm_exit_btn"),
                 ) {
-                    Text("مغادرة الآن")
+                    Text(if (exitRequestInFlight) "جارٍ تأكيد الخادم..." else if (explicitExitCount == 1) "تأكيد الإغلاق النهائي" else "تأكيد المغادرة")
                 }
             },
             dismissButton = {
-                Button(onClick = { showExitConfirm = false }) {
+                Button(
+                    enabled = !exitRequestInFlight,
+                    onClick = { showExitConfirm = false },
+                ) {
                     Text("متابعة الحل")
                 }
             },
