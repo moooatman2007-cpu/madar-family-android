@@ -284,7 +284,7 @@ fun StudentOnlineExamSessionScreen(
         }
 
     // Activate & persist distraction-free Notification Focus Mode.
-    LaunchedEffect(assessmentV2?.targetId, studentId, isEditableSession) {
+    LaunchedEffect(assessmentV2?.targetId, studentId, sessionState?.attemptId, sessionState?.timedOut, submittedConfirmed) {
         val current = assessmentV2 ?: return@LaunchedEffect
         if (submittedConfirmed) return@LaunchedEffect
         val activeSession = sessionState ?: return@LaunchedEffect
