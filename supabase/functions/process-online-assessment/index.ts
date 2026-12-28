@@ -367,14 +367,37 @@ Deno.serve(async (request: Request): Promise<Response> => {
 
   // The student receives an immediate accepted response; OCR/model work continues
   // in the Edge Runtime background and cannot delay final submission/result loading.
+  // Process a bounded number of small parallel batches so essays with more than three
+  // confirmed pages do not leave the remaining page jobs permanently queued.
+  const MAX_BATCHES_PER_INVOCATION = 4;
+  const BATCH_SIZE = 3;
   const background = (async () => {
-    for (const job of claimedJobs) {
-      try {
-        await processJob(admin, job, apiKey, model);
-      } catch {
-        // Errors are recorded per job; never log a prompt, rubric, image, key or student data.
-        console.error("assessment_ai_job_unhandled_failure");
+    let batch = claimedJobs;
+    for (let batchIndex = 0; batchIndex < MAX_BATCHES_PER_INVOCATION && batch.length > 0; batchIndex++) {
+      const currentBatch = batch;
+      await Promise.all(currentBatch.map(async (job) => {
+        try {
+          await processJob(admin, job, apiKey, model);
+        } catch {
+          // Errors are recorded per job; never log a prompt, rubric, image, key or student data.
+          console.error("assessment_ai_job_unhandled_failure");
+        }
+      }));
+
+      if (batchIndex + 1 >= MAX_BATCHES_PER_INVOCATION) break;
+      const { data: nextJobs, error: nextClaimError } = await admin.rpc(
+        "claim_student_online_assessment_ai_grading_jobs_v1",
+        {
+          p_attempt_id: input.attempt_id,
+          p_actor_user_id: userResult.user.id,
+          p_limit: BATCH_SIZE,
+        },
+      );
+      if (nextClaimError) {
+        console.error("assessment_ai_job_batch_claim_failed");
+        break;
       }
+      batch = (nextJobs ?? []) as GradingJob[];
     }
   })();
   EdgeRuntime.waitUntil(background);
@@ -382,6 +405,8 @@ Deno.serve(async (request: Request): Promise<Response> => {
   return response({
     status: "accepted",
     queued: claimedJobs.length,
+    max_batches: MAX_BATCHES_PER_INVOCATION,
+    batch_size: BATCH_SIZE,
     provider: "google-gemini",
     model,
     final_grade_changed: false,
