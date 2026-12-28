@@ -134,8 +134,9 @@ fun StudentOnlineExamSessionScreen(
     onRecordExplicitExitV1: (
         attemptId: String,
         exitRequestKey: String,
+        expectedExitCount: Int,
         onRecorded: (Result<OnlineAssessmentAttemptLifecycleStateV1>) -> Unit,
-    ) -> Unit = { _, _, callback ->
+    ) -> Unit = { _, _, _, callback ->
         callback(Result.failure(IllegalStateException("تسجيل المغادرة غير متاح.")))
     },
     onOpenResult: (attemptId: String) -> Unit = {},
@@ -261,7 +262,6 @@ fun StudentOnlineExamSessionScreen(
     }
     var isLifecycleStateLoading by remember(sessionState?.attemptId) { mutableStateOf(false) }
     var exitRequestInFlight by remember(sessionState?.attemptId) { mutableStateOf(false) }
-    var exitRequestKey by remember(sessionState?.attemptId) { mutableStateOf<String?>(null) }
     var exitErrorMessage by remember(sessionState?.attemptId) { mutableStateOf<String?>(null) }
 
     // Fetch the authoritative exit count/status before allowing a confirmed leave.
@@ -622,12 +622,51 @@ fun StudentOnlineExamSessionScreen(
         onExitSession()
     }
 
+    // Reconcile a previously persisted leave request after process death or a lost network reply.
+    // The same key + expected counter makes the replay safe and prevents counting a duplicate exit.
+    LaunchedEffect(
+        isOnline,
+        lifecycleState?.attemptId,
+        lifecycleState?.status,
+        sessionState?.pendingExplicitExitRequestKey,
+        sessionState?.pendingExplicitExitExpectedCount,
+    ) {
+        val active = sessionState ?: return@LaunchedEffect
+        val attemptId = active.attemptId
+        val requestKey = active.pendingExplicitExitRequestKey
+        val expectedCount = active.pendingExplicitExitExpectedCount
+        val serverState = lifecycleState ?: return@LaunchedEffect
+        if (isOnline != true || attemptId.isBlank() || requestKey.isNullOrBlank() ||
+            expectedCount == null || exitRequestInFlight || serverState.isClosedByExit) return@LaunchedEffect
+
+        exitRequestInFlight = true
+        onRecordExplicitExitV1(attemptId, requestKey, expectedCount) { result ->
+            exitRequestInFlight = false
+            result.fold(
+                onSuccess = { state ->
+                    lifecycleState = state
+                    persistSession(
+                        active.copy(
+                            pendingExplicitExitRequestKey = null,
+                            pendingExplicitExitExpectedCount = null,
+                        ),
+                    )
+                    if (!state.isClosedByExit) exitAndRestore()
+                },
+                onFailure = { error ->
+                    exitErrorMessage = error.message ?: "تعذر استعادة تأكيد المغادرة من الخادم."
+                },
+            )
+        }
+    }
+
     BackHandler {
         if (showCameraForQuestionId != null) {
             showCameraForQuestionId = null
         } else if (lifecycleState?.isClosedByExit == true) {
             exitAndRestore()
-        } else if (isEditableSession || isLifecycleStateLoading) {
+        } else if (!sessionState?.attemptId.isNullOrBlank() &&
+            (lifecycleState == null || lifecycleState?.status.equals("IN_PROGRESS", ignoreCase = true))) {
             showExitConfirm = true
         } else {
             exitAndRestore()
@@ -1563,29 +1602,53 @@ fun StudentOnlineExamSessionScreen(
                         if (activeAttemptId.isBlank()) {
                             exitAndRestore()
                         } else {
-                            val requestKey = exitRequestKey ?: UUID.randomUUID().toString().also {
-                                exitRequestKey = it
-                            }
-                            exitRequestInFlight = true
-                            exitErrorMessage = null
-                            onRecordExplicitExitV1(activeAttemptId, requestKey) { result ->
-                                exitRequestInFlight = false
-                                result.fold(
-                                    onSuccess = { state ->
-                                        lifecycleState = state
-                                        exitRequestKey = null
-                                        if (state.isClosedByExit) {
-                                            exitErrorMessage = null
-                                        } else {
-                                            exitAndRestore()
-                                        }
-                                    },
-                                    onFailure = { error ->
-                                        exitErrorMessage = error.message
-                                            ?: "لم يؤكد الخادم تسجيل المغادرة. لم يتم إغلاق المحاولة."
+                            val active = sessionState
+                            val serverCount = lifecycleState?.explicitExitCount
+                            if (active == null || serverCount == null) {
+                                exitErrorMessage = "تعذر تحميل عدد المغادرات من الخادم. لم يتم تسجيل المغادرة."
+                                showExitConfirm = true
+                            } else {
+                                val requestKey = active.pendingExplicitExitRequestKey ?: UUID.randomUUID().toString()
+                                val expectedCount = active.pendingExplicitExitExpectedCount ?: serverCount
+                                exitRequestInFlight = true
+                                exitErrorMessage = null
+                                persistSessionBeforeSubmit(
+                                    active.copy(
+                                        pendingExplicitExitRequestKey = requestKey,
+                                        pendingExplicitExitExpectedCount = expectedCount,
+                                    ),
+                                ) { saveResult ->
+                                    if (saveResult.isFailure) {
+                                        exitRequestInFlight = false
+                                        exitErrorMessage = "تعذر حفظ مفتاح المغادرة المشفر. لم نرسل طلب المغادرة للخادم."
                                         showExitConfirm = true
-                                    },
-                                )
+                                    } else {
+                                        onRecordExplicitExitV1(activeAttemptId, requestKey, expectedCount) { result ->
+                                            exitRequestInFlight = false
+                                            result.fold(
+                                                onSuccess = { state ->
+                                                    lifecycleState = state
+                                                    persistSession(
+                                                        active.copy(
+                                                            pendingExplicitExitRequestKey = null,
+                                                            pendingExplicitExitExpectedCount = null,
+                                                        ),
+                                                    )
+                                                    if (!state.isClosedByExit) {
+                                                        exitAndRestore()
+                                                    } else {
+                                                        exitErrorMessage = null
+                                                    }
+                                                },
+                                                onFailure = { error ->
+                                                    exitErrorMessage = error.message
+                                                        ?: "لم يؤكد الخادم تسجيل المغادرة. لم يتم إغلاق المحاولة."
+                                                    showExitConfirm = true
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     },
