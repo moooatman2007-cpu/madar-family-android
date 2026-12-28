@@ -96,29 +96,31 @@ The Android encrypted session stores the pending exit/return request key and the
 
 ## 7. Question-based recitation image grading
 
-Question-based `RECITATION` uses the V2 image-answer path and the existing private `madar-assessment-submissions` bucket. It is distinct from traditional audio recitation.
+Question-based `RECITATION` uses the V2 image-answer path and the private `madar-assessment-submissions` bucket. It is distinct from the traditional audio recitation flow.
 
-**Image OCR/AI grading is not implemented or claimed as ready by this branch.**
-
-- The deployed Edge Function inventory did not show a dedicated `process-online-assessment` image worker.
-- The inspected Vault secret names did not identify a Gemini/OpenAI/OCR provider key. Edge Function environment secrets could not be enumerated through the available project interface, so provider credentials are unverified, not assumed absent.
-- Do not place provider secrets in Android, invent a key, or report an AI grade without a real multimodal provider.
-- When a provider is approved and configured, the worker must retain the original image, process idempotently, record OCR/model/confidence/audit metadata, and route low-confidence or unreadable handwriting to manual review.
-- The 30-second target must be measured against real processing, not presented as a guarantee.
+- Production contains `private.assessment_attempt_ai_grading_jobs_v1`, its document-insert enqueue trigger, and server-only claim/complete RPCs. The queue has one idempotent job per eligible essay document.
+- Production `process-online-assessment` is deployed as version 2 with JWT verification. Its source matches the repository `main` source reviewed for this contract. It downloads private images server-side and calls the multimodal Gemini API. The job result stores extracted text, suggested score, confidence, provider/model and latency; all model output remains preliminary and requires teacher approval.
+- The Family client change in this follow-up invokes the worker after the V2 submission RPC has committed, using the student's existing authenticated Supabase session. The Edge Function re-checks the bearer user and attempt ownership before claiming work. Worker/provider failure does not roll back or falsely fail a committed exam.
+- The worker drains a bounded maximum of four batches of three page jobs per invocation. Unreadable, failed, or low-confidence pages remain routed to teacher review. Model scores never become the final approved score automatically.
+- The provider credential name is `GEMINI_API_KEY`; the available Production interface does not provide a safe way to verify its configured state without reading secret values. It is therefore **unverified**, not assumed present or absent.
+- Production logs for the 24 hours preceding this audit showed no invocations of `process-online-assessment`, and the AI grading queue had no jobs. Thus there is no measured live OCR success, accuracy, confidence distribution, or processing latency yet.
+- The 30-second target is not proven. It must be measured against actual authorized essay pages and real provider calls; compilation or a deployed function alone is not proof.
 
 ## 8. RLS, grants, and Storage boundaries
 
-The branch migration uses security-definer RPCs with an empty search path and schema-qualified objects.
+The V2 security-definer RPCs use schema-qualified objects and an empty `search_path`. The Production audit on 2026-12-28 found:
 
-- Student-facing V2 and lifecycle RPCs revoke execution from `PUBLIC` and `anon`, then grant the required execution to `authenticated` and service role.
-- The expiry finalizer is not executable by `authenticated`; it is granted to `postgres` and `service_role`.
-- Existing RLS is not disabled or dropped. The V2 Storage policy continues to call a private helper which checks the authenticated actor, exact target/attempt/question path, essay question type, attempt status, return state, and server deadline.
-- Uploads are denied between exit 1 and the confirmed return and after expiry/closure.
-- V2-owned essay objects cannot be removed through the legacy unregistered-upload cleanup path.
-- A page is encrypted and saved in the Android app-private local session first. The current branch then creates a server Upload Intent, uploads to the private bucket, confirms the object, and persists the confirmation state. Offline pages remain in the encrypted local session for retry; the client never asserts server receipt on its own.
-- The Storage helper checks the current `owner_id` value and falls back to the legacy UUID `owner` column only for older objects where `owner_id` is null.
-- A unique constraint allows one immutable intent per attempt/question/page order. Idempotent retries reuse the same request key and Storage path.
-- No service-role key is shipped to Android or Desktop.
+- `anon` has no `USAGE` on `private`; `authenticated` has `USAGE` but no `CREATE`. The authenticated schema grant is retained because Storage policies invoke scoped private helper functions.
+- Neither `anon` nor `authenticated` has direct `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`, or `TRIGGER` privileges on any audited `private` table. There are no private sequences or private default table grants for these client roles.
+- Production initially had RLS disabled on six internal tables: `assessment_attempt_sessions_v2`, `assessment_attempt_answers_v2`, `assessment_attempt_upload_intent_settings_v1`, `assessment_attempt_upload_intents_v2`, `assessment_question_media_v2`, and `assessment_question_options_v2`. This follow-up adds `ENABLE ROW LEVEL SECURITY` to those six tables without creating broad client policies, changing grants, or using `FORCE ROW LEVEL SECURITY`. The existing RLS-enabled private tables remain unchanged. The migration is idempotent and preserves every row.
+- The follow-up does not revoke `authenticated USAGE` or private Storage-helper EXECUTE grants: the private upload/delete guards are part of existing `storage.objects` policies. The helpers validate `auth.uid()`, target/attempt/question scope, attempt state, return state, and server deadline. Direct table access remains denied independently.
+- The exact PostgREST `db_schemas` exposed-schema setting was not available through the SQL/Project read interface used for this audit. No claim is made that `private` is or is not exposed. The direct table privileges and RLS are the independently verified controls.
+- The 15 critical V2 lifecycle, upload-intent, reconciliation, finalizer, and AI queue/worker RPC bodies were compared to the merged source and were identical. The new finalizer definition adds deterministic ordering by question UUID, actual `page_order`, Storage creation time, and object name.
+- The expiry finalizer and upload-intent reconciliation functions remain server-only; their Cron jobs execute as `postgres`. The AI claim/complete RPCs require `service_role`.
+- The three assessment, question-media, and audio-recitation Storage buckets remain private, with their existing 25 MiB limits and MIME restrictions. Existing Storage policies were not disabled.
+- A page is encrypted and saved in the Android app-private local session first. The client creates a server Upload Intent, uploads to the private bucket, confirms the object, and only then stores the confirmed status. Offline pages remain encrypted for retry; the client never asserts server receipt on its own.
+- The Storage helper checks `owner_id` and falls back to the legacy UUID `owner` column only for older objects where `owner_id` is null. One immutable intent is allowed per attempt/question/page order; retries reuse the same request key and path.
+- No service-role key or AI provider key is shipped to Android or Desktop.
 
 ## 9. MADAR Desktop consumption
 
@@ -135,14 +137,22 @@ Desktop is not modified in this PR. It must later consume the actual RPC signatu
 - The Storage submissions bucket remains private, with existing file-size and MIME restrictions. Existing Storage policies were not disabled. Private schema tables remain without direct anon/authenticated table grants; access is through scoped security-definer RPCs.
 - No existing exam/student/teacher/attempt/answer/document/result rows were deleted or rewritten; no synthetic attempt, upload-intent, Storage object, or notification was created as a live test.
 
+### Follow-up hardening included in this PR
+
+- Adds an additive private-schema RLS migration for the six internal assessment tables listed above. It does not create client policies, revoke the Storage policy helper grants, or use `FORCE ROW LEVEL SECURITY`.
+- Replaces the expired-attempt finalizer definition with the same locked/idempotent finalizer plus deterministic Storage page ordering. It uses `document_number` and `page_order`; it does not refer to the nonexistent `document_order`.
+- Installs the Supabase Kotlin Functions module and invokes the JWT-protected AI worker only after a successful V2 submission. The worker claims bounded additional batches; any provider error leaves the submission committed and the essay awaiting teacher review.
+- These changes must pass PR CI before merge. The new RLS/order migration must be applied and catalog-verified after merge; it is not represented as applied merely because the SQL file exists.
+
 ### Not yet proven
 
 - No live authenticated student session was created or exercised on Production; no destructive or permanent test fixtures were created.
 - Database transaction/concurrency cases (multi-device, simultaneous exits/submits, upload-vs-close race) have not been executed against real or rollback-only fixtures. Static SQL review and unit tests are not substitutes for this integration coverage.
-- The new Android upload-intent workflow has been implemented in the current follow-up branch but awaits the branch CI result and merge before it becomes the distributed app behavior. Until then, deployed older Family builds can upload only before the deadline.
-- No physical-device end-to-end or post-install force-stop/reboot/offline run has been claimed.
-- OCR/AI grading is not implemented as a verified live service; no real provider request, image test, latency, accuracy or confidence measurement is claimed.
-- A debug APK is ready only after packaging succeeds from the exact merged Main SHA with the validated public Firebase Android client configuration.
+- The current `main` CI run for `1d7bdc14a7c48a3c13e42afae67bbaf5803d6ca5` passed the Android unit/Robolectric suite, lint, release-source compilation, and debug APK packaging. Instrumentation was skipped; this follow-up branch must pass its own PR CI before merge.
+- No physical-device end-to-end or post-install force-stop/reboot/offline run has been claimed. No live database transaction/concurrency fixture was executed because no synthetic or persistent Production data was permitted.
+- The new authenticated Android invocation of `process-online-assessment` and bounded multi-batch worker are part of this follow-up. Production AI activity remains unverified until the change is merged, a valid provider secret is confirmed, and an authorized real essay image is processed.
+- The existing V2 `AUTO_TIMEOUT` request intentionally sends empty answer/page arrays: the server refuses to trust post-deadline client payloads and reconstructs its submission from saved answers and valid Storage objects/Upload Intents. The encrypted local session keeps original pages after timeout; the client retries only with the existing pre-deadline intent. The follow-up makes the server's Storage scan assign document numbers deterministically using the actual `page_order` column.
+- The previous main SHA produced a debug APK artifact, not a store-signed release. A new APK must be built after the follow-up merge and its package/version/actual APK SHA-256 must be recorded.
 
 ### Production deployment rules
 
