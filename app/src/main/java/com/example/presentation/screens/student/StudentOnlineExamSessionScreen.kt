@@ -92,6 +92,7 @@ import com.example.domain.model.ExamTimerState
 import com.example.domain.model.MessageAttachment
 import com.example.domain.model.OnlineAssessment
 import com.example.domain.model.OnlineAssessmentAttemptSnapshotV2
+import com.example.domain.model.OnlineAssessmentAttemptLifecycleStateV1
 import com.example.domain.model.OnlineAssessmentActivityType
 import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.OnlineQuestionType
@@ -475,20 +476,34 @@ fun StudentOnlineExamSessionScreen(
                             submittedConfirmed = true
                             pendingServerConfirmationBanner = false
                             if (studentId.isNotBlank()) {
-                                val clearLocalSession = onClearSessionV2
-                                if (clearLocalSession != null) {
-                                    clearLocalSession(studentId, targetId, active.attemptId)
-                                } else {
-                                    // Compatibility fallback for isolated screen previews/tests. The real
-                                    // navigation host supplies the ViewModel's serialized IO cleanup.
-                                    OnlineExamV2AutosaveStore.clearAfterServerConfirmation(
-                                        context = context,
-                                        studentId = studentId,
-                                        targetId = targetId,
-                                        attemptId = active.attemptId,
-                                        serverConfirmedReceipt = true,
+                                val keepTimedOutLocalPhotos =
+                                    reason == ExamSubmitReason.AUTO_TIMEOUT && allEssayPages.isNotEmpty()
+                                if (keepTimedOutLocalPhotos) {
+                                    // The server timeout RPC deliberately accepts only previously
+                                    // saved answers; never discard unuploaded originals after timeout.
+                                    persistSession(
+                                        frozenSubmission.copy(
+                                            pendingServerSync = false,
+                                            submissionConfirmed = true,
+                                            syncStatus = PersistedExamSessionV2.SYNC_CONFIRMED,
+                                        ),
                                     )
-                                    OnlineAttemptPersistence.clearExamDraft(context, studentId, targetId)
+                                } else {
+                                    val clearLocalSession = onClearSessionV2
+                                    if (clearLocalSession != null) {
+                                        clearLocalSession(studentId, targetId, active.attemptId)
+                                    } else {
+                                        // Compatibility fallback for isolated screen previews/tests. The real
+                                        // navigation host supplies the ViewModel's serialized IO cleanup.
+                                        OnlineExamV2AutosaveStore.clearAfterServerConfirmation(
+                                            context = context,
+                                            studentId = studentId,
+                                            targetId = targetId,
+                                            attemptId = active.attemptId,
+                                            serverConfirmedReceipt = true,
+                                        )
+                                        OnlineAttemptPersistence.clearExamDraft(context, studentId, targetId)
+                                    }
                                 }
                             }
                             OnlineExamFocusController.deactivate(context)
