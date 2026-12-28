@@ -1,6 +1,7 @@
 package com.example.data.remote
 
 import com.example.domain.model.OnlineAssessmentAttemptResultV2
+import com.example.domain.model.OnlineAssessmentAttemptLifecycleStateV1
 import com.example.domain.model.OnlineAssessmentAttemptSnapshotV2
 import com.example.domain.model.OnlineAssessmentActivityType
 import com.example.domain.model.OnlineAssessmentV2
