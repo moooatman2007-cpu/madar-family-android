@@ -521,7 +521,7 @@ fun StudentOnlineExamSessionScreen(
         (sessionState?.serverExplicitExitCount ?: 0) < 2 &&
         ((sessionState?.serverExplicitExitCount ?: 0) == 0 ||
             sessionState?.serverReturnRecorded == true) &&
-        (lifecycleState == null || lifecycleState.status.equals("IN_PROGRESS", ignoreCase = true)) &&
+        (lifecycleState?.status?.equals("IN_PROGRESS", ignoreCase = true) != false) &&
         (lifecycleState?.let { it.explicitExitCount == 0 || it.returnRecorded } != false) &&
         !serverAttemptExpired &&
         timerState !is ExamTimerState.Expired &&
