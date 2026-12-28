@@ -645,13 +645,18 @@ fun StudentOnlineExamSessionScreen(
             result.fold(
                 onSuccess = { state ->
                     lifecycleState = state
-                    persistSession(
-                        active.copy(
-                            pendingExplicitExitRequestKey = null,
-                            pendingExplicitExitExpectedCount = null,
-                        ),
+                    val cleared = active.copy(
+                        pendingExplicitExitRequestKey = null,
+                        pendingExplicitExitExpectedCount = null,
                     )
-                    if (!state.isClosedByExit) exitAndRestore()
+                    persistSessionBeforeSubmit(cleared) { saveResult ->
+                        if (saveResult.isFailure) {
+                            sessionState = active
+                            exitErrorMessage = "أكد الخادم المغادرة، لكن تعذر حفظ تأكيدها على الجهاز. سيُعاد استخدام المفتاح نفسه بأمان."
+                        } else if (!state.isClosedByExit) {
+                            exitAndRestore()
+                        }
+                    }
                 },
                 onFailure = { error ->
                     exitErrorMessage = error.message ?: "تعذر استعادة تأكيد المغادرة من الخادم."
@@ -1628,16 +1633,20 @@ fun StudentOnlineExamSessionScreen(
                                             result.fold(
                                                 onSuccess = { state ->
                                                     lifecycleState = state
-                                                    persistSession(
-                                                        active.copy(
-                                                            pendingExplicitExitRequestKey = null,
-                                                            pendingExplicitExitExpectedCount = null,
-                                                        ),
+                                                    val cleared = active.copy(
+                                                        pendingExplicitExitRequestKey = null,
+                                                        pendingExplicitExitExpectedCount = null,
                                                     )
-                                                    if (!state.isClosedByExit) {
-                                                        exitAndRestore()
-                                                    } else {
-                                                        exitErrorMessage = null
+                                                    persistSessionBeforeSubmit(cleared) { saveResult ->
+                                                        if (saveResult.isFailure) {
+                                                            sessionState = active
+                                                            exitErrorMessage = "أكد الخادم المغادرة، لكن تعذر حفظ الإيصال محليًا. سيظل الطلب يحمل مفتاحه نفسه حتى لا تُحتسب المغادرة مرتين."
+                                                            showExitConfirm = true
+                                                        } else if (!state.isClosedByExit) {
+                                                            exitAndRestore()
+                                                        } else {
+                                                            exitErrorMessage = null
+                                                        }
                                                     }
                                                 },
                                                 onFailure = { error ->
