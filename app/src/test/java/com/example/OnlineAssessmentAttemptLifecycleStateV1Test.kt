@@ -47,4 +47,17 @@ class OnlineAssessmentAttemptLifecycleStateV1Test {
         assertFalse(state.canExplicitlyExit)
         assertFalse(state.isClosedByExit)
     }
+
+    @Test
+    fun deadlineExpiredInProgressSessionCannotRecordAnotherExit() {
+        val state = OnlineAssessmentAttemptLifecycleStateV1(
+            attemptId = "attempt",
+            status = "IN_PROGRESS",
+            explicitExitCount = 1,
+            deadlineExpired = true,
+            canReturn = true,
+        )
+
+        assertFalse(state.canExplicitlyExit)
+    }
 }
