@@ -12,6 +12,7 @@ import com.example.domain.repository.StudentDataRepository
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.storage.storage
+import io.github.jan.supabase.functions.functions
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -34,6 +35,27 @@ class SupabaseStudentRepository(
     override val isPreviewSource: Boolean = false
 
     private val client get() = SupabaseClientProvider.client
+
+    /**
+     * Starts server-side OCR/grading only after the submission transaction has committed.
+     * The Edge Function receives the student's existing Supabase JWT and re-validates
+     * ownership before claiming any jobs. Worker/provider failure must never undo a
+     * successfully submitted exam; the durable job remains available for teacher review.
+     */
+    private suspend fun triggerEssayGradingWorker(attemptId: String) {
+        if (attemptId.isBlank()) return
+        try {
+            client.functions.invoke(
+                function = "process-online-assessment",
+                body = buildJsonObject { put("attempt_id", attemptId) },
+            )
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            // Submission is already committed. Do not convert an AI-provider outage into
+            // a failed submission or delete the student's encrypted local pages.
+        }
+    }
 
     private fun notConfiguredState(): ScreenUiState.DataUnavailable = ScreenUiState.DataUnavailable(
         title = "إعدادات Supabase غير مكتملة",
@@ -965,8 +987,10 @@ class SupabaseStudentRepository(
                         put("p_essay_pages", buildJsonArray { })
                     },
                 )
-                return@runCatching runCatching { timeoutResponse.decodeAs<String>().trim().trim('"') }
+                val confirmedAttemptId = runCatching { timeoutResponse.decodeAs<String>().trim().trim('"') }
                     .getOrNull()?.takeIf { it.isNotBlank() } ?: attemptId
+                if (essayPages.isNotEmpty()) triggerEssayGradingWorker(confirmedAttemptId)
+                return@runCatching confirmedAttemptId
             }
 
             val essayPayload = mutableListOf<kotlinx.serialization.json.JsonObject>()
@@ -1022,10 +1046,12 @@ class SupabaseStudentRepository(
                     put("p_essay_pages", buildJsonArray { essayPayload.forEach { add(it) } })
                 },
             )
-            runCatching { rpcResponse.decodeAs<String>().trim().trim('"') }
+            val confirmedAttemptId = runCatching { rpcResponse.decodeAs<String>().trim().trim('"') }
                 .getOrNull()
                 ?.takeIf { it.isNotBlank() }
                 ?: attemptId
+            if (essayPages.isNotEmpty()) triggerEssayGradingWorker(confirmedAttemptId)
+            confirmedAttemptId
         }
     }
 
