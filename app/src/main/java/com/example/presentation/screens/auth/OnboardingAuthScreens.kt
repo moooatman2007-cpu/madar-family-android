@@ -572,7 +572,9 @@ private fun StableHeroFade(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer { this.alpha = alpha },
+            // Keep hero controls hit-testable during the entrance fade.
+            // A fully transparent graphics layer can be excluded from pointer hit-testing.
+            .graphicsLayer { this.alpha = alpha.coerceAtLeast(0.1f) },
     ) {
         content()
     }
