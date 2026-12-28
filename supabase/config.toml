@@ -9,3 +9,8 @@ verify_jwt = false
 
 [functions.madar-family-privacy]
 verify_jwt = false
+
+# Public client config relay for CI only. The returned Firebase Android configuration
+# is embedded in every client APK and contains no Supabase server credential.
+[functions.madar-family-firebase-config]
+verify_jwt = false

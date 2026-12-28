@@ -226,18 +226,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ ! -f app/google-services.json && -z "$GOOGLE_SERVICES_JSON_BASE64" ]]; then
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::No shared Firebase secret is available in this repository context. Tests/lint/compilation will run, but no installable APK will be emitted."
-            {
-              echo "### Debug APK not produced"
-              echo
-              echo "The real Firebase configuration was not available. Add the shared GOOGLE_SERVICES_JSON_BASE64 Actions secret used by Madar Teacher to enable a real Family APK. No placeholder config is used."
-            } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
           if [[ ! -f app/google-services.json ]]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+            if [[ -n "$GOOGLE_SERVICES_JSON_BASE64" ]]; then
+              printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+            else
+              echo "Downloading validated public Firebase Android client configuration from Supabase Edge Functions."
+              curl --fail --silent --show-error --retry 2 --retry-all-errors \
+                --connect-timeout 10 --max-time 30 \
+                "https://oknpfsvmopdsgsfbbdcs.supabase.co/functions/v1/madar-family-firebase-config" \
+                -o app/google-services.json
+            fi
           fi
           python3 - <<'PY'
           import json
