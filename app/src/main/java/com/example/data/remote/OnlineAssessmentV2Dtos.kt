@@ -104,6 +104,7 @@ data class StudentOnlineAssessmentAttemptLifecycleStateV1Dto(
     @SerialName("closed_at") val closedAt: String? = null,
     @SerialName("close_reason") val closeReason: String? = null,
     @SerialName("can_return") val canReturn: Boolean = false,
+    @SerialName("return_recorded") val returnRecorded: Boolean = false,
 )
 
 internal fun StudentOnlineAssessmentAttemptLifecycleStateV1Dto.toDomain() =
@@ -118,6 +119,7 @@ internal fun StudentOnlineAssessmentAttemptLifecycleStateV1Dto.toDomain() =
         closedAt = closedAt,
         closeReason = closeReason,
         canReturn = canReturn,
+        returnRecorded = returnRecorded,
     )
 
 @Serializable
