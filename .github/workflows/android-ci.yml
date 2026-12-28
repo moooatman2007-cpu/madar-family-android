@@ -231,10 +231,19 @@ jobs:
               printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
             else
               echo "Downloading validated public Firebase Android client configuration from Supabase Edge Functions."
-              curl --fail --silent --show-error --retry 2 --retry-all-errors \
-                --connect-timeout 10 --max-time 30 \
+              for endpoint in \
                 "https://oknpfsvmopdsgsfbbdcs.supabase.co/functions/v1/madar-family-firebase-config" \
-                -o app/google-services.json
+                "https://hzbflyqmchzttwwffdeb.supabase.co/functions/v1/madar-family-firebase-config"; do
+                if curl --fail --silent --show-error --retry 1 --retry-all-errors \
+                  --connect-timeout 10 --max-time 30 "$endpoint" -o app/google-services.json; then
+                  echo "Firebase client configuration retrieved from the configured Supabase project."
+                  break
+                fi
+              done
+              if [[ ! -s app/google-services.json ]]; then
+                echo "::error::Firebase client config is not available from GitHub Actions or either configured Supabase Edge Function Secrets store."
+                exit 1
+              fi
             fi
           fi
           python3 - <<'PY'
