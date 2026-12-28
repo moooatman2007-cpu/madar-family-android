@@ -293,8 +293,6 @@ fun StudentOnlineExamSessionScreen(
                         serverReturnRecorded = state.returnRecorded,
                         serverLifecycleStatus = state.status,
                         serverLifecycleFetched = true,
-                        serverLifecycleStatus = state.status,
-                        serverLifecycleFetched = true,
                     )
                     sessionState = updated
                     val persistOnIo = onPersistSessionV2
@@ -392,6 +390,8 @@ fun StudentOnlineExamSessionScreen(
             pendingExplicitReturnRequestKey = requestKey,
             serverExplicitExitCount = state.explicitExitCount,
             serverReturnRecorded = false,
+            serverLifecycleStatus = state.status,
+            serverLifecycleFetched = true,
         )
         val sendReturn: () -> Unit = {
             onRecordExplicitReturnV1(active.attemptId, requestKey, state.explicitExitCount) { result ->
@@ -403,6 +403,8 @@ fun StudentOnlineExamSessionScreen(
                             pendingExplicitReturnRequestKey = null,
                             serverExplicitExitCount = returnedState.explicitExitCount,
                             serverReturnRecorded = returnedState.returnRecorded,
+                            serverLifecycleStatus = returnedState.status,
+                            serverLifecycleFetched = true,
                         )
                         persistSessionBeforeSubmit(cleared) { saved ->
                             if (saved.isFailure) {
