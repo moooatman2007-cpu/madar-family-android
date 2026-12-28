@@ -1664,8 +1664,13 @@ fun MadarAppRoot(
                                 onGetAttemptLifecycleStateV1 = { attemptId, onLoaded ->
                                     studentDataViewModel.getOnlineAssessmentAttemptLifecycleStateV1(attemptId, onLoaded)
                                 },
-                                onRecordExplicitExitV1 = { attemptId, requestKey, onRecorded ->
-                                    studentDataViewModel.recordOnlineAssessmentExplicitExitV1(attemptId, requestKey, onRecorded)
+                                onRecordExplicitExitV1 = { attemptId, requestKey, expectedCount, onRecorded ->
+                                    studentDataViewModel.recordOnlineAssessmentExplicitExitV1(
+                                        attemptId,
+                                        requestKey,
+                                        expectedCount,
+                                        onRecorded,
+                                    )
                                 },
                                 onPersistSessionV2 = { snapshot, onComplete ->
                                     studentDataViewModel.persistExamSessionLocally(
