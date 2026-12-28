@@ -363,14 +363,20 @@ fun StudentOnlineExamSessionScreen(
         currentBootCount = currentBootCount,
     ) ?: ExamTimerState.NoLimit
     val needsServerTimeResync = timerState is ExamTimerState.NeedsServerResync
-    val displayedRemainingSeconds = when (timerState) {
-        ExamTimerState.NoLimit,
-        is ExamTimerState.NeedsServerResync -> null
-        ExamTimerState.Expired -> 0
-        is ExamTimerState.Active -> minOf(
+    val serverAttemptStatus = lifecycleState?.status?.uppercase()
+    val serverAttemptExpired = lifecycleState?.deadlineExpired == true || serverAttemptStatus == "EXPIRED"
+    val serverAttemptNoLongerActive = lifecycleState != null && serverAttemptStatus != "IN_PROGRESS"
+    val displayedRemainingSeconds = when {
+        serverAttemptExpired -> 0
+        serverAttemptNoLongerActive -> null
+        timerState == ExamTimerState.NoLimit -> null
+        timerState is ExamTimerState.NeedsServerResync -> null
+        timerState == ExamTimerState.Expired -> 0
+        timerState is ExamTimerState.Active -> minOf(
             timerState.remainingSeconds,
             remainingSeconds ?: timerState.remainingSeconds,
         )
+        else -> null
     }
     val timerNotice = ExamTimerNoticeResolver.resolve(
         serverStartedAtIso = sessionState?.serverStartedAtIso,
@@ -385,6 +391,8 @@ fun StudentOnlineExamSessionScreen(
         sessionState?.submissionReason.isNullOrBlank() &&
         sessionState?.timedOut != true &&
         lifecycleState?.isClosedByExit != true &&
+        (lifecycleState == null || serverAttemptStatus == "IN_PROGRESS") &&
+        !serverAttemptExpired &&
         timerState !is ExamTimerState.Expired &&
         displayedRemainingSeconds != 0 &&
         !needsServerTimeResync
@@ -536,6 +544,15 @@ fun StudentOnlineExamSessionScreen(
         if (submittedConfirmed) return@LaunchedEffect
         while (true) {
             val current = sessionState ?: break
+            if (lifecycleState?.deadlineExpired == true ||
+                lifecycleState?.status.equals("EXPIRED", ignoreCase = true)) {
+                remainingSeconds = 0
+                if (!current.autoSubmitTriggered && !submittedConfirmed &&
+                    lifecycleState?.isClosedByExit != true) {
+                    performSubmit(ExamSubmitReason.AUTO_TIMEOUT)
+                }
+                break
+            }
             when (val st = current.computeTimerState(SystemClock.elapsedRealtime(), currentBootCount)) {
                 ExamTimerState.NoLimit -> {
                     remainingSeconds = null
