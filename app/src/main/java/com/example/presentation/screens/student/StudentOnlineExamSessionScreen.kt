@@ -931,14 +931,13 @@ fun StudentOnlineExamSessionScreen(
                 val localSave = withContext(Dispatchers.IO) {
                     OnlineExamV2AutosaveStore.save(context, localSession)
                 }
-                if (localSave.isFailure) {
-                    // Keep the encrypted file on disk for recovery; never remove a captured page
-                    // merely because its session snapshot could not be written.
-                    return@EssayAnswerCameraScreen Result.failure(
-                        localSave.exceptionOrNull() ?: IllegalStateException("ESSAY_LOCAL_SAVE_FAILED"),
-                    )
-                }
+                // Keep the captured encrypted file visible even if the snapshot write reports
+                // a disk error; never convert a storage failure into page deletion.
                 sessionState = localSession
+                if (localSave.isFailure) {
+                    val retained = localPage.copy(syncState = EssayAnswerPage.SYNC_STATE_FAILED)
+                    return@EssayAnswerCameraScreen Result.success(retained)
+                }
 
                 val uploaded = if (
                     isOnline == true &&
@@ -963,14 +962,14 @@ fun StudentOnlineExamSessionScreen(
                         },
                     )
                 }
+                sessionState = updated
                 val finalSave = withContext(Dispatchers.IO) {
                     OnlineExamV2AutosaveStore.save(context, updated)
                 }
-                if (finalSave.isSuccess) sessionState = updated
-                // Network failure is not a capture failure: return a success so the camera
-                // keeps the thumbnail and the encrypted page can be retried later.
-                if (finalSave.isFailure) {
-                    Result.success(displayedPage)
+                // Network/disk failure is not a capture failure: keep the page and expose that
+                // confirmation is pending. On reconnect the same upload request key is retried.
+                if (finalSave.isFailure && displayedPage.uploadConfirmed) {
+                    Result.success(localPage.copy(syncState = EssayAnswerPage.SYNC_STATE_PENDING_RETRY))
                 } else {
                     Result.success(displayedPage)
                 }
