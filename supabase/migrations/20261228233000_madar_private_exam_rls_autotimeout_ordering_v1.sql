@@ -282,4 +282,233 @@ BEGIN
 END;
 $function$;
 
+
+-- Keep the legacy V1 path for assessments that have never been claimed by the
+-- V2 lifecycle, but prevent a new V1 retake after a V2 attempt has been teacher-approved.
+-- Same-attempt idempotent retries are returned above this guard and remain compatible.
+-- CREATE OR REPLACE preserves the existing function grants and legacy RPC signature.
+CREATE OR REPLACE FUNCTION public.submit_student_online_assessment(p_target_id uuid, p_attempt_id uuid, p_documents jsonb)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_user_id uuid := auth.uid();
+  v_family_student_id uuid;
+  v_target public.assessment_targets%rowtype;
+  v_assessment public.assessments%rowtype;
+  v_existing public.assessment_attempts%rowtype;
+  v_attempt_number integer;
+  v_attempt_count integer;
+  v_document jsonb;
+  v_document_number integer;
+  v_expected_prefix text;
+  v_total_bytes bigint := 0;
+  v_existing_documents_count integer;
+  v_matching_documents_count integer;
+begin
+  if v_user_id is null then raise exception 'UNAUTHENTICATED'; end if;
+  if p_attempt_id is null or p_target_id is null then raise exception 'INVALID_ARGUMENT'; end if;
+  if p_documents is null or jsonb_typeof(p_documents) is distinct from 'array' then
+    raise exception 'INVALID_DOCUMENT_COUNT';
+  end if;
+  if jsonb_array_length(p_documents) < 1 or jsonb_array_length(p_documents) > 20 then
+    raise exception 'INVALID_DOCUMENT_COUNT';
+  end if;
+
+  v_family_student_id := public.require_bound_student_id();
+
+  select t.* into v_target
+  from public.assessment_targets t
+  join public.student_teacher_links stl
+    on stl.family_student_id = v_family_student_id
+   and stl.teacher_student_id = t.student_id
+   and stl.teacher_id = t.teacher_id
+   and stl.status = 'active'
+   and stl.verified_at is not null
+  where t.id = p_target_id
+  for update of t;
+  if not found then raise exception 'NOT_LINKED'; end if;
+
+  select a.* into v_assessment
+  from public.assessments a
+  where a.id = v_target.assessment_id
+    and a.teacher_id = v_target.teacher_id
+    and a.organization_id = v_target.organization_id
+    and a.delivery_mode = 'ONLINE'
+    and a.publication_status = 'PUBLISHED';
+  if not found then raise exception 'NOT_FOUND'; end if;
+
+  -- A repeated request with the same attempt UUID is idempotent.
+  select x.* into v_existing
+  from public.assessment_attempts x
+  where x.id = p_attempt_id
+  for update;
+  if found then
+    if v_existing.target_id <> v_target.id
+       or v_existing.student_id <> v_target.student_id
+       or v_existing.assessment_id <> v_assessment.id
+       or v_existing.teacher_id <> v_assessment.teacher_id
+       or v_existing.organization_id <> v_assessment.organization_id then
+      raise exception 'ATTEMPT_ID_CONFLICT';
+    end if;
+    if v_existing.status = 'VOID' then raise exception 'ATTEMPT_VOID'; end if;
+    select count(*)::integer into v_existing_documents_count
+    from public.assessment_attempt_documents d
+    where d.attempt_id = p_attempt_id;
+    select count(*)::integer into v_matching_documents_count
+    from public.assessment_attempt_documents d
+    join jsonb_array_elements(p_documents) submitted(value)
+      on d.document_number = (submitted.value->>'document_number')::integer
+     and d.storage_path = submitted.value->>'storage_path'
+     and d.mime_type = submitted.value->>'mime_type'
+     and d.byte_size = (submitted.value->>'byte_size')::bigint
+     and d.sha256 = submitted.value->>'sha256'
+    where d.attempt_id = p_attempt_id;
+    if v_existing_documents_count = jsonb_array_length(p_documents)
+       and v_matching_documents_count = jsonb_array_length(p_documents) then
+      return p_attempt_id;
+    end if;
+    raise exception 'ATTEMPT_ALREADY_EXISTS';
+  end if;
+
+  -- A new V1 attempt must not be created alongside a V2 attempt that still owns
+  -- this target. The target row is already locked, serializing this guard with V2 start.
+  if exists (
+    select 1
+    from private.assessment_attempt_sessions_v2 s
+    where s.target_id = v_target.id
+      and s.status in ('IN_PROGRESS','EXPIRED','CLOSED_BY_EXIT','APPROVED')
+  ) then
+    raise exception 'V2_ATTEMPT_LIFECYCLE_OWNS_TARGET' using errcode='55000';
+  end if;
+
+  -- Existing matching attempt UUIDs have already returned idempotently above.
+  -- Count valid attempts separately from the monotonic sequence number. A voided
+  -- attempt must not consume the student's quota or cause a unique attempt_number collision.
+  select
+    count(*) filter (where x.status <> 'VOID')::integer,
+    coalesce(max(x.attempt_number), 0)::integer
+  into v_attempt_count, v_attempt_number
+  from public.assessment_attempts x
+  where x.target_id = v_target.id
+    and x.student_id = v_target.student_id
+    and x.assessment_id = v_assessment.id
+    and x.teacher_id = v_assessment.teacher_id
+    and x.organization_id = v_assessment.organization_id;
+  v_attempt_count := coalesce(v_attempt_count, 0);
+  v_attempt_number := coalesce(v_attempt_number, 0) + 1;
+
+  -- Never allow another attempt while any earlier attempt is unreviewed.
+  if exists (
+    select 1
+    from public.assessment_attempts x
+    where x.target_id = v_target.id
+      and x.student_id = v_target.student_id
+      and x.assessment_id = v_assessment.id
+      and x.teacher_id = v_assessment.teacher_id
+      and x.organization_id = v_assessment.organization_id
+      and x.status not in ('APPROVED', 'VOID')
+  ) then
+    raise exception 'PREVIOUS_ATTEMPT_PENDING_REVIEW';
+  end if;
+
+  if v_target.target_status not in ('NOT_RECORDED','PERFORMED') then
+    raise exception 'SUBMISSION_NOT_ALLOWED';
+  end if;
+  if v_attempt_count > 0 and not v_assessment.retakes_allowed then
+    raise exception 'RETAKES_NOT_ALLOWED';
+  end if;
+  if v_attempt_count >= (case when v_assessment.retakes_allowed then v_assessment.max_attempts else 1 end) then
+    raise exception 'ATTEMPTS_EXHAUSTED';
+  end if;
+
+  if v_attempt_count = 0 then
+    if v_assessment.starts_at > now()
+       or (v_assessment.ends_at is not null and v_assessment.ends_at < now()) then
+      raise exception 'ASSESSMENT_CLOSED';
+    end if;
+  else
+    if (coalesce(v_assessment.retake_starts_at, v_assessment.starts_at) > now())
+       or (coalesce(v_assessment.retake_ends_at, v_assessment.ends_at) is not null
+           and coalesce(v_assessment.retake_ends_at, v_assessment.ends_at) < now()) then
+      raise exception 'RETAKE_WINDOW_CLOSED';
+    end if;
+  end if;
+
+  v_expected_prefix := v_user_id::text || '/' || v_target.id::text || '/' || p_attempt_id::text || '/';
+
+  for v_document in select value from jsonb_array_elements(p_documents) loop
+    v_document_number := nullif(v_document->>'document_number','')::integer;
+    if v_document_number is null or v_document_number < 1
+       or v_document_number > jsonb_array_length(p_documents) then
+      raise exception 'INVALID_DOCUMENT_NUMBER';
+    end if;
+    if coalesce(v_document->>'storage_path','') not like v_expected_prefix || '%' then
+      raise exception 'INVALID_STORAGE_PATH';
+    end if;
+    if coalesce(v_document->>'mime_type','') not in ('application/pdf','image/jpeg','image/png','image/webp') then
+      raise exception 'INVALID_MIME_TYPE';
+    end if;
+    if coalesce((v_document->>'byte_size')::bigint,0) < 1
+       or (v_document->>'byte_size')::bigint > 26214400 then
+      raise exception 'INVALID_FILE_SIZE';
+    end if;
+    if coalesce(v_document->>'sha256','') !~ '^[0-9a-f]{64} then
+      raise exception 'INVALID_SHA256';
+    end if;
+    v_total_bytes := v_total_bytes + (v_document->>'byte_size')::bigint;
+    if v_total_bytes > 52428800 then raise exception 'TOTAL_FILE_SIZE_EXCEEDED'; end if;
+    if not exists (
+      select 1 from storage.objects o
+      where o.bucket_id = 'madar-assessment-submissions'
+        and o.name = v_document->>'storage_path'
+    ) then
+      raise exception 'UPLOAD_NOT_FOUND';
+    end if;
+  end loop;
+
+  if (
+    select count(distinct (value->>'document_number')::integer)
+    from jsonb_array_elements(p_documents)
+  ) <> jsonb_array_length(p_documents) then
+    raise exception 'DUPLICATE_DOCUMENT_NUMBER';
+  end if;
+
+  insert into public.assessment_attempts (
+    id, target_id, assessment_id, student_id, teacher_id, organization_id,
+    attempt_number, status, score, max_score, submitted_at
+  ) values (
+    p_attempt_id, v_target.id, v_target.assessment_id, v_target.student_id,
+    v_target.teacher_id, v_target.organization_id, v_attempt_number,
+    'RECORDED', null, v_assessment.max_score, now()
+  );
+
+  for v_document in select value from jsonb_array_elements(p_documents) loop
+    insert into public.assessment_attempt_documents (
+      attempt_id, target_id, student_id, assessment_id, teacher_id, organization_id,
+      document_number, storage_path, original_file_name, mime_type, byte_size, sha256
+    ) values (
+      p_attempt_id, v_target.id, v_target.student_id, v_target.assessment_id,
+      v_target.teacher_id, v_target.organization_id,
+      (v_document->>'document_number')::integer,
+      v_document->>'storage_path',
+      left(coalesce(v_document->>'original_file_name','answer'), 255),
+      v_document->>'mime_type',
+      (v_document->>'byte_size')::bigint,
+      v_document->>'sha256'
+    );
+  end loop;
+
+  update public.assessment_targets
+    set target_status = 'PERFORMED'
+  where id = v_target.id
+    and teacher_id = v_target.teacher_id
+    and organization_id = v_target.organization_id;
+
+  return p_attempt_id;
+end;
+$function$
+;
 COMMIT;
