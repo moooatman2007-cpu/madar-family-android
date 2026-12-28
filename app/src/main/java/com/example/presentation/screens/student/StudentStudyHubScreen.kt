@@ -79,10 +79,16 @@ fun StudentStudyHubScreen(
     onOpenWeeklyGoals: () -> Unit,
     onOpenFlashcards: () -> Unit,
     onOpenSchedule: () -> Unit = {},
+    onOpenOnlineExams: () -> Unit = {},
+    onOpenQuestionRecitations: () -> Unit = {},
+    onOpenAudioRecitations: () -> Unit = {},
 ) {
     val planets = listOf(
         StudyPlanet("الواجبات", Icons.Rounded.Assignment, CosmicPalette.Lime, "student_study_homework", onOpenHomework),
         StudyPlanet("الاختبارات", Icons.Rounded.Quiz, CosmicPalette.Gold, "student_study_exams", onOpenExams),
+        StudyPlanet("امتحانات أونلاين", Icons.Rounded.Quiz, CosmicPalette.Lime, "student_study_online_exams", onOpenOnlineExams),
+        StudyPlanet("تسميع بالأسئلة", Icons.Rounded.Quiz, CosmicPalette.Cyan, "student_study_question_recitations", onOpenQuestionRecitations),
+        StudyPlanet("تسميع صوتي", Icons.Rounded.MenuBook, CosmicPalette.Gold, "student_study_audio_recitations", onOpenAudioRecitations),
         StudyPlanet("الحضور", Icons.Rounded.CheckCircle, CosmicPalette.Pink, "student_study_attendance", onOpenAttendance),
         StudyPlanet("التقارير", Icons.Rounded.School, CosmicPalette.Cyan, "student_study_reports", onOpenReports),
         StudyPlanet("مدرسوني", Icons.Rounded.School, CosmicPalette.TextPrimary, "student_study_teachers", onOpenTeachers),
@@ -119,7 +125,9 @@ fun StudentStudyHubScreen(
                         val fontScale = LocalDensity.current.fontScale
                         if (maxWidth < 330.dp || fontScale > 1.35f) {
                             Column(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("student_study_hub_list"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -101,6 +102,7 @@ class SignInScreensUiRobolectricTest {
                     onSubmit = {},
                     onRecoverClick = {},
                     onVerifyClick = {},
+                    onCreateAccountClick = {},
                     onEnterPreviewMode = {},
                     onBack = {},
                 )
@@ -159,7 +161,11 @@ class SignInScreensUiRobolectricTest {
 
     @Test
     fun navigationBackFromVerifyCodeToSignInClearsOtpFeedback() {
-        val sessionViewModel = ParentSessionViewModel(initialPreviewMode = false)
+        val sessionViewModel = ParentSessionViewModel(
+            authContract = createUiTestAuthContract(),
+            initialPreviewMode = false,
+        )
+        sessionViewModel.updateAuthField(identifier = "parent@example.com")
         composeRule.setContent {
             MadarAppRoot(
                 sessionViewModel = sessionViewModel,
@@ -179,7 +185,9 @@ class SignInScreensUiRobolectricTest {
 
         // Navigate back to SIGN_IN
         composeRule.onNodeWithTag("top_bar_back").performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithTag("signin_screen").fetchSemanticsNodes().isNotEmpty()
+        }
 
         composeRule.onNodeWithTag("signin_screen").assertIsDisplayed()
         assertNull(sessionViewModel.authState.value.feedbackMessage)

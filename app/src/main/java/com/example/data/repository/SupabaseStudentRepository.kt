@@ -596,25 +596,38 @@ class SupabaseStudentRepository(
         if (!SupabaseClientProvider.isConfigured) return notConfiguredState()
         return runCatching {
             val v2Dtos = try {
-                client.postgrest.rpc("get_student_online_assessments_v2")
-                    .decodeList<StudentOnlineAssessmentV2Dto>()
+                try {
+                    client.postgrest.rpc("get_student_online_assessments_v3")
+                        .decodeList<StudentOnlineAssessmentV2Dto>()
+                } catch (v3Error: Throwable) {
+                    if (v3Error is kotlinx.coroutines.CancellationException) throw v3Error
+                    if (!isV2RpcMissing(v3Error)) throw v3Error
+                    // Older production deployments may expose V2 only. Its missing activity_type
+                    // is mapped to the legacy-safe EXAM default; explicit unknown values stay UNKNOWN.
+                    try {
+                        client.postgrest.rpc("get_student_online_assessments_v2")
+                            .decodeList<StudentOnlineAssessmentV2Dto>()
+                    } catch (v2Error: Throwable) {
+                        if (v2Error is kotlinx.coroutines.CancellationException) throw v2Error
+                        if (!isV2RpcMissing(v2Error)) throw v2Error
+                        return when (val v1 = getStudentOnlineAssessments()) {
+                            is ScreenUiState.Success -> ScreenUiState.Success(
+                                data = v1.data.map { it.toV2Model() }.filterNot { it.isDraft },
+                                isPartial = v1.isPartial,
+                                partialNotice = v1.partialNotice,
+                            )
+                            is ScreenUiState.Empty -> v1
+                            is ScreenUiState.Loading -> v1
+                            is ScreenUiState.Error -> v1
+                            is ScreenUiState.NoInternet -> v1
+                            is ScreenUiState.NoPermission -> v1
+                            is ScreenUiState.DataUnavailable -> v1
+                        }
+                    }
+                }
             } catch (error: Throwable) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
-                if (!isV2RpcMissing(error)) throw error
-                // Graceful fallback ONLY when V2 RPC is not yet deployed on backend.
-                return when (val v1 = getStudentOnlineAssessments()) {
-                    is ScreenUiState.Success -> ScreenUiState.Success(
-                        data = v1.data.map { it.toV2Model() }.filterNot { it.isDraft },
-                        isPartial = v1.isPartial,
-                        partialNotice = v1.partialNotice,
-                    )
-                    is ScreenUiState.Empty -> v1
-                    is ScreenUiState.Loading -> v1
-                    is ScreenUiState.Error -> v1
-                    is ScreenUiState.NoInternet -> v1
-                    is ScreenUiState.NoPermission -> v1
-                    is ScreenUiState.DataUnavailable -> v1
-                }
+                throw error
             }
             // Question media lives in a private bucket. Resolve scoped, short-lived URLs
             // before mapping to Compose so the student never receives a public object URL.
@@ -850,10 +863,20 @@ class SupabaseStudentRepository(
             return Result.failure(IllegalArgumentException("معرّف المحاولة غير صالح."))
         }
         return runCatching {
-            val response = client.postgrest.rpc(
-                function = "get_student_online_assessment_attempt_results_v2",
-                parameters = buildJsonObject { put("p_attempt_id", attemptId) },
-            )
+            val parameters = buildJsonObject { put("p_attempt_id", attemptId) }
+            val response = try {
+                client.postgrest.rpc(
+                    function = "get_student_online_assessment_attempt_results_v3",
+                    parameters = parameters,
+                )
+            } catch (v3Error: Throwable) {
+                if (v3Error is kotlinx.coroutines.CancellationException) throw v3Error
+                if (!isV2RpcMissing(v3Error)) throw v3Error
+                client.postgrest.rpc(
+                    function = "get_student_online_assessment_attempt_results_v2",
+                    parameters = parameters,
+                )
+            }
             val dto = runCatching { response.decodeAs<StudentOnlineAssessmentAttemptResultV2Dto>() }.getOrNull()
                 ?: response.decodeList<StudentOnlineAssessmentAttemptResultV2Dto>().firstOrNull()
                 ?: error("لم يُرجع الخادم نتيجة لهذه المحاولة.")
@@ -1282,6 +1305,98 @@ class SupabaseStudentRepository(
             if (snapshot.value.isEmpty()) return ScreenUiState.Empty("لا توجد إعلانات", "ستظهر إعلانات معلميك هنا.")
             snapshot.toOfflineAwareSuccess(snapshot.value.map(MadarDtoMappers::mapAnnouncement), "إعلانات المدرسين")
         }.getOrElse { MadarErrorMapper.mapException(it, "تعذر تحميل الإعلانات") }
+    }
+
+    suspend fun getStudentNotificationPreferences(): Result<NotificationSettingsState> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
+        }
+        return runCatching {
+            val snapshot = cachedRemoteSnapshot(
+                role = "STUDENT",
+                cacheKey = "student_notification_preferences:$boundStudentId",
+                maxAgeMillis = 30L * 24L * 60L * 60L * 1000L,
+            ) {
+                client.postgrest.rpc("get_notification_preferences")
+                    .decodeList<NotificationPreferencesDto>()
+            }
+            val dto = snapshot.value.firstOrNull()
+                ?: error("لم يُرجع الخادم تفضيلات إشعارات الطالب.")
+            val enabledTypes = buildSet {
+                add(NotificationType.TEACHER_UPDATE)
+                if (dto.attendanceEnabled) {
+                    add(NotificationType.ATTENDANCE)
+                    add(NotificationType.ABSENCE)
+                }
+                if (dto.homeworkEnabled) add(NotificationType.NEW_HOMEWORK)
+                if (dto.examsEnabled) {
+                    add(NotificationType.EXAM)
+                    add(NotificationType.RESULT)
+                }
+                if (dto.recitationsEnabled) add(NotificationType.RECITATION)
+                if (dto.announcementsEnabled) add(NotificationType.ANNOUNCEMENT)
+                // Payment notifications are always disabled for student accounts by Production.
+            }
+            NotificationSettingsState(
+                allChildrenEnabled = dto.importantAlertsEnabled,
+                enabledTypes = enabledTypes,
+            )
+        }
+    }
+
+    suspend fun saveStudentNotificationPreferences(
+        allEnabled: Boolean,
+        enabledTypes: Set<NotificationType>,
+    ): Result<Unit> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
+        }
+        val attendanceEnabled = allEnabled &&
+            (NotificationType.ATTENDANCE in enabledTypes || NotificationType.ABSENCE in enabledTypes)
+        val homeworkEnabled = allEnabled && NotificationType.NEW_HOMEWORK in enabledTypes
+        val examsEnabled = allEnabled &&
+            (NotificationType.EXAM in enabledTypes || NotificationType.RESULT in enabledTypes)
+        val recitationsEnabled = allEnabled && NotificationType.RECITATION in enabledTypes
+        val announcementsEnabled = allEnabled && NotificationType.ANNOUNCEMENT in enabledTypes
+
+        suspend fun enqueue() {
+            MadarOfflineOutbox.enqueue(
+                id = UUID.randomUUID().toString(),
+                role = "STUDENT",
+                boundStudentId = boundStudentId,
+                operationType = MadarOfflineOutbox.OP_UPDATE_NOTIFICATION_PREFERENCES,
+                preferenceAttendanceEnabled = attendanceEnabled,
+                preferenceHomeworkEnabled = homeworkEnabled,
+                preferenceExamsEnabled = examsEnabled,
+                preferenceRecitationsEnabled = recitationsEnabled,
+                preferenceAnnouncementsEnabled = announcementsEnabled,
+                preferencePaymentsEnabled = false,
+                preferenceImportantAlertsEnabled = allEnabled,
+            )
+        }
+
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            return runCatching { enqueue() }
+        }
+        return runCatching {
+            client.postgrest.rpc(
+                function = "update_notification_preferences",
+                parameters = buildJsonObject {
+                    put("p_attendance_enabled", attendanceEnabled)
+                    put("p_homework_enabled", homeworkEnabled)
+                    put("p_exams_enabled", examsEnabled)
+                    put("p_recitations_enabled", recitationsEnabled)
+                    put("p_announcements_enabled", announcementsEnabled)
+                    put("p_payments_enabled", false)
+                    put("p_important_alerts_enabled", allEnabled)
+                },
+            )
+            Unit
+        }.recoverCatching { error ->
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            if (!MadarOfflineCache.isConnectivityFailure(error)) throw error
+            enqueue()
+        }
     }
 
     override suspend fun getNotifications(): ScreenUiState<List<NotificationItem>> {

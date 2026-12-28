@@ -72,6 +72,7 @@ import com.example.core.util.PersistedExamDraft
 import com.example.core.util.PersistedExamSessionV2
 import com.example.domain.model.OnlineAssessmentAttemptSnapshotV2
 import com.example.domain.model.OnlineAssessment
+import com.example.domain.model.OnlineAssessmentActivityType
 import com.example.domain.model.OnlineAssessmentDisplayStatus
 import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.ScreenUiState
@@ -114,6 +115,7 @@ fun StudentOnlineExamsScreen(
     onBack: () -> Unit,
     onStartExamV2: ((OnlineAssessmentV2, String, (OnlineAssessmentAttemptSnapshotV2) -> Unit) -> Unit)? = null,
     onOpenExamResult: ((targetId: String, attemptId: String) -> Unit)? = null,
+    activityTypeFilter: OnlineAssessmentActivityType = OnlineAssessmentActivityType.EXAM,
 ) {
     BackHandler(onBack = onBack)
 
@@ -128,11 +130,12 @@ fun StudentOnlineExamsScreen(
     val resolvedState: ScreenUiState<List<OnlineAssessmentV2>> = remember(
         uiState.onlineAssessmentsV2,
         uiState.onlineAssessments,
+        activityTypeFilter,
     ) {
         val mapV1ToV2: (ScreenUiState<List<OnlineAssessment>>) -> ScreenUiState<List<OnlineAssessmentV2>> = { v1 ->
             when (v1) {
                 is ScreenUiState.Success -> ScreenUiState.Success(
-                    data = v1.data.map { it.toV2Model() }.filterNot { it.isDraft },
+                    data = v1.data.map { it.toV2Model() }.filter { !it.isDraft && it.activityType == activityTypeFilter },
                     isPartial = v1.isPartial,
                     partialNotice = v1.partialNotice,
                 )
@@ -145,11 +148,19 @@ fun StudentOnlineExamsScreen(
             }
         }
         when (val v2 = uiState.onlineAssessmentsV2) {
-            is ScreenUiState.Success -> ScreenUiState.Success(
-                data = v2.data.filterNot { it.isDraft },
-                isPartial = v2.isPartial,
-                partialNotice = v2.partialNotice,
-            )
+            is ScreenUiState.Success -> {
+                val unsupportedActivityCount = v2.data.count {
+                    !it.isDraft && it.activityType == OnlineAssessmentActivityType.UNKNOWN
+                }
+                val unsupportedNotice = unsupportedActivityCount.takeIf { it > 0 }?.let {
+                    "تم إخفاء $it نشاط منشور لأن نوعه غير معروف لهذا الإصدار. حدّث التطبيق أو راجع المدرس."
+                }
+                ScreenUiState.Success(
+                    data = v2.data.filter { !it.isDraft && it.activityType == activityTypeFilter },
+                    isPartial = v2.isPartial || unsupportedNotice != null,
+                    partialNotice = v2.partialNotice ?: unsupportedNotice,
+                )
+            }
             is ScreenUiState.Empty -> when (uiState.onlineAssessments) {
                 is ScreenUiState.Success -> mapV1ToV2(uiState.onlineAssessments)
                 else -> v2
@@ -175,14 +186,14 @@ fun StudentOnlineExamsScreen(
                     .windowInsetsPadding(WindowInsets.systemBars),
             ) {
                 CosmicTopBar(
-                    title = "الكسوف",
-                    subtitle = "امتحانات أونلاين • وضع التركيز",
+                    title = if (activityTypeFilter == OnlineAssessmentActivityType.RECITATION) "التسميع الإلكتروني" else "الامتحانات الإلكترونية",
+                    subtitle = if (activityTypeFilter == OnlineAssessmentActivityType.RECITATION) "تسميع بالأسئلة • نفس محرك الامتحان" else "امتحانات أونلاين • وضع التركيز",
                     showBack = true,
                     onBackClick = onBack,
                     actions = {
                         CosmicIconActionButton(
                             icon = Icons.Rounded.Refresh,
-                            contentDescription = "تحديث الامتحانات",
+                            contentDescription = if (activityTypeFilter == OnlineAssessmentActivityType.RECITATION) "تحديث التسميع" else "تحديث الامتحانات",
                             onClick = onRefresh,
                             testTag = "online_exams_refresh_btn",
                         )
@@ -280,12 +291,12 @@ fun StudentOnlineExamsScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.PlayArrow,
-                                            contentDescription = "متابعة الامتحان",
+                                            contentDescription = if (activityTypeFilter == OnlineAssessmentActivityType.RECITATION) "متابعة التسميع" else "متابعة الامتحان",
                                             tint = CosmicPalette.Lime,
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = "لديك جلسة امتحان مفتوحة",
+                                                text = if (activityTypeFilter == OnlineAssessmentActivityType.RECITATION) "لديك جلسة تسميع مفتوحة" else "لديك جلسة امتحان مفتوحة",
                                                 style = MaterialTheme.typography.titleSmall,
                                                 color = CosmicPalette.Lime,
                                             )
@@ -592,10 +603,11 @@ private fun OnlineExamV2Card(
 ) {
     val ext = MadarThemeTokens.colors
     val badgeTone = statusToBadgeTone(displayStatus)
+    val activityLabel = if (assessment.activityType == OnlineAssessmentActivityType.RECITATION) "التسميع" else "الامتحان"
     val canStart = assessment.canStartNewAttempt() || canResumeLocal
     val ctaLabel = when {
         canResumeLocal || displayStatus == OnlineAssessmentDisplayStatus.STARTED ||
-            displayStatus == OnlineAssessmentDisplayStatus.DRAFT_SAVED -> "متابعة الامتحان"
+            displayStatus == OnlineAssessmentDisplayStatus.DRAFT_SAVED -> "متابعة $activityLabel"
         displayStatus == OnlineAssessmentDisplayStatus.APPROVED_RESULT -> "عرض تفاصيل النتيجة"
         displayStatus == OnlineAssessmentDisplayStatus.PROVISIONAL_RESULT -> "عرض حالة التصحيح"
         displayStatus == OnlineAssessmentDisplayStatus.SUBMITTED ||
@@ -604,7 +616,7 @@ private fun OnlineExamV2Card(
         displayStatus == OnlineAssessmentDisplayStatus.TIME_EXPIRED -> "انتهى الوقت"
         displayStatus == OnlineAssessmentDisplayStatus.NOT_STARTED -> "لم يبدأ بعد"
         canStart && assessment.attemptsCount > 0 -> "بدء المحاولة الثانية"
-        canStart -> "ابدأ الامتحان"
+        canStart -> "ابدأ $activityLabel"
         else -> "عرض التفاصيل"
     }
 

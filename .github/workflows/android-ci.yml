@@ -17,6 +17,68 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Restore and validate shared production Firebase configuration (optional for checks)
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64
+          import binascii
+          import json
+          import os
+          import pathlib
+          import sys
+
+          path = pathlib.Path("app/google-services.json")
+          encoded = os.environ.get("GOOGLE_SERVICES_JSON_BASE64", "").strip()
+
+          if not path.is_file() and encoded:
+              try:
+                  decoded = base64.b64decode(encoded, validate=True).decode("utf-8")
+                  json.loads(decoded)
+                  path.parent.mkdir(parents=True, exist_ok=True)
+                  path.write_text(decoded, encoding="utf-8")
+              except (binascii.Error, UnicodeDecodeError, json.JSONDecodeError, OSError) as error:
+                  print(f"::error::GOOGLE_SERVICES_JSON_BASE64 is invalid: {type(error).__name__}")
+                  sys.exit(1)
+
+          if not path.is_file():
+              message = (
+                  "Firebase config is unavailable in this repository's Actions context. "
+                  "Unit tests, lint and compile-only checks can run; installable APK/AAB "
+                  "builds remain blocked until the shared production secret is available."
+              )
+              print(f"::warning::{message}")
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                  summary.write("### Firebase configuration unavailable for non-packaging checks\n\n")
+                  summary.write(message + "\n")
+              sys.exit(0)
+
+          try:
+              config = json.loads(path.read_text(encoding="utf-8"))
+          except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+              print(f"::error::app/google-services.json is invalid: {type(error).__name__}")
+              sys.exit(1)
+
+          expected = {
+              "com.aistudio.studentmanager.xpseeg",
+              "com.aistudio.madarfamily.xqrmkp",
+          }
+          actual = {
+              client.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              for client in config.get("client", [])
+          }
+          if not expected.issubset(actual):
+              missing = ", ".join(sorted(expected - actual))
+              print(f"::error::Shared Firebase config is missing Android clients: {missing}")
+              sys.exit(1)
+          if config.get("project_info", {}).get("project_id") != "modar-f206f":
+              print("::error::Shared Firebase config targets an unexpected Firebase project.")
+              sys.exit(1)
+          print("Shared production Firebase configuration validated for Teacher and Family.")
+          PY
       - name: Set up JDK 21 (Robolectric Android SDK 36 requirement)
         uses: actions/setup-java@v4
         with:
@@ -70,6 +132,40 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Restore and validate shared production Firebase configuration (optional for checks)
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, binascii, json, os, pathlib, sys
+          path = pathlib.Path("app/google-services.json")
+          encoded = os.environ.get("GOOGLE_SERVICES_JSON_BASE64", "").strip()
+          if not path.is_file() and encoded:
+              try:
+                  decoded = base64.b64decode(encoded, validate=True).decode("utf-8")
+                  config = json.loads(decoded)
+                  path.parent.mkdir(parents=True, exist_ok=True)
+                  path.write_text(decoded, encoding="utf-8")
+              except (binascii.Error, UnicodeDecodeError, json.JSONDecodeError, OSError) as error:
+                  print(f"::error::GOOGLE_SERVICES_JSON_BASE64 is invalid: {type(error).__name__}")
+                  sys.exit(1)
+          if not path.is_file():
+              print("::warning::Firebase config is absent; emulator checks can run only as non-production tests.")
+              sys.exit(0)
+          try:
+              config = json.loads(path.read_text(encoding="utf-8"))
+          except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+              print(f"::error::app/google-services.json is invalid: {type(error).__name__}")
+              sys.exit(1)
+          expected = {"com.aistudio.studentmanager.xpseeg", "com.aistudio.madarfamily.xqrmkp"}
+          actual = {client.get("client_info", {}).get("android_client_info", {}).get("package_name") for client in config.get("client", [])}
+          if not expected.issubset(actual) or config.get("project_info", {}).get("project_id") != "modar-f206f":
+              print("::error::Shared production Firebase config does not match the approved project and Android packages.")
+              sys.exit(1)
+          print("Shared production Firebase configuration validated.")
+          PY
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -117,13 +213,85 @@ jobs:
   # Keep packaging independent from network-dependent Robolectric tests so an APK
   # can still be produced when Maven test-fixture downloads are temporarily unavailable.
   build-debug-apk:
-    # Build a downloadable APK only for an explicit release branch push.
-    # Feature PR CI remains test/lint/compile-only.
-    if: ${{ (github.event_name == 'pull_request' && startsWith(github.head_ref, 'feat/family-parent-essay-results-')) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')) }}
+    # Build the installable debug APK for this feature PR only when real shared Firebase config is available.
+    if: ${{ (github.event_name == 'pull_request' && (github.head_ref == 'feature/family-online-assessment-recitation' || startsWith(github.head_ref, 'feat/family-parent-essay-results-'))) || (github.event_name == 'push' && (github.ref == 'refs/heads/feature/family-online-assessment-recitation' || startsWith(github.ref, 'refs/heads/release/'))) }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Check shared production Firebase configuration for APK packaging
+        id: firebase_config
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f app/google-services.json ]]; then
+            if [[ -n "$GOOGLE_SERVICES_JSON_BASE64" ]]; then
+              printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+            elif [[ -n "$FIREBASE_SERVICE_ACCOUNT_JSON" ]]; then
+              echo "use_service_account=true" >> "$GITHUB_OUTPUT"
+              echo "Firebase service-account secret detected; Android client configuration will be fetched from Firebase Management API."
+              exit 0
+            else
+              echo "Downloading validated public Firebase Android client configuration from Supabase Edge Functions."
+              for endpoint in \
+                "https://oknpfsvmopdsgsfbbdcs.supabase.co/functions/v1/madar-family-firebase-config" \
+                "https://hzbflyqmchzttwwffdeb.supabase.co/functions/v1/madar-family-firebase-config"; do
+                if curl --fail --silent --show-error --retry 1 --retry-all-errors \
+                  --connect-timeout 10 --max-time 30 "$endpoint" -o app/google-services.json; then
+                  break
+                fi
+              done
+            fi
+          fi
+          if [[ ! -s app/google-services.json ]]; then
+            echo "::error::No Firebase Android config or FIREBASE_SERVICE_ACCOUNT_JSON secret is available."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          try:
+              config = json.loads(Path("app/google-services.json").read_text(encoding="utf-8"))
+          except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+              print(f"::error::Firebase Android config is invalid: {type(error).__name__}")
+              sys.exit(1)
+
+          expected = {
+              "com.aistudio.studentmanager.xpseeg",
+              "com.aistudio.madarfamily.xqrmkp",
+          }
+          actual = {
+              client.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              for client in config.get("client", [])
+          }
+          if not expected.issubset(actual) or config.get("project_info", {}).get("project_id") != "modar-f206f":
+              print("::error::Firebase client config does not match the approved project and Android packages.")
+              sys.exit(1)
+          print("Shared production Firebase configuration validated for Teacher and Family.")
+          PY
+          echo "available=true" >> "$GITHUB_OUTPUT"
+      - name: Authenticate to Google with the Firebase service account
+        id: firebase_google_auth
+        if: steps.firebase_config.outputs.use_service_account == 'true'
+        uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          project_id: modar-f206f
+      - name: Set up Google Cloud SDK
+        if: steps.firebase_config.outputs.use_service_account == 'true'
+        uses: google-github-actions/setup-gcloud@v3
+      - name: Generate google-services.json from Firebase Android apps
+        id: firebase_service_account_config
+        if: steps.firebase_config.outputs.use_service_account == 'true'
+        run: |
+          set -euo pipefail
+          python3 scripts/restore_firebase_android_config.py
+          echo "available=true" >> "$GITHUB_OUTPUT"
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -141,12 +309,62 @@ jobs:
             ${{ runner.os }}-gradle-
       - name: Make Gradle executable
         run: chmod +x gradlew
-      - name: Assemble debug APK
+      - name: Assemble installable debug APK
+        if: ${{ steps.firebase_config.outputs.available == 'true' || steps.firebase_service_account_config.outputs.available == 'true' }}
         run: ./gradlew assembleDebug --no-daemon
-      - name: Upload installable debug APK
+      - name: Generate APK metadata and SHA-256
+        if: ${{ steps.firebase_config.outputs.available == 'true' || steps.firebase_service_account_config.outputs.available == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+
+          output_dir = Path("app/build/outputs/apk/debug")
+          apk = output_dir / "app-debug.apk"
+          metadata_file = output_dir / "output-metadata.json"
+          if not apk.is_file() or not metadata_file.is_file():
+              raise SystemExit("Debug APK or Android output metadata is missing.")
+
+          metadata = json.loads(metadata_file.read_text(encoding="utf-8"))
+          elements = metadata.get("elements", [])
+          if len(elements) != 1:
+              raise SystemExit("Expected exactly one universal debug APK output.")
+          element = elements[0]
+          digest = hashlib.sha256(apk.read_bytes()).hexdigest()
+          manifest = {
+              "applicationId": metadata.get("applicationId"),
+              "versionName": element.get("versionName"),
+              "versionCode": element.get("versionCode"),
+              "apk": apk.name,
+              "sha256": digest,
+          }
+          if manifest["applicationId"] != "com.aistudio.madarfamily.xqrmkp":
+              raise SystemExit("Unexpected APK applicationId.")
+          (Path("APK-METADATA.json")).write_text(
+              json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8",
+          )
+          (Path("SHA256SUMS.txt")).write_text(
+          f"{digest}  {apk.name}\n",
+              encoding="utf-8",
+          )
+          print(json.dumps(manifest, ensure_ascii=False))
+          PY
+      - name: Upload installable debug APK, metadata and SHA-256
+        if: ${{ steps.firebase_config.outputs.available == 'true' || steps.firebase_service_account_config.outputs.available == 'true' }}
         uses: actions/upload-artifact@v4
         with:
-          name: madar-family-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: madar-family-debug-apk-${{ github.sha }}
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            APK-METADATA.json
+            SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
+      - name: Summarize Firebase APK prerequisite
+        if: steps.firebase_config.outputs.available != 'true'
+        run: |
+          echo "::notice::APK packaging skipped. CI checks remain independent; add GOOGLE_SERVICES_JSON_BASE64 to produce a real Firebase-enabled APK."

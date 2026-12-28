@@ -338,14 +338,13 @@ private fun CosmicWelcomeRoleCard(
 ) {
     val shape = RoundedCornerShape(20.dp)
     Surface(
+        onClick = onClick,
         shape = shape,
         color = CosmicAuthPalette.RoleCardBg,
         border = BorderStroke(1.25.dp, CosmicAuthPalette.RoleCardBorder),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 82.dp)
-            .clip(shape)
-            .clickable(role = Role.Button, onClick = onClick)
             .testTag(tag),
     ) {
         Row(
@@ -397,15 +396,15 @@ fun SignInScreen(
     var visible by remember { mutableStateOf(reduceMotion) }
     LaunchedEffect(Unit) { visible = true }
 
-    val visibleFeedback = filterSignInFeedback(authState)
+    val visibleFeedback = filterCredentialEntryFeedback(authState)
 
     CosmicAuthTheme {
         Scaffold(
             containerColor = CosmicAuthPalette.BgBottom,
-            modifier = Modifier.testTag("signin_screen"),
         ) { padding ->
             BoxWithConstraints(
                 modifier = Modifier
+                    .testTag("signin_screen")
                     .fillMaxSize()
                     .background(CosmicAuthPalette.BgBottom)
                     .padding(bottom = padding.calculateBottomPadding())
@@ -426,7 +425,6 @@ fun SignInScreen(
                             height = 256.dp,
                             planetRadiusDp = 66.dp,
                             planetCenterYFraction = 0.54f,
-                            onBack = onBack,
                         )
                     }
 
@@ -482,24 +480,28 @@ fun SignInScreen(
 
                         Spacer(Modifier.height(4.dp))
 
-                        Box(
+                        Surface(
+                            onClick = onRecoverClick,
+                            shape = RoundedCornerShape(12.dp),
+                            color = CosmicAuthPalette.BgBottom.copy(alpha = 0f),
                             modifier = Modifier
                                 .align(Alignment.End)
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable(role = Role.Button, onClick = onRecoverClick)
-                                .padding(horizontal = 6.dp)
                                 .testTag("signin_recover_button"),
-                            contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = "نسيت كلمة المرور؟",
-                                fontFamily = AlexandriaFontFamily,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                textDecoration = TextDecoration.Underline,
-                                color = CosmicAuthPalette.TextPrimary,
-                            )
+                            Box(
+                                modifier = Modifier.padding(horizontal = 6.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "نسيت كلمة المرور؟",
+                                    fontFamily = AlexandriaFontFamily,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textDecoration = TextDecoration.Underline,
+                                    color = CosmicAuthPalette.TextPrimary,
+                                )
+                            }
                         }
 
                         if (visibleFeedback != null) {
@@ -550,6 +552,10 @@ fun SignInScreen(
                         Spacer(Modifier.height(22.dp))
                     }
                 }
+                CosmicAuthBackButton(
+                    onClick = onBack,
+                    modifier = Modifier.align(Alignment.TopStart),
+                )
             }
         }
     }
@@ -569,7 +575,9 @@ private fun StableHeroFade(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer { this.alpha = alpha },
+            // Keep hero controls hit-testable during the entrance fade.
+            // A fully transparent graphics layer can be excluded from pointer hit-testing.
+            .graphicsLayer { this.alpha = alpha.coerceAtLeast(0.1f) },
     ) {
         content()
     }
@@ -579,6 +587,14 @@ private fun filterSignInFeedback(authState: AuthUiState): Pair<String, String>? 
     val msg = authState.feedbackMessage?.takeIf { it.isNotBlank() } ?: return null
     val title = authState.feedbackTitle?.takeIf { it.isNotBlank() } ?: "تنبيه"
     return title to msg
+}
+
+private fun filterCredentialEntryFeedback(authState: AuthUiState): Pair<String, String>? {
+    val feedback = filterSignInFeedback(authState) ?: return null
+    val message = "${feedback.first} ${feedback.second}"
+    return feedback.takeUnless {
+        message.contains("رمز التحقق") || message.contains("رمز الدخول")
+    }
 }
 
 @Composable
@@ -661,7 +677,6 @@ fun RegisterParentScreen(
                             height = 210.dp,
                             planetRadiusDp = 56.dp,
                             planetCenterYFraction = 0.56f,
-                            onBack = onBack,
                         )
                     }
 
@@ -803,6 +818,10 @@ fun RegisterParentScreen(
                         Spacer(Modifier.height(22.dp))
                     }
                 }
+                CosmicAuthBackButton(
+                    onClick = onBack,
+                    modifier = Modifier.align(Alignment.TopStart),
+                )
             }
         }
     }
@@ -846,7 +865,6 @@ fun RecoverAccountScreen(
                             height = 258.dp,
                             planetRadiusDp = 66.dp,
                             planetCenterYFraction = 0.56f,
-                            onBack = onBack,
                         )
                     }
 
@@ -925,6 +943,10 @@ fun RecoverAccountScreen(
                         Spacer(Modifier.height(24.dp))
                     }
                 }
+                CosmicAuthBackButton(
+                    onClick = onBack,
+                    modifier = Modifier.align(Alignment.TopStart),
+                )
             }
         }
     }
@@ -975,7 +997,6 @@ fun VerifyCodeScreen(
                             height = 248.dp,
                             planetRadiusDp = 64.dp,
                             planetCenterYFraction = 0.54f,
-                            onBack = onBack,
                         )
                     }
 
@@ -1116,6 +1137,10 @@ fun VerifyCodeScreen(
                         Spacer(Modifier.height(24.dp))
                     }
                 }
+                CosmicAuthBackButton(
+                    onClick = onBack,
+                    modifier = Modifier.align(Alignment.TopStart),
+                )
             }
         }
     }
@@ -1144,15 +1169,15 @@ fun StudentSignInScreen(
     var visible by remember { mutableStateOf(reduceMotion) }
     LaunchedEffect(Unit) { visible = true }
 
-    val visibleFeedback = filterSignInFeedback(authState)
+    val visibleFeedback = filterCredentialEntryFeedback(authState)
 
     CosmicAuthTheme {
         Scaffold(
             containerColor = CosmicAuthPalette.BgBottom,
-            modifier = Modifier.testTag("student_sign_in_screen"),
         ) { padding ->
             BoxWithConstraints(
                 modifier = Modifier
+                    .testTag("student_sign_in_screen")
                     .fillMaxSize()
                     .background(CosmicAuthPalette.BgBottom)
                     .padding(bottom = padding.calculateBottomPadding())
@@ -1173,7 +1198,6 @@ fun StudentSignInScreen(
                             height = 250.dp,
                             planetRadiusDp = 64.dp,
                             planetCenterYFraction = 0.54f,
-                            onBack = onBack,
                         )
                     }
 
@@ -1291,6 +1315,10 @@ fun StudentSignInScreen(
                         Spacer(Modifier.height(22.dp))
                     }
                 }
+                CosmicAuthBackButton(
+                    onClick = onBack,
+                    modifier = Modifier.align(Alignment.TopStart),
+                )
             }
         }
     }
@@ -1390,7 +1418,6 @@ fun StudentRegisterScreen(
                             height = 190.dp,
                             planetRadiusDp = 50.dp,
                             planetCenterYFraction = 0.56f,
-                            onBack = onBack,
                         )
                     }
 
@@ -1539,6 +1566,10 @@ fun StudentRegisterScreen(
                         Spacer(Modifier.height(22.dp))
                     }
                 }
+                CosmicAuthBackButton(
+                    onClick = onBack,
+                    modifier = Modifier.align(Alignment.TopStart),
+                )
             }
         }
     }

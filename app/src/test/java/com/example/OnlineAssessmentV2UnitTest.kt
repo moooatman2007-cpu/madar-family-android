@@ -11,6 +11,7 @@ import com.example.data.remote.StudentOnlineAssessmentV2Dto
 import com.example.data.remote.toDomain
 import com.example.data.remote.toDomainOrNull
 import com.example.domain.model.EssayAnswerPage
+import com.example.domain.model.OnlineAssessmentActivityType
 import com.example.domain.model.OnlineAssessmentDisplayStatus
 import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.OnlineQuestionType
@@ -117,8 +118,23 @@ class OnlineAssessmentV2UnitTest {
         assertNotNull(domain)
         // max_attempts MUST be capped to 2
         assertEquals(2, domain!!.effectiveMaxAttempts)
+        assertEquals(OnlineAssessmentActivityType.EXAM, domain.activityType)
         assertEquals(OnlineQuestionType.MCQ, domain.questions.first().questionType)
         assertEquals(listOf("opt-a", "opt-b"), domain.questions.first().options.map { it.optionId })
+
+        val recitationJson = rawPublished.replace(
+            "\"publication_status\": \"PUBLISHED\",",
+            "\"publication_status\": \"PUBLISHED\", \"activity_type\": \"RECITATION\",",
+        )
+        val questionRecitation = json.decodeFromString<StudentOnlineAssessmentV2Dto>(recitationJson).toDomainOrNull()
+        assertEquals(OnlineAssessmentActivityType.RECITATION, questionRecitation?.activityType)
+
+        val unsupportedJson = rawPublished.replace(
+            "\"publication_status\": \"PUBLISHED\",",
+            "\"publication_status\": \"PUBLISHED\", \"activity_type\": \"FUTURE_ACTIVITY\",",
+        )
+        val unsupported = json.decodeFromString<StudentOnlineAssessmentV2Dto>(unsupportedJson).toDomainOrNull()
+        assertEquals(OnlineAssessmentActivityType.UNKNOWN, unsupported?.activityType)
         // Domain class string must never contain answer_key, rubric, or is_correct values
         val serializedDomain = domain.toString()
         assertFalse(serializedDomain.contains("secret teacher rubric"))
@@ -366,6 +382,38 @@ class OnlineAssessmentV2UnitTest {
         ).toDomain()
         assertTrue(approved.isApproved)
         assertEquals(19.0, approved.finalApprovedScore)
+    }
+
+    @Test
+    fun `incomplete answer key suppresses all provisional MCQ score metrics but keeps pending manual count`() {
+        val result = StudentOnlineAssessmentAttemptResultV2Dto(
+            attemptId = "att-key-incomplete",
+            status = "PENDING_REVIEW",
+            provisionalScore = 12.0,
+            mcqAutoScore = 12.0,
+            finalScore = 20.0,
+            maxScore = 30.0,
+            gradingStatus = "ANSWER_KEY_INCOMPLETE",
+            mcqKeyValid = false,
+            mcqCorrectCount = 4,
+            mcqIncorrectCount = 1,
+            mcqUnansweredCount = 2,
+            unansweredCount = 3,
+            pendingManualCount = 2,
+            gradedMaxScore = 15.0,
+        ).toDomain()
+
+        assertTrue(result.isAnswerKeyIncomplete)
+        assertNull(result.provisionalMcqScore)
+        assertNull(result.displayedScore)
+        assertNull(result.gradedMaxScore)
+        assertNull(result.mcqCorrectCount)
+        assertNull(result.mcqIncorrectCount)
+        assertNull(result.mcqUnansweredCount)
+        assertEquals(2, result.pendingManualCount)
+        assertEquals(3, result.unansweredCount)
+        assertFalse(result.isApproved)
+        assertNull(result.finalApprovedScore)
     }
 
     @Test

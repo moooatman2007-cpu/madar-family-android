@@ -34,6 +34,20 @@ class MadarNotificationDeepLinksTest {
     }
 
     @Test
+    fun questionAssessmentNotificationsOpenTheCorrectStudentSections() {
+        assertEquals(
+            "madar://student/online-exams",
+            link("STUDENT", "ONLINE_EXAMS"),
+        )
+        assertEquals(
+            "madar://student/online-question-recitations",
+            link("STUDENT", "ONLINE_RECITATIONS"),
+        )
+        assertTrue(MadarNotificationDeepLinks.isSafeDeepLink("madar://student/online-exams"))
+        assertTrue(MadarNotificationDeepLinks.isSafeDeepLink("madar://student/online-question-recitations"))
+    }
+
+    @Test
     fun studentGroupNotificationsOpenOnlyTheValidatedGroupRoute() {
         assertEquals(
             "madar://student/chat-groups/$groupId",

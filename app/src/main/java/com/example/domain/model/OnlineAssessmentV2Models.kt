@@ -12,6 +12,29 @@ import java.util.Locale
  * Security invariant: Student models NEVER contain `answer_key`, `rubric`, or `is_correct`.
  */
 @Serializable
+enum class OnlineAssessmentActivityType(
+    val wireValue: String,
+    val labelAr: String,
+) {
+    EXAM("EXAM", "امتحان"),
+    RECITATION("RECITATION", "تسميع"),
+    UNKNOWN("UNKNOWN", "نشاط غير معروف");
+
+    companion object {
+        /**
+         * Null/blank is the legacy V2 payload shape and therefore defaults to EXAM.
+         * An explicit unfamiliar value remains UNKNOWN and must never be treated as EXAM.
+         */
+        fun fromRaw(raw: String?): OnlineAssessmentActivityType = when (raw?.trim()?.uppercase()) {
+            null, "" -> EXAM
+            "EXAM" -> EXAM
+            "RECITATION" -> RECITATION
+            else -> UNKNOWN
+        }
+    }
+}
+
+@Serializable
 enum class OnlineQuestionType(val labelAr: String) {
     MCQ("اختيار من متعدد"),
     ESSAY("مقالي"),
@@ -232,6 +255,7 @@ data class OnlineAssessmentV2(
     val serverNowAt: String? = null,
     val questions: List<OnlineQuestionV2> = emptyList(),
     val isLegacyV1: Boolean = false,
+    val activityType: OnlineAssessmentActivityType = OnlineAssessmentActivityType.EXAM,
 ) {
     /** Hard business rule: students can never have more than 2 attempts per assessment. */
     val effectiveMaxAttempts: Int

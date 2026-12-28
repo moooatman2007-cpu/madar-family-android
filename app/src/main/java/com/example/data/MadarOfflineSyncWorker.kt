@@ -102,8 +102,8 @@ class MadarOfflineSyncWorker(
                     }
 
                     MadarOfflineOutbox.OP_UPDATE_NOTIFICATION_PREFERENCES -> {
-                        if (session.role != AccountRole.PARENT) {
-                            error("Notification preferences can only be changed by a parent session.")
+                        if (session.role == AccountRole.STUDENT && payload.boundStudentId != session.boundStudentId) {
+                            error("Notification preferences belong to a different student session.")
                         }
                         val attendance = payload.preferenceAttendanceEnabled
                             ?: error("Missing attendance notification preference.")
@@ -111,6 +111,7 @@ class MadarOfflineSyncWorker(
                             ?: error("Missing homework notification preference.")
                         val exams = payload.preferenceExamsEnabled
                             ?: error("Missing exam notification preference.")
+                        val recitations = payload.preferenceRecitationsEnabled
                         val announcements = payload.preferenceAnnouncementsEnabled
                             ?: error("Missing announcement notification preference.")
                         val payments = payload.preferencePaymentsEnabled
@@ -123,6 +124,7 @@ class MadarOfflineSyncWorker(
                                 put("p_attendance_enabled", attendance)
                                 put("p_homework_enabled", homework)
                                 put("p_exams_enabled", exams)
+                                put("p_recitations_enabled", recitations)
                                 put("p_announcements_enabled", announcements)
                                 put("p_payments_enabled", payments)
                                 put("p_important_alerts_enabled", importantAlerts)

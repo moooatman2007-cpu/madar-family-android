@@ -90,6 +90,7 @@ import com.example.domain.model.ExamTimerState
 import com.example.domain.model.MessageAttachment
 import com.example.domain.model.OnlineAssessment
 import com.example.domain.model.OnlineAssessmentAttemptSnapshotV2
+import com.example.domain.model.OnlineAssessmentActivityType
 import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.OnlineQuestionType
 import com.example.domain.model.hasCompleteStudentPrompt
@@ -154,6 +155,8 @@ fun StudentOnlineExamSessionScreen(
             ?.data?.firstOrNull { it.targetId == targetId }?.toV2Model()
     }
 
+    val activityLabel = if (assessmentV2?.activityType == OnlineAssessmentActivityType.RECITATION) "التسميع" else "الامتحان"
+    val activityReference = if (assessmentV2?.activityType == OnlineAssessmentActivityType.RECITATION) "هذا التسميع" else "هذا الامتحان"
     val currentBootCount = remember(context) { OnlineExamV2AutosaveStore.readBootCount(context) }
 
     // Restore or initialize durable encrypted session state scoped strictly to (studentId, targetId).
@@ -654,12 +657,12 @@ fun StudentOnlineExamSessionScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "الخروج من الامتحان",
+                                contentDescription = "الخروج من جلسة $activityLabel",
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = assessmentV2?.title ?: "جلسة امتحان",
+                                text = assessmentV2?.title ?: "جلسة $activityLabel",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = ext.navyHeading,
@@ -885,7 +888,7 @@ fun StudentOnlineExamSessionScreen(
                                 text = if (sessionState?.timedOut == true) {
                                     "إعادة إرسال الإجابات للخادم"
                                 } else {
-                                    "تسليم الامتحان"
+                                    "تسليم $activityLabel"
                                 },
                                 enabled = (!needsServerTimeResync || sessionState?.timedOut == true) &&
                                     !isResyncingTime &&
@@ -931,7 +934,7 @@ fun StudentOnlineExamSessionScreen(
                     )
                     Spacer(Modifier.height(14.dp))
                     MadarOutlinedButton(
-                        text = "العودة لقائمة الامتحانات",
+                        text = if (assessmentV2?.activityType == OnlineAssessmentActivityType.RECITATION) "العودة لقائمة التسميع" else "العودة لقائمة الامتحانات",
                         onClick = exitAndRestore,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -946,8 +949,8 @@ fun StudentOnlineExamSessionScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 MadarEmptyState(
-                    title = "الامتحان غير متاح",
-                    description = "تعذر العثور على تفاصيل هذا الامتحان. عد إلى امتحاناتي وحدّث البيانات.",
+                    title = "$activityLabel غير متاح",
+                    description = "تعذر العثور على تفاصيل $activityReference. عد إلى القائمة وحدّث البيانات.",
                     actionLabel = "العودة",
                     onActionClick = exitAndRestore,
                 )
@@ -970,7 +973,7 @@ fun StudentOnlineExamSessionScreen(
                             .testTag("exam_local_save_error"),
                     ) {
                         Text(
-                            text = "تعذر حفظ نسخة الإجابة المشفّرة على الجهاز. لا تغلق الامتحان قبل إعادة المحاولة.",
+                            text = "تعذر حفظ نسخة الإجابة المشفّرة على الجهاز. لا تغلق $activityLabel قبل إعادة المحاولة.",
                             modifier = Modifier.padding(12.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
@@ -1111,7 +1114,7 @@ fun StudentOnlineExamSessionScreen(
                 if (currentQuestion == null) {
                     MadarCard {
                         Text(
-                            text = "لا توجد أسئلة مضافة لهذا الامتحان بعد.",
+                            text = if (assessmentV2.activityType == OnlineAssessmentActivityType.RECITATION) "لا توجد أسئلة مضافة لهذا التسميع بعد." else "لا توجد أسئلة مضافة لهذا الامتحان بعد.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1364,11 +1367,11 @@ fun StudentOnlineExamSessionScreen(
         val totalUnanswered = remainingCount
         AlertDialog(
             onDismissRequest = { showSubmitConfirm = false },
-            title = { Text("تأكيد تسليم الامتحان") },
+            title = { Text("تأكيد تسليم $activityLabel") },
             text = {
                 Text(
                     if (totalUnanswered > 0) {
-                        "أجبت عن $answeredCount من ${questions.size} سؤال (يتبقى $totalUnanswered سؤال بدون إجابة). هل تريد تسليم الامتحان نهائياً الآن؟"
+                        "أجبت عن $answeredCount من ${questions.size} سؤال (يتبقى $totalUnanswered سؤال بدون إجابة). هل تريد تسليم $activityLabel نهائياً الآن؟"
                     } else {
                         "أجبت عن جميع الأسئلة ($answeredCount من ${questions.size}). لن تظهر الدرجة النهائية إلا بعد اعتماد المدرس."
                     },
@@ -1421,7 +1424,7 @@ fun StudentOnlineExamSessionScreen(
 
             uiState.onlineAssessmentNotice?.let { notice ->
                 MadarInfoDialog(
-                    title = if (submittedConfirmed) "تم تأكيد التسليم" else "حالة الامتحان",
+                    title = if (submittedConfirmed) "تم تأكيد التسليم" else "حالة $activityLabel",
                     message = notice,
                     onDismiss = {
                         onDismissNotice()

@@ -65,6 +65,7 @@ import com.example.core.components.StudentBarcodeCard
 import com.example.domain.model.AttendanceStatus
 import com.example.domain.model.ExamStatus
 import com.example.domain.model.HomeworkStatus
+import com.example.domain.model.OnlineAssessmentActivityType
 import com.example.domain.model.ScreenUiState
 import com.example.domain.model.UpcomingScheduleItem
 import com.example.presentation.screens.home.OfflineSyncStatusCard
@@ -101,6 +102,7 @@ fun StudentHomeScreen(
     onOpenPersonalSchedule: () -> Unit = {},
     onOpenOnlineExams: () -> Unit = {},
     onOpenOnlineRecitations: () -> Unit = {},
+    onOpenQuestionRecitations: () -> Unit = {},
 ) {
     StudentCosmicTheme {
         CosmicBackground(modifier = modifier) {
@@ -253,6 +255,8 @@ fun StudentHomeScreen(
                     )
                     val personalItems = (uiState.personalItems as? ScreenUiState.Success)?.data.orEmpty()
                     val openPersonalCount = personalItems.count { !it.isCompleted }
+                    val questionRecitationsCount = (uiState.onlineAssessmentsV2 as? ScreenUiState.Success)
+                        ?.data?.count { it.activityType == OnlineAssessmentActivityType.RECITATION } ?: 0
 
                     // 3. Solar System Orbital Hub
                     item(key = "student_solar_orbit") {
@@ -261,6 +265,7 @@ fun StudentHomeScreen(
                             followUpSentence = followUpSentence,
                             availableExamsCount = uiState.availableOnlineExamsCount,
                             pendingRecitationsCount = uiState.pendingOnlineRecitationsCount,
+                            questionRecitationsCount = questionRecitationsCount,
                             attendanceValue = attendanceValue,
                             attendanceCodeCount = attendanceCodeCount,
                             openPersonalCount = openPersonalCount,
@@ -275,6 +280,7 @@ fun StudentHomeScreen(
                             },
                             onOpenOnlineExams = onOpenOnlineExams,
                             onOpenOnlineRecitations = onOpenOnlineRecitations,
+                            onOpenQuestionRecitations = onOpenQuestionRecitations,
                             onOpenAttendance = onOpenAttendance,
                             onOpenBarcode = {
                                 if (attendanceCodeCount > 0) showAttendanceCodes = true
@@ -463,6 +469,7 @@ private fun StudentSolarOrbit(
     followUpSentence: String,
     availableExamsCount: Int,
     pendingRecitationsCount: Int,
+    questionRecitationsCount: Int,
     attendanceValue: String,
     attendanceCodeCount: Int,
     openPersonalCount: Int,
@@ -470,6 +477,7 @@ private fun StudentSolarOrbit(
     onSunClick: () -> Unit,
     onOpenOnlineExams: () -> Unit,
     onOpenOnlineRecitations: () -> Unit,
+    onOpenQuestionRecitations: () -> Unit,
     onOpenAttendance: () -> Unit,
     onOpenBarcode: () -> Unit,
     onOpenPersonalSchedule: () -> Unit,
@@ -506,13 +514,23 @@ private fun StudentSolarOrbit(
                         testTag = "student_home_online_exams_card",
                     )
                     CosmicPlanetNode(
-                        title = "تسميع",
-                        subtitle = pendingRecitationsCount.toString(),
+                        title = "تسميع بالأسئلة",
+                        subtitle = questionRecitationsCount.toString(),
                         accentColor = CosmicPalette.Cyan,
+                        onClick = onOpenQuestionRecitations,
+                        size = 78.dp,
+                        testTag = "student_home_question_recitations_card",
+                    )
+                    CosmicPlanetNode(
+                        title = "تسميع صوتي",
+                        subtitle = pendingRecitationsCount.toString(),
+                        accentColor = CosmicPalette.Gold,
                         onClick = onOpenOnlineRecitations,
                         size = 78.dp,
-                        testTag = "student_home_online_recitations_card",
+                        testTag = "student_home_audio_recitations_card",
                     )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CosmicPlanetNode(
                         title = "الحضور",
                         subtitle = attendanceValue,
@@ -521,8 +539,6 @@ private fun StudentSolarOrbit(
                         size = 78.dp,
                         testTag = "student_qa_attendance",
                     )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CosmicPlanetNode(
                         title = "باركود",
                         icon = Icons.Rounded.QrCodeScanner,
@@ -539,6 +555,8 @@ private fun StudentSolarOrbit(
                         size = 78.dp,
                         testTag = "student_personal_schedule_card",
                     )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CosmicPlanetNode(
                         title = "الواجبات",
                         subtitle = if (pendingHwCount > 0) pendingHwCount.toString() else "✓",
@@ -613,16 +631,25 @@ private fun StudentSolarOrbit(
                         onClick = onOpenOnlineExams,
                     ),
                     PlanetSpec(
-                        angleDeg = -30.0,
-                        title = "تسميع",
-                        subtitle = pendingRecitationsCount.toString(),
+                        angleDeg = -38.5,
+                        title = "تسميع بالأسئلة",
+                        subtitle = questionRecitationsCount.toString(),
                         icon = null,
                         accent = CosmicPalette.Cyan,
-                        tag = "student_home_online_recitations_card",
+                        tag = "student_home_question_recitations_card",
+                        onClick = onOpenQuestionRecitations,
+                    ),
+                    PlanetSpec(
+                        angleDeg = 13.0,
+                        title = "تسميع صوتي",
+                        subtitle = pendingRecitationsCount.toString(),
+                        icon = null,
+                        accent = CosmicPalette.Gold,
+                        tag = "student_home_audio_recitations_card",
                         onClick = onOpenOnlineRecitations,
                     ),
                     PlanetSpec(
-                        angleDeg = 30.0,
+                        angleDeg = 64.0,
                         title = "الحضور",
                         subtitle = attendanceValue,
                         icon = null,
@@ -631,7 +658,7 @@ private fun StudentSolarOrbit(
                         onClick = onOpenAttendance,
                     ),
                     PlanetSpec(
-                        angleDeg = 90.0,
+                        angleDeg = 115.5,
                         title = if (attendanceCodeCount > 0) "باركود ($attendanceCodeCount)" else "باركود",
                         subtitle = null,
                         icon = Icons.Rounded.QrCodeScanner,
@@ -640,7 +667,7 @@ private fun StudentSolarOrbit(
                         onClick = onOpenBarcode,
                     ),
                     PlanetSpec(
-                        angleDeg = 150.0,
+                        angleDeg = 167.0,
                         title = "جدولي",
                         subtitle = if (openPersonalCount > 0) openPersonalCount.toString() else "✓",
                         icon = null,
@@ -649,7 +676,7 @@ private fun StudentSolarOrbit(
                         onClick = onOpenPersonalSchedule,
                     ),
                     PlanetSpec(
-                        angleDeg = 210.0,
+                        angleDeg = 218.5,
                         title = "الواجبات",
                         subtitle = if (pendingHwCount > 0) pendingHwCount.toString() else "✓",
                         icon = null,

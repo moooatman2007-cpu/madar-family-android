@@ -183,6 +183,12 @@ fun StudentCosmicReportsScreen(
                                         color = CosmicPalette.Cyan,
                                     )
                                     Text(
+                                        text = "${reports.size} تقريرًا دراسيًا",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = CosmicPalette.TextPrimary,
+                                        modifier = Modifier.testTag("student_reports_report_count"),
+                                    )
+                                    Text(
                                         text = "الاختبارات المرصودة: $gradedCount • التقارير: ${reports.size}",
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                         color = CosmicPalette.Gold,

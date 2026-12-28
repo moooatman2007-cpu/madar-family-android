@@ -1179,7 +1179,7 @@ private fun notificationIconFor(type: NotificationType): ImageVector {
     return when (type) {
         NotificationType.ATTENDANCE, NotificationType.ABSENCE -> Icons.Outlined.EventAvailable
         NotificationType.NEW_HOMEWORK -> Icons.AutoMirrored.Outlined.Assignment
-        NotificationType.EXAM, NotificationType.RESULT -> Icons.Outlined.Quiz
+        NotificationType.EXAM, NotificationType.RESULT, NotificationType.RECITATION -> Icons.Outlined.Quiz
         NotificationType.ANNOUNCEMENT -> Icons.Outlined.Campaign
         NotificationType.PAYMENT -> Icons.Outlined.Payments
         NotificationType.TEACHER_UPDATE -> Icons.Outlined.Notifications

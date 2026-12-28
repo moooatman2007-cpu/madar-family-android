@@ -1081,6 +1081,43 @@ class SupabaseParentRepository : ParentDataRepository {
         }
     }
 
+    suspend fun getNotificationPreferences(): Result<NotificationSettingsState> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("Supabase configuration is missing or invalid."))
+        }
+        return runCatching {
+            val snapshot = cachedRemoteSnapshot(
+                role = "PARENT",
+                cacheKey = "notification_preferences",
+                maxAgeMillis = 30L * 24L * 60L * 60L * 1000L,
+            ) {
+                client.postgrest.rpc("get_notification_preferences")
+                    .decodeList<NotificationPreferencesDto>()
+            }
+            val dto = snapshot.value.firstOrNull()
+                ?: error("Notification preferences were not returned by Production.")
+            val enabledTypes = buildSet {
+                add(NotificationType.TEACHER_UPDATE)
+                if (dto.attendanceEnabled) {
+                    add(NotificationType.ATTENDANCE)
+                    add(NotificationType.ABSENCE)
+                }
+                if (dto.homeworkEnabled) add(NotificationType.NEW_HOMEWORK)
+                if (dto.examsEnabled) {
+                    add(NotificationType.EXAM)
+                    add(NotificationType.RESULT)
+                }
+                if (dto.recitationsEnabled) add(NotificationType.RECITATION)
+                if (dto.announcementsEnabled) add(NotificationType.ANNOUNCEMENT)
+                if (dto.paymentsEnabled) add(NotificationType.PAYMENT)
+            }
+            NotificationSettingsState(
+                allChildrenEnabled = dto.importantAlertsEnabled,
+                enabledTypes = enabledTypes,
+            )
+        }
+    }
+
     suspend fun saveNotificationPreferences(prefs: NotificationSettingsState) {
         if (!SupabaseClientProvider.isConfigured) return
 
@@ -1090,6 +1127,8 @@ class SupabaseParentRepository : ParentDataRepository {
             NotificationType.NEW_HOMEWORK in prefs.enabledTypes
         val examsEnabled = prefs.allChildrenEnabled &&
             (NotificationType.EXAM in prefs.enabledTypes || NotificationType.RESULT in prefs.enabledTypes)
+        val recitationsEnabled = prefs.allChildrenEnabled &&
+            NotificationType.RECITATION in prefs.enabledTypes
         val announcementsEnabled = prefs.allChildrenEnabled &&
             NotificationType.ANNOUNCEMENT in prefs.enabledTypes
         val paymentsEnabled = prefs.allChildrenEnabled &&
@@ -1104,6 +1143,7 @@ class SupabaseParentRepository : ParentDataRepository {
                 preferenceAttendanceEnabled = attendanceEnabled,
                 preferenceHomeworkEnabled = homeworkEnabled,
                 preferenceExamsEnabled = examsEnabled,
+                preferenceRecitationsEnabled = recitationsEnabled,
                 preferenceAnnouncementsEnabled = announcementsEnabled,
                 preferencePaymentsEnabled = paymentsEnabled,
                 preferenceImportantAlertsEnabled = importantAlertsEnabled,
@@ -1122,6 +1162,7 @@ class SupabaseParentRepository : ParentDataRepository {
                     put("p_attendance_enabled", attendanceEnabled)
                     put("p_homework_enabled", homeworkEnabled)
                     put("p_exams_enabled", examsEnabled)
+                    put("p_recitations_enabled", recitationsEnabled)
                     put("p_announcements_enabled", announcementsEnabled)
                     put("p_payments_enabled", paymentsEnabled)
                     put("p_important_alerts_enabled", importantAlertsEnabled)

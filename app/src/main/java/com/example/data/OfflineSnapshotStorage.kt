@@ -256,6 +256,7 @@ internal data class OfflineMutationPayload(
     val preferenceAttendanceEnabled: Boolean? = null,
     val preferenceHomeworkEnabled: Boolean? = null,
     val preferenceExamsEnabled: Boolean? = null,
+    val preferenceRecitationsEnabled: Boolean = true,
     val preferenceAnnouncementsEnabled: Boolean? = null,
     val preferencePaymentsEnabled: Boolean? = null,
     val preferenceImportantAlertsEnabled: Boolean? = null,

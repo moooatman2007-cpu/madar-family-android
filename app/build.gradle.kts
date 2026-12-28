@@ -14,14 +14,31 @@ val hasGoogleServicesConfig = listOf(
   "src/release/google-services.json"
 ).any { file(it).exists() }
 
-if (!hasGoogleServicesConfig) {
-  throw GradleException(
-    "Missing Firebase Android configuration. Add app/google-services.json for " +
-      "com.aistudio.madarfamily.xqrmkp so FCM token registration and notifications remain enabled."
-  )
+// Firebase Messaging remains a production dependency. The Google Services plugin is
+// applied whenever the real production config is present. Unit tests, lint and compile-only
+// CI tasks may run without the file; every installable APK/AAB workflow validates and requires it.
+val packagingTasksRequested = gradle.startParameter.taskNames.any { taskName ->
+  val task = taskName.substringAfterLast(':')
+  task.startsWith("assemble", ignoreCase = true) ||
+    task.startsWith("bundle", ignoreCase = true) ||
+    task.startsWith("install", ignoreCase = true)
 }
 
-apply(plugin = libs.plugins.google.services.get().pluginId)
+if (hasGoogleServicesConfig) {
+  apply(plugin = libs.plugins.google.services.get().pluginId)
+} else {
+  if (packagingTasksRequested) {
+    throw GradleException(
+      "Missing production Firebase Android configuration. Installable APK/AAB builds require " +
+        "the real app/google-services.json for com.aistudio.madarfamily.xqrmkp. " +
+        "Restore it from GOOGLE_SERVICES_JSON_BASE64; FCM must remain enabled."
+    )
+  }
+  logger.warn(
+    "Firebase config is not present: running a test/lint/compile-only task without " +
+      "the Google Services plugin. No installable APK/AAB may be produced without the real config."
+  )
+}
 
 fun loadPropertiesMap(content: String?): Map<String, String> {
   if (content.isNullOrBlank()) return emptyMap()

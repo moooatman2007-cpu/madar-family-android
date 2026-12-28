@@ -41,17 +41,34 @@ internal object MadarDtoMappers {
         else -> AnnouncementCategory.GENERAL
     }
 
-    fun mapNotificationType(eventType: String): Pair<NotificationType, NotificationDestination> = when (eventType.uppercase()) {
-        "ATTENDANCE_RECORDED" -> NotificationType.ATTENDANCE to NotificationDestination.ATTENDANCE
-        "HOMEWORK_CREATED" -> NotificationType.NEW_HOMEWORK to NotificationDestination.HOMEWORK
-        "HOMEWORK_REVIEWED" -> NotificationType.NEW_HOMEWORK to NotificationDestination.HOMEWORK
-        "EXAM_CREATED" -> NotificationType.EXAM to NotificationDestination.EXAMS
-        "EXAM_RESULT_PUBLISHED", "RECITATION_RECORDED", "MONTHLY_REPORT_PUBLISHED" ->
-            NotificationType.RESULT to NotificationDestination.EXAMS
-        "ANNOUNCEMENT_PUBLISHED" -> NotificationType.ANNOUNCEMENT to NotificationDestination.ANNOUNCEMENTS
-        "LESSON_PAYMENT_RECORDED" -> NotificationType.PAYMENT to NotificationDestination.PAYMENTS
-        "FAMILY_MESSAGE_RECEIVED" -> NotificationType.TEACHER_UPDATE to NotificationDestination.TEACHER_DETAILS
-        else -> NotificationType.TEACHER_UPDATE to NotificationDestination.ANNOUNCEMENTS
+    fun mapNotificationType(
+        eventType: String,
+        data: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap()),
+    ): Pair<NotificationType, NotificationDestination> {
+        val activityEngine = data["activity_engine"]?.toString()?.trim('"')
+        val activityType = data["activity_type"]?.toString()?.trim('"')?.uppercase()
+        val isQuestionAssessment = activityEngine == "ONLINE_ASSESSMENT_V2"
+        return when (eventType.uppercase()) {
+            "ATTENDANCE_RECORDED" -> NotificationType.ATTENDANCE to NotificationDestination.ATTENDANCE
+            "HOMEWORK_CREATED", "HOMEWORK_REVIEWED" -> NotificationType.NEW_HOMEWORK to NotificationDestination.HOMEWORK
+            "EXAM_CREATED" -> if (isQuestionAssessment && activityType == "EXAM") {
+                NotificationType.EXAM to NotificationDestination.ONLINE_EXAMS
+            } else {
+                NotificationType.EXAM to NotificationDestination.EXAMS
+            }
+            "RECITATION_RECORDED" -> if (isQuestionAssessment && activityType == "RECITATION") {
+                NotificationType.RECITATION to NotificationDestination.ONLINE_RECITATIONS
+            } else {
+                // The existing audio-recitation workflow keeps its legacy result destination.
+                NotificationType.RESULT to NotificationDestination.EXAMS
+            }
+            "EXAM_RESULT_PUBLISHED", "MONTHLY_REPORT_PUBLISHED" ->
+                NotificationType.RESULT to NotificationDestination.EXAMS
+            "ANNOUNCEMENT_PUBLISHED" -> NotificationType.ANNOUNCEMENT to NotificationDestination.ANNOUNCEMENTS
+            "LESSON_PAYMENT_RECORDED" -> NotificationType.PAYMENT to NotificationDestination.PAYMENTS
+            "FAMILY_MESSAGE_RECEIVED" -> NotificationType.TEACHER_UPDATE to NotificationDestination.TEACHER_DETAILS
+            else -> NotificationType.TEACHER_UPDATE to NotificationDestination.ANNOUNCEMENTS
+        }
     }
 
     fun accentIndexFor(id: String): Int = kotlin.math.abs(id.hashCode()) % 6
@@ -308,7 +325,7 @@ internal object MadarDtoMappers {
     )
 
     fun mapNotification(dto: FamilyNotificationDto): NotificationItem {
-        val (type, dest) = mapNotificationType(dto.eventType)
+        val (type, dest) = mapNotificationType(dto.eventType, dto.data)
         return NotificationItem(
             id = dto.id,
             studentId = dto.familyStudentId ?: "",
