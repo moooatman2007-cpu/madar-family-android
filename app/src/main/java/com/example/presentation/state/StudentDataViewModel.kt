@@ -846,6 +846,44 @@ class StudentDataViewModel(
         }
     }
 
+    fun recordOnlineAssessmentExplicitReturnV1(
+        attemptId: String,
+        returnRequestKey: String,
+        expectedExitCount: Int,
+        onRecorded: (Result<OnlineAssessmentAttemptLifecycleStateV1>) -> Unit,
+    ) {
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            onRecorded(Result.failure(java.io.IOException("يلزم الاتصال بالإنترنت لتأكيد العودة إلى المحاولة.")))
+            return
+        }
+        val sourceRepository = repository
+        val requestStudentId = lastLoadedStudentId ?: sourceRepository.boundStudentId
+        viewModelScope.launch {
+            val result = sourceRepository.recordStudentOnlineAssessmentReturnV1(
+                attemptId = attemptId,
+                returnRequestKey = returnRequestKey,
+                expectedExitCount = expectedExitCount,
+            )
+            if (_uiState.value.boundStudentId != requestStudentId ||
+                lastLoadedStudentId != requestStudentId) return@launch
+            result.onSuccess { state ->
+                _uiState.update {
+                    it.copy(
+                        onlineAssessmentNotice = when {
+                            state.deadlineExpired || state.status.equals("EXPIRED", ignoreCase = true) ->
+                                "انتهى وقت المحاولة أثناء الغياب. سيعتمد النظام آخر إجابات أكد الخادم حفظها."
+                            state.returnRecorded ->
+                                "تم تأكيد العودة للمحاولة نفسها. يستمر المؤقت من موعد الخادم الأصلي."
+                            else -> it.onlineAssessmentNotice
+                        },
+                    )
+                }
+                refreshOnlineAssessments()
+            }
+            onRecorded(result)
+        }
+    }
+
     /**
      * Persist the current encrypted local exam snapshot away from the UI thread.
      *
