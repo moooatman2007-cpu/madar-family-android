@@ -64,6 +64,36 @@ class OnlineAssessmentV2UnitTest {
 
     private val json = Json { ignoreUnknownKeys = true }
 
+    @Test
+    fun `essay upload intent metadata survives encrypted session JSON restoration`() {
+        val page = EssayAnswerPage(
+            pageId = "page-1",
+            questionId = "question-1",
+            localPath = "/private/exam/page.enc",
+            pageOrder = 1,
+        )
+        assertEquals("page-1", page.uploadRequestKey)
+        assertNull(page.uploadIntentId)
+        assertEquals(EssayAnswerPage.SYNC_STATE_LOCAL_ENCRYPTED, page.syncState)
+
+        val uploaded = page.copy(
+            uploadRequestKey = "request-1",
+            uploadIntentId = "intent-1",
+            uploadTransferExpiresAt = "2026-12-28T20:00:00Z",
+            uploadedStoragePath = "actor/target/attempt/q_question/page_1_hash.jpg",
+            isUploaded = true,
+            uploadConfirmed = true,
+            syncState = EssayAnswerPage.SYNC_STATE_CONFIRMED,
+        )
+        val restored = json.decodeFromString<EssayAnswerPage>(json.encodeToString(uploaded))
+        assertEquals(uploaded.uploadRequestKey, restored.uploadRequestKey)
+        assertEquals(uploaded.uploadIntentId, restored.uploadIntentId)
+        assertEquals(uploaded.uploadTransferExpiresAt, restored.uploadTransferExpiresAt)
+        assertEquals(uploaded.uploadedStoragePath, restored.uploadedStoragePath)
+        assertTrue(restored.uploadConfirmed)
+        assertEquals(EssayAnswerPage.SYNC_STATE_CONFIRMED, restored.syncState)
+    }
+
     private class TestXorCipher(private val mask: Int) : AtRestCipher {
         override fun encrypt(plainText: ByteArray): ByteArray =
             plainText.map { (it.toInt() xor mask).toByte() }.toByteArray()
