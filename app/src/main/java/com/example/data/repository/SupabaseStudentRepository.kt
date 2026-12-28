@@ -746,6 +746,36 @@ class SupabaseStudentRepository(
         }
     }
 
+    override suspend fun recordStudentOnlineAssessmentReturnV1(
+        attemptId: String,
+        returnRequestKey: String,
+        expectedExitCount: Int,
+    ): Result<OnlineAssessmentAttemptLifecycleStateV1> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
+        }
+        if (attemptId.isBlank() || returnRequestKey.isBlank() || expectedExitCount != 1) {
+            return Result.failure(IllegalArgumentException("بيانات تسجيل العودة غير صالحة."))
+        }
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            return Result.failure(java.io.IOException("OFFLINE_RETURN_NOT_RECORDED"))
+        }
+        return runCatching {
+            val response = client.postgrest.rpc(
+                function = "record_student_online_assessment_return_v1",
+                parameters = buildJsonObject {
+                    put("p_attempt_id", attemptId)
+                    put("p_return_request_key", returnRequestKey)
+                    put("p_expected_exit_count", expectedExitCount)
+                },
+            )
+            val dto = runCatching { response.decodeAs<StudentOnlineAssessmentAttemptLifecycleStateV1Dto>() }.getOrNull()
+                ?: response.decodeList<StudentOnlineAssessmentAttemptLifecycleStateV1Dto>().firstOrNull()
+                ?: error("لم يؤكد الخادم تسجيل العودة للمحاولة.")
+            dto.toDomain()
+        }
+    }
+
     override suspend fun saveStudentOnlineAssessmentAnswersV2(
         attemptId: String,
         currentQuestionIndex: Int,
