@@ -719,6 +719,7 @@ class SupabaseStudentRepository(
     override suspend fun recordStudentOnlineAssessmentExitV1(
         attemptId: String,
         exitRequestKey: String,
+        expectedExitCount: Int,
     ): Result<OnlineAssessmentAttemptLifecycleStateV1> {
         if (!SupabaseClientProvider.isConfigured) {
             return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
@@ -735,6 +736,7 @@ class SupabaseStudentRepository(
                 parameters = buildJsonObject {
                     put("p_attempt_id", attemptId)
                     put("p_exit_request_key", exitRequestKey)
+                    put("p_expected_exit_count", expectedExitCount)
                 },
             )
             val dto = runCatching { response.decodeAs<StudentOnlineAssessmentAttemptLifecycleStateV1Dto>() }.getOrNull()
