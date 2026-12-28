@@ -59,6 +59,119 @@ COMMENT ON COLUMN private.assessment_attempt_sessions_v2.explicit_exit_count IS
 COMMENT ON COLUMN private.assessment_attempt_sessions_v2.close_reason IS
   'Terminal close reason. SECOND_EXPLICIT_EXIT is the only client-exit closure reason.';
 
+CREATE OR REPLACE FUNCTION public.save_student_online_assessment_answers_v2(p_attempt_id uuid, p_current_question_index integer, p_answers jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_actor uuid := auth.uid();
+  v_family_student_id uuid := public.require_bound_student_id();
+  v_session private.assessment_attempt_sessions_v2%rowtype;
+  v_item jsonb;
+  v_question_id uuid;
+  v_selected_option_id uuid;
+  v_q jsonb;
+  v_question_count integer;
+  v_max_index integer;
+  v_now timestamptz := clock_timestamp();
+  v_saved integer := 0;
+  v_short text;
+begin
+  if v_actor is null then raise exception 'UNAUTHENTICATED'; end if;
+  if p_attempt_id is null
+     or p_current_question_index is null
+     or p_current_question_index < 0
+     or jsonb_typeof(p_answers) is distinct from 'array' then
+    raise exception 'INVALID_ARGUMENT' using errcode = '22023';
+  end if;
+
+  select * into v_session
+  from private.assessment_attempt_sessions_v2 s
+  where s.attempt_id = p_attempt_id
+    and s.actor_user_id = v_actor
+    and s.family_student_id = v_family_student_id
+  for update;
+  if not found then raise exception 'ATTEMPT_NOT_FOUND' using errcode = '42501'; end if;
+  if v_session.status <> 'IN_PROGRESS' then raise exception 'ATTEMPT_NOT_EDITABLE'; end if;
+  if v_session.explicit_exit_count = 1 and v_session.first_return_at is null then
+    raise exception 'ATTEMPT_EXPLICITLY_EXITED' using errcode = '55000';
+  end if;
+  if v_session.expires_at is not null and v_now >= v_session.expires_at then
+    raise exception 'ATTEMPT_TIME_EXPIRED';
+  end if;
+
+  v_question_count := jsonb_array_length(v_session.question_snapshot);
+  v_max_index := greatest(v_question_count - 1, 0);
+  if p_current_question_index > v_max_index then
+    raise exception 'INVALID_CURRENT_QUESTION_INDEX' using errcode = '22023';
+  end if;
+  if jsonb_array_length(p_answers) > v_question_count then
+    raise exception 'TOO_MANY_ANSWERS' using errcode = '22023';
+  end if;
+
+  for v_item in select value from jsonb_array_elements(p_answers)
+  loop
+    if jsonb_typeof(v_item) is distinct from 'object'
+       or nullif(v_item->>'question_id','') is null then
+      raise exception 'INVALID_ANSWER_OBJECT' using errcode = '22023';
+    end if;
+    v_question_id := (v_item->>'question_id')::uuid;
+    select q.value into v_q
+    from jsonb_array_elements(v_session.question_snapshot) q(value)
+    where q.value->>'question_id' = v_question_id::text;
+    if not found then raise exception 'QUESTION_NOT_IN_ATTEMPT' using errcode = '42501'; end if;
+
+    v_selected_option_id := nullif(v_item->>'selected_option_id','')::uuid;
+    v_short := coalesce(v_item->>'short_answer_text','');
+
+    if v_q->>'question_type' = 'MCQ' then
+      if v_selected_option_id is not null and not exists (
+        select 1
+        from jsonb_array_elements(coalesce(v_q->'options','[]'::jsonb)) opt(value)
+        where opt.value->>'option_id' = v_selected_option_id::text
+      ) then raise exception 'OPTION_NOT_IN_QUESTION' using errcode = '42501'; end if;
+      if length(v_short) > 0 then raise exception 'MCQ_TEXT_ANSWER_NOT_ALLOWED'; end if;
+    else
+      if v_selected_option_id is not null then raise exception 'NON_MCQ_OPTION_NOT_ALLOWED'; end if;
+      if length(v_short) > 20000 then raise exception 'ANSWER_TEXT_TOO_LONG'; end if;
+    end if;
+
+    insert into private.assessment_attempt_answers_v2(
+      attempt_id, question_id, selected_option_id, short_answer_text,
+      flagged_for_review, updated_at
+    ) values (
+      p_attempt_id, v_question_id, v_selected_option_id, v_short,
+      coalesce((v_item->>'flagged_for_review')::boolean,false), v_now
+    )
+    on conflict (attempt_id,question_id) do update
+      set selected_option_id = excluded.selected_option_id,
+          short_answer_text = excluded.short_answer_text,
+          flagged_for_review = excluded.flagged_for_review,
+          updated_at = excluded.updated_at;
+    v_saved := v_saved + 1;
+  end loop;
+
+  update private.assessment_attempt_sessions_v2
+  set current_question_index = p_current_question_index,
+      updated_at = v_now
+  where attempt_id = p_attempt_id;
+
+  return jsonb_build_object(
+    'attempt_id',p_attempt_id,
+    'saved_answers',v_saved,
+    'current_question_index',p_current_question_index,
+    'server_now',v_now,
+    'expires_at',v_session.expires_at,
+    'status','IN_PROGRESS'
+  );
+end;
+$function$;
+
+REVOKE ALL ON FUNCTION public.save_student_online_assessment_answers_v2(uuid,integer,jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.save_student_online_assessment_answers_v2(uuid,integer,jsonb) TO authenticated, service_role;
+
 -- Internal finalizer: only confirmed server-expired sessions are eligible.
 -- It persists no client-supplied late answers; it uses rows already saved by the V2 autosave RPC.
 CREATE OR REPLACE FUNCTION private.madar_v2_finalize_expired_attempt(
@@ -342,13 +455,20 @@ BEGIN
   FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'ATTEMPT_NOT_FOUND' USING errcode = '42501'; END IF;
 
+  IF p_exit_request_key = v_session.first_return_request_key THEN
+    RAISE EXCEPTION 'EXIT_REQUEST_KEY_ALREADY_USED';
+  END IF;
+
   -- A retry of either explicit-exit request must never increment the counter twice.
   IF p_exit_request_key IN (v_session.first_exit_request_key,v_session.second_exit_request_key) THEN
     RETURN jsonb_build_object(
       'attempt_id',v_session.attempt_id,'status',v_session.status,
       'explicit_exit_count',v_session.explicit_exit_count,
       'started_at',v_session.started_at,'expires_at',v_session.expires_at,
-      'server_now',v_now,'closed_at',v_session.closed_at,'close_reason',v_session.close_reason
+      'server_now',v_now,'deadline_expired',v_session.expires_at IS NOT NULL AND v_now >= v_session.expires_at,
+      'can_return',v_session.status = 'IN_PROGRESS' AND v_session.explicit_exit_count = 1 AND v_session.first_return_at IS NULL AND (v_session.expires_at IS NULL OR v_now < v_session.expires_at),
+      'return_recorded',v_session.first_return_at IS NOT NULL,
+      'closed_at',v_session.closed_at,'close_reason',v_session.close_reason
     );
   END IF;
 
@@ -359,7 +479,10 @@ BEGIN
       'attempt_id',v_session.attempt_id,'status',v_session.status,
       'explicit_exit_count',v_session.explicit_exit_count,
       'started_at',v_session.started_at,'expires_at',v_session.expires_at,
-      'server_now',v_now,'closed_at',v_session.closed_at,'close_reason',v_session.close_reason
+      'server_now',v_now,'deadline_expired',v_session.expires_at IS NOT NULL AND v_now >= v_session.expires_at,
+      'can_return',v_session.status = 'IN_PROGRESS' AND v_session.explicit_exit_count = 1 AND v_session.first_return_at IS NULL AND (v_session.expires_at IS NULL OR v_now < v_session.expires_at),
+      'return_recorded',v_session.first_return_at IS NOT NULL,
+      'closed_at',v_session.closed_at,'close_reason',v_session.close_reason
     );
   END IF;
 
@@ -368,7 +491,10 @@ BEGIN
       'attempt_id',v_session.attempt_id,'status',v_session.status,
       'explicit_exit_count',v_session.explicit_exit_count,
       'started_at',v_session.started_at,'expires_at',v_session.expires_at,
-      'server_now',v_now,'closed_at',v_session.closed_at,'close_reason',v_session.close_reason
+      'server_now',v_now,'deadline_expired',v_session.expires_at IS NOT NULL AND v_now >= v_session.expires_at,
+      'can_return',v_session.status = 'IN_PROGRESS' AND v_session.explicit_exit_count = 1 AND v_session.first_return_at IS NULL AND (v_session.expires_at IS NULL OR v_now < v_session.expires_at),
+      'return_recorded',v_session.first_return_at IS NOT NULL,
+      'closed_at',v_session.closed_at,'close_reason',v_session.close_reason
     );
   END IF;
 
@@ -381,7 +507,10 @@ BEGIN
       'attempt_id',v_session.attempt_id,'status',v_session.status,
       'explicit_exit_count',v_session.explicit_exit_count,
       'started_at',v_session.started_at,'expires_at',v_session.expires_at,
-      'server_now',v_now,'closed_at',v_session.closed_at,'close_reason',v_session.close_reason
+      'server_now',v_now,'deadline_expired',v_session.expires_at IS NOT NULL AND v_now >= v_session.expires_at,
+      'can_return',v_session.status = 'IN_PROGRESS' AND v_session.explicit_exit_count = 1 AND v_session.first_return_at IS NULL AND (v_session.expires_at IS NULL OR v_now < v_session.expires_at),
+      'return_recorded',v_session.first_return_at IS NOT NULL,
+      'closed_at',v_session.closed_at,'close_reason',v_session.close_reason
     );
   END IF;
 
@@ -412,7 +541,10 @@ BEGIN
       'attempt_id',v_session.attempt_id,'status',v_session.status,
       'explicit_exit_count',v_session.explicit_exit_count,
       'started_at',v_session.started_at,'expires_at',v_session.expires_at,
-      'server_now',v_now,'closed_at',v_session.closed_at,'close_reason',v_session.close_reason
+      'server_now',v_now,'deadline_expired',v_session.expires_at IS NOT NULL AND v_now >= v_session.expires_at,
+      'can_return',v_session.status = 'IN_PROGRESS' AND v_session.explicit_exit_count = 1 AND v_session.first_return_at IS NULL AND (v_session.expires_at IS NULL OR v_now < v_session.expires_at),
+      'return_recorded',v_session.first_return_at IS NOT NULL,
+      'closed_at',v_session.closed_at,'close_reason',v_session.close_reason
     );
   END IF;
 
@@ -420,7 +552,10 @@ BEGIN
     'attempt_id',v_session.attempt_id,'status',v_session.status,
     'explicit_exit_count',v_session.explicit_exit_count,
     'started_at',v_session.started_at,'expires_at',v_session.expires_at,
-    'server_now',v_now,'closed_at',v_session.closed_at,'close_reason',v_session.close_reason
+    'server_now',v_now,'deadline_expired',v_session.expires_at IS NOT NULL AND v_now >= v_session.expires_at,
+      'can_return',v_session.status = 'IN_PROGRESS' AND v_session.explicit_exit_count = 1 AND v_session.first_return_at IS NULL AND (v_session.expires_at IS NULL OR v_now < v_session.expires_at),
+      'return_recorded',v_session.first_return_at IS NOT NULL,
+      'closed_at',v_session.closed_at,'close_reason',v_session.close_reason
   );
 END;
 $function$;
@@ -457,6 +592,10 @@ BEGIN
     AND s.actor_user_id = v_actor
   FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'ATTEMPT_NOT_FOUND' USING ERRCODE = '42501'; END IF;
+
+  IF p_return_request_key IN (v_session.first_exit_request_key,v_session.second_exit_request_key) THEN
+    RAISE EXCEPTION 'RETURN_REQUEST_KEY_ALREADY_USED';
+  END IF;
 
   IF p_return_request_key = v_session.first_return_request_key THEN
     RETURN jsonb_build_object(
@@ -541,8 +680,7 @@ BEGIN
     'deadline_expired',v_session.expires_at IS NOT NULL AND v_now >= v_session.expires_at,
     'closed_at',v_session.closed_at,
     'close_reason',v_session.close_reason,
-    'can_return',v_session.status = 'IN_PROGRESS' AND v_session.explicit_exit_count = 1 AND v_session.first_return_at IS NULL,
-    'return_recorded',v_session.first_return_at IS NOT NULL AND v_session.first_return_at IS NULL,
+    'can_return',v_session.status = 'IN_PROGRESS' AND v_session.explicit_exit_count = 1 AND v_session.first_return_at IS NULL AND (v_session.expires_at IS NULL OR v_now < v_session.expires_at),
     'return_recorded',v_session.first_return_at IS NOT NULL
   );
 END;
@@ -636,19 +774,16 @@ begin
     raise exception 'ATTEMPT_NOT_SUBMITTABLE';
   end if;
 
-  if p_submit_reason = 'MANUAL' then
-    if v_session.status = 'EXPIRED'
-       or (v_session.expires_at is not null and v_now >= v_session.expires_at) then
-      raise exception 'ATTEMPT_TIME_EXPIRED';
-    end if;
-  else
-    if v_session.expires_at is null or v_now < v_session.expires_at then
-      raise exception 'AUTO_TIMEOUT_NOT_CONFIRMED_BY_SERVER';
-    end if;
-    if v_now > v_session.expires_at + interval '15 minutes' then
-      raise exception 'AUTO_TIMEOUT_SUBMISSION_GRACE_EXPIRED';
-    end if;
-  end if;
+  IF p_submit_reason = 'MANUAL'
+     AND v_session.explicit_exit_count = 1
+     AND v_session.first_return_at IS NULL THEN
+    RAISE EXCEPTION 'ATTEMPT_EXPLICITLY_EXITED' USING errcode = '55000';
+  END IF;
+
+  IF v_session.status = 'EXPIRED'
+     OR (v_session.expires_at IS NOT NULL AND v_now >= v_session.expires_at) THEN
+    RAISE EXCEPTION 'ATTEMPT_TIME_EXPIRED';
+  END IF;
 
   select * into v_target
   from public.assessment_targets t
@@ -983,6 +1118,7 @@ BEGIN
     AND s.target_id = v_target_id
     AND s.actor_user_id = v_actor
     AND s.status = 'IN_PROGRESS'
+    AND (s.explicit_exit_count = 0 OR s.first_return_at IS NOT NULL)
     AND (s.expires_at IS NULL OR clock_timestamp() < s.expires_at)
   FOR SHARE OF s;
   RETURN FOUND;
@@ -1384,107 +1520,3 @@ BEGIN
   END IF;
 END;
 $schedule$;
-
-      AND substring(n.file_name from '^page_([1-9][0-9]*)_')::integer BETWEEN 1 AND 100
-      AND coalesce(o.owner = v_session.actor_user_id, true)
-      AND EXISTS (
-        SELECT 1
-        FROM jsonb_array_elements(v_session.question_snapshot) q(value)
-        WHERE q.value->>'question_id' = substring(f.folders[4] from 3)
-          AND q.value->>'question_type' = 'ESSAY'
-      )
-      AND NOT EXISTS (
-        SELECT 1 FROM public.assessment_attempt_documents d
-        WHERE d.attempt_id = p_attempt_id AND d.storage_path = o.name
-      )
-  LOOP
-    IF v_page.byte_size IS NULL OR v_page.byte_size < 1 OR v_page.byte_size > 26214400 THEN
-      CONTINUE;
-    END IF;
-    v_document_number := v_document_number + 1;
-    INSERT INTO public.assessment_attempt_documents(
-      attempt_id,target_id,student_id,assessment_id,teacher_id,organization_id,
-      document_number,storage_bucket,storage_path,original_file_name,mime_type,
-      byte_size,sha256,page_count,ocr_status,verification_status,
-      teacher_review_required,question_id,page_order
-    ) VALUES (
-      p_attempt_id,v_session.target_id,v_session.student_id,v_session.assessment_id,
-      v_session.teacher_id,v_session.organization_id,v_document_number,
-      'madar-assessment-submissions',v_page.storage_path,
-      left(storage.filename(v_page.storage_path),255),'image/jpeg',
-      v_page.byte_size,v_page.sha256,1,'PENDING_OCR','UNVERIFIED',true,
-      v_page.question_id,v_page.page_order
-    )
-    ON CONFLICT DO NOTHING;
-  END LOOP;
-
-  SELECT coalesce(
-    jsonb_agg(jsonb_build_object(
-      'question_id',a.question_id,
-      'selected_option_id',a.selected_option_id,
-      'short_answer_text',a.short_answer_text,
-      'flagged_for_review',a.flagged_for_review
-    ) ORDER BY a.question_id),
-    '[]'::jsonb
-  )
-  INTO v_payload_answers
-  FROM private.assessment_attempt_answers_v2 a
-  WHERE a.attempt_id = p_attempt_id;
-
-  v_payload_hash := encode(
-    pg_catalog.sha256(convert_to(v_payload_answers::text || '|[]|AUTO_TIMEOUT','UTF8')),
-    'hex'
-  );
-  v_submit_key := coalesce(p_submit_idempotency_key, v_session.submit_idempotency_key, gen_random_uuid());
-
-  -- Compatibility row for the existing Teacher/OCR/final-results workflow.
-  INSERT INTO public.assessment_attempts(
-    id,target_id,assessment_id,student_id,teacher_id,organization_id,
-    attempt_number,status,score,max_score,submitted_at,idempotency_key
-  ) VALUES (
-    p_attempt_id,v_session.target_id,v_session.assessment_id,v_session.student_id,
-    v_session.teacher_id,v_session.organization_id,v_session.attempt_number,
-    'RECORDED',NULL,v_ass.max_score,v_now,v_submit_key
-  )
-  ON CONFLICT DO NOTHING;
-
-  UPDATE private.assessment_attempt_sessions_v2
-  SET status = CASE WHEN v_has_review_questions THEN 'PENDING_REVIEW' ELSE 'PROVISIONAL_RESULT' END,
-      submitted_at = v_now,
-      submit_reason = 'AUTO_TIMEOUT',
-      submit_idempotency_key = v_submit_key,
-      submission_payload_hash = v_payload_hash,
-      mcq_auto_score = v_mcq_score,
-      provisional_score = v_mcq_score,
-      updated_at = v_now
-  WHERE attempt_id = p_attempt_id
-    AND status IN ('IN_PROGRESS','EXPIRED');
-
-  UPDATE public.assessment_targets
-  SET target_status = 'PERFORMED'
-  WHERE id = v_session.target_id
-    AND student_id = v_session.student_id
-    AND teacher_id = v_session.teacher_id
-    AND organization_id = v_session.organization_id;
-
-  INSERT INTO public.evaluation_audit_log(
-    teacher_id,organization_id,actor_id,entity_type,entity_id,action,after_data,reason
-  ) VALUES (
-    v_session.teacher_id,v_session.organization_id,v_session.actor_user_id,
-    'ASSESSMENT_ATTEMPT',p_attempt_id,'STUDENT_AUTO_TIMEOUT_FINALIZED',
-    jsonb_build_object(
-      'attempt_number',v_session.attempt_number,
-      'explicit_exit_count',v_session.explicit_exit_count,
-      'mcq_auto_score',v_mcq_score,
-      'manual_review_required',v_has_review_questions
-    ),
-    'انتهاء وقت الامتحان من الخادم'
-  );
-
-  RETURN true;
-END;
-$function$;
-
-REVOKE ALL ON FUNCTION private.madar_v2_finalize_expired_attempt(uuid,uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION private.madar_v2_finalize_expired_attempt(uuid,uuid) TO postgres, service_role;
-
