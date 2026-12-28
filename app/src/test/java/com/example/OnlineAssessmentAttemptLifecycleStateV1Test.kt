@@ -17,6 +17,20 @@ class OnlineAssessmentAttemptLifecycleStateV1Test {
         )
 
         assertTrue(state.canReturn)
+        assertFalse(state.canExplicitlyExit)
+        assertFalse(state.isClosedByExit)
+    }
+
+    @Test
+    fun recordedReturnAllowsExactlyOneMoreExplicitExit() {
+        val state = OnlineAssessmentAttemptLifecycleStateV1(
+            attemptId = "attempt",
+            status = "IN_PROGRESS",
+            explicitExitCount = 1,
+            returnRecorded = true,
+        )
+
+        assertFalse(state.canReturn)
         assertTrue(state.canExplicitlyExit)
         assertFalse(state.isClosedByExit)
     }
@@ -58,6 +72,21 @@ class OnlineAssessmentAttemptLifecycleStateV1Test {
             canReturn = true,
         )
 
+        assertFalse(state.canExplicitlyExit)
+    }
+
+    @Test
+    fun returnIsNotAllowedAfterTheServerDeadline() {
+        val state = OnlineAssessmentAttemptLifecycleStateV1(
+            attemptId = "attempt",
+            status = "IN_PROGRESS",
+            explicitExitCount = 1,
+            deadlineExpired = true,
+            canReturn = false,
+            returnRecorded = false,
+        )
+
+        assertFalse(state.canReturn)
         assertFalse(state.canExplicitlyExit)
     }
 }
