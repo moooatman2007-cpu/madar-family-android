@@ -297,7 +297,8 @@ GRANT EXECUTE ON FUNCTION private.madar_v2_finalize_expired_attempt(uuid,uuid) T
 
 CREATE OR REPLACE FUNCTION public.record_student_online_assessment_exit_v1(
   p_attempt_id uuid,
-  p_exit_request_key uuid
+  p_exit_request_key uuid,
+  p_expected_exit_count smallint
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -311,7 +312,8 @@ DECLARE
   v_now timestamptz := clock_timestamp();
 BEGIN
   IF v_actor IS NULL THEN RAISE EXCEPTION 'UNAUTHENTICATED'; END IF;
-  IF p_attempt_id IS NULL OR p_exit_request_key IS NULL THEN
+  IF p_attempt_id IS NULL OR p_exit_request_key IS NULL
+     OR p_expected_exit_count NOT IN (0,1) THEN
     RAISE EXCEPTION 'INVALID_ARGUMENT' USING errcode = '22023';
   END IF;
 
@@ -325,6 +327,17 @@ BEGIN
 
   -- A retry of either explicit-exit request must never increment the counter twice.
   IF p_exit_request_key IN (v_session.first_exit_request_key,v_session.second_exit_request_key) THEN
+    RETURN jsonb_build_object(
+      'attempt_id',v_session.attempt_id,'status',v_session.status,
+      'explicit_exit_count',v_session.explicit_exit_count,
+      'started_at',v_session.started_at,'expires_at',v_session.expires_at,
+      'server_now',v_now,'closed_at',v_session.closed_at,'close_reason',v_session.close_reason
+    );
+  END IF;
+
+  -- Compare-and-set protects concurrent explicit-exit requests from multiple devices:
+  -- only a request based on the current server counter may increment it.
+  IF v_session.explicit_exit_count <> p_expected_exit_count THEN
     RETURN jsonb_build_object(
       'attempt_id',v_session.attempt_id,'status',v_session.status,
       'explicit_exit_count',v_session.explicit_exit_count,
@@ -385,8 +398,8 @@ BEGIN
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.record_student_online_assessment_exit_v1(uuid,uuid) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.record_student_online_assessment_exit_v1(uuid,uuid) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.record_student_online_assessment_exit_v1(uuid,uuid,smallint) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.record_student_online_assessment_exit_v1(uuid,uuid,smallint) TO authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.get_student_online_assessment_attempt_state_v1(p_attempt_id uuid)
 RETURNS jsonb
