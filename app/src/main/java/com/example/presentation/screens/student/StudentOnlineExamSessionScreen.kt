@@ -284,11 +284,17 @@ fun StudentOnlineExamSessionScreen(
                 lifecycleState = state
                 val active = sessionState
                 if (active != null && active.attemptId == state.attemptId &&
-                    (active.serverExplicitExitCount != state.explicitExitCount ||
+                    (!active.serverLifecycleFetched ||
+                        active.serverLifecycleStatus != state.status ||
+                        active.serverExplicitExitCount != state.explicitExitCount ||
                         active.serverReturnRecorded != state.returnRecorded)) {
                     val updated = active.copy(
                         serverExplicitExitCount = state.explicitExitCount,
                         serverReturnRecorded = state.returnRecorded,
+                        serverLifecycleStatus = state.status,
+                        serverLifecycleFetched = true,
+                        serverLifecycleStatus = state.status,
+                        serverLifecycleFetched = true,
                     )
                     sessionState = updated
                     val persistOnIo = onPersistSessionV2
@@ -366,6 +372,8 @@ fun StudentOnlineExamSessionScreen(
                         pendingExplicitReturnRequestKey = null,
                         serverExplicitExitCount = state.explicitExitCount,
                         serverReturnRecorded = true,
+                        serverLifecycleStatus = state.status,
+                        serverLifecycleFetched = true,
                     ),
                 ) { saved ->
                     if (saved.isFailure) {
@@ -500,8 +508,13 @@ fun StudentOnlineExamSessionScreen(
         sessionState?.timedOut != true &&
         lifecycleState?.isClosedByExit != true &&
         (lifecycleState == null || serverAttemptStatus == "IN_PROGRESS") &&
+        (sessionState?.attemptId.isNullOrBlank() ||
+            (sessionState?.serverLifecycleFetched == true &&
+                sessionState?.serverLifecycleStatus.equals("IN_PROGRESS", ignoreCase = true))) &&
+        (sessionState?.serverExplicitExitCount ?: 0) < 2 &&
         ((sessionState?.serverExplicitExitCount ?: 0) == 0 ||
             sessionState?.serverReturnRecorded == true) &&
+        (lifecycleState == null || lifecycleState.status.equals("IN_PROGRESS", ignoreCase = true)) &&
         (lifecycleState == null || lifecycleState.explicitExitCount == 0 || lifecycleState.returnRecorded) &&
         !serverAttemptExpired &&
         timerState !is ExamTimerState.Expired &&
@@ -786,6 +799,8 @@ fun StudentOnlineExamSessionScreen(
                         pendingExplicitExitExpectedCount = null,
                         serverExplicitExitCount = state.explicitExitCount,
                         serverReturnRecorded = state.returnRecorded,
+                        serverLifecycleStatus = state.status,
+                        serverLifecycleFetched = true,
                     )
                     persistSessionBeforeSubmit(cleared) { saveResult ->
                         if (saveResult.isFailure) {
@@ -1776,6 +1791,8 @@ fun StudentOnlineExamSessionScreen(
                                                         pendingExplicitExitExpectedCount = null,
                                                         serverExplicitExitCount = state.explicitExitCount,
                                                         serverReturnRecorded = state.returnRecorded,
+                                                        serverLifecycleStatus = state.status,
+                                                        serverLifecycleFetched = true,
                                                     )
                                                     persistSessionBeforeSubmit(cleared) { saveResult ->
                                                         if (saveResult.isFailure) {
