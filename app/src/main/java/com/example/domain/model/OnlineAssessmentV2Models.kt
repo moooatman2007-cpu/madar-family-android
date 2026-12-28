@@ -144,6 +144,10 @@ data class EssayAnswerPage(
     val questionId: String,
     val localPath: String,
     val pageOrder: Int,
+    // Stable idempotency key persisted with the encrypted page before any network request.
+    val uploadRequestKey: String = pageId,
+    val uploadIntentId: String? = null,
+    val uploadTransferExpiresAt: String? = null,
     val mimeType: String = "image/jpeg",
     val byteSize: Long = 0L,
     val sha256: String = "",
@@ -155,8 +159,10 @@ data class EssayAnswerPage(
 ) {
     companion object {
         const val SYNC_STATE_LOCAL_ENCRYPTED = "LOCAL_ENCRYPTED"
+        const val SYNC_STATE_UPLOADING = "UPLOADING"
         const val SYNC_STATE_UPLOADED = "UPLOADED"
         const val SYNC_STATE_CONFIRMED = "CONFIRMED"
+        const val SYNC_STATE_PENDING_RETRY = "PENDING_RETRY"
         const val SYNC_STATE_FAILED = "FAILED"
     }
 }
