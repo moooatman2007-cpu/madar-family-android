@@ -139,6 +139,14 @@ fun StudentOnlineExamSessionScreen(
     ) -> Unit = { _, _, _, callback ->
         callback(Result.failure(IllegalStateException("تسجيل المغادرة غير متاح.")))
     },
+    onRecordExplicitReturnV1: (
+        attemptId: String,
+        returnRequestKey: String,
+        expectedExitCount: Int,
+        onRecorded: (Result<OnlineAssessmentAttemptLifecycleStateV1>) -> Unit,
+    ) -> Unit = { _, _, _, callback ->
+        callback(Result.failure(IllegalStateException("تسجيل العودة غير متاح.")))
+    },
     onOpenResult: (attemptId: String) -> Unit = {},
     onPersistSessionV2: ((PersistedExamSessionV2, (Result<Unit>) -> Unit) -> Unit)? = null,
     onClearSessionV2: ((studentId: String, targetId: String, attemptId: String) -> Unit)? = null,
@@ -262,6 +270,7 @@ fun StudentOnlineExamSessionScreen(
     }
     var isLifecycleStateLoading by remember(sessionState?.attemptId) { mutableStateOf(false) }
     var exitRequestInFlight by remember(sessionState?.attemptId) { mutableStateOf(false) }
+    var returnRequestInFlight by remember(sessionState?.attemptId) { mutableStateOf(false) }
     var exitErrorMessage by remember(sessionState?.attemptId) { mutableStateOf<String?>(null) }
 
     // Fetch the authoritative exit count/status before allowing a confirmed leave.
@@ -271,8 +280,26 @@ fun StudentOnlineExamSessionScreen(
         isLifecycleStateLoading = true
         onGetAttemptLifecycleStateV1(attemptId) { result ->
             isLifecycleStateLoading = false
-            result.onSuccess { lifecycleState = it }
-                .onFailure { exitErrorMessage = it.message ?: "تعذر تحميل حالة المحاولة من الخادم." }
+            result.onSuccess { state ->
+                lifecycleState = state
+                val active = sessionState
+                if (active != null && active.attemptId == state.attemptId &&
+                    (active.serverExplicitExitCount != state.explicitExitCount ||
+                        active.serverReturnRecorded != state.returnRecorded)) {
+                    val updated = active.copy(
+                        serverExplicitExitCount = state.explicitExitCount,
+                        serverReturnRecorded = state.returnRecorded,
+                    )
+                    sessionState = updated
+                    val persistOnIo = onPersistSessionV2
+                    localSaveError = if (persistOnIo != null) {
+                        persistOnIo(updated) { saved -> localSaveError = saved.isFailure }
+                        false
+                    } else {
+                        OnlineExamV2AutosaveStore.save(context, updated).isFailure
+                    }
+                }
+            }.onFailure { exitErrorMessage = it.message ?: "تعذر تحميل حالة المحاولة من الخادم." }
         }
     }
 
@@ -314,6 +341,87 @@ fun StudentOnlineExamSessionScreen(
                 }
             }
         }
+
+    // On re-entry after the first confirmed exit, durably record the one allowed return.
+    // The same request key is replayed after process death or a lost server response.
+    LaunchedEffect(
+        isOnline,
+        lifecycleState?.attemptId,
+        lifecycleState?.canReturn,
+        lifecycleState?.returnRecorded,
+        sessionState?.attemptId,
+        sessionState?.pendingExplicitReturnRequestKey,
+    ) {
+        val state = lifecycleState ?: return@LaunchedEffect
+        val active = sessionState ?: return@LaunchedEffect
+        if (isOnline != true || active.attemptId.isBlank() || active.attemptId != state.attemptId ||
+            returnRequestInFlight) return@LaunchedEffect
+
+        if (state.returnRecorded) {
+            if (active.pendingExplicitReturnRequestKey != null ||
+                active.serverExplicitExitCount != state.explicitExitCount ||
+                !active.serverReturnRecorded) {
+                persistSessionBeforeSubmit(
+                    active.copy(
+                        pendingExplicitReturnRequestKey = null,
+                        serverExplicitExitCount = state.explicitExitCount,
+                        serverReturnRecorded = true,
+                    ),
+                ) { saved ->
+                    if (saved.isFailure) {
+                        sessionState = active
+                        exitErrorMessage = "تم تأكيد العودة على الخادم، لكن تعذر تحديث الإيصال المحلي. ستتم إعادة المزامنة عند فتح الجلسة."
+                    }
+                }
+            }
+            return@LaunchedEffect
+        }
+        if (!state.canReturn || state.explicitExitCount != 1) return@LaunchedEffect
+
+        returnRequestInFlight = true
+        val requestKey = active.pendingExplicitReturnRequestKey ?: UUID.randomUUID().toString()
+        val keyedSession = active.copy(
+            pendingExplicitReturnRequestKey = requestKey,
+            serverExplicitExitCount = state.explicitExitCount,
+            serverReturnRecorded = false,
+        )
+        val sendReturn: () -> Unit = {
+            onRecordExplicitReturnV1(active.attemptId, requestKey, state.explicitExitCount) { result ->
+                returnRequestInFlight = false
+                result.fold(
+                    onSuccess = { returnedState ->
+                        lifecycleState = returnedState
+                        val cleared = keyedSession.copy(
+                            pendingExplicitReturnRequestKey = null,
+                            serverExplicitExitCount = returnedState.explicitExitCount,
+                            serverReturnRecorded = returnedState.returnRecorded,
+                        )
+                        persistSessionBeforeSubmit(cleared) { saved ->
+                            if (saved.isFailure) {
+                                sessionState = keyedSession
+                                exitErrorMessage = "أكد الخادم العودة، لكن تعذر حفظ الإيصال محليًا. سيُستخدم المفتاح نفسه عند الاستعادة."
+                            }
+                        }
+                    },
+                    onFailure = { error ->
+                        exitErrorMessage = error.message ?: "تعذر تأكيد العودة من الخادم. تظل الإجابات مقفلة حتى وصول التأكيد."
+                    },
+                )
+            }
+        }
+        if (active.pendingExplicitReturnRequestKey == requestKey) {
+            sendReturn()
+        } else {
+            persistSessionBeforeSubmit(keyedSession) { saved ->
+                if (saved.isFailure) {
+                    returnRequestInFlight = false
+                    exitErrorMessage = "تعذر حفظ مفتاح العودة المشفر. لم نرسل طلب العودة للخادم."
+                } else {
+                    sendReturn()
+                }
+            }
+        }
+    }
 
     // Activate & persist distraction-free Notification Focus Mode.
     LaunchedEffect(assessmentV2?.targetId, studentId, sessionState?.attemptId, sessionState?.timedOut, submittedConfirmed) {
@@ -392,6 +500,9 @@ fun StudentOnlineExamSessionScreen(
         sessionState?.timedOut != true &&
         lifecycleState?.isClosedByExit != true &&
         (lifecycleState == null || serverAttemptStatus == "IN_PROGRESS") &&
+        ((sessionState?.serverExplicitExitCount ?: 0) == 0 ||
+            sessionState?.serverReturnRecorded == true) &&
+        (lifecycleState == null || lifecycleState.explicitExitCount == 0 || lifecycleState.returnRecorded) &&
         !serverAttemptExpired &&
         timerState !is ExamTimerState.Expired &&
         displayedRemainingSeconds != 0 &&
@@ -673,6 +784,8 @@ fun StudentOnlineExamSessionScreen(
                     val cleared = active.copy(
                         pendingExplicitExitRequestKey = null,
                         pendingExplicitExitExpectedCount = null,
+                        serverExplicitExitCount = state.explicitExitCount,
+                        serverReturnRecorded = state.returnRecorded,
                     )
                     persistSessionBeforeSubmit(cleared) { saveResult ->
                         if (saveResult.isFailure) {
@@ -1661,6 +1774,8 @@ fun StudentOnlineExamSessionScreen(
                                                     val cleared = active.copy(
                                                         pendingExplicitExitRequestKey = null,
                                                         pendingExplicitExitExpectedCount = null,
+                                                        serverExplicitExitCount = state.explicitExitCount,
+                                                        serverReturnRecorded = state.returnRecorded,
                                                     )
                                                     persistSessionBeforeSubmit(cleared) { saveResult ->
                                                         if (saveResult.isFailure) {
