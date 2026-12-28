@@ -62,7 +62,9 @@ class StudentScreensOrganizationUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_schedule_screen").assertIsDisplayed()
         composeRule.onNodeWithTag("student_schedule_overview").assertIsDisplayed()
-        composeRule.onNodeWithTag("student_schedule_open_planner").performScrollTo().performClick()
+        composeRule.onNodeWithTag("student_schedule_list")
+            .performScrollToNode(hasTestTag("student_schedule_open_planner"))
+        composeRule.onNodeWithTag("student_schedule_open_planner").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("student_planner_screen").assertIsDisplayed()
     }

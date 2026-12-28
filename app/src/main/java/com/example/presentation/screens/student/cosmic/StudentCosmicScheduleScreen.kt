@@ -116,6 +116,7 @@ fun StudentCosmicScheduleScreen(
                         .toSet()
 
                     LazyColumn(
+                        modifier = Modifier.testTag("student_schedule_list"),
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,

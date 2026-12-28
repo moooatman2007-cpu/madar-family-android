@@ -426,11 +426,18 @@ internal fun CosmicPlanetHero(
                     border = BorderStroke(1.25.dp, CosmicAuthPalette.BackBtnBorder),
                     modifier = Modifier.size(48.dp),
                 ) {
-                    IconButton(
-                        onClick = onBack,
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(),
+                                role = Role.Button,
+                                onClick = onBack,
+                            )
                             .testTag("top_bar_back"),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
