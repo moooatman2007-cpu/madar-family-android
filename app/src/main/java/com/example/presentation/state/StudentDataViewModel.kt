@@ -986,15 +986,17 @@ class StudentDataViewModel(
         if (MadarNetworkMonitor.isOnline.value == false) {
             viewModelScope.launch {
                 try {
-                    enqueueV2SubmitOutbox(
-                        studentId = submittedStudentId,
-                        assessment = assessment,
-                        attemptId = attemptId,
-                        idempotencyKey = idempotencyKey,
-                        reason = reason,
-                        answers = answers,
-                        essayPages = essayPages,
-                    )
+                    if (reason != ExamSubmitReason.AUTO_TIMEOUT) {
+                        enqueueV2SubmitOutbox(
+                            studentId = submittedStudentId,
+                            assessment = assessment,
+                            attemptId = attemptId,
+                            idempotencyKey = idempotencyKey,
+                            reason = reason,
+                            answers = answers,
+                            essayPages = essayPages,
+                        )
+                    }
                 } finally {
                     inFlightExamSubmitAttempts.remove(attemptId)
                 }
@@ -1050,7 +1052,7 @@ class StudentDataViewModel(
                     },
                     onFailure = { error ->
                         val isTransient = MadarOfflineCache.isConnectivityFailure(error)
-                        if (isTransient) {
+                        if (isTransient && reason != ExamSubmitReason.AUTO_TIMEOUT) {
                             enqueueV2SubmitOutbox(
                                 studentId = submittedStudentId,
                                 assessment = assessment,
