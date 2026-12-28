@@ -1,0 +1,50 @@
+package com.example
+
+import com.example.domain.model.OnlineAssessmentAttemptLifecycleStateV1
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OnlineAssessmentAttemptLifecycleStateV1Test {
+
+    @Test
+    fun firstExplicitExitAllowsOnlyTheSingleReturn() {
+        val state = OnlineAssessmentAttemptLifecycleStateV1(
+            attemptId = "attempt",
+            status = "IN_PROGRESS",
+            explicitExitCount = 1,
+            canReturn = true,
+        )
+
+        assertTrue(state.canReturn)
+        assertTrue(state.canExplicitlyExit)
+        assertFalse(state.isClosedByExit)
+    }
+
+    @Test
+    fun secondExplicitExitIsTerminalAndCannotBeEdited() {
+        val state = OnlineAssessmentAttemptLifecycleStateV1(
+            attemptId = "attempt",
+            status = "CLOSED_BY_EXIT",
+            explicitExitCount = 2,
+            closeReason = "SECOND_EXPLICIT_EXIT",
+        )
+
+        assertTrue(state.isClosedByExit)
+        assertFalse(state.canReturn)
+        assertFalse(state.canExplicitlyExit)
+    }
+
+    @Test
+    fun expiredAttemptCannotStartAnotherExplicitExit() {
+        val state = OnlineAssessmentAttemptLifecycleStateV1(
+            attemptId = "attempt",
+            status = "EXPIRED",
+            explicitExitCount = 0,
+            deadlineExpired = true,
+        )
+
+        assertFalse(state.canExplicitlyExit)
+        assertFalse(state.isClosedByExit)
+    }
+}
