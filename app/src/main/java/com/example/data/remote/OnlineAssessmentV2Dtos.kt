@@ -93,6 +93,25 @@ data class StartOnlineAssessmentV2Dto(
 )
 
 @Serializable
+data class StudentEssayUploadIntentV1Dto(
+    @SerialName("intent_id") val intentId: String,
+    @SerialName("storage_path") val storagePath: String,
+    @SerialName("transfer_expires_at") val transferExpiresAt: String,
+    val confirmed: Boolean = false,
+    @SerialName("document_id") val documentId: String? = null,
+)
+
+@Serializable
+data class StudentEssayUploadReceiptV1Dto(
+    @SerialName("intent_id") val intentId: String,
+    @SerialName("storage_path") val storagePath: String,
+    val confirmed: Boolean = false,
+    @SerialName("document_id") val documentId: String? = null,
+    @SerialName("document_linked") val documentLinked: Boolean = false,
+    @SerialName("server_now") val serverNow: String? = null,
+)
+
+@Serializable
 data class StudentOnlineAssessmentAttemptLifecycleStateV1Dto(
     @SerialName("attempt_id") val attemptId: String,
     val status: String = "IN_PROGRESS",
