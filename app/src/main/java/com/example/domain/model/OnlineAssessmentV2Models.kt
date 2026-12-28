@@ -512,6 +512,7 @@ data class OnlineAssessmentAttemptLifecycleStateV1(
     val closedAt: String? = null,
     val closeReason: String? = null,
     val canReturn: Boolean = false,
+    val returnRecorded: Boolean = false,
 ) {
     val isClosedByExit: Boolean
         get() = status.equals("CLOSED_BY_EXIT", ignoreCase = true)
