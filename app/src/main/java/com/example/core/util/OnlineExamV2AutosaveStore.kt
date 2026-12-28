@@ -71,6 +71,8 @@ data class PersistedExamSessionV2(
     val pendingExplicitReturnRequestKey: String? = null,
     val serverExplicitExitCount: Int = 0,
     val serverReturnRecorded: Boolean = false,
+    val serverLifecycleStatus: String? = null,
+    val serverLifecycleFetched: Boolean = false,
     val lastSavedAtMillis: Long = 0L,
 ) {
     fun hasAnySavedAnswers(): Boolean = answersByQuestionId.values.any { it.hasAnswer() }
