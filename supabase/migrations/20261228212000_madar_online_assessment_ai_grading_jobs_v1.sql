@@ -327,4 +327,3 @@ REVOKE ALL ON FUNCTION public.complete_student_online_assessment_ai_grading_job_
 GRANT EXECUTE ON FUNCTION public.complete_student_online_assessment_ai_grading_job_v1(uuid,text,text,numeric,numeric,jsonb,text,text,integer,text)
   TO service_role;
 
-COMMIT;
