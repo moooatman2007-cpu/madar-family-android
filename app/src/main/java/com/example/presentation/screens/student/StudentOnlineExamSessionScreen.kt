@@ -517,7 +517,14 @@ fun StudentOnlineExamSessionScreen(
         (lifecycleState == null || serverAttemptStatus == "IN_PROGRESS") &&
         (sessionState?.attemptId.isNullOrBlank() ||
             (sessionState?.serverLifecycleFetched == true &&
-                sessionState?.serverLifecycleStatus.equals("IN_PROGRESS", ignoreCase = true))) &&
+                sessionState?.serverLifecycleStatus.equals("IN_PROGRESS", ignoreCase = true)) ||
+            // Offline-first recovery: allow local work while connectivity is explicitly absent
+            // only when no terminal server state has ever been cached for this attempt. A cached
+            // CLOSED/EXPIRED state, the second-exit count, and the unreturned first exit stay locked.
+            (isOnline == false &&
+                sessionState?.serverLifecycleFetched != true &&
+                (sessionState?.serverLifecycleStatus.isNullOrBlank() ||
+                    sessionState?.serverLifecycleStatus.equals("IN_PROGRESS", ignoreCase = true)))) &&
         (sessionState?.serverExplicitExitCount ?: 0) < 2 &&
         ((sessionState?.serverExplicitExitCount ?: 0) == 0 ||
             sessionState?.serverReturnRecorded == true) &&
