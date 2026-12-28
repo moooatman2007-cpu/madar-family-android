@@ -342,12 +342,17 @@ Deno.serve(async (request: Request): Promise<Response> => {
   const { data: userResult, error: userError } = await admin.auth.getUser(token);
   if (userError || !userResult.user) return response({ error: "UNAUTHENTICATED" }, 401);
 
+  // One V2 attempt can contain at most 50 confirmed essay pages. The database
+  // claim RPC caps each request at 10; keep every initial and follow-up batch uniform.
+  const MAX_BATCHES_PER_INVOCATION = 5;
+  const BATCH_SIZE = 10;
+
   const { data: jobs, error: claimError } = await admin.rpc(
     "claim_student_online_assessment_ai_grading_jobs_v1",
     {
       p_attempt_id: input.attempt_id,
       p_actor_user_id: userResult.user.id,
-      p_limit: 3,
+      p_limit: BATCH_SIZE,
     },
   );
   if (claimError) {
@@ -369,11 +374,6 @@ Deno.serve(async (request: Request): Promise<Response> => {
   // in the Edge Runtime background and cannot delay final submission/result loading.
   // Process a bounded number of small parallel batches so essays with more than three
   // confirmed pages do not leave the remaining page jobs permanently queued.
-  // The Android encrypted outbox and V2 submit contract cap one attempt at 50
-  // confirmed pages. The database claim RPC caps each batch at 10, so five batches
-  // cover the complete supported attempt without leaving tail jobs unclaimed.
-  const MAX_BATCHES_PER_INVOCATION = 5;
-  const BATCH_SIZE = 10;
   const background = (async () => {
     let batch = claimedJobs;
     for (let batchIndex = 0; batchIndex < MAX_BATCHES_PER_INVOCATION && batch.length > 0; batchIndex++) {
