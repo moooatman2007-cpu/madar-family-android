@@ -142,6 +142,7 @@ Desktop is not modified in this PR. It must later consume the actual RPC signatu
 
 - Adds the additive migration `20261228233000_madar_private_exam_rls_autotimeout_ordering_v1.sql` for the six internal assessment tables listed above. It does not create client policies, revoke the Storage policy helper grants, or use `FORCE ROW LEVEL SECURITY`.
 - Replaces the expired-attempt finalizer definition with the same locked/idempotent finalizer plus deterministic Storage page ordering. It uses `document_number` and `page_order`; it does not refer to the nonexistent `document_order`.
+- Tightens the legacy V1 start RPC, V1 submit RPC, and three-segment Storage upload helper: after a V2 session exists for a target, legacy V1 cannot start a parallel attempt, submit a new V1 retake after V2 approval, or upload orphan V1 files. Existing V1 targets with no V2 session remain supported, and same-attempt V1 submit retries remain idempotent.
 - Installs the Supabase Kotlin Functions module and invokes the JWT-protected AI worker only after a successful V2 submission. The worker claims bounded additional batches; any provider error leaves the submission committed and the essay awaiting teacher review.
 - These changes must pass PR CI before merge. The new RLS/order migration must be applied and catalog-verified after merge; it is not represented as applied merely because the SQL file exists.
 
