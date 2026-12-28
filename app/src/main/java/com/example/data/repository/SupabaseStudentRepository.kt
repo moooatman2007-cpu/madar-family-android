@@ -927,7 +927,7 @@ class SupabaseStudentRepository(
                 "ESSAY_UPLOAD_NOT_CONFIRMED"
             }
 
-            page.copy(
+            val confirmedPage = page.copy(
                 uploadRequestKey = requestKey,
                 uploadIntentId = intent.intentId,
                 uploadTransferExpiresAt = intent.transferExpiresAt,
@@ -938,6 +938,12 @@ class SupabaseStudentRepository(
                 uploadConfirmed = true,
                 syncState = EssayAnswerPage.SYNC_STATE_CONFIRMED,
             )
+            // A pre-deadline intent may finish transferring after AUTO_TIMEOUT. The confirm
+            // RPC then links its metadata to the already-closed attempt; start OCR for that
+            // newly linked page as well, because the first post-submit worker may have run
+            // before this transfer completed.
+            if (receipt.documentLinked) triggerEssayGradingWorker(attemptId)
+            confirmedPage
         }
     }
 
