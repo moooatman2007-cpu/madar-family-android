@@ -463,7 +463,11 @@ fun StudentOnlineExamSessionScreen(
                 autoSubmitTriggered = reason == ExamSubmitReason.AUTO_TIMEOUT || active.autoSubmitTriggered,
                 pendingServerSync = true,
                 submissionReason = reason.wireValue,
-                syncStatus = PersistedExamSessionV2.SYNC_QUEUED_OUTBOX,
+                syncStatus = if (reason == ExamSubmitReason.AUTO_TIMEOUT) {
+                    PersistedExamSessionV2.SYNC_SAVED_LOCAL
+                } else {
+                    PersistedExamSessionV2.SYNC_QUEUED_OUTBOX
+                },
             )
             persistSessionBeforeSubmit(frozenSubmission) { saveResult ->
                 if (saveResult.isFailure) {
@@ -485,7 +489,7 @@ fun StudentOnlineExamSessionScreen(
                             pendingServerConfirmationBanner = false
                             if (studentId.isNotBlank()) {
                                 val keepTimedOutLocalPhotos =
-                                    reason == ExamSubmitReason.AUTO_TIMEOUT && allEssayPages.isNotEmpty()
+                                    reason == ExamSubmitReason.AUTO_TIMEOUT
                                 if (keepTimedOutLocalPhotos) {
                                     // The server timeout RPC deliberately accepts only previously
                                     // saved answers; never discard unuploaded originals after timeout.
@@ -524,7 +528,11 @@ fun StudentOnlineExamSessionScreen(
                             persistSession(
                                 frozenSubmission.copy(
                                     pendingServerSync = true,
-                                    syncStatus = PersistedExamSessionV2.SYNC_QUEUED_OUTBOX,
+                                    syncStatus = if (reason == ExamSubmitReason.AUTO_TIMEOUT) {
+                                        PersistedExamSessionV2.SYNC_SAVED_LOCAL
+                                    } else {
+                                        PersistedExamSessionV2.SYNC_QUEUED_OUTBOX
+                                    },
                                 ),
                             )
                         },
