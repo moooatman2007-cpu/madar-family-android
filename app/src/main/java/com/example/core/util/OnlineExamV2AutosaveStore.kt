@@ -66,6 +66,13 @@ data class PersistedExamSessionV2(
     val timedOut: Boolean = false,
     val autoSubmitTriggered: Boolean = false,
     val submissionConfirmed: Boolean = false,
+    val pendingExplicitExitRequestKey: String? = null,
+    val pendingExplicitExitExpectedCount: Int? = null,
+    val pendingExplicitReturnRequestKey: String? = null,
+    val serverExplicitExitCount: Int = 0,
+    val serverReturnRecorded: Boolean = false,
+    val serverLifecycleStatus: String? = null,
+    val serverLifecycleFetched: Boolean = false,
     val lastSavedAtMillis: Long = 0L,
 ) {
     fun hasAnySavedAnswers(): Boolean = answersByQuestionId.values.any { it.hasAnswer() }

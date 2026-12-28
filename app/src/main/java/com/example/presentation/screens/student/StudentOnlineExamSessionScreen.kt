@@ -79,6 +79,8 @@ import com.example.core.components.MadarOutlinedButton
 import com.example.core.components.MadarPrimaryButton
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.core.util.ExamSessionLoadResult
+import com.example.core.util.ExamTimerNotice
+import com.example.core.util.ExamTimerNoticeResolver
 import com.example.core.util.OnlineAttemptPersistence
 import com.example.core.util.OnlineExamFocusController
 import com.example.core.util.OnlineExamV2AutosaveStore
@@ -90,6 +92,7 @@ import com.example.domain.model.ExamTimerState
 import com.example.domain.model.MessageAttachment
 import com.example.domain.model.OnlineAssessment
 import com.example.domain.model.OnlineAssessmentAttemptSnapshotV2
+import com.example.domain.model.OnlineAssessmentAttemptLifecycleStateV1
 import com.example.domain.model.OnlineAssessmentActivityType
 import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.OnlineQuestionType
@@ -122,6 +125,28 @@ fun StudentOnlineExamSessionScreen(
     onSubmitAnswer: (OnlineAssessment, List<MessageAttachment>) -> Unit,
     onDismissNotice: () -> Unit,
     onExitSession: () -> Unit,
+    onGetAttemptLifecycleStateV1: (
+        attemptId: String,
+        onLoaded: (Result<OnlineAssessmentAttemptLifecycleStateV1>) -> Unit,
+    ) -> Unit = { _, callback ->
+        callback(Result.failure(IllegalStateException("حالة المحاولة غير متاحة.")))
+    },
+    onRecordExplicitExitV1: (
+        attemptId: String,
+        exitRequestKey: String,
+        expectedExitCount: Int,
+        onRecorded: (Result<OnlineAssessmentAttemptLifecycleStateV1>) -> Unit,
+    ) -> Unit = { _, _, _, callback ->
+        callback(Result.failure(IllegalStateException("تسجيل المغادرة غير متاح.")))
+    },
+    onRecordExplicitReturnV1: (
+        attemptId: String,
+        returnRequestKey: String,
+        expectedExitCount: Int,
+        onRecorded: (Result<OnlineAssessmentAttemptLifecycleStateV1>) -> Unit,
+    ) -> Unit = { _, _, _, callback ->
+        callback(Result.failure(IllegalStateException("تسجيل العودة غير متاح.")))
+    },
     onOpenResult: (attemptId: String) -> Unit = {},
     onPersistSessionV2: ((PersistedExamSessionV2, (Result<Unit>) -> Unit) -> Unit)? = null,
     onClearSessionV2: ((studentId: String, targetId: String, attemptId: String) -> Unit)? = null,
@@ -240,29 +265,47 @@ fun StudentOnlineExamSessionScreen(
     var resyncErrorMessage by remember { mutableStateOf<String?>(null) }
     var isResyncingTime by remember { mutableStateOf(false) }
     var localSaveError by remember(studentId, targetId) { mutableStateOf(false) }
-
-    val timerState = remember(
-        sessionState?.attemptId,
-        sessionState?.serverRemainingAtAnchorMs,
-        sessionState?.monotonicAnchorElapsedMs,
-        sessionState?.bootCount,
-        sessionState?.needsServerTimeSync,
-        currentBootCount,
-    ) {
-        sessionState?.computeTimerState(
-            currentElapsedRealtimeMs = SystemClock.elapsedRealtime(),
-            currentBootCount = currentBootCount,
-        ) ?: ExamTimerState.NoLimit
+    var lifecycleState by remember(sessionState?.attemptId) {
+        mutableStateOf<OnlineAssessmentAttemptLifecycleStateV1?>(null)
     }
-    val needsServerTimeResync = timerState is ExamTimerState.NeedsServerResync
+    var isLifecycleStateLoading by remember(sessionState?.attemptId) { mutableStateOf(false) }
+    var exitRequestInFlight by remember(sessionState?.attemptId) { mutableStateOf(false) }
+    var returnRequestInFlight by remember(sessionState?.attemptId) { mutableStateOf(false) }
+    var exitErrorMessage by remember(sessionState?.attemptId) { mutableStateOf<String?>(null) }
 
-    val isEditableSession = assessmentV2 != null &&
-        corruptedSessionError == null &&
-        (assessmentV2.canStartNewAttempt() || !sessionState?.attemptId.isNullOrBlank()) &&
-        !submittedConfirmed &&
-        sessionState?.submissionReason.isNullOrBlank() &&
-        sessionState?.timedOut != true &&
-        !needsServerTimeResync
+    // Fetch the authoritative exit count/status before allowing a confirmed leave.
+    LaunchedEffect(sessionState?.attemptId, isOnline) {
+        val attemptId = sessionState?.attemptId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        if (isOnline != true) return@LaunchedEffect
+        isLifecycleStateLoading = true
+        onGetAttemptLifecycleStateV1(attemptId) { result ->
+            isLifecycleStateLoading = false
+            result.onSuccess { state ->
+                lifecycleState = state
+                val active = sessionState
+                if (active != null && active.attemptId == state.attemptId &&
+                    (!active.serverLifecycleFetched ||
+                        active.serverLifecycleStatus != state.status ||
+                        active.serverExplicitExitCount != state.explicitExitCount ||
+                        active.serverReturnRecorded != state.returnRecorded)) {
+                    val updated = active.copy(
+                        serverExplicitExitCount = state.explicitExitCount,
+                        serverReturnRecorded = state.returnRecorded,
+                        serverLifecycleStatus = state.status,
+                        serverLifecycleFetched = true,
+                    )
+                    sessionState = updated
+                    val persistOnIo = onPersistSessionV2
+                    localSaveError = if (persistOnIo != null) {
+                        persistOnIo(updated) { saved -> localSaveError = saved.isFailure }
+                        false
+                    } else {
+                        OnlineExamV2AutosaveStore.save(context, updated).isFailure
+                    }
+                }
+            }.onFailure { exitErrorMessage = it.message ?: "تعذر تحميل حالة المحاولة من الخادم." }
+        }
+    }
 
     // Publish the new state immediately. The production navigation host injects the
     // ViewModel's serialized IO writer. Standalone previews/tests keep the original local-store
@@ -303,8 +346,95 @@ fun StudentOnlineExamSessionScreen(
             }
         }
 
+    // On re-entry after the first confirmed exit, durably record the one allowed return.
+    // The same request key is replayed after process death or a lost server response.
+    LaunchedEffect(
+        isOnline,
+        lifecycleState?.attemptId,
+        lifecycleState?.canReturn,
+        lifecycleState?.returnRecorded,
+        sessionState?.attemptId,
+        sessionState?.pendingExplicitReturnRequestKey,
+    ) {
+        val state = lifecycleState ?: return@LaunchedEffect
+        val active = sessionState ?: return@LaunchedEffect
+        if (isOnline != true || active.attemptId.isBlank() || active.attemptId != state.attemptId ||
+            returnRequestInFlight) return@LaunchedEffect
+
+        if (state.returnRecorded) {
+            if (active.pendingExplicitReturnRequestKey != null ||
+                active.serverExplicitExitCount != state.explicitExitCount ||
+                !active.serverReturnRecorded) {
+                persistSessionBeforeSubmit(
+                    active.copy(
+                        pendingExplicitReturnRequestKey = null,
+                        serverExplicitExitCount = state.explicitExitCount,
+                        serverReturnRecorded = true,
+                        serverLifecycleStatus = state.status,
+                        serverLifecycleFetched = true,
+                    ),
+                ) { saved ->
+                    if (saved.isFailure) {
+                        sessionState = active
+                        exitErrorMessage = "تم تأكيد العودة على الخادم، لكن تعذر تحديث الإيصال المحلي. ستتم إعادة المزامنة عند فتح الجلسة."
+                    }
+                }
+            }
+            return@LaunchedEffect
+        }
+        if (!state.canReturn || state.explicitExitCount != 1) return@LaunchedEffect
+
+        returnRequestInFlight = true
+        val requestKey = active.pendingExplicitReturnRequestKey ?: UUID.randomUUID().toString()
+        val keyedSession = active.copy(
+            pendingExplicitReturnRequestKey = requestKey,
+            serverExplicitExitCount = state.explicitExitCount,
+            serverReturnRecorded = false,
+            serverLifecycleStatus = state.status,
+            serverLifecycleFetched = true,
+        )
+        val sendReturn: () -> Unit = {
+            onRecordExplicitReturnV1(active.attemptId, requestKey, state.explicitExitCount) { result ->
+                returnRequestInFlight = false
+                result.fold(
+                    onSuccess = { returnedState ->
+                        lifecycleState = returnedState
+                        val cleared = keyedSession.copy(
+                            pendingExplicitReturnRequestKey = null,
+                            serverExplicitExitCount = returnedState.explicitExitCount,
+                            serverReturnRecorded = returnedState.returnRecorded,
+                            serverLifecycleStatus = returnedState.status,
+                            serverLifecycleFetched = true,
+                        )
+                        persistSessionBeforeSubmit(cleared) { saved ->
+                            if (saved.isFailure) {
+                                sessionState = keyedSession
+                                exitErrorMessage = "أكد الخادم العودة، لكن تعذر حفظ الإيصال محليًا. سيُستخدم المفتاح نفسه عند الاستعادة."
+                            }
+                        }
+                    },
+                    onFailure = { error ->
+                        exitErrorMessage = error.message ?: "تعذر تأكيد العودة من الخادم. تظل الإجابات مقفلة حتى وصول التأكيد."
+                    },
+                )
+            }
+        }
+        if (active.pendingExplicitReturnRequestKey == requestKey) {
+            sendReturn()
+        } else {
+            persistSessionBeforeSubmit(keyedSession) { saved ->
+                if (saved.isFailure) {
+                    returnRequestInFlight = false
+                    exitErrorMessage = "تعذر حفظ مفتاح العودة المشفر. لم نرسل طلب العودة للخادم."
+                } else {
+                    sendReturn()
+                }
+            }
+        }
+    }
+
     // Activate & persist distraction-free Notification Focus Mode.
-    LaunchedEffect(assessmentV2?.targetId, studentId, isEditableSession) {
+    LaunchedEffect(assessmentV2?.targetId, studentId, sessionState?.attemptId, sessionState?.timedOut, submittedConfirmed) {
         val current = assessmentV2 ?: return@LaunchedEffect
         if (submittedConfirmed) return@LaunchedEffect
         val activeSession = sessionState ?: return@LaunchedEffect
@@ -342,6 +472,68 @@ fun StudentOnlineExamSessionScreen(
             ),
         )
     }
+
+    // Re-evaluate the server-anchored monotonic deadline on every timer-driven recomposition.
+    // A remembered timer state can lag behind the countdown and leave a positive time on screen
+    // after the session has already expired.
+    val timerState = sessionState?.computeTimerState(
+        currentElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+        currentBootCount = currentBootCount,
+    ) ?: ExamTimerState.NoLimit
+    val needsServerTimeResync = timerState is ExamTimerState.NeedsServerResync
+    val serverAttemptStatus = lifecycleState?.status?.uppercase()
+    val serverAttemptExpired = lifecycleState?.deadlineExpired == true || serverAttemptStatus == "EXPIRED"
+    val serverAttemptNoLongerActive = lifecycleState != null && serverAttemptStatus != "IN_PROGRESS"
+    val displayedRemainingSeconds = when {
+        serverAttemptExpired -> 0
+        serverAttemptNoLongerActive -> null
+        timerState == ExamTimerState.NoLimit -> null
+        timerState is ExamTimerState.NeedsServerResync -> null
+        timerState == ExamTimerState.Expired -> 0
+        timerState is ExamTimerState.Active -> minOf(
+            timerState.remainingSeconds,
+            remainingSeconds ?: timerState.remainingSeconds,
+        )
+        else -> null
+    }
+    val timerNotice = ExamTimerNoticeResolver.resolve(
+        serverStartedAtIso = sessionState?.serverStartedAtIso,
+        serverExpiresAtIso = sessionState?.serverExpiresAtIso,
+        remainingSeconds = displayedRemainingSeconds,
+    )
+
+    val awaitingServerReturn = !sessionState?.attemptId.isNullOrBlank() &&
+        sessionState?.serverLifecycleStatus.equals("IN_PROGRESS", ignoreCase = true) &&
+        sessionState?.serverExplicitExitCount == 1 &&
+        sessionState?.serverReturnRecorded != true
+
+    val isEditableSession = assessmentV2 != null &&
+        corruptedSessionError == null &&
+        (assessmentV2.canStartNewAttempt() || !sessionState?.attemptId.isNullOrBlank()) &&
+        !submittedConfirmed &&
+        sessionState?.submissionReason.isNullOrBlank() &&
+        sessionState?.timedOut != true &&
+        lifecycleState?.isClosedByExit != true &&
+        (lifecycleState == null || serverAttemptStatus == "IN_PROGRESS") &&
+        (sessionState?.attemptId.isNullOrBlank() ||
+            (sessionState?.serverLifecycleFetched == true &&
+                sessionState?.serverLifecycleStatus.equals("IN_PROGRESS", ignoreCase = true)) ||
+            // Offline-first recovery: allow local work until connectivity is confirmed and the
+            // authoritative attempt state is fetched. A cached terminal server state and a
+            // CLOSED/EXPIRED state, the second-exit count, and the unreturned first exit stay locked.
+            (isOnline != true &&
+                sessionState?.serverLifecycleFetched != true &&
+                (sessionState?.serverLifecycleStatus.isNullOrBlank() ||
+                    sessionState?.serverLifecycleStatus.equals("IN_PROGRESS", ignoreCase = true)))) &&
+        (sessionState?.serverExplicitExitCount ?: 0) < 2 &&
+        ((sessionState?.serverExplicitExitCount ?: 0) == 0 ||
+            sessionState?.serverReturnRecorded == true) &&
+        (lifecycleState?.status?.equals("IN_PROGRESS", ignoreCase = true) != false) &&
+        (lifecycleState?.let { it.explicitExitCount == 0 || it.returnRecorded } != false) &&
+        !serverAttemptExpired &&
+        timerState !is ExamTimerState.Expired &&
+        displayedRemainingSeconds != 0 &&
+        !needsServerTimeResync
 
     val triggerServerResync: () -> Unit = {
         val exam = assessmentV2
@@ -391,7 +583,8 @@ fun StudentOnlineExamSessionScreen(
     val performSubmit: (ExamSubmitReason) -> Unit = { reason ->
         val exam = assessmentV2
         val active = sessionState
-        if (exam != null && active != null && !submittedConfirmed && !submitRequestInFlight) {
+        if (exam != null && active != null && !submittedConfirmed && !submitRequestInFlight &&
+            lifecycleState?.isClosedByExit != true) {
             submitRequestInFlight = true
             val allAnswers = questions.map { q ->
                 val raw = active.answersByQuestionId[q.questionId] ?: QuestionAnswerDraft(questionId = q.questionId)
@@ -408,7 +601,11 @@ fun StudentOnlineExamSessionScreen(
                 autoSubmitTriggered = reason == ExamSubmitReason.AUTO_TIMEOUT || active.autoSubmitTriggered,
                 pendingServerSync = true,
                 submissionReason = reason.wireValue,
-                syncStatus = PersistedExamSessionV2.SYNC_QUEUED_OUTBOX,
+                syncStatus = if (reason == ExamSubmitReason.AUTO_TIMEOUT) {
+                    PersistedExamSessionV2.SYNC_SAVED_LOCAL
+                } else {
+                    PersistedExamSessionV2.SYNC_QUEUED_OUTBOX
+                },
             )
             persistSessionBeforeSubmit(frozenSubmission) { saveResult ->
                 if (saveResult.isFailure) {
@@ -429,20 +626,34 @@ fun StudentOnlineExamSessionScreen(
                             submittedConfirmed = true
                             pendingServerConfirmationBanner = false
                             if (studentId.isNotBlank()) {
-                                val clearLocalSession = onClearSessionV2
-                                if (clearLocalSession != null) {
-                                    clearLocalSession(studentId, targetId, active.attemptId)
-                                } else {
-                                    // Compatibility fallback for isolated screen previews/tests. The real
-                                    // navigation host supplies the ViewModel's serialized IO cleanup.
-                                    OnlineExamV2AutosaveStore.clearAfterServerConfirmation(
-                                        context = context,
-                                        studentId = studentId,
-                                        targetId = targetId,
-                                        attemptId = active.attemptId,
-                                        serverConfirmedReceipt = true,
+                                val keepTimedOutLocalPhotos =
+                                    reason == ExamSubmitReason.AUTO_TIMEOUT
+                                if (keepTimedOutLocalPhotos) {
+                                    // The server timeout RPC deliberately accepts only previously
+                                    // saved answers; never discard unuploaded originals after timeout.
+                                    persistSession(
+                                        frozenSubmission.copy(
+                                            pendingServerSync = false,
+                                            submissionConfirmed = true,
+                                            syncStatus = PersistedExamSessionV2.SYNC_CONFIRMED,
+                                        ),
                                     )
-                                    OnlineAttemptPersistence.clearExamDraft(context, studentId, targetId)
+                                } else {
+                                    val clearLocalSession = onClearSessionV2
+                                    if (clearLocalSession != null) {
+                                        clearLocalSession(studentId, targetId, active.attemptId)
+                                    } else {
+                                        // Compatibility fallback for isolated screen previews/tests. The real
+                                        // navigation host supplies the ViewModel's serialized IO cleanup.
+                                        OnlineExamV2AutosaveStore.clearAfterServerConfirmation(
+                                            context = context,
+                                            studentId = studentId,
+                                            targetId = targetId,
+                                            attemptId = active.attemptId,
+                                            serverConfirmedReceipt = true,
+                                        )
+                                        OnlineAttemptPersistence.clearExamDraft(context, studentId, targetId)
+                                    }
                                 }
                             }
                             OnlineExamFocusController.deactivate(context)
@@ -455,7 +666,11 @@ fun StudentOnlineExamSessionScreen(
                             persistSession(
                                 frozenSubmission.copy(
                                     pendingServerSync = true,
-                                    syncStatus = PersistedExamSessionV2.SYNC_QUEUED_OUTBOX,
+                                    syncStatus = if (reason == ExamSubmitReason.AUTO_TIMEOUT) {
+                                        PersistedExamSessionV2.SYNC_SAVED_LOCAL
+                                    } else {
+                                        PersistedExamSessionV2.SYNC_QUEUED_OUTBOX
+                                    },
                                 ),
                             )
                         },
@@ -475,6 +690,15 @@ fun StudentOnlineExamSessionScreen(
         if (submittedConfirmed) return@LaunchedEffect
         while (true) {
             val current = sessionState ?: break
+            if (lifecycleState?.deadlineExpired == true ||
+                lifecycleState?.status.equals("EXPIRED", ignoreCase = true)) {
+                remainingSeconds = 0
+                if (!current.autoSubmitTriggered && !submittedConfirmed &&
+                    lifecycleState?.isClosedByExit != true) {
+                    performSubmit(ExamSubmitReason.AUTO_TIMEOUT)
+                }
+                break
+            }
             when (val st = current.computeTimerState(SystemClock.elapsedRealtime(), currentBootCount)) {
                 ExamTimerState.NoLimit -> {
                     remainingSeconds = null
@@ -489,7 +713,8 @@ fun StudentOnlineExamSessionScreen(
                 }
                 ExamTimerState.Expired -> {
                     remainingSeconds = 0
-                    if (!current.autoSubmitTriggered && !submittedConfirmed) {
+                    if (!current.autoSubmitTriggered && !submittedConfirmed &&
+                        lifecycleState?.isClosedByExit != true) {
                         performSubmit(ExamSubmitReason.AUTO_TIMEOUT)
                     } else if (!current.timedOut) {
                         persistSession(current.copy(timedOut = true))
@@ -560,10 +785,63 @@ fun StudentOnlineExamSessionScreen(
         onExitSession()
     }
 
+    // Reconcile a previously persisted leave request after process death or a lost network reply.
+    // The same key + expected counter makes the replay safe and prevents counting a duplicate exit.
+    LaunchedEffect(
+        isOnline,
+        lifecycleState?.attemptId,
+        lifecycleState?.status,
+        sessionState?.pendingExplicitExitRequestKey,
+        sessionState?.pendingExplicitExitExpectedCount,
+    ) {
+        val active = sessionState ?: return@LaunchedEffect
+        val attemptId = active.attemptId
+        val requestKey = active.pendingExplicitExitRequestKey
+        val expectedCount = active.pendingExplicitExitExpectedCount
+        val serverState = lifecycleState ?: return@LaunchedEffect
+        if (isOnline != true || attemptId.isBlank() || requestKey.isNullOrBlank() ||
+            expectedCount == null || exitRequestInFlight || serverState.isClosedByExit) return@LaunchedEffect
+
+        exitRequestInFlight = true
+        onRecordExplicitExitV1(attemptId, requestKey, expectedCount) { result ->
+            exitRequestInFlight = false
+            result.fold(
+                onSuccess = { state ->
+                    lifecycleState = state
+                    val cleared = active.copy(
+                        pendingExplicitExitRequestKey = null,
+                        pendingExplicitExitExpectedCount = null,
+                        serverExplicitExitCount = state.explicitExitCount,
+                        serverReturnRecorded = state.returnRecorded,
+                        serverLifecycleStatus = state.status,
+                        serverLifecycleFetched = true,
+                    )
+                    persistSessionBeforeSubmit(cleared) { saveResult ->
+                        if (saveResult.isFailure) {
+                            sessionState = active
+                            exitErrorMessage = "أكد الخادم المغادرة، لكن تعذر حفظ تأكيدها على الجهاز. سيُعاد استخدام المفتاح نفسه بأمان."
+                        } else if (!state.isClosedByExit) {
+                            exitAndRestore()
+                        }
+                    }
+                },
+                onFailure = { error ->
+                    exitErrorMessage = error.message ?: "تعذر استعادة تأكيد المغادرة من الخادم."
+                },
+            )
+        }
+    }
+
     BackHandler {
         if (showCameraForQuestionId != null) {
             showCameraForQuestionId = null
-        } else if (isEditableSession) {
+        } else if (returnRequestInFlight || awaitingServerReturn) {
+            exitErrorMessage = "لا يمكن تسجيل المغادرة الثانية قبل تأكيد العودة إلى المحاولة من الخادم."
+            showExitConfirm = true
+        } else if (lifecycleState?.isClosedByExit == true) {
+            exitAndRestore()
+        } else if (!sessionState?.attemptId.isNullOrBlank() &&
+            (lifecycleState == null || lifecycleState?.status.equals("IN_PROGRESS", ignoreCase = true))) {
             showExitConfirm = true
         } else {
             exitAndRestore()
@@ -651,7 +929,14 @@ fun StudentOnlineExamSessionScreen(
                     ) {
                         IconButton(
                             onClick = {
-                                if (isEditableSession) showExitConfirm = true else exitAndRestore()
+                                if (returnRequestInFlight || awaitingServerReturn) {
+                                    exitErrorMessage = "لا يمكن تسجيل المغادرة الثانية قبل تأكيد العودة إلى المحاولة من الخادم."
+                                    showExitConfirm = true
+                                } else if (isEditableSession) {
+                                    showExitConfirm = true
+                                } else {
+                                    exitAndRestore()
+                                }
                             },
                             modifier = Modifier.testTag("exam_session_exit_btn"),
                         ) {
@@ -684,9 +969,9 @@ fun StudentOnlineExamSessionScreen(
                             }
                         }
 
-                        if (remainingSeconds != null && !submittedConfirmed) {
-                            val sec = remainingSeconds!!.coerceAtLeast(0)
-                            val isUrgent = sec <= 5 * 60
+                        if (displayedRemainingSeconds != null && !submittedConfirmed) {
+                            val sec = displayedRemainingSeconds.coerceAtLeast(0)
+                            val isUrgent = sec <= 10 * 60
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = if (isUrgent) {
@@ -719,6 +1004,39 @@ fun StudentOnlineExamSessionScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    val timerWarningText = when (timerNotice) {
+                        ExamTimerNotice.HALF_TIME_ELAPSED -> "تنبيه: استُهلك نصف الوقت المخصص للمحاولة."
+                        ExamTimerNotice.FINAL_TEN_MINUTES -> "تنبيه: تبقى 10 دقائق أو أقل. راجع إجاباتك قبل انتهاء الوقت."
+                        ExamTimerNotice.NONE,
+                        ExamTimerNotice.EXPIRED -> null
+                    }
+                    if (timerWarningText != null && !submittedConfirmed) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (timerNotice == ExamTimerNotice.FINAL_TEN_MINUTES) {
+                                MaterialTheme.colorScheme.errorContainer
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .testTag("exam_timer_warning"),
+                        ) {
+                            Text(
+                                text = timerWarningText,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (timerNotice == ExamTimerNotice.FINAL_TEN_MINUTES) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                },
+                            )
                         }
                     }
 
@@ -964,6 +1282,37 @@ fun StudentOnlineExamSessionScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                if (lifecycleState?.isClosedByExit == true) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth().testTag("exam_closed_after_second_exit"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "أُغلقت المحاولة نهائيًا",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                            Text(
+                                text = "تم تسجيل المغادرة الصريحة الثانية على الخادم. آخر إجابات أكد الخادم حفظها باقية، ولا توجد درجة أو نتيجة جديدة بسبب هذا الإغلاق.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                            MadarOutlinedButton(
+                                text = "العودة إلى قائمة الأنشطة",
+                                onClick = exitAndRestore,
+                                modifier = Modifier.fillMaxWidth().testTag("exam_closed_return_to_list"),
+                            )
+                        }
+                    }
+                }
+
                 if (localSaveError) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -1397,25 +1746,119 @@ fun StudentOnlineExamSessionScreen(
     }
 
     if (showExitConfirm) {
+        val explicitExitCount = lifecycleState?.explicitExitCount ?: 0
+        val exitWarning = when {
+            lifecycleState?.isClosedByExit == true ->
+                "المحاولة مغلقة بالفعل على الخادم. لا يمكن تعديل الإجابات أو العودة إليها."
+            lifecycleState == null ->
+                if (isLifecycleStateLoading) "جارٍ التحقق من حالة المحاولة وعدد مرات المغادرة من الخادم."
+                else "يلزم اتصال بالإنترنت لتحميل حالة المحاولة وتسجيل المغادرة الصريحة. لن نغادر قبل تأكيد الخادم."
+            explicitExitCount == 0 ->
+                "هذه أول مغادرة صريحة. يسمح لك الخادم بعودة واحدة فقط للمحاولة نفسها، ويستمر المؤقت أثناء غيابك. المكالمات والإشعارات وقفل الشاشة والخروج القسري لا تُحتسب مغادرة."
+            else ->
+                "تحذير نهائي: هذه المغادرة الثانية وستغلق المحاولة نهائيًا على الخادم. سيُحتفظ بآخر إجابات أكد الخادم حفظها، ولن تُنشأ درجة أو نتيجة جديدة."
+        }
         AlertDialog(
-            onDismissRequest = { showExitConfirm = false },
-            title = { Text("مغادرة الجلسة مؤقتاً؟") },
+            onDismissRequest = { if (!exitRequestInFlight && !returnRequestInFlight) showExitConfirm = false },
+            title = { Text(if (explicitExitCount == 1) "المغادرة الثانية ستغلق المحاولة" else "تأكيد مغادرة الجلسة") },
             text = {
-                Text("إجاباتك وصورك محفوظة تلقائياً على الجهاز. يمكنك العودة لمتابعة المحاولة قبل انتهاء الوقت.")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(exitWarning)
+                    exitErrorMessage?.let { message ->
+                        Text(
+                            text = message,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
             },
             confirmButton = {
                 OutlinedButton(
+                    enabled = !exitRequestInFlight && !returnRequestInFlight &&
+                        (sessionState?.attemptId.isNullOrBlank() ||
+                            (isOnline == true && lifecycleState?.canExplicitlyExit == true)),
                     onClick = {
                         showExitConfirm = false
-                        exitAndRestore()
+                        val activeAttemptId = sessionState?.attemptId.orEmpty()
+                        if (activeAttemptId.isBlank()) {
+                            exitAndRestore()
+                        } else {
+                            val active = sessionState
+                            val serverCount = lifecycleState?.explicitExitCount
+                            if (active == null || serverCount == null) {
+                                exitErrorMessage = "تعذر تحميل عدد المغادرات من الخادم. لم يتم تسجيل المغادرة."
+                                showExitConfirm = true
+                            } else {
+                                val requestKey = active.pendingExplicitExitRequestKey ?: UUID.randomUUID().toString()
+                                val expectedCount = active.pendingExplicitExitExpectedCount ?: serverCount
+                                exitRequestInFlight = true
+                                exitErrorMessage = null
+                                persistSessionBeforeSubmit(
+                                    active.copy(
+                                        pendingExplicitExitRequestKey = requestKey,
+                                        pendingExplicitExitExpectedCount = expectedCount,
+                                    ),
+                                ) { saveResult ->
+                                    if (saveResult.isFailure) {
+                                        exitRequestInFlight = false
+                                        exitErrorMessage = "تعذر حفظ مفتاح المغادرة المشفر. لم نرسل طلب المغادرة للخادم."
+                                        showExitConfirm = true
+                                    } else {
+                                        onRecordExplicitExitV1(activeAttemptId, requestKey, expectedCount) { result ->
+                                            exitRequestInFlight = false
+                                            result.fold(
+                                                onSuccess = { state ->
+                                                    lifecycleState = state
+                                                    val cleared = active.copy(
+                                                        pendingExplicitExitRequestKey = null,
+                                                        pendingExplicitExitExpectedCount = null,
+                                                        serverExplicitExitCount = state.explicitExitCount,
+                                                        serverReturnRecorded = state.returnRecorded,
+                                                        serverLifecycleStatus = state.status,
+                                                        serverLifecycleFetched = true,
+                                                    )
+                                                    persistSessionBeforeSubmit(cleared) { saveResult ->
+                                                        if (saveResult.isFailure) {
+                                                            sessionState = active
+                                                            exitErrorMessage = "أكد الخادم المغادرة، لكن تعذر حفظ الإيصال محليًا. سيظل الطلب يحمل مفتاحه نفسه حتى لا تُحتسب المغادرة مرتين."
+                                                            showExitConfirm = true
+                                                        } else if (!state.isClosedByExit) {
+                                                            exitAndRestore()
+                                                        } else {
+                                                            exitErrorMessage = null
+                                                        }
+                                                    }
+                                                },
+                                                onFailure = { error ->
+                                                    exitErrorMessage = error.message
+                                                        ?: "لم يؤكد الخادم تسجيل المغادرة. لم يتم إغلاق المحاولة."
+                                                    showExitConfirm = true
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     },
                     modifier = Modifier.testTag("exam_session_confirm_exit_btn"),
                 ) {
-                    Text("مغادرة الآن")
+                    Text(
+                        when {
+                            returnRequestInFlight -> "جارٍ تأكيد العودة..."
+                            exitRequestInFlight -> "جارٍ تأكيد الخادم..."
+                            explicitExitCount == 1 -> "تأكيد الإغلاق النهائي"
+                            else -> "تأكيد المغادرة"
+                        },
+                    )
                 }
             },
             dismissButton = {
-                Button(onClick = { showExitConfirm = false }) {
+                Button(
+                    enabled = !exitRequestInFlight,
+                    onClick = { showExitConfirm = false },
+                ) {
                     Text("متابعة الحل")
                 }
             },

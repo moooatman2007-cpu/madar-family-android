@@ -143,6 +143,24 @@ interface StudentDataRepository {
         attemptId: String,
     ): Result<OnlineAssessmentAttemptResultV2> =
         Result.failure(IllegalStateException("نتائج المحاولة غير متاحة في هذا الوضع."))
+    suspend fun getStudentOnlineAssessmentAttemptLifecycleStateV1(
+        attemptId: String,
+    ): Result<OnlineAssessmentAttemptLifecycleStateV1> =
+        Result.failure(IllegalStateException("حالة المحاولة غير متاحة في هذا الوضع."))
+
+    suspend fun recordStudentOnlineAssessmentExitV1(
+        attemptId: String,
+        exitRequestKey: String,
+        expectedExitCount: Int,
+    ): Result<OnlineAssessmentAttemptLifecycleStateV1> =
+        Result.failure(IllegalStateException("تسجيل مغادرة المحاولة غير متاح في هذا الوضع."))
+
+    suspend fun recordStudentOnlineAssessmentReturnV1(
+        attemptId: String,
+        returnRequestKey: String,
+        expectedExitCount: Int,
+    ): Result<OnlineAssessmentAttemptLifecycleStateV1> =
+        Result.failure(IllegalStateException("تسجيل العودة للمحاولة غير متاح في هذا الوضع."))
     suspend fun getStudentOnlineRecitations(): ScreenUiState<List<OnlineRecitation>> =
         ScreenUiState.Empty("لا توجد مهام تسميع", "ستظهر هنا مهام التسميع الأونلاين المسندة من مدرسيك.")
     suspend fun startStudentOnlineRecitation(targetId: String, idempotencyKey: String): Result<OnlineRecitationStartResult> =

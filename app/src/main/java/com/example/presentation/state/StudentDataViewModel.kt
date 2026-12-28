@@ -790,6 +790,100 @@ class StudentDataViewModel(
         }
     }
 
+    fun getOnlineAssessmentAttemptLifecycleStateV1(
+        attemptId: String,
+        onLoaded: (Result<OnlineAssessmentAttemptLifecycleStateV1>) -> Unit,
+    ) {
+        if (attemptId.isBlank()) {
+            onLoaded(Result.failure(IllegalArgumentException("معرّف المحاولة غير صالح.")))
+            return
+        }
+        val sourceRepository = repository
+        val requestStudentId = lastLoadedStudentId ?: sourceRepository.boundStudentId
+        viewModelScope.launch {
+            val result = sourceRepository.getStudentOnlineAssessmentAttemptLifecycleStateV1(attemptId)
+            if (_uiState.value.boundStudentId != requestStudentId ||
+                lastLoadedStudentId != requestStudentId) return@launch
+            onLoaded(result)
+        }
+    }
+
+    fun recordOnlineAssessmentExplicitExitV1(
+        attemptId: String,
+        exitRequestKey: String,
+        expectedExitCount: Int,
+        onRecorded: (Result<OnlineAssessmentAttemptLifecycleStateV1>) -> Unit,
+    ) {
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            onRecorded(Result.failure(java.io.IOException("يلزم الاتصال بالإنترنت لتأكيد المغادرة من الخادم.")))
+            return
+        }
+        val sourceRepository = repository
+        val requestStudentId = lastLoadedStudentId ?: sourceRepository.boundStudentId
+        viewModelScope.launch {
+            val result = sourceRepository.recordStudentOnlineAssessmentExitV1(
+                attemptId = attemptId,
+                exitRequestKey = exitRequestKey,
+                expectedExitCount = expectedExitCount,
+            )
+            if (_uiState.value.boundStudentId != requestStudentId ||
+                lastLoadedStudentId != requestStudentId) return@launch
+            result.onSuccess { state ->
+                _uiState.update {
+                    it.copy(
+                        onlineAssessmentNotice = when {
+                            state.isClosedByExit ->
+                                "أُغلقت المحاولة نهائيًا بعد المغادرة الثانية. احتُفظ بآخر إجابات أكد الخادم حفظها، ولا توجد درجة معتمدة بعد."
+                            state.explicitExitCount == 1 ->
+                                "تم تسجيل المغادرة الأولى من الخادم. يمكنك العودة مرة واحدة قبل انتهاء الوقت."
+                            else -> it.onlineAssessmentNotice
+                        },
+                    )
+                }
+                refreshOnlineAssessments()
+            }
+            onRecorded(result)
+        }
+    }
+
+    fun recordOnlineAssessmentExplicitReturnV1(
+        attemptId: String,
+        returnRequestKey: String,
+        expectedExitCount: Int,
+        onRecorded: (Result<OnlineAssessmentAttemptLifecycleStateV1>) -> Unit,
+    ) {
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            onRecorded(Result.failure(java.io.IOException("يلزم الاتصال بالإنترنت لتأكيد العودة إلى المحاولة.")))
+            return
+        }
+        val sourceRepository = repository
+        val requestStudentId = lastLoadedStudentId ?: sourceRepository.boundStudentId
+        viewModelScope.launch {
+            val result = sourceRepository.recordStudentOnlineAssessmentReturnV1(
+                attemptId = attemptId,
+                returnRequestKey = returnRequestKey,
+                expectedExitCount = expectedExitCount,
+            )
+            if (_uiState.value.boundStudentId != requestStudentId ||
+                lastLoadedStudentId != requestStudentId) return@launch
+            result.onSuccess { state ->
+                _uiState.update {
+                    it.copy(
+                        onlineAssessmentNotice = when {
+                            state.deadlineExpired || state.status.equals("EXPIRED", ignoreCase = true) ->
+                                "انتهى وقت المحاولة أثناء الغياب. سيعتمد النظام آخر إجابات أكد الخادم حفظها."
+                            state.returnRecorded ->
+                                "تم تأكيد العودة للمحاولة نفسها. يستمر المؤقت من موعد الخادم الأصلي."
+                            else -> it.onlineAssessmentNotice
+                        },
+                    )
+                }
+                refreshOnlineAssessments()
+            }
+            onRecorded(result)
+        }
+    }
+
     /**
      * Persist the current encrypted local exam snapshot away from the UI thread.
      *
@@ -935,15 +1029,17 @@ class StudentDataViewModel(
         if (MadarNetworkMonitor.isOnline.value == false) {
             viewModelScope.launch {
                 try {
-                    enqueueV2SubmitOutbox(
-                        studentId = submittedStudentId,
-                        assessment = assessment,
-                        attemptId = attemptId,
-                        idempotencyKey = idempotencyKey,
-                        reason = reason,
-                        answers = answers,
-                        essayPages = essayPages,
-                    )
+                    if (reason != ExamSubmitReason.AUTO_TIMEOUT) {
+                        enqueueV2SubmitOutbox(
+                            studentId = submittedStudentId,
+                            assessment = assessment,
+                            attemptId = attemptId,
+                            idempotencyKey = idempotencyKey,
+                            reason = reason,
+                            answers = answers,
+                            essayPages = essayPages,
+                        )
+                    }
                 } finally {
                     inFlightExamSubmitAttempts.remove(attemptId)
                 }
@@ -999,7 +1095,7 @@ class StudentDataViewModel(
                     },
                     onFailure = { error ->
                         val isTransient = MadarOfflineCache.isConnectivityFailure(error)
-                        if (isTransient) {
+                        if (isTransient && reason != ExamSubmitReason.AUTO_TIMEOUT) {
                             enqueueV2SubmitOutbox(
                                 studentId = submittedStudentId,
                                 assessment = assessment,

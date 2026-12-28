@@ -1,6 +1,7 @@
 package com.example.data.remote
 
 import com.example.domain.model.OnlineAssessmentAttemptResultV2
+import com.example.domain.model.OnlineAssessmentAttemptLifecycleStateV1
 import com.example.domain.model.OnlineAssessmentAttemptSnapshotV2
 import com.example.domain.model.OnlineAssessmentActivityType
 import com.example.domain.model.OnlineAssessmentV2
@@ -90,6 +91,36 @@ data class StartOnlineAssessmentV2Dto(
     @SerialName("server_now") val serverNow: String? = null,
     val questions: List<OnlineQuestionV2Dto> = emptyList(),
 )
+
+@Serializable
+data class StudentOnlineAssessmentAttemptLifecycleStateV1Dto(
+    @SerialName("attempt_id") val attemptId: String,
+    val status: String = "IN_PROGRESS",
+    @SerialName("explicit_exit_count") val explicitExitCount: Int = 0,
+    @SerialName("started_at") val startedAt: String? = null,
+    @SerialName("expires_at") val expiresAt: String? = null,
+    @SerialName("server_now") val serverNow: String? = null,
+    @SerialName("deadline_expired") val deadlineExpired: Boolean = false,
+    @SerialName("closed_at") val closedAt: String? = null,
+    @SerialName("close_reason") val closeReason: String? = null,
+    @SerialName("can_return") val canReturn: Boolean = false,
+    @SerialName("return_recorded") val returnRecorded: Boolean = false,
+)
+
+internal fun StudentOnlineAssessmentAttemptLifecycleStateV1Dto.toDomain() =
+    OnlineAssessmentAttemptLifecycleStateV1(
+        attemptId = attemptId,
+        status = status,
+        explicitExitCount = explicitExitCount.coerceIn(0, 2),
+        startedAt = startedAt,
+        expiresAt = expiresAt,
+        serverNowAt = serverNow,
+        deadlineExpired = deadlineExpired,
+        closedAt = closedAt,
+        closeReason = closeReason,
+        canReturn = canReturn,
+        returnRecorded = returnRecorded,
+    )
 
 @Serializable
 data class StudentOnlineAssessmentAttemptResultV2Dto(
