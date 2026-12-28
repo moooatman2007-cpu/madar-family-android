@@ -692,6 +692,58 @@ class SupabaseStudentRepository(
         }
     }
 
+    override suspend fun getStudentOnlineAssessmentAttemptLifecycleStateV1(
+        attemptId: String,
+    ): Result<OnlineAssessmentAttemptLifecycleStateV1> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
+        }
+        if (attemptId.isBlank()) {
+            return Result.failure(IllegalArgumentException("معرّف المحاولة غير صالح."))
+        }
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            return Result.failure(java.io.IOException("OFFLINE_ATTEMPT_STATE"))
+        }
+        return runCatching {
+            val response = client.postgrest.rpc(
+                function = "get_student_online_assessment_attempt_state_v1",
+                parameters = buildJsonObject { put("p_attempt_id", attemptId) },
+            )
+            val dto = runCatching { response.decodeAs<StudentOnlineAssessmentAttemptLifecycleStateV1Dto>() }.getOrNull()
+                ?: response.decodeList<StudentOnlineAssessmentAttemptLifecycleStateV1Dto>().firstOrNull()
+                ?: error("لم يُرجع الخادم حالة المحاولة.")
+            dto.toDomain()
+        }
+    }
+
+    override suspend fun recordStudentOnlineAssessmentExitV1(
+        attemptId: String,
+        exitRequestKey: String,
+    ): Result<OnlineAssessmentAttemptLifecycleStateV1> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
+        }
+        if (attemptId.isBlank() || exitRequestKey.isBlank()) {
+            return Result.failure(IllegalArgumentException("بيانات تسجيل المغادرة غير صالحة."))
+        }
+        if (MadarNetworkMonitor.isOnline.value == false) {
+            return Result.failure(java.io.IOException("OFFLINE_EXIT_NOT_RECORDED"))
+        }
+        return runCatching {
+            val response = client.postgrest.rpc(
+                function = "record_student_online_assessment_exit_v1",
+                parameters = buildJsonObject {
+                    put("p_attempt_id", attemptId)
+                    put("p_exit_request_key", exitRequestKey)
+                },
+            )
+            val dto = runCatching { response.decodeAs<StudentOnlineAssessmentAttemptLifecycleStateV1Dto>() }.getOrNull()
+                ?: response.decodeList<StudentOnlineAssessmentAttemptLifecycleStateV1Dto>().firstOrNull()
+                ?: error("لم يؤكد الخادم تسجيل المغادرة.")
+            dto.toDomain()
+        }
+    }
+
     override suspend fun saveStudentOnlineAssessmentAnswersV2(
         attemptId: String,
         currentQuestionIndex: Int,
@@ -767,6 +819,24 @@ class SupabaseStudentRepository(
             return Result.failure(java.io.IOException("OFFLINE_PENDING_SYNC"))
         }
         return runCatching {
+            // Timeout is finalized from server-confirmed answer rows only. Never upload local
+            // pages or send late client answers after the server deadline.
+            if (reason == ExamSubmitReason.AUTO_TIMEOUT) {
+                val timeoutResponse = client.postgrest.rpc(
+                    function = "submit_student_online_assessment_v2",
+                    parameters = buildJsonObject {
+                        put("p_target_id", targetId)
+                        put("p_attempt_id", attemptId)
+                        put("p_idempotency_key", idempotencyKey)
+                        put("p_submit_reason", reason.wireValue)
+                        put("p_answers", buildJsonArray { })
+                        put("p_essay_pages", buildJsonArray { })
+                    },
+                )
+                return@runCatching runCatching { timeoutResponse.decodeAs<String>().trim().trim('"') }
+                    .getOrNull()?.takeIf { it.isNotBlank() } ?: attemptId
+            }
+
             val userId = client.auth.currentUserOrNull()?.id
                 ?: error("انتهت جلسة الطالب. سجّل الدخول مرة أخرى.")
             val bucket = client.storage.from(OnlineAssessmentV2.PRIVATE_SUBMISSION_BUCKET)
