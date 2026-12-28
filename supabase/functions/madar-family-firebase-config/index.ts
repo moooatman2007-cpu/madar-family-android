@@ -78,24 +78,23 @@ function isExpectedFirebaseConfig(config: FirebaseConfig): boolean {
   return REQUIRED_PACKAGES.every((packageName) => packages.has(packageName));
 }
 
-function readServiceAccount(): ServiceAccount | null {
+function readServiceAccount(): ServiceAccount {
   const raw = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON")?.trim();
-  if (!raw) return null;
+  console.info("firebase_config_secret_present", Boolean(raw));
+  if (!raw) throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON_MISSING");
 
+  let parsed: ServiceAccount;
   try {
-    const parsed = decodeJsonValue(raw) as ServiceAccount;
-    if (
-      parsed?.type === "service_account" &&
-      parsed.project_id === REQUIRED_PROJECT &&
-      typeof parsed.client_email === "string" &&
-      typeof parsed.private_key === "string"
-    ) {
-      return parsed;
-    }
+    parsed = decodeJsonValue(raw) as ServiceAccount;
   } catch {
-    // Never log the secret or parsing exception, which could contain sensitive details.
+    throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON_INVALID");
   }
-  return null;
+  if (parsed?.type !== "service_account") throw new Error("FIREBASE_SERVICE_ACCOUNT_TYPE_INVALID");
+  if (parsed.project_id !== REQUIRED_PROJECT) throw new Error("FIREBASE_SERVICE_ACCOUNT_PROJECT_MISMATCH");
+  if (typeof parsed.client_email !== "string" || typeof parsed.private_key !== "string") {
+    throw new Error("FIREBASE_SERVICE_ACCOUNT_FIELDS_MISSING");
+  }
+  return parsed;
 }
 
 async function createGoogleAccessToken(account: ServiceAccount): Promise<string> {
@@ -138,7 +137,7 @@ async function createGoogleAccessToken(account: ServiceAccount): Promise<string>
     }),
     signal: AbortSignal.timeout(15_000),
   });
-  if (!response.ok) throw new Error("GOOGLE_TOKEN_EXCHANGE_FAILED");
+  if (!response.ok) throw new Error(`GOOGLE_TOKEN_EXCHANGE_HTTP_${response.status}`);
 
   const tokenResult = await response.json() as { access_token?: string };
   if (typeof tokenResult.access_token !== "string" || !tokenResult.access_token) {
@@ -155,7 +154,27 @@ async function googleGetJson(
     headers: { Authorization: `Bearer ${accessToken}` },
     signal: AbortSignal.timeout(20_000),
   });
-  if (!response.ok) throw new Error("FIREBASE_MANAGEMENT_API_FAILED");
+  if (!response.ok) {
+    const failure = await response.json().catch(() => ({})) as {
+      error?: {
+        status?: string;
+        message?: string;
+        errors?: Array<{ reason?: string }>;
+      };
+    };
+    const rawMessage = failure.error?.message ?? "";
+    const safeMessage = rawMessage
+      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[redacted-email]")
+      .replace(/\\s+/g, " ")
+      .slice(0, 240);
+    console.error("firebase_management_api_denied", {
+      http_status: response.status,
+      google_status: failure.error?.status ?? "unknown",
+      google_reason: failure.error?.errors?.[0]?.reason ?? "unknown",
+      message: safeMessage,
+    });
+    throw new Error(`FIREBASE_MANAGEMENT_API_HTTP_${response.status}`);
+  }
   return await response.json() as Record<string, unknown>;
 }
 
@@ -237,8 +256,6 @@ async function resolveFirebaseConfig(): Promise<FirebaseConfig> {
   if (pendingConfig) return await pendingConfig;
 
   const account = readServiceAccount();
-  if (!account) throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON_NOT_CONFIGURED");
-
   pendingConfig = loadFirebaseConfigFromServiceAccount(account);
   try {
     cachedConfig = await pendingConfig;
@@ -259,8 +276,10 @@ Deno.serve(async (request: Request): Promise<Response> => {
     // Only the public Android client configuration is returned. The service-account
     // private key and OAuth access token never leave this Edge Function.
     return jsonResponse(config);
-  } catch {
-    // Do not forward Google or credential errors; they may disclose account metadata.
+  } catch (error) {
+    // Only static error codes and HTTP status numbers are logged; never log credentials.
+    const code = error instanceof Error ? error.message : "FIREBASE_CONFIG_UNKNOWN_ERROR";
+    console.error("firebase_config_failed", { code });
     return jsonResponse({ error: "FIREBASE_CLIENT_CONFIG_UNAVAILABLE" }, 503);
   }
 });
