@@ -519,7 +519,8 @@ data class OnlineAssessmentAttemptLifecycleStateV1(
 
     val canExplicitlyExit: Boolean
         get() = status.equals("IN_PROGRESS", ignoreCase = true) &&
-            explicitExitCount < 2 && !deadlineExpired
+            explicitExitCount < 2 && !deadlineExpired &&
+            (explicitExitCount == 0 || returnRecorded)
 }
 
 data class OnlineAssessmentAttemptResultV2(
