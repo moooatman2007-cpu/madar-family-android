@@ -5,6 +5,8 @@ ALTER TABLE private.assessment_attempt_sessions_v2
   ADD COLUMN IF NOT EXISTS explicit_exit_count smallint NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS first_exit_at timestamptz,
   ADD COLUMN IF NOT EXISTS first_exit_request_key uuid,
+  ADD COLUMN IF NOT EXISTS first_return_at timestamptz,
+  ADD COLUMN IF NOT EXISTS first_return_request_key uuid,
   ADD COLUMN IF NOT EXISTS second_exit_at timestamptz,
   ADD COLUMN IF NOT EXISTS second_exit_request_key uuid,
   ADD COLUMN IF NOT EXISTS closed_at timestamptz,
@@ -25,15 +27,22 @@ ALTER TABLE private.assessment_attempt_sessions_v2
   CHECK (explicit_exit_count BETWEEN 0 AND 2);
 
 ALTER TABLE private.assessment_attempt_sessions_v2
+  DROP CONSTRAINT IF EXISTS assessment_attempt_sessions_v2_exit_lifecycle_check;
+
+ALTER TABLE private.assessment_attempt_sessions_v2
   ADD CONSTRAINT assessment_attempt_sessions_v2_exit_lifecycle_check
   CHECK (
     (explicit_exit_count = 0 AND first_exit_at IS NULL AND first_exit_request_key IS NULL
+      AND first_return_at IS NULL AND first_return_request_key IS NULL
       AND second_exit_at IS NULL AND second_exit_request_key IS NULL)
     OR
     (explicit_exit_count = 1 AND first_exit_at IS NOT NULL AND first_exit_request_key IS NOT NULL
+      AND ((first_return_at IS NULL AND first_return_request_key IS NULL)
+        OR (first_return_at IS NOT NULL AND first_return_request_key IS NOT NULL))
       AND second_exit_at IS NULL AND second_exit_request_key IS NULL)
     OR
     (explicit_exit_count = 2 AND first_exit_at IS NOT NULL AND first_exit_request_key IS NOT NULL
+      AND first_return_at IS NOT NULL AND first_return_request_key IS NOT NULL
       AND second_exit_at IS NOT NULL AND second_exit_request_key IS NOT NULL)
   );
 
@@ -384,7 +393,7 @@ BEGIN
         updated_at = v_now
     WHERE attempt_id = p_attempt_id
     RETURNING * INTO v_session;
-  ELSIF v_session.explicit_exit_count = 1 THEN
+  ELSIF v_session.explicit_exit_count = 1 AND v_session.first_return_at IS NOT NULL THEN
     UPDATE private.assessment_attempt_sessions_v2
     SET explicit_exit_count = 2,
         second_exit_at = v_now,
@@ -395,6 +404,16 @@ BEGIN
         updated_at = v_now
     WHERE attempt_id = p_attempt_id
     RETURNING * INTO v_session;
+  END IF;
+
+  -- Exit #2 is only valid after the single server-recorded return.
+  IF v_session.explicit_exit_count = 1 AND v_session.first_return_at IS NULL THEN
+    RETURN jsonb_build_object(
+      'attempt_id',v_session.attempt_id,'status',v_session.status,
+      'explicit_exit_count',v_session.explicit_exit_count,
+      'started_at',v_session.started_at,'expires_at',v_session.expires_at,
+      'server_now',v_now,'closed_at',v_session.closed_at,'close_reason',v_session.close_reason
+    );
   END IF;
 
   RETURN jsonb_build_object(
@@ -408,6 +427,87 @@ $function$;
 
 REVOKE ALL ON FUNCTION public.record_student_online_assessment_exit_v1(uuid,uuid,smallint) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.record_student_online_assessment_exit_v1(uuid,uuid,smallint) TO authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.record_student_online_assessment_return_v1(
+  p_attempt_id uuid,
+  p_return_request_key uuid,
+  p_expected_exit_count smallint
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_family_student_id uuid := public.require_bound_student_id();
+  v_session private.assessment_attempt_sessions_v2%rowtype;
+  v_now timestamptz := clock_timestamp();
+BEGIN
+  IF v_actor IS NULL THEN RAISE EXCEPTION 'UNAUTHENTICATED'; END IF;
+  IF p_attempt_id IS NULL OR p_return_request_key IS NULL
+     OR p_expected_exit_count IS NULL OR p_expected_exit_count <> 1 THEN
+    RAISE EXCEPTION 'INVALID_ARGUMENT' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_session
+  FROM private.assessment_attempt_sessions_v2 s
+  WHERE s.attempt_id = p_attempt_id
+    AND s.family_student_id = v_family_student_id
+    AND s.actor_user_id = v_actor
+  FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'ATTEMPT_NOT_FOUND' USING ERRCODE = '42501'; END IF;
+
+  IF p_return_request_key = v_session.first_return_request_key THEN
+    RETURN jsonb_build_object(
+      'attempt_id',v_session.attempt_id,'status',v_session.status,
+      'explicit_exit_count',v_session.explicit_exit_count,
+      'started_at',v_session.started_at,'expires_at',v_session.expires_at,
+      'server_now',v_now,'deadline_expired',v_session.expires_at IS NOT NULL AND v_now >= v_session.expires_at,
+      'closed_at',v_session.closed_at,'close_reason',v_session.close_reason,
+      'can_return',false,'return_recorded',v_session.first_return_at IS NOT NULL
+    );
+  END IF;
+
+  IF v_session.explicit_exit_count <> 1 OR v_session.status <> 'IN_PROGRESS'
+     OR v_session.first_exit_at IS NULL OR v_session.first_return_at IS NOT NULL THEN
+    RETURN jsonb_build_object(
+      'attempt_id',v_session.attempt_id,'status',v_session.status,
+      'explicit_exit_count',v_session.explicit_exit_count,
+      'started_at',v_session.started_at,'expires_at',v_session.expires_at,
+      'server_now',v_now,'deadline_expired',v_session.expires_at IS NOT NULL AND v_now >= v_session.expires_at,
+      'closed_at',v_session.closed_at,'close_reason',v_session.close_reason,
+      'can_return',false,'return_recorded',v_session.first_return_at IS NOT NULL
+    );
+  END IF;
+
+  IF v_session.expires_at IS NOT NULL AND v_now >= v_session.expires_at THEN
+    UPDATE private.assessment_attempt_sessions_v2
+    SET status = 'EXPIRED', updated_at = v_now
+    WHERE attempt_id = p_attempt_id
+    RETURNING * INTO v_session;
+  ELSE
+    UPDATE private.assessment_attempt_sessions_v2
+    SET first_return_at = v_now,
+        first_return_request_key = p_return_request_key,
+        updated_at = v_now
+    WHERE attempt_id = p_attempt_id
+    RETURNING * INTO v_session;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'attempt_id',v_session.attempt_id,'status',v_session.status,
+    'explicit_exit_count',v_session.explicit_exit_count,
+    'started_at',v_session.started_at,'expires_at',v_session.expires_at,
+    'server_now',v_now,'deadline_expired',v_session.expires_at IS NOT NULL AND v_now >= v_session.expires_at,
+    'closed_at',v_session.closed_at,'close_reason',v_session.close_reason,
+    'can_return',false,'return_recorded',v_session.first_return_at IS NOT NULL
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.record_student_online_assessment_return_v1(uuid,uuid,smallint) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.record_student_online_assessment_return_v1(uuid,uuid,smallint) TO authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.get_student_online_assessment_attempt_state_v1(p_attempt_id uuid)
 RETURNS jsonb
@@ -441,7 +541,9 @@ BEGIN
     'deadline_expired',v_session.expires_at IS NOT NULL AND v_now >= v_session.expires_at,
     'closed_at',v_session.closed_at,
     'close_reason',v_session.close_reason,
-    'can_return',v_session.status = 'IN_PROGRESS' AND v_session.explicit_exit_count = 1
+    'can_return',v_session.status = 'IN_PROGRESS' AND v_session.explicit_exit_count = 1 AND v_session.first_return_at IS NULL,
+    'return_recorded',v_session.first_return_at IS NOT NULL AND v_session.first_return_at IS NULL,
+    'return_recorded',v_session.first_return_at IS NOT NULL
   );
 END;
 $function$;
