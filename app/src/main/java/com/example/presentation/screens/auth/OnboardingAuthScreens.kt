@@ -425,7 +425,6 @@ fun SignInScreen(
                             height = 256.dp,
                             planetRadiusDp = 66.dp,
                             planetCenterYFraction = 0.54f,
-                            onBack = onBack,
                         )
                     }
 
@@ -553,6 +552,10 @@ fun SignInScreen(
                         Spacer(Modifier.height(22.dp))
                     }
                 }
+                CosmicAuthBackButton(
+                    onClick = onBack,
+                    modifier = Modifier.align(Alignment.TopStart),
+                )
             }
         }
     }
@@ -674,7 +677,6 @@ fun RegisterParentScreen(
                             height = 210.dp,
                             planetRadiusDp = 56.dp,
                             planetCenterYFraction = 0.56f,
-                            onBack = onBack,
                         )
                     }
 
@@ -816,6 +818,10 @@ fun RegisterParentScreen(
                         Spacer(Modifier.height(22.dp))
                     }
                 }
+                CosmicAuthBackButton(
+                    onClick = onBack,
+                    modifier = Modifier.align(Alignment.TopStart),
+                )
             }
         }
     }
@@ -859,7 +865,6 @@ fun RecoverAccountScreen(
                             height = 258.dp,
                             planetRadiusDp = 66.dp,
                             planetCenterYFraction = 0.56f,
-                            onBack = onBack,
                         )
                     }
 
@@ -938,6 +943,10 @@ fun RecoverAccountScreen(
                         Spacer(Modifier.height(24.dp))
                     }
                 }
+                CosmicAuthBackButton(
+                    onClick = onBack,
+                    modifier = Modifier.align(Alignment.TopStart),
+                )
             }
         }
     }
@@ -988,7 +997,6 @@ fun VerifyCodeScreen(
                             height = 248.dp,
                             planetRadiusDp = 64.dp,
                             planetCenterYFraction = 0.54f,
-                            onBack = onBack,
                         )
                     }
 
@@ -1129,6 +1137,10 @@ fun VerifyCodeScreen(
                         Spacer(Modifier.height(24.dp))
                     }
                 }
+                CosmicAuthBackButton(
+                    onClick = onBack,
+                    modifier = Modifier.align(Alignment.TopStart),
+                )
             }
         }
     }
@@ -1186,7 +1198,6 @@ fun StudentSignInScreen(
                             height = 250.dp,
                             planetRadiusDp = 64.dp,
                             planetCenterYFraction = 0.54f,
-                            onBack = onBack,
                         )
                     }
 
@@ -1304,6 +1315,10 @@ fun StudentSignInScreen(
                         Spacer(Modifier.height(22.dp))
                     }
                 }
+                CosmicAuthBackButton(
+                    onClick = onBack,
+                    modifier = Modifier.align(Alignment.TopStart),
+                )
             }
         }
     }
@@ -1403,7 +1418,6 @@ fun StudentRegisterScreen(
                             height = 190.dp,
                             planetRadiusDp = 50.dp,
                             planetCenterYFraction = 0.56f,
-                            onBack = onBack,
                         )
                     }
 
@@ -1552,6 +1566,10 @@ fun StudentRegisterScreen(
                         Spacer(Modifier.height(22.dp))
                     }
                 }
+                CosmicAuthBackButton(
+                    onClick = onBack,
+                    modifier = Modifier.align(Alignment.TopStart),
+                )
             }
         }
     }

@@ -275,7 +275,6 @@ internal fun CosmicPlanetHero(
     height: Dp = 250.dp,
     planetRadiusDp: Dp = 66.dp,
     planetCenterYFraction: Float = 0.54f,
-    onBack: (() -> Unit)? = null,
 ) {
     Box(
         modifier = modifier
@@ -413,40 +412,37 @@ internal fun CosmicPlanetHero(
             )
         }
 
-        if (onBack != null) {
-            Box(
+    }
+}
+
+@Composable
+internal fun CosmicAuthBackButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = CosmicAuthPalette.BackBtnBg,
+            border = BorderStroke(1.25.dp, CosmicAuthPalette.BackBtnBorder),
+            modifier = Modifier.size(48.dp),
+        ) {
+            IconButton(
+                onClick = onClick,
                 modifier = Modifier
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                    .align(Alignment.TopStart),
+                    .fillMaxSize()
+                    .testTag("top_bar_back"),
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = CosmicAuthPalette.BackBtnBg,
-                    border = BorderStroke(1.25.dp, CosmicAuthPalette.BackBtnBorder),
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(),
-                                role = Role.Button,
-                                onClick = onBack,
-                            )
-                            .testTag("top_bar_back"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "رجوع",
-                            tint = CosmicAuthPalette.TextPrimary,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "رجوع",
+                    tint = CosmicAuthPalette.TextPrimary,
+                    modifier = Modifier.size(22.dp),
+                )
             }
         }
     }
