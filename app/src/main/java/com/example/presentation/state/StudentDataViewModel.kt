@@ -998,6 +998,27 @@ class StudentDataViewModel(
         }
     }
 
+    suspend fun uploadOnlineAssessmentEssayPageV1(
+        targetId: String,
+        attemptId: String,
+        page: EssayAnswerPage,
+    ): Result<EssayAnswerPage> {
+        val sourceRepository = repository
+        if (sourceRepository.isPreviewSource || sourceRepository.boundStudentId.isBlank() ||
+            sourceRepository.boundStudentId != (lastLoadedStudentId ?: sourceRepository.boundStudentId)
+        ) {
+            return Result.failure(IllegalStateException("STUDENT_SESSION_UNAVAILABLE"))
+        }
+        if (MadarNetworkMonitor.isOnline.value != true) {
+            return Result.failure(java.io.IOException("ESSAY_UPLOAD_OFFLINE"))
+        }
+        return sourceRepository.uploadStudentOnlineAssessmentEssayPageV1(
+            targetId = targetId,
+            attemptId = attemptId,
+            page = page,
+        )
+    }
+
     fun submitOnlineAssessmentV2(
         assessment: OnlineAssessmentV2,
         attemptId: String,

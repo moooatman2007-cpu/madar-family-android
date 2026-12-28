@@ -136,6 +136,10 @@ function buildNotificationDeepLink(data: Record<string, unknown> | undefined): s
         return "madar://student/homework";
       case "EXAMS":
         return "madar://student/exams";
+      case "ONLINE_EXAMS":
+        return "madar://student/online-exams";
+      case "ONLINE_RECITATIONS":
+        return "madar://student/online-question-recitations";
       case "ANNOUNCEMENTS":
         return "madar://student/announcements";
       case "CHAT_GROUP": {

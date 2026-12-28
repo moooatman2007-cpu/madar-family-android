@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -94,7 +95,7 @@ fun EssayAnswerCameraScreen(
     existingPagesCount: Int,
     onPagesConfirmed: (List<EssayAnswerPage>) -> Unit,
     onDismiss: () -> Unit,
-    onPageCapturedImmediately: (EssayAnswerPage) -> Result<Unit> = { Result.success(Unit) },
+    onPageCapturedImmediately: suspend (EssayAnswerPage) -> Result<EssayAnswerPage> = { Result.success(it) },
     onPageDeletedImmediately: (EssayAnswerPage) -> Unit = {},
 ) {
     BackHandler(onBack = onDismiss)
@@ -323,12 +324,16 @@ fun EssayAnswerCameraScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         itemsIndexed(capturedPages, key = { _, page -> page.pageId }) { idx, page ->
-                            Box(
-                                modifier = Modifier
-                                    .size(72.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.DarkGray),
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.width(88.dp),
                             ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(72.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.DarkGray),
+                                ) {
                                 EncryptedEssayAsyncImage(
                                     localPath = page.localPath,
                                     contentDescription = "صورة صفحة ${existingPagesCount + idx + 1}",
@@ -370,6 +375,27 @@ fun EssayAnswerCameraScreen(
                                         )
                                     }
                                 }
+                                }
+                                Text(
+                                    text = when (page.syncState) {
+                                        EssayAnswerPage.SYNC_STATE_CONFIRMED -> "تم رفعها"
+                                        EssayAnswerPage.SYNC_STATE_UPLOADED -> "وصلت للخادم"
+                                        EssayAnswerPage.SYNC_STATE_UPLOADING -> "جاري الرفع"
+                                        EssayAnswerPage.SYNC_STATE_FAILED -> "فشل الرفع"
+                                        EssayAnswerPage.SYNC_STATE_PENDING_RETRY -> "إعادة المحاولة"
+                                        else -> "محفوظة على الجهاز"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = when (page.syncState) {
+                                        EssayAnswerPage.SYNC_STATE_CONFIRMED,
+                                        EssayAnswerPage.SYNC_STATE_UPLOADED -> Color(0xFF9BE7B2)
+                                        EssayAnswerPage.SYNC_STATE_FAILED,
+                                        EssayAnswerPage.SYNC_STATE_PENDING_RETRY -> Color(0xFFFFCC80)
+                                        EssayAnswerPage.SYNC_STATE_UPLOADING -> Color(0xFFB3E5FC)
+                                        else -> Color.White.copy(alpha = 0.9f)
+                                    },
+                                    maxLines = 1,
+                                )
                             }
                         }
                     }
@@ -420,15 +446,14 @@ fun EssayAnswerCameraScreen(
                                             res.onSuccess { page ->
                                                 // Immediately commit encrypted metadata to session store
                                                 // BEFORE showing the thumbnail as saved — survives Force Stop!
-                                                val persisted = withContext(Dispatchers.IO) {
-                                                    onPageCapturedImmediately(page)
-                                                }
+                                                val persisted = onPageCapturedImmediately(page)
                                                 isCapturing = false
-                                                persisted.onSuccess {
-                                                    capturedPages.add(page)
+                                                persisted.onSuccess { savedPage ->
+                                                    capturedPages.add(savedPage)
                                                 }.onFailure { err ->
-                                                    ExamV2PhotoStorageBridge.deleteSingleEncryptedPage(page.localPath)
-                                                    captureError = err.message ?: "تعذر حفظ بيانات الصورة المشفّرة."
+                                                    // The page is already encrypted in app-private storage.
+                                                    // Preserve it even if the session snapshot save fails.
+                                                    captureError = err.message ?: "تعذر تسجيل الصورة محليًا؛ احتفظ مدار بالملف المشفّر للمحاولة."
                                                 }
                                             }.onFailure { err ->
                                                 isCapturing = false

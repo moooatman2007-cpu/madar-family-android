@@ -103,6 +103,8 @@ import com.example.domain.model.ScreenUiState
 import com.example.domain.model.toV2Model
 import com.example.presentation.state.StudentDashboardUiState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /**
@@ -161,6 +163,13 @@ fun StudentOnlineExamSessionScreen(
         onServerConfirmed: (String) -> Unit,
         onPendingConfirmation: () -> Unit,
     ) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onUploadEssayPageV1: suspend (
+        targetId: String,
+        attemptId: String,
+        page: EssayAnswerPage,
+    ) -> Result<EssayAnswerPage> = { _, _, _ ->
+        Result.failure(IllegalStateException("رفع صورة المقال غير متاح."))
+    },
     onResyncAfterReboot: (
         assessment: OnlineAssessmentV2,
         idempotencyKey: String,
@@ -345,6 +354,49 @@ fun StudentOnlineExamSessionScreen(
                 }
             }
         }
+
+    // Retry encrypted essay pages when the app is open and connectivity returns.
+    // A missing/expired intent is never recreated after the server deadline; the local page stays.
+    LaunchedEffect(isOnline, sessionState?.attemptId) {
+        val active = sessionState ?: return@LaunchedEffect
+        if (isOnline != true || studentId.isBlank() || active.attemptId.isBlank() ||
+            active.attemptId.startsWith("pending_")
+        ) return@LaunchedEffect
+
+        val pendingPages = active.answersByQuestionId.values
+            .flatMap { it.essayPages }
+            .filterNot { it.uploadConfirmed || it.syncState == EssayAnswerPage.SYNC_STATE_CONFIRMED }
+            .sortedWith(compareBy<EssayAnswerPage> { it.questionId }.thenBy { it.pageOrder })
+
+        for (page in pendingPages) {
+            val latest = sessionState ?: break
+            val currentPage = latest.answersByQuestionId[page.questionId]?.essayPages
+                ?.firstOrNull { it.pageId == page.pageId } ?: continue
+            if (currentPage.uploadConfirmed) continue
+
+            val upload = runCatching {
+                onUploadEssayPageV1(targetId, latest.attemptId, currentPage)
+            }.getOrElse { Result.failure(it) }
+
+            upload.onSuccess { confirmedPage ->
+                val current = sessionState ?: return@onSuccess
+                val updated = OnlineExamV2AutosaveStore.updateQuestionDraft(
+                    current,
+                    page.questionId,
+                ) { draft ->
+                    draft.copy(
+                        essayPages = draft.essayPages.map {
+                            if (it.pageId == page.pageId) confirmedPage else it
+                        },
+                    )
+                }
+                persistSession(updated)
+            }.onFailure {
+                // Do not delete or rewrite the encrypted page. A later reconnect/submit retries
+                // the same server idempotency key and cannot obtain a fresh post-deadline intent.
+            }
+        }
+    }
 
     // On re-entry after the first confirmed exit, durably record the one allowed return.
     // The same request key is replayed after process death or a lost server response.
@@ -866,20 +918,61 @@ fun StudentOnlineExamSessionScreen(
                 val cur = sessionState ?: return@EssayAnswerCameraScreen Result.failure(
                     IllegalStateException("SESSION_UNAVAILABLE"),
                 )
-                val updated = OnlineExamV2AutosaveStore.upsertEssayPageImmediately(
+                // Commit the encrypted page to the local exam session before network activity.
+                val localPage = newPage.copy(
+                    uploadRequestKey = newPage.uploadRequestKey.ifBlank { newPage.pageId },
+                    syncState = EssayAnswerPage.SYNC_STATE_LOCAL_ENCRYPTED,
+                )
+                val localSession = OnlineExamV2AutosaveStore.upsertEssayPageImmediately(
                     session = cur,
                     questionId = activeCameraQuestion.questionId,
-                    page = newPage,
+                    page = localPage,
                 )
-                val saveResult = if (studentId.isNotBlank()) {
-                    OnlineExamV2AutosaveStore.save(context, updated)
+                val localSave = withContext(Dispatchers.IO) {
+                    OnlineExamV2AutosaveStore.save(context, localSession)
+                }
+                // Keep the captured encrypted file visible even if the snapshot write reports
+                // a disk error; never convert a storage failure into page deletion.
+                sessionState = localSession
+                if (localSave.isFailure) {
+                    val retained = localPage.copy(syncState = EssayAnswerPage.SYNC_STATE_FAILED)
+                    return@EssayAnswerCameraScreen Result.success(retained)
+                }
+
+                val uploaded = if (
+                    isOnline == true &&
+                    localSession.attemptId.isNotBlank() &&
+                    !localSession.attemptId.startsWith("pending_")
+                ) {
+                    onUploadEssayPageV1(targetId, localSession.attemptId, localPage)
                 } else {
-                    Result.success(Unit)
+                    Result.failure(java.io.IOException("ESSAY_UPLOAD_PENDING_NETWORK"))
                 }
-                if (saveResult.isSuccess) {
-                    sessionState = updated
+
+                val displayedPage = uploaded.getOrElse {
+                    localPage.copy(syncState = EssayAnswerPage.SYNC_STATE_PENDING_RETRY)
                 }
-                saveResult
+                val updated = OnlineExamV2AutosaveStore.updateQuestionDraft(
+                    localSession,
+                    activeCameraQuestion.questionId,
+                ) { draft ->
+                    draft.copy(
+                        essayPages = draft.essayPages.map {
+                            if (it.pageId == localPage.pageId) displayedPage else it
+                        },
+                    )
+                }
+                sessionState = updated
+                val finalSave = withContext(Dispatchers.IO) {
+                    OnlineExamV2AutosaveStore.save(context, updated)
+                }
+                // Network/disk failure is not a capture failure: keep the page and expose that
+                // confirmation is pending. On reconnect the same upload request key is retried.
+                if (finalSave.isFailure && displayedPage.uploadConfirmed) {
+                    Result.success(localPage.copy(syncState = EssayAnswerPage.SYNC_STATE_PENDING_RETRY))
+                } else {
+                    Result.success(displayedPage)
+                }
             },
             onPageDeletedImmediately = { removedPage ->
                 val cur = sessionState ?: return@EssayAnswerCameraScreen
