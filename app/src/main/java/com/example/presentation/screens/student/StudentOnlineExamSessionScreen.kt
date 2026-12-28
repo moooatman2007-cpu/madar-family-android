@@ -243,38 +243,6 @@ fun StudentOnlineExamSessionScreen(
     var isResyncingTime by remember { mutableStateOf(false) }
     var localSaveError by remember(studentId, targetId) { mutableStateOf(false) }
 
-    // Re-evaluate the server-anchored monotonic deadline on every timer-driven recomposition.
-    // A remembered timer state can lag behind the countdown and leave a positive time on screen
-    // after the session has already expired.
-    val timerState = sessionState?.computeTimerState(
-        currentElapsedRealtimeMs = SystemClock.elapsedRealtime(),
-        currentBootCount = currentBootCount,
-    ) ?: ExamTimerState.NoLimit
-    val needsServerTimeResync = timerState is ExamTimerState.NeedsServerResync
-    val displayedRemainingSeconds = when (timerState) {
-        ExamTimerState.NoLimit,
-        is ExamTimerState.NeedsServerResync -> null
-        ExamTimerState.Expired -> 0
-        is ExamTimerState.Active -> minOf(
-            timerState.remainingSeconds,
-            remainingSeconds ?: timerState.remainingSeconds,
-        )
-    }
-    val timerNotice = ExamTimerNoticeResolver.resolve(
-        serverStartedAtIso = sessionState?.serverStartedAtIso,
-        serverExpiresAtIso = sessionState?.serverExpiresAtIso,
-        remainingSeconds = displayedRemainingSeconds,
-    )
-
-    val isEditableSession = assessmentV2 != null &&
-        corruptedSessionError == null &&
-        (assessmentV2.canStartNewAttempt() || !sessionState?.attemptId.isNullOrBlank()) &&
-        !submittedConfirmed &&
-        sessionState?.submissionReason.isNullOrBlank() &&
-        sessionState?.timedOut != true &&
-        timerState !is ExamTimerState.Expired &&
-        displayedRemainingSeconds != 0 &&
-        !needsServerTimeResync
 
     // Publish the new state immediately. The production navigation host injects the
     // ViewModel's serialized IO writer. Standalone previews/tests keep the original local-store
@@ -354,6 +322,39 @@ fun StudentOnlineExamSessionScreen(
             ),
         )
     }
+
+    // Re-evaluate the server-anchored monotonic deadline on every timer-driven recomposition.
+    // A remembered timer state can lag behind the countdown and leave a positive time on screen
+    // after the session has already expired.
+    val timerState = sessionState?.computeTimerState(
+        currentElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+        currentBootCount = currentBootCount,
+    ) ?: ExamTimerState.NoLimit
+    val needsServerTimeResync = timerState is ExamTimerState.NeedsServerResync
+    val displayedRemainingSeconds = when (timerState) {
+        ExamTimerState.NoLimit,
+        is ExamTimerState.NeedsServerResync -> null
+        ExamTimerState.Expired -> 0
+        is ExamTimerState.Active -> minOf(
+            timerState.remainingSeconds,
+            remainingSeconds ?: timerState.remainingSeconds,
+        )
+    }
+    val timerNotice = ExamTimerNoticeResolver.resolve(
+        serverStartedAtIso = sessionState?.serverStartedAtIso,
+        serverExpiresAtIso = sessionState?.serverExpiresAtIso,
+        remainingSeconds = displayedRemainingSeconds,
+    )
+
+    val isEditableSession = assessmentV2 != null &&
+        corruptedSessionError == null &&
+        (assessmentV2.canStartNewAttempt() || !sessionState?.attemptId.isNullOrBlank()) &&
+        !submittedConfirmed &&
+        sessionState?.submissionReason.isNullOrBlank() &&
+        sessionState?.timedOut != true &&
+        timerState !is ExamTimerState.Expired &&
+        displayedRemainingSeconds != 0 &&
+        !needsServerTimeResync
 
     val triggerServerResync: () -> Unit = {
         val exam = assessmentV2
