@@ -139,6 +139,13 @@ interface StudentDataRepository {
         essayPages: List<EssayAnswerPage>,
     ): Result<String> =
         Result.failure(IllegalStateException("تسليم الامتحان V2 غير متاح في هذا الوضع."))
+ 
+    suspend fun uploadStudentOnlineAssessmentEssayPageV1(
+        targetId: String,
+        attemptId: String,
+        page: EssayAnswerPage,
+    ): Result<EssayAnswerPage> =
+        Result.failure(IllegalStateException("رفع صور المقالات غير متاح في هذا الوضع."))
     suspend fun getStudentOnlineAssessmentAttemptResultsV2(
         attemptId: String,
     ): Result<OnlineAssessmentAttemptResultV2> =
