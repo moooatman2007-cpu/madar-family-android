@@ -408,6 +408,7 @@ async function processStudentSubmission(
           pageState === "COMPLETED" ? "PRELIMINARY_READY" :
             pageState === "FAILED" && retryablePageFailure &&
               group.processing_attempts < group.max_processing_attempts ? "RETRY_WAIT" :
+            pageState === "FAILED" && retryablePageFailure ? "NEEDS_TEACHER_REVIEW" :
             pageState === "FAILED" ? "FAILED" : "NEEDS_TEACHER_REVIEW",
           htrResult?.transcribedText ?? null,
           pageFeedback,
@@ -449,7 +450,7 @@ async function processStudentSubmission(
 
     let groupStatus: string;
     if (groupProviderNotConfigured) groupStatus = htrGate?.state === "PROVIDER_DISABLED" ? "PROVIDER_DISABLED" : "PROVIDER_NOT_CONFIGURED";
-    else if (groupRetryableFailure && group.processing_attempts < group.max_processing_attempts) groupStatus = "RETRY_WAIT";
+    else if (groupRetryableFailure) groupStatus = "RETRY_WAIT";
     else if (aggregate.status === "COMPLETED") groupStatus = "COMPLETED";
     else if (aggregate.status === "RETAKE_REQUIRED") groupStatus = "RETAKE_REQUIRED";
     else if (aggregate.status === "FAILED") groupStatus = "FAILED";
