@@ -156,6 +156,11 @@ data class EssayAnswerPage(
     val isUploaded: Boolean = false,
     val uploadConfirmed: Boolean = false,
     val syncState: String = SYNC_STATE_LOCAL_ENCRYPTED,
+    val localImageQuality: String = "UNCLEAR",
+    val localBrightnessMean: Float? = null,
+    val localContrastStdDev: Float? = null,
+    val localLaplacianVariance: Float? = null,
+    val localClippedPixelRatio: Float? = null,
 ) {
     companion object {
         const val SYNC_STATE_LOCAL_ENCRYPTED = "LOCAL_ENCRYPTED"
