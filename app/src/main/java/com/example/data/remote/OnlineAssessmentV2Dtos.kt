@@ -121,7 +121,15 @@ data class StudentOnlineAssessmentQuestionPageManifestV1Dto(
     @SerialName("uploaded_page_count") val uploadedPageCount: Int = 0,
     @SerialName("missing_page_orders") val missingPageOrders: List<Int> = emptyList(),
     val replayed: Boolean = false,
-)
+) {
+    /** A successful RPC response is not sufficient: the server must confirm every expected page. */
+    fun isCompleteFor(expectedCount: Int): Boolean =
+        expectedCount in 1..30 &&
+            manifestComplete &&
+            expectedPageCount == expectedCount &&
+            uploadedPageCount == expectedCount &&
+            missingPageOrders.isEmpty()
+}
 
 
 @Serializable
