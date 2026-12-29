@@ -367,7 +367,7 @@ fun EssayAnswerCameraScreen(
                 IconButton(
                     onClick = {
                         if (isCapturing) return@IconButton
-                        val remainingSlots = EssayDocumentScannerPageLimit.remainingSlots(existingPagesCount, capturedPages.size)
+                        val remainingSlots = EssayDocumentScannerPageLimit.remainingSlots(baseExistingQuestionPagesCount, baseExistingAttemptPagesCount, capturedPages.size)
                         if (remainingSlots == 0) {
                             captureError = "وصلت إلى حد 30 صفحة لهذا السؤال."
                             return@IconButton
@@ -548,7 +548,7 @@ fun EssayAnswerCameraScreen(
                                 object : ImageCapture.OnImageSavedCallback {
                                     override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
                                         scope.launch {
-                                            val nextOrder = existingPagesCount + capturedPages.size + 1
+                                            val nextOrder = EssayDocumentScannerPageLimit.nextPageOrder(baseExistingMaxPageOrder, capturedPages.map { it.pageOrder })
                                             val res = withContext(Dispatchers.IO) {
                                                 EssayAnswerImageCompressor.compressCapturedFileToQuestionPage(
                                                     context = context,
