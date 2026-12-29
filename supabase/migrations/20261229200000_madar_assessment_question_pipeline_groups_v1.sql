@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS private.assessment_attempt_question_groups_v1 (
   student_id uuid NOT NULL,
   family_student_id uuid NOT NULL,
   actor_user_id uuid NOT NULL,
+  teacher_id uuid NOT NULL,
+  organization_id uuid NOT NULL,
   question_id uuid NOT NULL,
   manifest_request_key uuid NOT NULL,
   expected_page_count smallint NOT NULL CHECK (expected_page_count BETWEEN 1 AND 30),
@@ -183,8 +185,8 @@ BEGIN
       page_manifest,manifest_complete,status
     ) VALUES (
       v_session.attempt_id,v_session.assessment_id,v_session.target_id,v_session.student_id,
-      v_session.family_student_id,v_session.actor_user_id,p_question_id,p_request_key,
-      p_expected_page_count,v_document_ids,v_page_manifest,v_complete,v_status
+      v_session.family_student_id,v_session.actor_user_id,v_session.teacher_id,v_session.organization_id,
+      p_question_id,p_request_key,p_expected_page_count,v_document_ids,v_page_manifest,v_complete,v_status
     ) RETURNING * INTO v_existing;
   END IF;
 
@@ -503,7 +505,8 @@ BEGIN
     g.review_reasons,g.ocr_provider,g.ocr_model,g.grading_provider,g.grading_model,g.updated_at
   FROM private.assessment_attempt_question_groups_v1 g
   WHERE g.attempt_id=p_attempt_id
-    AND g.teacher_id IS NOT NULL
+    AND g.teacher_id=v_session.teacher_id
+    AND g.organization_id=v_session.organization_id
   ORDER BY g.question_id;
 END;
 $function$;
