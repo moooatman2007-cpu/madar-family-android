@@ -621,4 +621,68 @@ REVOKE ALL ON FUNCTION public.record_teacher_online_assessment_question_grading_
 GRANT EXECUTE ON FUNCTION public.record_teacher_online_assessment_question_grading_metadata_v1(uuid,uuid,jsonb,text,text)
   TO authenticated, service_role;
 
+
+-- Per-actor provider invocation rate limit. A single row per actor/action bounds
+-- storage growth; the five-minute bucket resets atomically in the upsert.
+CREATE TABLE IF NOT EXISTS private.assessment_ai_provider_rate_limits_v1 (
+  actor_user_id uuid NOT NULL,
+  action_name text NOT NULL CHECK (action_name IN ('STUDENT_OCR','TEACHER_GRADING')),
+  window_started_at timestamptz NOT NULL,
+  request_count integer NOT NULL DEFAULT 0 CHECK (request_count BETWEEN 0 AND 1000),
+  updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (actor_user_id, action_name)
+);
+ALTER TABLE private.assessment_ai_provider_rate_limits_v1 ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE private.assessment_ai_provider_rate_limits_v1
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.consume_madar_assessment_provider_rate_limit_v1(
+  p_actor_user_id uuid,
+  p_action_name text,
+  p_limit integer DEFAULT 12
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_now timestamptz := clock_timestamp();
+  v_window timestamptz;
+  v_count integer;
+BEGIN
+  IF p_actor_user_id IS NULL
+     OR p_action_name NOT IN ('STUDENT_OCR','TEACHER_GRADING')
+     OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 30 THEN
+    RAISE EXCEPTION 'INVALID_RATE_LIMIT_ARGUMENT' USING ERRCODE='22023';
+  END IF;
+
+  v_window := date_trunc('hour',v_now) +
+    make_interval(mins => (extract(minute FROM v_now)::integer / 5) * 5);
+
+  INSERT INTO private.assessment_ai_provider_rate_limits_v1(
+    actor_user_id,action_name,window_started_at,request_count,updated_at
+  ) VALUES (p_actor_user_id,p_action_name,v_window,1,v_now)
+  ON CONFLICT (actor_user_id,action_name) DO UPDATE
+  SET window_started_at=CASE
+        WHEN private.assessment_ai_provider_rate_limits_v1.window_started_at <> EXCLUDED.window_started_at
+        THEN EXCLUDED.window_started_at
+        ELSE private.assessment_ai_provider_rate_limits_v1.window_started_at
+      END,
+      request_count=CASE
+        WHEN private.assessment_ai_provider_rate_limits_v1.window_started_at <> EXCLUDED.window_started_at
+        THEN 1
+        ELSE private.assessment_ai_provider_rate_limits_v1.request_count + 1
+      END,
+      updated_at=EXCLUDED.updated_at
+  RETURNING request_count INTO v_count;
+
+  RETURN v_count <= p_limit;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.consume_madar_assessment_provider_rate_limit_v1(uuid,text,integer)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.consume_madar_assessment_provider_rate_limit_v1(uuid,text,integer)
+  TO service_role;
+
 COMMIT;
