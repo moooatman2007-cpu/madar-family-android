@@ -155,6 +155,11 @@ interface StudentDataRepository {
         attemptId: String,
     ): Result<List<StudentQuestionProcessingStatusV1>> =
         Result.success(emptyList())
+
+    suspend fun finalizeStudentOnlineAssessmentQuestionPageManifestsV1(
+        attemptId: String,
+        pages: List<EssayAnswerPage>,
+    ): Result<Unit> = Result.success(Unit)
     suspend fun getStudentOnlineAssessmentAttemptLifecycleStateV1(
         attemptId: String,
     ): Result<OnlineAssessmentAttemptLifecycleStateV1> =
