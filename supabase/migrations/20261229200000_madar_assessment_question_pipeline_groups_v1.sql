@@ -1,0 +1,515 @@
+-- Additive question-level OCR/HTR groups. Existing V1/V2 attempts, documents,
+-- per-document AI jobs, Storage paths and result RPC signatures remain unchanged.
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS private.assessment_attempt_question_groups_v1 (
+  group_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  attempt_id uuid NOT NULL REFERENCES private.assessment_attempt_sessions_v2(attempt_id) ON DELETE CASCADE,
+  assessment_id uuid NOT NULL,
+  target_id uuid NOT NULL,
+  student_id uuid NOT NULL,
+  family_student_id uuid NOT NULL,
+  actor_user_id uuid NOT NULL,
+  question_id uuid NOT NULL,
+  manifest_request_key uuid NOT NULL,
+  expected_page_count smallint NOT NULL CHECK (expected_page_count BETWEEN 1 AND 30),
+  manifest_document_ids uuid[] NOT NULL DEFAULT '{}'::uuid[],
+  page_manifest jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(page_manifest) = 'array'),
+  manifest_complete boolean NOT NULL DEFAULT false,
+  status text NOT NULL DEFAULT 'MANIFEST_INCOMPLETE'
+    CHECK (status IN (
+      'MANIFEST_INCOMPLETE','PENDING','PROVIDER_NOT_CONFIGURED','PROVIDER_DISABLED',
+      'PROCESSING','RETRY_WAIT','COMPLETED','NEEDS_TEACHER_REVIEW',
+      'RETAKE_REQUIRED','FAILED','GRADING_SUGGESTED'
+    )),
+  processing_attempts smallint NOT NULL DEFAULT 0 CHECK (processing_attempts BETWEEN 0 AND 5),
+  max_processing_attempts smallint NOT NULL DEFAULT 3 CHECK (max_processing_attempts BETWEEN 1 AND 5),
+  next_retry_at timestamptz,
+  claimed_at timestamptz,
+  ocr_result jsonb,
+  grading_suggestion jsonb,
+  review_reasons jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(review_reasons) = 'array'),
+  ocr_provider text,
+  ocr_model text,
+  grading_provider text,
+  grading_model text,
+  latency_ms integer CHECK (latency_ms IS NULL OR latency_ms BETWEEN 0 AND 300000),
+  error_code text,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  UNIQUE (attempt_id, question_id),
+  UNIQUE (attempt_id, manifest_request_key)
+);
+
+CREATE INDEX IF NOT EXISTS assessment_attempt_question_groups_v1_pending_idx
+  ON private.assessment_attempt_question_groups_v1(status, next_retry_at, created_at)
+  WHERE status IN ('PENDING','PROVIDER_NOT_CONFIGURED','RETRY_WAIT');
+
+ALTER TABLE private.assessment_attempt_question_groups_v1 ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE private.assessment_attempt_question_groups_v1
+  FROM PUBLIC, anon, authenticated, service_role;
+
+COMMENT ON TABLE private.assessment_attempt_question_groups_v1 IS
+  'Private durable question-level manifest and aggregated OCR/grading suggestions. One group per essay question per attempt. Contains no student-facing answer key access.';
+
+CREATE OR REPLACE FUNCTION public.finalize_student_online_assessment_question_page_manifest_v1(
+  p_attempt_id uuid,
+  p_question_id uuid,
+  p_expected_page_count integer,
+  p_request_key uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_family_student_id uuid := public.require_bound_student_id();
+  v_session private.assessment_attempt_sessions_v2%rowtype;
+  v_question jsonb;
+  v_document_ids uuid[];
+  v_page_manifest jsonb;
+  v_document_count integer;
+  v_missing integer[];
+  v_existing private.assessment_attempt_question_groups_v1%rowtype;
+  v_complete boolean;
+  v_status text;
+BEGIN
+  IF v_actor IS NULL THEN RAISE EXCEPTION 'UNAUTHENTICATED'; END IF;
+  IF p_attempt_id IS NULL OR p_question_id IS NULL OR p_request_key IS NULL
+     OR p_expected_page_count IS NULL OR p_expected_page_count NOT BETWEEN 1 AND 30 THEN
+    RAISE EXCEPTION 'INVALID_QUESTION_PAGE_MANIFEST' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_session
+  FROM private.assessment_attempt_sessions_v2 s
+  WHERE s.attempt_id = p_attempt_id
+    AND s.actor_user_id = v_actor
+    AND s.family_student_id = v_family_student_id
+  FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'ATTEMPT_NOT_FOUND' USING ERRCODE = '42501'; END IF;
+  IF v_session.status NOT IN ('SUBMITTED','PENDING_REVIEW','PROVISIONAL_RESULT') THEN
+    RAISE EXCEPTION 'ATTEMPT_NOT_SUBMITTED' USING ERRCODE = '55000';
+  END IF;
+
+  SELECT q.value INTO v_question
+  FROM jsonb_array_elements(v_session.question_snapshot) q(value)
+  WHERE q.value->>'question_id' = p_question_id::text
+    AND upper(coalesce(q.value->>'question_type','')) = 'ESSAY';
+  IF NOT FOUND THEN RAISE EXCEPTION 'ESSAY_QUESTION_NOT_IN_ATTEMPT' USING ERRCODE = '42501'; END IF;
+
+  SELECT
+    coalesce(array_agg(d.id ORDER BY d.page_order,d.id), ARRAY[]::uuid[]),
+    coalesce(jsonb_agg(jsonb_build_object(
+      'document_id',d.id,
+      'page_order',d.page_order,
+      'sha256',d.sha256,
+      'byte_size',d.byte_size,
+      'mime_type',d.mime_type,
+      'storage_bucket',d.storage_bucket
+    ) ORDER BY d.page_order,d.id),'[]'::jsonb),
+    count(*)::integer
+  INTO v_document_ids,v_page_manifest,v_document_count
+  FROM public.assessment_attempt_documents d
+  WHERE d.attempt_id = p_attempt_id
+    AND d.question_id = p_question_id
+    AND d.target_id = v_session.target_id
+    AND d.student_id = v_session.student_id
+    AND d.teacher_id = v_session.teacher_id
+    AND d.organization_id = v_session.organization_id
+    AND d.storage_bucket = 'madar-assessment-submissions';
+
+  IF v_document_count > p_expected_page_count THEN
+    RAISE EXCEPTION 'QUESTION_PAGE_MANIFEST_COUNT_CONFLICT' USING ERRCODE = '23505';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.assessment_attempt_documents d
+    WHERE d.attempt_id = p_attempt_id
+      AND d.question_id = p_question_id
+      AND (d.page_order IS NULL OR d.page_order NOT BETWEEN 1 AND p_expected_page_count
+        OR d.mime_type <> 'image/jpeg'
+        OR coalesce(d.sha256,'') !~ '^[0-9a-f]{64}$')
+  ) THEN
+    RAISE EXCEPTION 'QUESTION_PAGE_MANIFEST_DOCUMENT_INVALID' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT coalesce(array_agg(order_no ORDER BY order_no),ARRAY[]::integer[])
+  INTO v_missing
+  FROM generate_series(1,p_expected_page_count) order_no
+  WHERE NOT EXISTS (
+    SELECT 1 FROM public.assessment_attempt_documents d
+    WHERE d.attempt_id=p_attempt_id AND d.question_id=p_question_id AND d.page_order=order_no
+  );
+  v_complete := cardinality(v_missing)=0 AND v_document_count=p_expected_page_count;
+  v_status := CASE WHEN v_complete THEN 'PENDING' ELSE 'MANIFEST_INCOMPLETE' END;
+
+  SELECT * INTO v_existing
+  FROM private.assessment_attempt_question_groups_v1 g
+  WHERE g.attempt_id=p_attempt_id AND g.question_id=p_question_id
+  FOR UPDATE;
+
+  IF FOUND THEN
+    IF v_existing.expected_page_count <> p_expected_page_count THEN
+      RAISE EXCEPTION 'QUESTION_PAGE_MANIFEST_IDEMPOTENCY_CONFLICT' USING ERRCODE = '23505';
+    END IF;
+    IF v_existing.manifest_request_key <> p_request_key THEN
+      RAISE EXCEPTION 'QUESTION_PAGE_MANIFEST_ALREADY_FINALIZED' USING ERRCODE = '23505';
+    END IF;
+    IF v_existing.status IN ('PROCESSING','COMPLETED','NEEDS_TEACHER_REVIEW','RETAKE_REQUIRED','GRADING_SUGGESTED') THEN
+      RETURN jsonb_build_object(
+        'group_id',v_existing.group_id,
+        'status',v_existing.status,
+        'manifest_complete',v_existing.manifest_complete,
+        'expected_page_count',v_existing.expected_page_count,
+        'uploaded_page_count',cardinality(v_existing.manifest_document_ids),
+        'missing_page_orders',to_jsonb(v_missing),
+        'replayed',true
+      );
+    END IF;
+
+    UPDATE private.assessment_attempt_question_groups_v1
+    SET manifest_document_ids=v_document_ids,
+        page_manifest=v_page_manifest,
+        manifest_complete=v_complete,
+        status=v_status,
+        updated_at=clock_timestamp()
+    WHERE group_id=v_existing.group_id
+    RETURNING * INTO v_existing;
+  ELSE
+    INSERT INTO private.assessment_attempt_question_groups_v1(
+      attempt_id,assessment_id,target_id,student_id,family_student_id,actor_user_id,
+      question_id,manifest_request_key,expected_page_count,manifest_document_ids,
+      page_manifest,manifest_complete,status
+    ) VALUES (
+      v_session.attempt_id,v_session.assessment_id,v_session.target_id,v_session.student_id,
+      v_session.family_student_id,v_session.actor_user_id,p_question_id,p_request_key,
+      p_expected_page_count,v_document_ids,v_page_manifest,v_complete,v_status
+    ) RETURNING * INTO v_existing;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'group_id',v_existing.group_id,
+    'status',v_existing.status,
+    'manifest_complete',v_existing.manifest_complete,
+    'expected_page_count',v_existing.expected_page_count,
+    'uploaded_page_count',cardinality(v_existing.manifest_document_ids),
+    'missing_page_orders',to_jsonb(v_missing),
+    'replayed',false
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.finalize_student_online_assessment_question_page_manifest_v1(uuid,uuid,integer,uuid)
+  FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.finalize_student_online_assessment_question_page_manifest_v1(uuid,uuid,integer,uuid)
+  TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.mark_student_online_assessment_question_groups_provider_not_configured_v1(
+  p_attempt_id uuid,
+  p_actor_user_id uuid,
+  p_reason text DEFAULT 'PROVIDER_NOT_CONFIGURED'
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_count integer;
+BEGIN
+  UPDATE private.assessment_attempt_question_groups_v1 g
+  SET status=CASE WHEN p_reason='PROVIDER_DISABLED' THEN 'PROVIDER_DISABLED' ELSE 'PROVIDER_NOT_CONFIGURED' END,
+      error_code=left(coalesce(p_reason,'PROVIDER_NOT_CONFIGURED'),120),
+      updated_at=clock_timestamp()
+  FROM private.assessment_attempt_sessions_v2 s
+  WHERE g.attempt_id=p_attempt_id
+    AND g.attempt_id=s.attempt_id
+    AND s.actor_user_id=p_actor_user_id
+    AND s.status IN ('SUBMITTED','PENDING_REVIEW','PROVISIONAL_RESULT')
+    AND g.status IN ('PENDING','PROVIDER_NOT_CONFIGURED','PROVIDER_DISABLED');
+  GET DIAGNOSTICS v_count=ROW_COUNT;
+  RETURN v_count;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.mark_student_online_assessment_question_groups_provider_not_configured_v1(uuid,uuid,text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.mark_student_online_assessment_question_groups_provider_not_configured_v1(uuid,uuid,text)
+  TO service_role;
+
+CREATE OR REPLACE FUNCTION public.claim_student_online_assessment_question_groups_v1(
+  p_attempt_id uuid,
+  p_actor_user_id uuid,
+  p_limit integer DEFAULT 4
+)
+RETURNS TABLE(
+  group_id uuid,
+  attempt_id uuid,
+  assessment_id uuid,
+  question_id uuid,
+  expected_page_count integer,
+  page_manifest jsonb,
+  question_prompt text,
+  max_score numeric,
+  pages jsonb,
+  processing_attempts integer
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+BEGIN
+  IF p_attempt_id IS NULL OR p_actor_user_id IS NULL THEN
+    RAISE EXCEPTION 'INVALID_ARGUMENT' USING ERRCODE='22023';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM private.assessment_attempt_sessions_v2 s
+    JOIN public.family_students fs
+      ON fs.id=s.family_student_id
+     AND fs.student_user_id=p_actor_user_id
+     AND fs.status='active'
+    WHERE s.attempt_id=p_attempt_id
+      AND s.actor_user_id=p_actor_user_id
+      AND s.status IN ('SUBMITTED','PENDING_REVIEW','PROVISIONAL_RESULT')
+  ) THEN
+    RAISE EXCEPTION 'ATTEMPT_NOT_OWNED_OR_NOT_SUBMITTED' USING ERRCODE='42501';
+  END IF;
+
+  RETURN QUERY
+  WITH candidates AS (
+    SELECT g.group_id
+    FROM private.assessment_attempt_question_groups_v1 g
+    WHERE g.attempt_id=p_attempt_id
+      AND g.manifest_complete=true
+      AND g.expected_page_count BETWEEN 1 AND 30
+      AND g.status IN ('PENDING','PROVIDER_NOT_CONFIGURED','RETRY_WAIT')
+      AND (g.next_retry_at IS NULL OR g.next_retry_at<=clock_timestamp())
+      AND g.processing_attempts<g.max_processing_attempts
+      AND g.actor_user_id=p_actor_user_id
+    ORDER BY g.created_at,g.question_id
+    LIMIT greatest(1,least(coalesce(p_limit,4),10))
+    FOR UPDATE SKIP LOCKED
+  ), claimed AS (
+    UPDATE private.assessment_attempt_question_groups_v1 g
+    SET status='PROCESSING',
+        processing_attempts=g.processing_attempts+1,
+        claimed_at=clock_timestamp(),
+        error_code=NULL,
+        updated_at=clock_timestamp()
+    FROM candidates c
+    WHERE g.group_id=c.group_id
+    RETURNING g.*
+  )
+  SELECT
+    c.group_id,c.attempt_id,c.assessment_id,c.question_id,c.expected_page_count,
+    c.page_manifest,
+    coalesce((
+      SELECT q.value->>'prompt'
+      FROM private.assessment_attempt_sessions_v2 s,
+           lateral jsonb_array_elements(s.question_snapshot) q(value)
+      WHERE s.attempt_id=c.attempt_id
+        AND q.value->>'question_id'=c.question_id::text
+      LIMIT 1
+    ),''),
+    (
+      SELECT q.value->>'max_score'
+      FROM private.assessment_attempt_sessions_v2 s,
+           lateral jsonb_array_elements(s.question_snapshot) q(value)
+      WHERE s.attempt_id=c.attempt_id
+        AND q.value->>'question_id'=c.question_id::text
+      LIMIT 1
+    )::numeric,
+    coalesce((
+      SELECT jsonb_agg(jsonb_build_object(
+        'document_id',d.id,
+        'job_id',j.id,
+        'page_order',d.page_order,
+        'storage_bucket',d.storage_bucket,
+        'storage_path',d.storage_path,
+        'mime_type',d.mime_type,
+        'byte_size',d.byte_size,
+        'sha256',d.sha256,
+        'job_status',j.status
+      ) ORDER BY d.page_order,d.id)
+      FROM public.assessment_attempt_documents d
+      JOIN private.assessment_attempt_ai_grading_jobs_v1 j ON j.document_id=d.id
+      WHERE d.id=ANY(c.manifest_document_ids)
+        AND d.attempt_id=c.attempt_id
+        AND d.question_id=c.question_id
+    ),'[]'::jsonb),
+    c.processing_attempts
+  FROM claimed c
+  ORDER BY c.question_id;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.claim_student_online_assessment_question_groups_v1(uuid,uuid,integer)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_student_online_assessment_question_groups_v1(uuid,uuid,integer)
+  TO service_role;
+
+CREATE OR REPLACE FUNCTION public.complete_student_online_assessment_question_group_v1(
+  p_group_id uuid,
+  p_status text,
+  p_ocr_result jsonb DEFAULT NULL,
+  p_review_reasons jsonb DEFAULT '[]'::jsonb,
+  p_provider text DEFAULT NULL,
+  p_model text DEFAULT NULL,
+  p_latency_ms integer DEFAULT NULL,
+  p_error_code text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_group private.assessment_attempt_question_groups_v1%rowtype;
+  v_allowed text[] := ARRAY[
+    'PROVIDER_NOT_CONFIGURED','PROVIDER_DISABLED','COMPLETED',
+    'NEEDS_TEACHER_REVIEW','RETAKE_REQUIRED','FAILED','RETRY_WAIT'
+  ];
+BEGIN
+  IF p_group_id IS NULL OR NOT (p_status=ANY(v_allowed)) THEN
+    RAISE EXCEPTION 'INVALID_QUESTION_GROUP_RESULT' USING ERRCODE='22023';
+  END IF;
+  IF p_ocr_result IS NOT NULL AND (
+    jsonb_typeof(p_ocr_result)<>'object' OR length(p_ocr_result::text)>500000
+  ) THEN RAISE EXCEPTION 'QUESTION_GROUP_RESULT_INVALID' USING ERRCODE='22023'; END IF;
+  IF jsonb_typeof(coalesce(p_review_reasons,'[]'::jsonb))<>'array'
+     OR length(coalesce(p_review_reasons,'[]'::jsonb)::text)>65536
+     OR (p_latency_ms IS NOT NULL AND p_latency_ms NOT BETWEEN 0 AND 300000) THEN
+    RAISE EXCEPTION 'QUESTION_GROUP_METADATA_INVALID' USING ERRCODE='22023';
+  END IF;
+
+  SELECT * INTO v_group
+  FROM private.assessment_attempt_question_groups_v1 g
+  WHERE g.group_id=p_group_id
+  FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'QUESTION_GROUP_NOT_FOUND'; END IF;
+
+  UPDATE private.assessment_attempt_question_groups_v1
+  SET status=p_status,
+      ocr_result=coalesce(p_ocr_result,ocr_result),
+      review_reasons=coalesce(p_review_reasons,'[]'::jsonb),
+      ocr_provider=left(p_provider,80),
+      ocr_model=left(p_model,160),
+      latency_ms=p_latency_ms,
+      error_code=left(p_error_code,120),
+      next_retry_at=CASE WHEN p_status='RETRY_WAIT' THEN clock_timestamp()+interval '2 minutes' ELSE NULL END,
+      claimed_at=CASE WHEN p_status='RETRY_WAIT' THEN NULL ELSE claimed_at END,
+      updated_at=clock_timestamp()
+  WHERE group_id=p_group_id;
+
+  RETURN jsonb_build_object(
+    'group_id',p_group_id,
+    'status',p_status,
+    'attempt_id',v_group.attempt_id,
+    'question_id',v_group.question_id,
+    'final_grade_changed',false
+  );
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.complete_student_online_assessment_question_group_v1(uuid,text,jsonb,jsonb,text,text,integer,text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.complete_student_online_assessment_question_group_v1(uuid,text,jsonb,jsonb,text,text,integer,text)
+  TO service_role;
+
+CREATE OR REPLACE FUNCTION public.get_student_online_assessment_question_processing_status_v1(p_attempt_id uuid)
+RETURNS TABLE(
+  question_id uuid,
+  status text,
+  expected_page_count integer,
+  uploaded_page_count integer,
+  page_orders integer[],
+  needs_teacher_review boolean,
+  updated_at timestamptz
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_family_student_id uuid := public.require_bound_student_id();
+BEGIN
+  IF v_actor IS NULL OR p_attempt_id IS NULL THEN RAISE EXCEPTION 'INVALID_ARGUMENT'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM private.assessment_attempt_sessions_v2 s
+    WHERE s.attempt_id=p_attempt_id
+      AND s.actor_user_id=v_actor
+      AND s.family_student_id=v_family_student_id
+  ) THEN RAISE EXCEPTION 'ATTEMPT_NOT_FOUND' USING ERRCODE='42501'; END IF;
+
+  RETURN QUERY
+  SELECT
+    g.question_id,
+    g.status,
+    g.expected_page_count::integer,
+    cardinality(g.manifest_document_ids)::integer,
+    coalesce(ARRAY(
+      SELECT (page.value->>'page_order')::integer
+      FROM jsonb_array_elements(g.page_manifest) page(value)
+      ORDER BY (page.value->>'page_order')::integer
+    ),ARRAY[]::integer[]),
+    g.status IN ('NEEDS_TEACHER_REVIEW','RETAKE_REQUIRED','FAILED','MANIFEST_INCOMPLETE'),
+    g.updated_at
+  FROM private.assessment_attempt_question_groups_v1 g
+  WHERE g.attempt_id=p_attempt_id
+    AND g.actor_user_id=v_actor
+    AND g.family_student_id=v_family_student_id
+  ORDER BY g.question_id;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.get_student_online_assessment_question_processing_status_v1(uuid)
+  FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_student_online_assessment_question_processing_status_v1(uuid)
+  TO authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.get_teacher_online_assessment_question_processing_v1(p_attempt_id uuid)
+RETURNS TABLE(
+  question_id uuid,
+  expected_page_count integer,
+  uploaded_page_count integer,
+  status text,
+  ocr_result jsonb,
+  grading_suggestion jsonb,
+  review_reasons jsonb,
+  ocr_provider text,
+  ocr_model text,
+  grading_provider text,
+  grading_model text,
+  updated_at timestamptz
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_session private.assessment_attempt_sessions_v2%rowtype;
+BEGIN
+  IF v_actor IS NULL OR p_attempt_id IS NULL THEN RAISE EXCEPTION 'INVALID_ARGUMENT'; END IF;
+  SELECT * INTO v_session FROM private.assessment_attempt_sessions_v2 s WHERE s.attempt_id=p_attempt_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'ATTEMPT_NOT_FOUND'; END IF;
+  IF NOT public.evaluation_owner_or_permission(v_session.organization_id,'view_grades') THEN
+    RAISE EXCEPTION 'INSUFFICIENT_PERMISSION' USING ERRCODE='42501';
+  END IF;
+
+  RETURN QUERY
+  SELECT g.question_id,g.expected_page_count::integer,
+    cardinality(g.manifest_document_ids)::integer,g.status,g.ocr_result,g.grading_suggestion,
+    g.review_reasons,g.ocr_provider,g.ocr_model,g.grading_provider,g.grading_model,g.updated_at
+  FROM private.assessment_attempt_question_groups_v1 g
+  WHERE g.attempt_id=p_attempt_id
+    AND g.teacher_id IS NOT NULL
+  ORDER BY g.question_id;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.get_teacher_online_assessment_question_processing_v1(uuid)
+  FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_teacher_online_assessment_question_processing_v1(uuid)
+  TO authenticated, service_role;
+
+COMMIT;
