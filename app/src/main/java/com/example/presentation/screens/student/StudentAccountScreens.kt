@@ -335,6 +335,7 @@ fun StudentAccountSettingsScreen(
     onChangePassword: (String, String, (String?) -> Unit) -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPayments: () -> Unit = {},
 ) {
     val uriHandler = LocalUriHandler.current
     val profile = (uiState.profile as? ScreenUiState.Success)?.data
@@ -388,6 +389,42 @@ fun StudentAccountSettingsScreen(
                             pendingHomeworkCount = profile?.pendingHomeworkCount,
                             upcomingExamsCount = profile?.upcomingExamsCount,
                         )
+                    }
+
+                    item(key = "st_acc_payments_shortcut") {
+                        CosmicCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("student_account_payments_btn"),
+                            borderColor = CosmicPalette.Gold,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                            onClick = onOpenPayments,
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(
+                                        text = "المدفوعات",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = CosmicPalette.TextPrimary,
+                                    )
+                                    Text(
+                                        text = "سجل الشهور والمدرسين وإيصالات السداد",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = CosmicPalette.TextSecondary,
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    contentDescription = null,
+                                    tint = CosmicPalette.Gold,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
                     }
 
                     if (barcodeTeachers.isNotEmpty()) {
