@@ -231,6 +231,63 @@ Deno.test("HTR uncertain spans force teacher review and preserve the transcript 
   assert(result.state === "NEEDS_TEACHER_REVIEW", "uncertainty blocks completion");
 });
 
+Deno.test("HTR uncertainty offsets count Unicode code points, not UTF-16 units", async () => {
+  const cfg = config({
+    externalProcessingEnabled: true,
+    studentDataProcessingApproved: true,
+    htrEnabled: true,
+    htrProvider: "mubsir-vllm",
+    htrBaseUrl: "https://mubsir.example/v1",
+    htrModel: "mubsir",
+    htrApiKey: "secret",
+  });
+  const provider = new MubsirVllmHtrProvider(cfg, async () => new Response(JSON.stringify({
+    choices: [{ message: { content: JSON.stringify({
+      transcribed_text: "أ😀ب",
+      uncertain_spans: [{ start: 2, end: 3, reason: "uncertain_last_letter" }],
+    }) } }],
+  }), { status: 200 }));
+  const result = await provider.transcribe({
+    attemptId: ids.attempt,
+    questionId: ids.question,
+    pageOrder: 1,
+    sha256: "a".repeat(64),
+    mimeType: "image/jpeg",
+    imageBytes: new Uint8Array([1]),
+  });
+  assert(result.state === "NEEDS_TEACHER_REVIEW", "uncertain span must require review");
+  assert(result.uncertainSpans[0].start === 2 && result.uncertainSpans[0].end === 3,
+    "offsets must address the third Unicode code point");
+});
+
+Deno.test("HTR rejects offsets outside the Unicode code-point range", async () => {
+  const cfg = config({
+    externalProcessingEnabled: true,
+    studentDataProcessingApproved: true,
+    htrEnabled: true,
+    htrProvider: "mubsir-vllm",
+    htrBaseUrl: "https://mubsir.example/v1",
+    htrModel: "mubsir",
+    htrApiKey: "secret",
+  });
+  const provider = new MubsirVllmHtrProvider(cfg, async () => new Response(JSON.stringify({
+    choices: [{ message: { content: JSON.stringify({
+      transcribed_text: "أ😀ب",
+      uncertain_spans: [{ start: 3, end: 4, reason: "out_of_range" }],
+    }) } }],
+  }), { status: 200 }));
+  const result = await provider.transcribe({
+    attemptId: ids.attempt,
+    questionId: ids.question,
+    pageOrder: 1,
+    sha256: "a".repeat(64),
+    mimeType: "image/jpeg",
+    imageBytes: new Uint8Array([1]),
+  });
+  assert(result.state === "NEEDS_TEACHER_REVIEW", "invalid span must not complete HTR");
+  assert(result.errorCode === "HTR_UNCERTAINTY_INVALID", "out-of-range span should be explicit");
+});
+
 Deno.test("aggregation is question-scoped and deterministic across arrival order", () => {
   const input = {
     assessment_id: ids.assessment,
