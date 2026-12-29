@@ -26,6 +26,8 @@ type ClaimedQuestionGroup = {
     byte_size: number;
     sha256: string;
     job_status: string | null;
+    extracted_text: string | null;
+    job_feedback: unknown;
   }>;
   processing_attempts: number;
   max_processing_attempts: number;
@@ -106,6 +108,45 @@ function fromBase64(value: unknown): Uint8Array | null {
 function mimeType(value: unknown): "image/jpeg" | "image/png" | "image/webp" | null {
   return value === "image/jpeg" || value === "image/png" || value === "image/webp" ? value : null;
 }
+function readCompletedPageFromJob(
+  page: ClaimedQuestionGroup["pages"][number],
+): QuestionPageOcrRecordV1 | null {
+  if (page.job_status !== "PRELIMINARY_READY" ||
+      typeof page.extracted_text !== "string" ||
+      !page.extracted_text.trim() ||
+      page.extracted_text.length > 200_000) return null;
+  const feedback = asRecord(page.job_feedback);
+  if (!feedback) return null;
+  const handwriting = feedback.handwriting_status;
+  const quality = feedback.image_quality;
+  if (!["HANDWRITTEN", "MIXED"].includes(String(handwriting)) ||
+      !["GOOD", "FAIR"].includes(String(quality))) return null;
+  const rawSpans = feedback.uncertain_spans;
+  if (!Array.isArray(rawSpans) || rawSpans.length > 10000) return null;
+  const uncertainSpans: QuestionPageOcrRecordV1["uncertain_spans"] = [];
+  for (const raw of rawSpans) {
+    if (!isObject(raw) ||
+        typeof raw.start !== "number" || !Number.isInteger(raw.start) ||
+        typeof raw.end !== "number" || !Number.isInteger(raw.end) ||
+        raw.start < 0 || raw.end <= raw.start ||
+        raw.end > Array.from(page.extracted_text).length ||
+        typeof raw.reason !== "string" || raw.reason.length < 1 || raw.reason.length > 500) return null;
+    uncertainSpans.push({ start: raw.start, end: raw.end, reason: raw.reason });
+  }
+  if (uncertainSpans.length > 0) return null;
+  return {
+    document_id: page.document_id,
+    page_order: page.page_order,
+    handwriting_status: handwriting as "HANDWRITTEN" | "MIXED",
+    image_quality: quality as "GOOD" | "FAIR",
+    transcribed_text: page.extracted_text,
+    uncertain_spans: [],
+    ocr_provider: typeof feedback.ocr_provider === "string" ? feedback.ocr_provider : null,
+    ocr_model: typeof feedback.ocr_model === "string" ? feedback.ocr_model : null,
+    state: "COMPLETED",
+  };
+}
+
 async function downloadVerifiedPage(admin: SupabaseClient, page: ClaimedQuestionGroup["pages"][number]): Promise<Uint8Array> {
   if (!isUuid(page.document_id) || !isUuid(page.job_id)) {
     throw new Error("PAGE_METADATA_INVALID");
@@ -319,6 +360,11 @@ async function processStudentSubmission(
     }
 
     for (const page of pages) {
+      const completedPage = readCompletedPageFromJob(page);
+      if (completedPage) {
+        pageRecords.push(completedPage);
+        continue;
+      }
       const pageMime = mimeType(page.mime_type);
       let detection: HandwritingDetectionResult = {
         state: "NEEDS_TEACHER_REVIEW",
