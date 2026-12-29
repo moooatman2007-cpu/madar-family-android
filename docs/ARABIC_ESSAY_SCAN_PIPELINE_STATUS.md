@@ -27,9 +27,9 @@ The privacy guard is intentionally a code-level false constant rather than an en
 - No calibrated image/OCR/grading confidence is available. The privacy guard intentionally stores no confidence value.
 - No separate immutable original/enhanced/OCR-region image artifacts are stored. Existing encrypted compressed page storage remains the only persisted page artifact.
 - No new migration, queue table, cron job, storage bucket, paid provider, hosting service, or Supabase project is created by this branch.
-- No production function deployment is performed from this branch.
+- The fail-closed privacy guard was deployed separately to the existing Production project after Deno type-check passed; `process-online-assessment` is now active at version 4 with JWT verification enabled. The scanner and Android changes remain in this unmerged PR.
 
-## Verification required
+## Production privacy deployment\n\nThe existing `process-online-assessment` Edge Function was deployed as version 4 after successful Deno type-checking and inspection of the existing claim/completion RPC contracts. It does not read `GEMINI_API_KEY`, download student files, or call an external AI provider. Claimed page jobs are recorded as `NEEDS_TEACHER_REVIEW` with null OCR text, suggested score, and confidence. No migration, cron change, secret change, or student-data mutation was deployed. The status-only completion flow has not yet been exercised with a live student attempt, so runtime end-to-end behavior still needs a controlled test.\n\n## Verification required
 
 The branch must pass Android unit tests, lint, release compilation, and emulator instrumentation in GitHub Actions. The ML Kit scanner also needs a device test on Google Play-enabled and Google Play Services-missing devices. Edge Function type-check/deployment and the DB completion RPC path must be tested before a Production deployment.
 
