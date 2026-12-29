@@ -2,9 +2,9 @@
 
 Updated: 2026-12-29  
 Repository: `moooatman2007-cpu/madar-family-android`  
-PR: #73 — Draft, not merged  
-Supabase project: `oknpfsvmopdsgsfbbdcs`  
-Production deployment: **none from this PR**
+PR #73: **merged** into `main` as `b2c78ff5accf1875d96e356850db096c073d2bed`  
+Supabase project: `oknpfsvmopdsgsfbbdcs` (eu-west-2)  
+Production deployment of PR #73: **not performed**
 
 ## 1. Existing student capture flow preserved
 
@@ -155,13 +155,27 @@ Still required:
 6. Real AI grading provider test with teacher-verified answers and a trusted human rubric.
 7. Real-device tests for capture, encrypted local recovery, upload retries, multi-page ordering, teacher verification, approval and Family/Parent final-result visibility.
 
-## 11. Production state
+## 11. Production state — verified 2026-12-29
 
-- Existing Production tables/RPCs inspected and reused.
-- New question group/rate-limit migration: PR-only, not deployed.
-- Edge Function source: PR-only, not deployed.
-- Provider secrets: none added.
-- External image transfer: off by default and not enabled.
-- OCR/HTR accuracy: **not proven on MADAR images**.
-- AI grading validity: **not proven on MADAR answers**.
-- PR #73: open Draft, not merged.
+The following state was read directly from the connected Supabase Production project; it is not inferred from this repository:
+
+- Project `oknpfsvmopdsgsfbbdcs` was `ACTIVE_HEALTHY` in region `eu-west-2`.
+- `process-online-assessment` was ACTIVE at Edge Function version 9 with JWT verification enabled.
+- The deployed version 9 source is the older privacy-guard worker. It does not read `MADAR_HTR_API_KEY` or `MADAR_GRADING_API_KEY`, does not download and forward student images to an external model, and marks existing jobs for teacher review while `EXTERNAL_STUDENT_IMAGE_PROVIDER_APPROVED` is false.
+- Migration `20261229200000_madar_assessment_question_pipeline_groups_v1.sql` was absent from Production migration history.
+- `private.assessment_attempt_question_groups_v1`, `private.assessment_ai_provider_rate_limits_v1`, and the new question-manifest/claim/complete/teacher-metadata RPCs were absent from Production at inspection time.
+- The existing V1/V2 attempt, document and per-document job tables were present. No legacy tables or rows were changed by this inspection.
+- The SQL regression DO block ran against Production without error; it uses synthetic CTE values and makes no persistent changes.
+- No separate schema-compatible database branch was available for a full migration rehearsal. Therefore the Migration was not applied and the Edge Function was not deployed.
+- The available Supabase connector did not expose a safe way to inspect Edge Function Secret names/metadata without values. Key presence is therefore **not independently verified here**; no values were read or printed.
+- No student image or real student answer was sent to Hugging Face, Groq, or another external provider.
+- OCR/HTR accuracy remains **not proven on MADAR images**. AI grading validity remains **not proven on MADAR answers**.
+
+## 12. Current deployment gates
+
+1. Rehearse the additive Migration against a schema-compatible non-production database, then inspect the new tables, all nine RPCs, grants, RLS and advisors before applying it once to Production.
+2. Select and operate an answer-region detector. No detector service/model is currently selected or configured.
+3. Select a genuinely available HTR endpoint. The Mubsir and Warraq adapters target self-hosted services; neither is configured to a running host. A Hugging Face token alone is not a running endpoint.
+4. Verify Groq model availability and key validity without exposing the key; keep grading disabled until all data-processing approvals are in place.
+5. Verify a teacher client calls `process_teacher_grading` only after all question pages are human-verified. The Family app's student submission action is not this teacher action. Do not modify the Desktop repository as part of this work.
+6. Run synthetic API contract tests and authorized real-device workflow tests before enabling any external processing.
