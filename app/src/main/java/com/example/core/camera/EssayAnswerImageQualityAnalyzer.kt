@@ -104,8 +104,12 @@ object EssayAnswerImageQualityAnalyzer {
         val lowDetail = laplacianVariance < 5.0
         val highClipping = clippedRatio > 0.40
 
+        // Black ink on white paper naturally contains many extreme luminance samples.
+        // Treat clipping as a severe issue only when the page also has low overall contrast;
+        // otherwise it remains a caution signal rather than misclassifying a clear document.
+        val severeClipping = highClipping && contrast < 28.0
         val status = when {
-            poorLighting || lowContrast || highClipping -> POOR
+            poorLighting || lowContrast || severeClipping -> POOR
             mean < 48.0 || mean > 215.0 || contrast < 28.0 ||
                 laplacianVariance < 18.0 || clippedRatio > 0.18 -> FAIR
             lowDetail -> FAIR
