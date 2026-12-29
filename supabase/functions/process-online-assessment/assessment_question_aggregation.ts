@@ -28,6 +28,7 @@ export interface QuestionOcrAggregationInputV1 {
   attempt_id: string;
   question_id: string;
   expected_page_count: number | null;
+  expected_page_orders?: number[] | null;
   manifest_complete: boolean;
   manifest_document_ids: string[];
   pages: QuestionPageOcrRecordV1[];
@@ -41,6 +42,7 @@ export interface QuestionOcrResultV1 {
   page_ids: string[];
   page_orders: number[];
   expected_page_count: number | null;
+  expected_page_orders: number[];
   page_manifest_complete: boolean;
   missing_page_orders: number[];
   handwriting_status: HandwritingStatus;
@@ -123,16 +125,30 @@ export function aggregateQuestionOcrV1(input: QuestionOcrAggregationInputV1): Qu
   }
 
   const expected = input.expected_page_count;
-  const missing = expected === null
+  const explicitExpectedOrders = input.expected_page_orders ?? null;
+  const expectedOrders = explicitExpectedOrders === null
     ? []
-    : Array.from({ length: expected }, (_, index) => index + 1).filter((order) => !pageOrders.has(order));
+    : [...explicitExpectedOrders];
+  if (expectedOrders.length > 30 ||
+      expectedOrders.some((order) => !Number.isInteger(order) || order < 1 || order > 30) ||
+      new Set(expectedOrders).size !== expectedOrders.length ||
+      expectedOrders.some((order, index) => index > 0 && order <= expectedOrders[index - 1])) {
+    throw new Error("QUESTION_OCR_EXPECTED_PAGE_ORDERS_INVALID");
+  }
+  const manifestOrders = expectedOrders.length > 0;
+  const missing = expected === null || !manifestOrders
+    ? []
+    : expectedOrders.filter((order) => !pageOrders.has(order));
   const manifestSetMatches =
     input.manifest_complete &&
     expected !== null &&
+    manifestOrders &&
+    expected === expectedOrders.length &&
     input.manifest_document_ids.length === expected &&
     sortedPages.length === expected &&
     documentIds.size === expected &&
-    missing.length === 0;
+    missing.length === 0 &&
+    sortedPages.every((page) => expectedOrders.includes(page.page_order));
 
   const reviewReasons: string[] = [];
   if (expected === null) reviewReasons.push("PAGE_MANIFEST_NOT_DECLARED");
@@ -203,6 +219,7 @@ export function aggregateQuestionOcrV1(input: QuestionOcrAggregationInputV1): Qu
     page_ids: pageIds,
     page_orders: orders,
     expected_page_count: expected,
+    expected_page_orders: expectedOrders,
     page_manifest_complete: manifestSetMatches,
     missing_page_orders: missing,
     handwriting_status: handwriting,
