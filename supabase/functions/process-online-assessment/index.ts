@@ -2,7 +2,7 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { readProviderConfig, createHandwritingProvider, createHtrProvider, createGradingProvider,
   handwritingProviderGate, htrProviderGate, gradingProviderGate,
-  type HandwritingDetectionResult, type QuestionNeverUsed } from "./assessment_providers.ts";
+  type HandwritingDetectionResult } from "./assessment_providers.ts";
 import { aggregateQuestionOcrV1, type QuestionPageOcrRecordV1 } from "./assessment_question_aggregation.ts";
 
 type JsonRecord = Record<string, unknown>;
@@ -104,7 +104,7 @@ function mimeType(value: unknown): "image/jpeg" | "image/png" | "image/webp" | n
   return value === "image/jpeg" || value === "image/png" || value === "image/webp" ? value : null;
 }
 async function downloadVerifiedPage(admin: SupabaseClient, page: ClaimedQuestionGroup["pages"][number]): Promise<Uint8Array> {
-  if (!isUuid(page.document_id) || !isUuid(page.job_id) || !isUuid(page.storage_bucket) && page.storage_bucket !== "madar-assessment-submissions") {
+  if (!isUuid(page.document_id) || !isUuid(page.job_id)) {
     throw new Error("PAGE_METADATA_INVALID");
   }
   if (page.storage_bucket !== "madar-assessment-submissions" ||
@@ -123,15 +123,17 @@ async function downloadVerifiedPage(admin: SupabaseClient, page: ClaimedQuestion
 
 function providerFeedback(
   page: ClaimedQuestionGroup["pages"][number],
+  attemptId: string,
+  questionId: string,
   detection: HandwritingDetectionResult,
   htr: { transcribedText: string | null; uncertainSpans: Array<{ start: number; end: number; reason: string }>; provider: string | null; model: string | null } | null,
   reason: string | null,
 ): JsonRecord {
   return {
     schema_version: 1,
-    attempt_id: null,
+    attempt_id: attemptId,
     document_id: page.document_id,
-    question_id: null,
+    question_id: questionId,
     page_order: page.page_order,
     answer_region_status: detection.answerRegionStatus,
     answer_region: detection.answerRegion,
@@ -332,6 +334,8 @@ async function processStudentSubmission(
 
       const pageFeedback = providerFeedback(
         page,
+        group.attempt_id,
+        group.question_id,
         detection,
         htrResult,
         errorCode ?? detection.reason,
