@@ -42,6 +42,7 @@ import com.example.core.components.PaymentReceiptDetailSheet
 import com.example.core.designsystem.MadarThemeTokens
 import com.example.core.util.PaymentSummaryCalculator
 import com.example.domain.model.PaymentReceipt
+import com.example.presentation.screens.student.cosmic.StudentCosmicTheme
 import com.example.presentation.state.StudentDashboardUiState
 
 @Composable
