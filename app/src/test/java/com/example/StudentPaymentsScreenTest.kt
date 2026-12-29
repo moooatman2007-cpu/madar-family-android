@@ -2,10 +2,12 @@ package com.example
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import com.example.core.designsystem.MadarTheme
 import com.example.domain.model.PaymentReceipt
 import com.example.domain.model.ScreenUiState
@@ -97,7 +99,10 @@ class StudentPaymentsScreenTest {
         composeRule.onNodeWithText("ديسمبر 2026").assertIsDisplayed()
         composeRule.onNodeWithText("أ. محمد عبد السلام").assertIsDisplayed()
         composeRule.onNodeWithText("الرياضيات").assertIsDisplayed()
-        composeRule.onNodeWithTag("payment_receipt_card_${decemberReceiptOne.transactionId}").performClick()
+        val receiptCardTag = "payment_receipt_card_${decemberReceiptOne.transactionId}"
+        composeRule.onNodeWithTag("student_payments_list")
+            .performScrollToNode(hasTestTag(receiptCardTag))
+        composeRule.onNodeWithTag(receiptCardTag).assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("payment_receipt_detail_sheet").assertIsDisplayed()
         composeRule.onNodeWithTag("receipt_download_pdf_btn").assertIsDisplayed()
