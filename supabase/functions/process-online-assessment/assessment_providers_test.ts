@@ -339,6 +339,7 @@ Deno.test("openai-compatible grading is disabled until all gates are configured"
     return new Response("{}");
   });
   const result = await provider.suggest({
+    attemptId: ids.attempt,
     questionId: ids.question,
     questionPrompt: "اشرح",
     maxScore: 5,
