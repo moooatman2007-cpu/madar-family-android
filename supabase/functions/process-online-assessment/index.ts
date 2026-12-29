@@ -452,7 +452,7 @@ async function processStudentSubmission(
     });
 
     let groupStatus: string;
-    if (groupProviderNotConfigured) groupStatus = htrGate?.state === "PROVIDER_DISABLED" ? "PROVIDER_DISABLED" : "PROVIDER_NOT_CONFIGURED";
+    if (groupProviderNotConfigured) groupStatus = "PROVIDER_NOT_CONFIGURED";
     else if (groupRetryableFailure) groupStatus = "RETRY_WAIT";
     else if (aggregate.status === "COMPLETED") groupStatus = "COMPLETED";
     else if (aggregate.status === "RETAKE_REQUIRED") groupStatus = "RETAKE_REQUIRED";
