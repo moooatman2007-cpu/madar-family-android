@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import com.example.core.designsystem.MadarTheme
 import com.example.domain.model.PaymentReceipt
@@ -105,7 +106,7 @@ class StudentPaymentsScreenTest {
         composeRule.onNodeWithTag(receiptCardTag).assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("payment_receipt_detail_sheet").assertIsDisplayed()
-        composeRule.onNodeWithTag("receipt_download_pdf_btn").assertIsDisplayed()
-        composeRule.onNodeWithTag("receipt_open_pdf_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("receipt_download_pdf_btn").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("receipt_open_pdf_btn").performScrollTo().assertIsDisplayed()
     }
 }
