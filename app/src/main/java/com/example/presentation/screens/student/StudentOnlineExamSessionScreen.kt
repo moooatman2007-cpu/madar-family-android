@@ -914,6 +914,8 @@ fun StudentOnlineExamSessionScreen(
             questionId = activeCameraQuestion.questionId,
             questionNumber = activeCameraQuestion.questionNumber,
             existingPagesCount = existingPages.size,
+            existingAttemptPagesCount = sessionState!!.answersByQuestionId.values.sumOf { it.essayPages.size },
+            existingMaxPageOrder = existingPages.maxOfOrNull { it.pageOrder } ?: 0,
             onPageCapturedImmediately = { newPage ->
                 val cur = sessionState ?: return@EssayAnswerCameraScreen Result.failure(
                     IllegalStateException("SESSION_UNAVAILABLE"),
