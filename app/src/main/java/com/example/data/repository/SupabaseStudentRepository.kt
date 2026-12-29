@@ -66,22 +66,38 @@ class SupabaseStudentRepository(
     private suspend fun finalizeQuestionPageManifestsV1(
         attemptId: String,
         essayPages: List<EssayAnswerPage>,
-    ) {
-        if (attemptId.isBlank() || essayPages.isEmpty()) return
-        essayPages.groupBy { it.questionId }.forEach { (questionId, pages) ->
-            val ordered = pages.distinctBy { it.pageId }.sortedBy { it.pageOrder }
-            if (questionId.isBlank() || ordered.isEmpty() || ordered.size !in 1..OnlineAssessmentV2.MAX_ESSAY_PAGES_PER_QUESTION) {
-                return@forEach
-            }
-            if (ordered.map { it.pageOrder }.distinct().size != ordered.size ||
-                ordered.any { it.pageOrder !in 1..OnlineAssessmentV2.MAX_ESSAY_PAGES_PER_QUESTION }
-            ) return@forEach
+    ): Result<Unit> {
+        if (attemptId.isBlank()) {
+            return Result.failure(IllegalArgumentException("QUESTION_MANIFEST_ATTEMPT_INVALID"))
+        }
+        if (essayPages.isEmpty()) return Result.success(Unit)
 
-            val pageIdentity = ordered.joinToString("|") { "${it.pageId}:${it.pageOrder}" }
-            val requestKey = UUID.nameUUIDFromBytes(
-                "madar-question-page-manifest-v1:$attemptId:$questionId:$pageIdentity".toByteArray(),
-            ).toString()
-            runCatching {
+        return try {
+            essayPages.groupBy { it.questionId }.forEach { (questionId, pages) ->
+                val ordered = pages.sortedBy { it.pageOrder }
+                val pageIds = ordered.map { it.pageId }
+                val pageOrders = ordered.map { it.pageOrder }
+
+                // Never silently discard a bad page from the manifest. The server derives
+                // manifest_document_ids only from confirmed Storage-upload records.
+                require(questionId.isNotBlank() && ordered.isNotEmpty()) {
+                    "QUESTION_MANIFEST_IDENTITY_INVALID"
+                }
+                require(pageIds.none(String::isBlank) && pageIds.distinct().size == pageIds.size) {
+                    "QUESTION_MANIFEST_DUPLICATE_PAGE_ID"
+                }
+                require(ordered.size in 1..OnlineAssessmentV2.MAX_ESSAY_PAGES_PER_QUESTION &&
+                    pageOrders.all { it in 1..OnlineAssessmentV2.MAX_ESSAY_PAGES_PER_QUESTION } &&
+                    pageOrders.distinct().size == pageOrders.size
+                ) {
+                    "QUESTION_MANIFEST_PAGE_ORDER_INVALID"
+                }
+
+                val pageIdentity = ordered.joinToString("|") { "${it.pageId}:${it.pageOrder}" }
+                val requestKey = UUID.nameUUIDFromBytes(
+                    "madar-question-page-manifest-v1:$attemptId:$questionId:$pageIdentity".toByteArray(),
+                ).toString()
+
                 client.postgrest.rpc(
                     function = "finalize_student_online_assessment_question_page_manifest_v1",
                     parameters = buildJsonObject {
@@ -94,6 +110,13 @@ class SupabaseStudentRepository(
                     },
                 )
             }
+            Result.success(Unit)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            // Do not log exception text, request parameters, page IDs, image paths or user data.
+            android.util.Log.w("SupabaseStudentRepository", "QUESTION_MANIFEST_FINALIZATION_FAILED")
+            Result.failure(IllegalStateException("QUESTION_MANIFEST_FINALIZATION_FAILED"))
         }
     }
 
@@ -990,8 +1013,12 @@ class SupabaseStudentRepository(
     override suspend fun finalizeStudentOnlineAssessmentQuestionPageManifestsV1(
         attemptId: String,
         pages: List<EssayAnswerPage>,
-    ): Result<Unit> = runCatching {
-        finalizeQuestionPageManifestsV1(attemptId, pages)
+    ): Result<Unit> {
+        val result = finalizeQuestionPageManifestsV1(attemptId, pages)
+        if (result.isSuccess && pages.isNotEmpty()) {
+            triggerEssayGradingWorker(attemptId)
+        }
+        return result
     }
 
     override suspend fun submitStudentOnlineAssessmentV2(
@@ -1043,8 +1070,12 @@ class SupabaseStudentRepository(
                 val confirmedAttemptId = runCatching { timeoutResponse.decodeAs<String>().trim().trim('"') }
                     .getOrNull()?.takeIf { it.isNotBlank() } ?: attemptId
                 if (essayPages.isNotEmpty()) {
-                    finalizeQuestionPageManifestsV1(confirmedAttemptId, essayPages)
-                    triggerEssayGradingWorker(confirmedAttemptId)
+                    val manifestResult = finalizeQuestionPageManifestsV1(confirmedAttemptId, essayPages)
+                    if (manifestResult.isSuccess) {
+                        triggerEssayGradingWorker(confirmedAttemptId)
+                    }
+                    // A manifest/provider failure must not undo the committed exam submission.
+                    // The caller retains the encrypted pages and can retry this idempotent RPC.
                 }
                 return@runCatching confirmedAttemptId
             }
@@ -1107,8 +1138,12 @@ class SupabaseStudentRepository(
                 ?.takeIf { it.isNotBlank() }
                 ?: attemptId
             if (essayPages.isNotEmpty()) {
-                finalizeQuestionPageManifestsV1(confirmedAttemptId, essayPages)
-                triggerEssayGradingWorker(confirmedAttemptId)
+                val manifestResult = finalizeQuestionPageManifestsV1(confirmedAttemptId, essayPages)
+                if (manifestResult.isSuccess) {
+                    triggerEssayGradingWorker(confirmedAttemptId)
+                }
+                // A manifest/provider failure must not undo the committed exam submission.
+                // The caller retains the encrypted pages and can retry this idempotent RPC.
             }
             confirmedAttemptId
         }
