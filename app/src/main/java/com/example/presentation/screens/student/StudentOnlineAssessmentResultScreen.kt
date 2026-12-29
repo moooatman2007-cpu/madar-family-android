@@ -272,6 +272,18 @@ fun StudentOnlineAssessmentResultScreen(
                     }
                     if (questionStatuses.isNotEmpty()) {
                         QuestionProcessingStatusCard(questionStatuses)
+                        if (questionStatuses.any {
+                            it.status.equals("PENDING", true) ||
+                                it.status.equals("RETRY_WAIT", true) ||
+                                it.status.equals("PROCESSING", true)
+                        }) {
+                            CosmicPillButton(
+                                text = "تحديث حالة المعالجة",
+                                onClick = { retryScope.launch { loadResult() } },
+                                modifier = Modifier.fillMaxWidth(),
+                                testTag = "exam_question_processing_refresh_btn",
+                            )
+                        }
                     }
                     Spacer(Modifier.height(24.dp))
                 }
@@ -307,7 +319,7 @@ private fun QuestionProcessingStatusCard(items: List<StudentQuestionProcessingSt
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = if (item.questionNumber > 0) "السؤال \${item.questionNumber}" else "سؤال \${index + 1}",
+                            text = if (item.questionNumber > 0) "السؤال ${item.questionNumber}" else "سؤال ${index + 1}",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = CosmicPalette.TextPrimary,
                         )
@@ -322,7 +334,7 @@ private fun QuestionProcessingStatusCard(items: List<StudentQuestionProcessingSt
                         )
                     }
                     val progressLabel = if (item.expectedPageCount > 0) {
-                        "الصفحات المرفوعة: \${item.uploadedPageCount} من \${item.expectedPageCount}"
+                        "الصفحات المرفوعة: ${item.uploadedPageCount} من ${item.expectedPageCount}"
                     } else {
                         "عدد الصفحات المتوقع لم يُسجل بعد"
                     }
@@ -335,7 +347,7 @@ private fun QuestionProcessingStatusCard(items: List<StudentQuestionProcessingSt
                         val missing = item.expectedPageOrders.filterNot { it in item.pageOrders }
                         if (missing.isNotEmpty()) {
                             Text(
-                                "صفحات لم تصل بعد: \${missing.joinToString("، ")}",
+                                "صفحات لم تصل بعد: ${missing.joinToString("، ")}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = CosmicPalette.Gold,
                             )
