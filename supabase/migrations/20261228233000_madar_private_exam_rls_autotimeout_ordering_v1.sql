@@ -152,6 +152,14 @@ BEGIN
     FROM storage.objects o
     CROSS JOIN LATERAL (SELECT storage.foldername(o.name) AS folders) f
     CROSS JOIN LATERAL (SELECT storage.filename(o.name) AS file_name) n
+    CROSS JOIN LATERAL (
+      SELECT (q.value->>'question_number')::integer AS question_number
+      FROM jsonb_array_elements(v_session.question_snapshot) q(value)
+      WHERE q.value->>'question_id' = substring(f.folders[4] from 3)
+        AND q.value->>'question_type' = 'ESSAY'
+      ORDER BY (q.value->>'question_number')::integer
+      LIMIT 1
+    ) snapshot_question
     WHERE o.bucket_id = 'madar-assessment-submissions'
       AND f.folders[1] = v_session.actor_user_id::text
       AND f.folders[2] = v_session.target_id::text
@@ -174,14 +182,6 @@ BEGIN
         SELECT 1 FROM public.assessment_attempt_documents d
         WHERE d.attempt_id = p_attempt_id AND d.storage_path = o.name
       )
-    CROSS JOIN LATERAL (
-      SELECT (q.value->>'question_number')::integer AS question_number
-      FROM jsonb_array_elements(v_session.question_snapshot) q(value)
-      WHERE q.value->>'question_id' = substring(f.folders[4] from 3)
-        AND q.value->>'question_type' = 'ESSAY'
-      ORDER BY (q.value->>'question_number')::integer
-      LIMIT 1
-    ) snapshot_question
     ORDER BY
       snapshot_question.question_number,
       substring(n.file_name from '^page_([1-9][0-9]*)_')::integer,
@@ -1681,7 +1681,6 @@ begin
     'essay_pages',v_pages
   );
 end;
-$function$
-
+$function$;
 
 COMMIT;
