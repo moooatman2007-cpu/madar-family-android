@@ -581,6 +581,7 @@ async function processTeacherGrading(
       verifiedPages[page.page_order] = page.verified_text!.trim();
     }
     const result = await gradingProvider.suggest({
+      attemptId,
       questionId: question.question_id,
       questionPrompt: question.prompt,
       maxScore: question.max_score,
