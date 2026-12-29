@@ -9,6 +9,7 @@ import com.example.domain.model.OnlineQuestionMediaV2
 import com.example.domain.model.OnlineQuestionOptionV2
 import com.example.domain.model.OnlineQuestionType
 import com.example.domain.model.OnlineQuestionV2
+import com.example.domain.model.StudentQuestionProcessingStatusV1
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -140,6 +141,31 @@ internal fun StudentOnlineAssessmentAttemptLifecycleStateV1Dto.toDomain() =
         canReturn = canReturn,
         returnRecorded = returnRecorded,
     )
+
+@Serializable
+data class StudentOnlineAssessmentQuestionProcessingStatusV1Dto(
+    @SerialName("question_id") val questionId: String,
+    @SerialName("question_number") val questionNumber: Int = 0,
+    val status: String = "WAITING_FOR_PAGES",
+    @SerialName("expected_page_count") val expectedPageCount: Int = 0,
+    @SerialName("expected_page_orders") val expectedPageOrders: List<Int> = emptyList(),
+    @SerialName("uploaded_page_count") val uploadedPageCount: Int = 0,
+    @SerialName("page_orders") val pageOrders: List<Int> = emptyList(),
+    @SerialName("needs_teacher_review") val needsTeacherReview: Boolean = true,
+    @SerialName("updated_at") val updatedAt: String? = null,
+) {
+    fun toDomain(): StudentQuestionProcessingStatusV1 = StudentQuestionProcessingStatusV1(
+        questionId = questionId,
+        questionNumber = questionNumber.coerceIn(0, 1000),
+        status = status,
+        expectedPageCount = expectedPageCount.coerceIn(0, 30),
+        expectedPageOrders = expectedPageOrders.filter { it in 1..30 }.distinct().sorted(),
+        uploadedPageCount = uploadedPageCount.coerceIn(0, 30),
+        pageOrders = pageOrders.filter { it in 1..30 }.distinct().sorted(),
+        needsTeacherReview = needsTeacherReview,
+        updatedAt = updatedAt,
+    )
+}
 
 @Serializable
 data class StudentOnlineAssessmentAttemptResultV2Dto(

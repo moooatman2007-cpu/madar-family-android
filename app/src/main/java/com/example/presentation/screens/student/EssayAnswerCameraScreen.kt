@@ -539,6 +539,22 @@ fun EssayAnswerCameraScreen(
                                     },
                                     maxLines = 1,
                                 )
+                                Text(
+                                    text = when (page.localImageQuality) {
+                                        "GOOD" -> "وضوح جيد"
+                                        "FAIR" -> "وضوح متوسط"
+                                        "POOR" -> "الصورة تحتاج وضوحًا أفضل"
+                                        else -> "الوضوح غير محسوم"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = when (page.localImageQuality) {
+                                        "GOOD" -> Color(0xFF9BE7B2)
+                                        "FAIR" -> Color(0xFFFFCC80)
+                                        "POOR" -> Color(0xFFFFCC80)
+                                        else -> Color.White.copy(alpha = 0.8f)
+                                    },
+                                    maxLines = 2,
+                                )
                             }
                         }
                     }

@@ -170,6 +170,10 @@ fun StudentOnlineExamSessionScreen(
     ) -> Result<EssayAnswerPage> = { _, _, _ ->
         Result.failure(IllegalStateException("رفع صورة المقال غير متاح."))
     },
+    onFinalizeQuestionPageManifestsV1: suspend (
+        attemptId: String,
+        pages: List<EssayAnswerPage>,
+    ) -> Result<Unit> = { _, _ -> Result.success(Unit) },
     onResyncAfterReboot: (
         assessment: OnlineAssessmentV2,
         idempotencyKey: String,
@@ -357,7 +361,12 @@ fun StudentOnlineExamSessionScreen(
 
     // Retry encrypted essay pages when the app is open and connectivity returns.
     // A missing/expired intent is never recreated after the server deadline; the local page stays.
-    LaunchedEffect(isOnline, sessionState?.attemptId) {
+    LaunchedEffect(
+        isOnline,
+        sessionState?.attemptId,
+        sessionState?.submissionConfirmed,
+        sessionState?.timedOut,
+    ) {
         val active = sessionState ?: return@LaunchedEffect
         if (isOnline != true || studentId.isBlank() || active.attemptId.isBlank() ||
             active.attemptId.startsWith("pending_")
@@ -394,6 +403,18 @@ fun StudentOnlineExamSessionScreen(
             }.onFailure {
                 // Do not delete or rewrite the encrypted page. A later reconnect/submit retries
                 // the same server idempotency key and cannot obtain a fresh post-deadline intent.
+            }
+        }
+
+        val latestSession = sessionState ?: active
+        if (latestSession.submissionConfirmed || latestSession.timedOut) {
+            val allPages = latestSession.answersByQuestionId.values
+                .flatMap { it.essayPages }
+                .sortedWith(compareBy<EssayAnswerPage> { it.questionId }.thenBy { it.pageOrder })
+            if (allPages.isNotEmpty()) {
+                runCatching {
+                    onFinalizeQuestionPageManifestsV1(latestSession.attemptId, allPages)
+                }
             }
         }
     }

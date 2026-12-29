@@ -57,6 +57,46 @@ class SupabaseStudentRepository(
         }
     }
 
+    /**
+     * Stores an explicit, deterministic question page manifest after the V2 submit RPC.
+     * Expected page counts come from the student's persisted local page list; the database
+     * compares that manifest with server-confirmed documents and records any missing orders.
+     * Failure here never rolls back a successful submission or deletes a local encrypted page.
+     */
+    private suspend fun finalizeQuestionPageManifestsV1(
+        attemptId: String,
+        essayPages: List<EssayAnswerPage>,
+    ) {
+        if (attemptId.isBlank() || essayPages.isEmpty()) return
+        essayPages.groupBy { it.questionId }.forEach { (questionId, pages) ->
+            val ordered = pages.distinctBy { it.pageId }.sortedBy { it.pageOrder }
+            if (questionId.isBlank() || ordered.isEmpty() || ordered.size !in 1..OnlineAssessmentV2.MAX_ESSAY_PAGES_PER_QUESTION) {
+                return@forEach
+            }
+            if (ordered.map { it.pageOrder }.distinct().size != ordered.size ||
+                ordered.any { it.pageOrder !in 1..OnlineAssessmentV2.MAX_ESSAY_PAGES_PER_QUESTION }
+            ) return@forEach
+
+            val pageIdentity = ordered.joinToString("|") { "${it.pageId}:${it.pageOrder}" }
+            val requestKey = UUID.nameUUIDFromBytes(
+                "madar-question-page-manifest-v1:$attemptId:$questionId:$pageIdentity".toByteArray(),
+            ).toString()
+            runCatching {
+                client.postgrest.rpc(
+                    function = "finalize_student_online_assessment_question_page_manifest_v1",
+                    parameters = buildJsonObject {
+                        put("p_attempt_id", attemptId)
+                        put("p_question_id", questionId)
+                        put("p_expected_page_orders", buildJsonArray {
+                            ordered.forEach { page -> add(page.pageOrder) }
+                        })
+                        put("p_request_key", requestKey)
+                    },
+                )
+            }
+        }
+    }
+
     private fun notConfiguredState(): ScreenUiState.DataUnavailable = ScreenUiState.DataUnavailable(
         title = "إعدادات Supabase غير مكتملة",
         description = "يرجى ضبط SUPABASE_URL و SUPABASE_ANON_KEY للاتصال بالخادم.",
@@ -947,6 +987,13 @@ class SupabaseStudentRepository(
         }
     }
 
+    override suspend fun finalizeStudentOnlineAssessmentQuestionPageManifestsV1(
+        attemptId: String,
+        pages: List<EssayAnswerPage>,
+    ): Result<Unit> = runCatching {
+        finalizeQuestionPageManifestsV1(attemptId, pages)
+    }
+
     override suspend fun submitStudentOnlineAssessmentV2(
         targetId: String,
         attemptId: String,
@@ -995,7 +1042,10 @@ class SupabaseStudentRepository(
                 )
                 val confirmedAttemptId = runCatching { timeoutResponse.decodeAs<String>().trim().trim('"') }
                     .getOrNull()?.takeIf { it.isNotBlank() } ?: attemptId
-                if (essayPages.isNotEmpty()) triggerEssayGradingWorker(confirmedAttemptId)
+                if (essayPages.isNotEmpty()) {
+                    finalizeQuestionPageManifestsV1(confirmedAttemptId, essayPages)
+                    triggerEssayGradingWorker(confirmedAttemptId)
+                }
                 return@runCatching confirmedAttemptId
             }
 
@@ -1056,8 +1106,54 @@ class SupabaseStudentRepository(
                 .getOrNull()
                 ?.takeIf { it.isNotBlank() }
                 ?: attemptId
-            if (essayPages.isNotEmpty()) triggerEssayGradingWorker(confirmedAttemptId)
+            if (essayPages.isNotEmpty()) {
+                finalizeQuestionPageManifestsV1(confirmedAttemptId, essayPages)
+                triggerEssayGradingWorker(confirmedAttemptId)
+            }
             confirmedAttemptId
+        }
+    }
+
+    override suspend fun getStudentOnlineAssessmentQuestionProcessingStatusV1(
+        attemptId: String,
+    ): Result<List<StudentQuestionProcessingStatusV1>> {
+        if (!SupabaseClientProvider.isConfigured) {
+            return Result.failure(IllegalStateException("الاتصال بالخادم غير متاح."))
+        }
+        if (attemptId.isBlank()) {
+            return Result.failure(IllegalArgumentException("معرّف المحاولة غير صالح."))
+        }
+        return runCatching {
+            suspend fun loadStatuses(): List<StudentQuestionProcessingStatusV1> =
+                client.postgrest.rpc(
+                    function = "get_student_online_assessment_question_processing_status_v1",
+                    parameters = buildJsonObject { put("p_attempt_id", attemptId) },
+                ).decodeList<StudentOnlineAssessmentQuestionProcessingStatusV1Dto>()
+                    .map { it.toDomain() }
+
+            val first = loadStatuses()
+            val shouldProcess = MadarNetworkMonitor.isOnline.value == true &&
+                first.any {
+                    it.status.equals("PENDING", true) ||
+                        it.status.equals("RETRY_WAIT", true) ||
+                        it.status.equals("PROCESSING", true) ||
+                        it.status.equals("PROVIDER_NOT_CONFIGURED", true) ||
+                        it.status.equals("PROVIDER_DISABLED", true)
+                }
+            if (shouldProcess) {
+                // The server controls next_retry_at and the attempt claim is protected by
+                // FOR UPDATE SKIP LOCKED. Refreshing this screen is therefore an idempotent
+                // opportunity to resume pending work, never a way to create a second job.
+                runCatching {
+                    client.functions.invoke(
+                        function = "process-online-assessment",
+                        body = buildJsonObject { put("attempt_id", attemptId) },
+                    )
+                }
+                loadStatuses()
+            } else {
+                first
+            }
         }
     }
 

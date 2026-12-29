@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.OnlineAssessmentAttemptResultV2
+import com.example.domain.model.StudentQuestionProcessingStatusV1
 import com.example.presentation.screens.student.cosmic.CosmicBackground
 import com.example.presentation.screens.student.cosmic.CosmicBadge
 import com.example.presentation.screens.student.cosmic.CosmicCard
@@ -36,12 +37,15 @@ private sealed interface ExamResultUiState {
 fun StudentOnlineAssessmentResultScreen(
     attemptId: String,
     onLoadResult: suspend (String) -> Result<OnlineAssessmentAttemptResultV2>,
+    onLoadQuestionStatuses: suspend (String) -> Result<List<StudentQuestionProcessingStatusV1>> = { Result.success(emptyList()) },
     onBack: () -> Unit,
     activityLabel: String = "الامتحان",
 ) {
     var state by remember(attemptId) { mutableStateOf<ExamResultUiState>(ExamResultUiState.Loading) }
     val retryScope = rememberCoroutineScope()
+    var questionStatuses by remember(attemptId) { mutableStateOf<List<StudentQuestionProcessingStatusV1>>(emptyList()) }
     val currentLoader by rememberUpdatedState(onLoadResult)
+    val currentQuestionStatusLoader by rememberUpdatedState(onLoadQuestionStatuses)
 
     suspend fun loadResult() {
         state = ExamResultUiState.Loading
@@ -52,6 +56,14 @@ fun StudentOnlineAssessmentResultScreen(
         } catch (error: Throwable) {
             Result.failure(error)
         }
+        val processing = try {
+            currentQuestionStatusLoader(attemptId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Result.failure(error)
+        }
+        questionStatuses = processing.getOrDefault(emptyList())
         state = loaded.fold(
             { ExamResultUiState.Loaded(it) },
             { ExamResultUiState.Failed(it.message?.takeIf(String::isNotBlank) ?: "تعذر تحميل النتيجة. تحقق من الاتصال ثم أعد المحاولة.") },
@@ -258,7 +270,110 @@ fun StudentOnlineAssessmentResultScreen(
                             )
                         }
                     }
+                    if (questionStatuses.isNotEmpty()) {
+                        QuestionProcessingStatusCard(questionStatuses)
+                        if (questionStatuses.any {
+                            it.status.equals("PENDING", true) ||
+                                it.status.equals("RETRY_WAIT", true) ||
+                                it.status.equals("PROCESSING", true) ||
+                            it.status.equals("PROVIDER_NOT_CONFIGURED", true) ||
+                            it.status.equals("PROVIDER_DISABLED", true)
+                        }) {
+                            CosmicPillButton(
+                                text = "تحديث حالة المعالجة",
+                                onClick = { retryScope.launch { loadResult() } },
+                                modifier = Modifier.fillMaxWidth(),
+                                testTag = "exam_question_processing_refresh_btn",
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(24.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuestionProcessingStatusCard(items: List<StudentQuestionProcessingStatusV1>) {
+    CosmicCard(
+        modifier = Modifier.testTag("exam_question_processing_statuses"),
+        borderColor = CosmicPalette.Border,
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                "حالة صفحات الإجابة",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = CosmicPalette.TextPrimary,
+            )
+            Text(
+                "تظهر هنا حالة الحفظ والرفع والمعالجة فقط. نص الإجابة والاقتراحات الداخلية لا تظهر للطالب.",
+                style = MaterialTheme.typography.bodySmall,
+                color = CosmicPalette.TextSecondary,
+            )
+            items.sortedBy { it.questionNumber }.forEachIndexed { index, item ->
+                if (index > 0) HorizontalDivider(color = CosmicPalette.BorderSubtle)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (item.questionNumber > 0) "السؤال ${item.questionNumber}" else "سؤال ${index + 1}",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = CosmicPalette.TextPrimary,
+                        )
+                        CosmicBadge(
+                            text = item.statusLabelAr,
+                            accentColor = when {
+                                item.status.equals("COMPLETED", true) -> CosmicPalette.Cyan
+                                item.status.equals("RETAKE_REQUIRED", true) || item.status.equals("FAILED", true) -> CosmicPalette.Gold
+                                item.status.equals("GRADING_SUGGESTED", true) -> CosmicPalette.Lime
+                                else -> CosmicPalette.Border
+                            },
+                        )
+                    }
+                    val progressLabel = if (item.expectedPageCount > 0) {
+                        "الصفحات المرفوعة: ${item.uploadedPageCount} من ${item.expectedPageCount}"
+                    } else {
+                        "عدد الصفحات المتوقع لم يُسجل بعد"
+                    }
+                    Text(
+                        progressLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CosmicPalette.TextSecondary,
+                    )
+                    if (item.expectedPageCount > 0 && !item.isPageManifestComplete) {
+                        val missing = item.expectedPageOrders.filterNot { it in item.pageOrders }
+                        if (missing.isNotEmpty()) {
+                            Text(
+                                "صفحات لم تصل بعد: ${missing.joinToString("، ")}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CosmicPalette.Gold,
+                            )
+                        }
+                    }
+                    if (item.shouldShowRetakeRequest) {
+                        Text(
+                            "يرجى إعادة تصوير إجابة هذا السؤال وفق تعليمات المدرس. لم تُحذف إجابتك المحفوظة.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CosmicPalette.Gold,
+                        )
+                    } else if (item.status.equals("COMPLETED", true)) {
+                        Text(
+                            "اكتملت القراءة الأولية. يلزم التحقق من النص ومراجعته قبل اقتراح الدرجة.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CosmicPalette.TextSecondary,
+                        )
+                    } else if (item.status.equals("GRADING_SUGGESTED", true)) {
+                        Text(
+                            "يوجد اقتراح تصحيح داخلي ينتظر مراجعة المدرس واعتماده. هذه ليست نتيجة نهائية.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CosmicPalette.TextSecondary,
+                        )
+                    }
                 }
             }
         }

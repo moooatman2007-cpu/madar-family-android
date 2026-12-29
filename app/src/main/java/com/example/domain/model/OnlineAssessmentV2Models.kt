@@ -156,6 +156,11 @@ data class EssayAnswerPage(
     val isUploaded: Boolean = false,
     val uploadConfirmed: Boolean = false,
     val syncState: String = SYNC_STATE_LOCAL_ENCRYPTED,
+    val localImageQuality: String = "UNCLEAR",
+    val localBrightnessMean: Float? = null,
+    val localContrastStdDev: Float? = null,
+    val localLaplacianVariance: Float? = null,
+    val localClippedPixelRatio: Float? = null,
 ) {
     companion object {
         const val SYNC_STATE_LOCAL_ENCRYPTED = "LOCAL_ENCRYPTED"
@@ -569,6 +574,41 @@ data class OnlineAssessmentAttemptResultV2(
             val denominator = displayedMaxScore?.takeIf { it > 0.0 } ?: return null
             return (score / denominator * 100.0).coerceIn(0.0, 100.0)
         }
+}
+
+data class StudentQuestionProcessingStatusV1(
+    val questionId: String,
+    val questionNumber: Int = 0,
+    val status: String,
+    val expectedPageCount: Int,
+    val expectedPageOrders: List<Int>,
+    val uploadedPageCount: Int,
+    val pageOrders: List<Int>,
+    val needsTeacherReview: Boolean,
+    val updatedAt: String? = null,
+) {
+    val isPageManifestComplete: Boolean
+        get() = expectedPageOrders.isNotEmpty() &&
+            expectedPageOrders == expectedPageOrders.distinct().sorted() &&
+            uploadedPageCount == expectedPageCount &&
+            pageOrders.distinct().sorted() == expectedPageOrders
+
+    val statusLabelAr: String
+        get() = when (status.trim().uppercase()) {
+            "MANIFEST_INCOMPLETE", "WAITING_FOR_PAGES" -> "بانتظار رفع جميع الصفحات"
+            "PENDING", "PROCESSING", "RETRY_WAIT" -> "جارٍ تحليل صفحات السؤال"
+            "PROVIDER_NOT_CONFIGURED" -> "الصفحات محفوظة • المعالجة بانتظار إعداد الخدمة"
+            "PROVIDER_DISABLED" -> "المعالجة الآلية متوقفة حاليًا"
+            "COMPLETED" -> "اكتملت القراءة الأولية • بانتظار مراجعة المدرس"
+            "NEEDS_TEACHER_REVIEW" -> "الإجابة تحتاج مراجعة المدرس"
+            "RETAKE_REQUIRED" -> "مطلوب إعادة تصوير إجابة السؤال"
+            "FAILED" -> "تعذرت المعالجة • الصفحات محفوظة للمراجعة"
+            "GRADING_SUGGESTED" -> "اقتراح درجة جاهز للمدرس • غير معتمد"
+            else -> "حالة المعالجة غير معروفة • ستظل الإجابة محفوظة"
+        }
+
+    val shouldShowRetakeRequest: Boolean
+        get() = status.equals("RETAKE_REQUIRED", ignoreCase = true)
 }
 
 enum class ExamSubmitReason(val wireValue: String) {
