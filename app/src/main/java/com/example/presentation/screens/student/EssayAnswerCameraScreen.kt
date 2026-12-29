@@ -143,7 +143,7 @@ fun EssayAnswerCameraScreen(
     var cameraProviderRef by remember { mutableStateOf<ProcessCameraProvider?>(null) }
 
     // ML Kit owns the full document-scanning UI (edge detection, perspective crop,
-    // page review/reordering and optional gallery import). CameraX remains the fallback.
+    // page review and optional gallery import). CameraX remains the fallback.
     val documentScannerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
     ) { activityResult ->
