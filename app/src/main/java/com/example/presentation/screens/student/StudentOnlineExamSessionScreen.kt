@@ -482,22 +482,6 @@ fun StudentOnlineExamSessionScreen(
         }
     }
 
-    LaunchedEffect(isOnline, manifestFinalizationPending, pendingManifestAttemptId) {
-        if (isOnline == true && manifestFinalizationPending &&
-            pendingManifestAttemptId != null && !manifestFinalizationInProgress
-        ) {
-            val retainedSession = sessionState
-            if (retainedSession != null) {
-                finalizeConfirmedSubmissionAndOpenResult(
-                    confirmedAttemptId = pendingManifestAttemptId!!,
-                    pages = pendingManifestPages,
-                    clearLocalSession = clearLocalAfterManifestFinalization,
-                    confirmedSession = retainedSession,
-                )
-            }
-        }
-    }
-
     // Retry encrypted essay pages when the app is open and connectivity returns.
     // A missing/expired intent is never recreated after the server deadline; the local page stays.
     LaunchedEffect(
@@ -548,7 +532,7 @@ fun StudentOnlineExamSessionScreen(
         val latestSession = sessionState ?: active
         if (latestSession.submissionConfirmed &&
             latestSession.attemptId != manifestFinalizedAttemptId &&
-            pendingManifestAttemptId == null && !manifestFinalizationPending
+            !manifestFinalizationInProgress
         ) {
             val allPages = latestSession.answersByQuestionId.values
                 .flatMap { it.essayPages }
