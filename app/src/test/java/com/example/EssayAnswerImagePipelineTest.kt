@@ -1,9 +1,7 @@
 package com.example
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.PointF
 import com.example.core.camera.EssayAnswerImageQualityAnalyzer
 import com.example.core.camera.MadarEssayImagePreprocessor
@@ -19,10 +17,39 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class EssayAnswerImagePipelineTest {
+    /**
+     * Use direct pixel writes instead of Canvas rendering so these fixtures are deterministic
+     * across Robolectric's native and legacy graphics implementations.
+     */
     private fun bitmap(width: Int = 160, height: Int = 120, color: Int = Color.WHITE): Bitmap =
         Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
-            Canvas(this).drawColor(color)
+            val pixels = IntArray(width * height) { color }
+            setPixels(pixels, 0, width, 0, 0, width, height)
         }
+
+    private fun fillRect(
+        image: Bitmap,
+        left: Int,
+        top: Int,
+        rightExclusive: Int,
+        bottomExclusive: Int,
+        color: Int,
+    ) {
+        for (y in top until bottomExclusive) {
+            for (x in left until rightExclusive) image.setPixel(x, y, color)
+        }
+    }
+
+    private fun horizontalStroke(
+        image: Bitmap,
+        left: Int,
+        top: Int,
+        rightInclusive: Int,
+        thickness: Int,
+        color: Int = Color.BLACK,
+    ) {
+        fillRect(image, left, top, rightInclusive + 1, top + thickness, color)
+    }
 
     @Test
     fun qualityAnalyzerTreatsBlankSheetAsImageMetricNotHandwritingDecision() {
@@ -39,17 +66,16 @@ class EssayAnswerImagePipelineTest {
     @Test
     fun qualityAnalyzerReportsMeasurableDetailOnHighContrastAnswerCrop() {
         val image = bitmap(160, 120)
-        val canvas = Canvas(image)
-        val paint = Paint()
         for (y in 4 until 120 step 8) {
             for (x in 4 until 160 step 8) {
-                paint.color = Color.BLACK
-                canvas.drawRect(x.toFloat(), y.toFloat(), (x + 3).toFloat(), (y + 3).toFloat(), paint)
+                fillRect(image, x, y, x + 3, y + 3, Color.BLACK)
             }
         }
         val result = EssayAnswerImageQualityAnalyzer.analyze(image)
-        assertTrue(result.status == EssayAnswerImageQualityAnalyzer.GOOD ||
-            result.status == EssayAnswerImageQualityAnalyzer.FAIR)
+        assertTrue(
+            result.status == EssayAnswerImageQualityAnalyzer.GOOD ||
+                result.status == EssayAnswerImageQualityAnalyzer.FAIR,
+        )
         assertTrue(result.contrastStdDev > 80f)
         assertTrue(result.laplacianVariance >= 0f)
         assertTrue(result.clippedPixelRatio in 0f..1f)
@@ -128,12 +154,10 @@ class EssayAnswerImagePipelineTest {
     @Test
     fun conservativeLineSegmentationReturnsOrderedCropsWithoutChangingOriginal() {
         val image = bitmap(240, 160, Color.WHITE)
-        val canvas = Canvas(image)
-        val ink = Paint().apply { color = Color.BLACK; strokeWidth = 3f }
-        canvas.drawLine(30f, 42f, 190f, 42f, ink)
-        canvas.drawLine(35f, 47f, 150f, 47f, ink)
-        canvas.drawLine(28f, 88f, 205f, 88f, ink)
-        canvas.drawLine(40f, 93f, 180f, 93f, ink)
+        horizontalStroke(image, 30, 42, 190, 3)
+        horizontalStroke(image, 35, 47, 150, 3)
+        horizontalStroke(image, 28, 88, 205, 3)
+        horizontalStroke(image, 40, 93, 180, 3)
 
         val result = MadarEssayImagePreprocessor.segmentHandwritingLines(image)
         assertTrue(result.isReliableProposal)
@@ -159,11 +183,10 @@ class EssayAnswerImagePipelineTest {
     @Test
     fun conservativeLineSegmentationTreatsFullWidthRulesAsNonTextEvidence() {
         val image = bitmap(240, 160, Color.WHITE)
-        val canvas = Canvas(image)
-        val ink = Paint().apply { color = Color.BLACK; strokeWidth = 2f }
-        canvas.drawLine(20f, 40f, 160f, 40f, ink)
-        canvas.drawLine(0f, 65f, 239f, 65f, ink)
-        canvas.drawLine(25f, 92f, 165f, 92f, ink)
+        horizontalStroke(image, 20, 40, 160, 2)
+        horizontalStroke(image, 0, 65, 239, 2)
+        horizontalStroke(image, 25, 92, 165, 2)
+
         val result = MadarEssayImagePreprocessor.segmentHandwritingLines(image)
         assertEquals(2, result.lines.size)
         result.lines.forEach { it.bitmap.recycle() }
@@ -173,9 +196,13 @@ class EssayAnswerImagePipelineTest {
     @Test
     fun mildContrastPreservesSmallInkDots() {
         val image = bitmap(32, 32, Color.WHITE)
-        val canvas = Canvas(image)
-        val paint = Paint().apply { color = Color.BLACK }
-        canvas.drawCircle(15f, 15f, 1.5f, paint)
+        for (y in 14..16) {
+            for (x in 14..16) {
+                val dx = x - 15
+                val dy = y - 15
+                if (dx * dx + dy * dy <= 2) image.setPixel(x, y, Color.BLACK)
+            }
+        }
         val enhanced = MadarEssayImagePreprocessor.enhanceContrast(image, 1.08f, 0f)
         val before = image.getPixel(15, 15)
         val after = enhanced.getPixel(15, 15)
