@@ -281,7 +281,7 @@ fun StudentOnlineExamSessionScreen(
     var resyncErrorMessage by remember { mutableStateOf<String?>(null) }
     var isResyncingTime by remember { mutableStateOf(false) }
     var localSaveError by remember(studentId, targetId) { mutableStateOf(false) }
-    var manifestFinalizationPending by remember(sessionState?.attemptId, sessionState?.submissionConfirmed) {
+    var manifestFinalizationPending by remember(sessionState?.attemptId) {
         mutableStateOf(
             sessionState?.let { saved ->
                 saved.submissionConfirmed &&
@@ -291,7 +291,7 @@ fun StudentOnlineExamSessionScreen(
     }
     var manifestFinalizationInProgress by remember { mutableStateOf(false) }
     var manifestFinalizationMessage by remember { mutableStateOf<String?>(null) }
-    var pendingManifestAttemptId by remember(sessionState?.attemptId, sessionState?.submissionConfirmed) {
+    var pendingManifestAttemptId by remember(sessionState?.attemptId) {
         mutableStateOf(
             sessionState?.takeIf { saved ->
                 saved.submissionConfirmed &&
@@ -299,7 +299,7 @@ fun StudentOnlineExamSessionScreen(
             }?.attemptId,
         )
     }
-    var pendingManifestPages by remember(sessionState?.attemptId, sessionState?.submissionConfirmed) {
+    var pendingManifestPages by remember(sessionState?.attemptId) {
         mutableStateOf(
             sessionState?.takeIf { it.submissionConfirmed }?.answersByQuestionId?.values
                 ?.flatMap { it.essayPages }
