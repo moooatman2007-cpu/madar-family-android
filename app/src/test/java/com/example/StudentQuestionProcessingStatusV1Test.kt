@@ -1,0 +1,74 @@
+package com.example
+
+import com.example.domain.model.StudentQuestionProcessingStatusV1
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StudentQuestionProcessingStatusV1Test {
+    @Test
+    fun nonContiguousManifestIsCompleteWhenEveryDeclaredPageIsUploaded() {
+        val status = StudentQuestionProcessingStatusV1(
+            questionId = "question-1",
+            questionNumber = 4,
+            status = "COMPLETED",
+            expectedPageCount = 2,
+            expectedPageOrders = listOf(1, 3),
+            uploadedPageCount = 2,
+            pageOrders = listOf(3, 1),
+            needsTeacherReview = true,
+        )
+
+        assertTrue(status.isPageManifestComplete)
+        assertEquals("اكتملت القراءة الأولية • بانتظار مراجعة المدرس", status.statusLabelAr)
+    }
+
+    @Test
+    fun missingDeclaredPageIsNotComplete() {
+        val status = StudentQuestionProcessingStatusV1(
+            questionId = "question-1",
+            questionNumber = 2,
+            status = "MANIFEST_INCOMPLETE",
+            expectedPageCount = 2,
+            expectedPageOrders = listOf(1, 3),
+            uploadedPageCount = 1,
+            pageOrders = listOf(1),
+            needsTeacherReview = true,
+        )
+
+        assertFalse(status.isPageManifestComplete)
+        assertEquals("بانتظار رفع جميع الصفحات", status.statusLabelAr)
+    }
+
+    @Test
+    fun manifestWithUnknownExpectedOrdersNeverClaimsComplete() {
+        val status = StudentQuestionProcessingStatusV1(
+            questionId = "question-1",
+            status = "WAITING_FOR_PAGES",
+            expectedPageCount = 2,
+            expectedPageOrders = emptyList(),
+            uploadedPageCount = 2,
+            pageOrders = listOf(1, 2),
+            needsTeacherReview = true,
+        )
+        assertFalse(status.isPageManifestComplete)
+    }
+
+    @Test
+    fun retakeAndProviderWaitRemainDistinctStudentStates() {
+        val retake = StudentQuestionProcessingStatusV1(
+            questionId = "question-1",
+            status = "RETAKE_REQUIRED",
+            expectedPageCount = 1,
+            expectedPageOrders = listOf(1),
+            uploadedPageCount = 1,
+            pageOrders = listOf(1),
+            needsTeacherReview = true,
+        )
+        val providerWait = retake.copy(status = "PROVIDER_NOT_CONFIGURED")
+        assertTrue(retake.shouldShowRetakeRequest)
+        assertFalse(providerWait.shouldShowRetakeRequest)
+        assertEquals("الصفحات محفوظة • المعالجة بانتظار إعداد الخدمة", providerWait.statusLabelAr)
+    }
+}
