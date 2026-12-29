@@ -6,27 +6,42 @@ import org.junit.Test
 
 class EssayDocumentScannerPageLimitTest {
     @Test
-    fun emptyQuestionAllowsThirtyPages() {
-        assertEquals(30, EssayDocumentScannerPageLimit.remainingSlots(0, 0))
+    fun emptyQuestionAndAttemptAllowThirtyPagesPerQuestion() {
+        assertEquals(30, EssayDocumentScannerPageLimit.remainingSlots(0, 0, 0))
     }
 
     @Test
     fun countsExistingAndNewPagesTogether() {
-        assertEquals(15, EssayDocumentScannerPageLimit.remainingSlots(12, 3))
+        assertEquals(15, EssayDocumentScannerPageLimit.remainingSlots(12, 25, 3))
     }
 
     @Test
-    fun reachesZeroAtThirtyPages() {
-        assertEquals(0, EssayDocumentScannerPageLimit.remainingSlots(20, 10))
+    fun attemptLimitCanBeReachedBeforeQuestionLimit() {
+        assertEquals(0, EssayDocumentScannerPageLimit.remainingSlots(10, 48, 2))
+    }
+
+    @Test
+    fun questionLimitCanBeReachedBeforeAttemptLimit() {
+        assertEquals(0, EssayDocumentScannerPageLimit.remainingSlots(28, 28, 2))
     }
 
     @Test
     fun neverReturnsNegativeCapacity() {
-        assertEquals(0, EssayDocumentScannerPageLimit.remainingSlots(35, 0))
+        assertEquals(0, EssayDocumentScannerPageLimit.remainingSlots(35, 55, 0))
     }
 
     @Test
     fun negativeCountsAreTreatedAsZero() {
-        assertEquals(30, EssayDocumentScannerPageLimit.remainingSlots(-2, -1))
+        assertEquals(30, EssayDocumentScannerPageLimit.remainingSlots(-2, -1, -1))
+    }
+
+    @Test
+    fun nextPageOrderUsesMaximumPersistedOrderRatherThanListSize() {
+        assertEquals(6, EssayDocumentScannerPageLimit.nextPageOrder(2, listOf(3, 5)))
+    }
+
+    @Test
+    fun nextPageOrderCanFillAfterDeletingHighestPage() {
+        assertEquals(5, EssayDocumentScannerPageLimit.nextPageOrder(2, listOf(3, 4)))
     }
 }
