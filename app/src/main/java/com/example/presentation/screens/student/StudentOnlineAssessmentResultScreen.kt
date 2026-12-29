@@ -275,7 +275,9 @@ fun StudentOnlineAssessmentResultScreen(
                         if (questionStatuses.any {
                             it.status.equals("PENDING", true) ||
                                 it.status.equals("RETRY_WAIT", true) ||
-                                it.status.equals("PROCESSING", true)
+                                it.status.equals("PROCESSING", true) ||
+                            it.status.equals("PROVIDER_NOT_CONFIGURED", true) ||
+                            it.status.equals("PROVIDER_DISABLED", true)
                         }) {
                             CosmicPillButton(
                                 text = "تحديث حالة المعالجة",
