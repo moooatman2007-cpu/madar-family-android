@@ -1,9 +1,9 @@
 /// <reference types="jsr:@supabase/functions-js/edge-runtime.d.ts" />
-// MADAR Family: private OCR + AI-assisted essay grading worker.
-// Requires: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, GEMINI_API_KEY.
-// Optional: GEMINI_MODEL (defaults to gemini-3.8-flash).
+// MADAR Family: private essay grading job processor.
+// Requires: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.
+// External student-image AI is hard-disabled; GEMINI_API_KEY is not read.
 // This worker never returns the answer key/rubric and never writes a final grade.
-// A teacher must review/approve the preliminary suggestion.
+// A teacher must review/approve every result.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
@@ -330,8 +330,9 @@ Deno.serve(async (request: Request): Promise<Response> => {
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const apiKey = Deno.env.get("GEMINI_API_KEY") ?? "";
-  const model = Deno.env.get("GEMINI_MODEL")?.trim() || "gemini-3.8-flash";
+  // Deliberately no external API key lookup while the student-data provider gate is closed.
+  const apiKey = "";
+  const model = "disabled";
   if (!supabaseUrl || !serviceRoleKey) {
     return response({ error: "SERVER_CONFIGURATION_UNAVAILABLE" }, 503);
   }
@@ -392,7 +393,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
           },
           p_provider: "disabled-privacy-guard",
           p_model_version: null,
-          p_latency_ms: 0,
+          p_latency_ms: null,
           p_error_code: "EXTERNAL_PROVIDER_NOT_APPROVED",
         });
         if (error) throw new Error("MANUAL_REVIEW_STATUS_WRITE_FAILED");
@@ -420,7 +421,12 @@ Deno.serve(async (request: Request): Promise<Response> => {
       );
       if (nextClaimError) {
         console.error("assessment_privacy_guard_followup_claim_failed");
-        break;
+        return response({
+          status: "manual_review_persistence_incomplete",
+          marked_for_review: markedForReview,
+          final_grade_changed: false,
+          teacher_approval_required: true,
+        }, 503);
       }
       batch = (nextJobs ?? []) as GradingJob[];
     }
