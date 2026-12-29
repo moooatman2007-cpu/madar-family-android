@@ -402,7 +402,7 @@ function parseHtrContent(raw: string, provider: string, model: string): ArabicHt
     const span = item as Record<string, unknown>;
     if (typeof span.start !== "number" || typeof span.end !== "number" ||
         !Number.isInteger(span.start) || !Number.isInteger(span.end) ||
-        span.start < 0 || span.end <= span.start || span.end > value.transcribed_text.length ||
+        span.start < 0 || span.end <= span.start || span.end > transcriptCodePointLength ||
         typeof span.reason !== "string" || span.reason.length < 1 || span.reason.length > 500) {
       return { state: "NEEDS_TEACHER_REVIEW", transcribedText: value.transcribed_text, uncertainSpans: [], provider, model, errorCode: "HTR_UNCERTAINTY_INVALID" };
     }
