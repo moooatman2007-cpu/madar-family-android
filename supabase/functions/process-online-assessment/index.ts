@@ -366,10 +366,6 @@ async function processStudentSubmission(
             (detection.handwritingStatus !== "HANDWRITTEN" && detection.handwritingStatus !== "MIXED")) {
           pageState = "NEEDS_TEACHER_REVIEW";
           if (detection.reason?.includes("NOT_CONFIGURED")) groupProviderNotConfigured = true;
-        } else if (htrGate) {
-          pageState = "NEEDS_TEACHER_REVIEW";
-          groupProviderNotConfigured = true;
-          errorCode = htrGate.reason;
         } else {
           const result = await htrProvider.transcribe({
             attemptId: group.attempt_id,
