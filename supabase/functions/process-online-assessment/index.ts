@@ -6,9 +6,14 @@
 // A teacher must review/approve every result.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { buildPrivacyReviewFeedbackV1 } from "./assessment_pipeline.ts";
 
 type ClaimedJob = {
   job_id: string;
+  attempt_id?: string | null;
+  document_id?: string | null;
+  question_id?: string | null;
+  page_order?: number | null;
 };
 
 // Student photos are not sent to an external AI/OCR provider. This hard gate stays
@@ -105,10 +110,13 @@ Deno.serve(async (request: Request): Promise<Response> => {
           p_extracted_text: null,
           p_suggested_score: null,
           p_confidence: null,
-          p_feedback: {
-            review_required: true,
+          p_feedback: buildPrivacyReviewFeedbackV1({
+            attempt_id: job.attempt_id ?? input.attempt_id as string,
+            document_id: job.document_id ?? null,
+            question_id: job.question_id ?? null,
+            page_order: typeof job.page_order === "number" ? job.page_order : null,
             reason: "EXTERNAL_PROVIDER_NOT_APPROVED_FOR_STUDENT_DATA",
-          },
+          }),
           p_provider: "disabled-privacy-guard",
           p_model_version: null,
           p_latency_ms: null,
