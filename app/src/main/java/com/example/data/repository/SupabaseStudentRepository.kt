@@ -98,7 +98,7 @@ class SupabaseStudentRepository(
                     "madar-question-page-manifest-v1:$attemptId:$questionId:$pageIdentity".toByteArray(),
                 ).toString()
 
-                client.postgrest.rpc(
+                val manifestResponse = client.postgrest.rpc(
                     function = "finalize_student_online_assessment_question_page_manifest_v1",
                     parameters = buildJsonObject {
                         put("p_attempt_id", attemptId)
@@ -108,7 +108,18 @@ class SupabaseStudentRepository(
                         })
                         put("p_request_key", requestKey)
                     },
-                )
+                ).decodeAs<StudentOnlineAssessmentQuestionPageManifestV1Dto>()
+
+                // The RPC may return a successful JSON response with MANIFEST_INCOMPLETE.
+                // Only a server-confirmed complete manifest permits local page cleanup/result UI.
+                require(
+                    manifestResponse.manifestComplete &&
+                        manifestResponse.expectedPageCount == ordered.size &&
+                        manifestResponse.uploadedPageCount == ordered.size &&
+                        manifestResponse.missingPageOrders.isEmpty()
+                ) {
+                    "QUESTION_MANIFEST_INCOMPLETE"
+                }
             }
             Result.success(Unit)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
