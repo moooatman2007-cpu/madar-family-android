@@ -985,6 +985,13 @@ class SupabaseStudentRepository(
         }
     }
 
+    override suspend fun finalizeStudentOnlineAssessmentQuestionPageManifestsV1(
+        attemptId: String,
+        pages: List<EssayAnswerPage>,
+    ): Result<Unit> = runCatching {
+        finalizeQuestionPageManifestsV1(attemptId, pages)
+    }
+
     override suspend fun submitStudentOnlineAssessmentV2(
         targetId: String,
         attemptId: String,
