@@ -50,7 +50,7 @@ object MadarEssayImagePreprocessor {
         val height = source.height
         val rowInk = IntArray(height)
         val minimumInkPerRow = maxOf(2, (width * 0.0015f).toInt())
-        val rulingLineRatio = 0.72f
+        val rulingLineRatio = 0.90f
 
         for (y in 0 until height) {
             var ink = 0
@@ -291,11 +291,40 @@ object MadarEssayImagePreprocessor {
         require(!source.isRecycled) { "SOURCE_BITMAP_INVALID" }
         require(angleDegrees.isFinite() && maxAbsAngle in 0.1f..45f) { "DESKEW_ARGUMENT_INVALID" }
         val bounded = angleDegrees.coerceIn(-maxAbsAngle, maxAbsAngle)
-        if (kotlin.math.abs(bounded) < 0.05f) return source.copy(source.config ?: Bitmap.Config.ARGB_8888, true)
-        val transform = Matrix().apply {
-            postRotate(-bounded, source.width / 2f, source.height / 2f)
+        if (kotlin.math.abs(bounded) < 0.05f) {
+            return source.copy(Bitmap.Config.ARGB_8888, true)
+                ?: throw IllegalStateException("DESKEW_COPY_FAILED")
         }
-        return Bitmap.createBitmap(source, 0, 0, source.width, source.height, transform, true)
+
+        // Use an explicit inverse-mapped raster transform instead of Matrix.createBitmap.
+        // This keeps the derived Bitmap readable by both Android and Robolectric implementations
+        // and avoids legacy shadow bitmaps with an uninitialized backing image.
+        val width = source.width
+        val height = source.height
+        val sourcePixels = IntArray(width * height)
+        source.getPixels(sourcePixels, 0, width, 0, 0, width, height)
+        val outputPixels = IntArray(width * height) { android.graphics.Color.WHITE }
+        val radians = Math.toRadians(bounded.toDouble())
+        val cosine = kotlin.math.cos(radians)
+        val sine = kotlin.math.sin(radians)
+        val centerX = (width - 1) / 2.0
+        val centerY = (height - 1) / 2.0
+
+        for (y in 0 until height) {
+            val relativeY = y - centerY
+            for (x in 0 until width) {
+                val relativeX = x - centerX
+                val sourceX = (cosine * relativeX + sine * relativeY + centerX).roundToInt()
+                val sourceY = (-sine * relativeX + cosine * relativeY + centerY).roundToInt()
+                if (sourceX in 0 until width && sourceY in 0 until height) {
+                    outputPixels[y * width + x] = sourcePixels[sourceY * width + sourceX]
+                }
+            }
+        }
+
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+            setPixels(outputPixels, 0, width, 0, 0, width, height)
+        }
     }
 
     /**
