@@ -41,7 +41,7 @@ class EssayDocumentScannerPageLimitTest {
     }
 
     @Test
-    fun nextPageOrderCanFillAfterDeletingHighestPage() {
-        assertEquals(5, EssayDocumentScannerPageLimit.nextPageOrder(2, listOf(3, 4)))
+    fun nextPageOrderCanReuseDeletedHighestPage() {
+        assertEquals(4, EssayDocumentScannerPageLimit.nextPageOrder(2, listOf(3)))
     }
 }
