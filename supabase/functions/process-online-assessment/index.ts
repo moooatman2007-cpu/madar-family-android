@@ -148,6 +148,7 @@ function providerFeedback(
     handwriting_model: detection.model,
     ocr_provider: htr?.provider ?? null,
     ocr_model: htr?.model ?? null,
+    handwriting_confidence: detection.confidence,
     needs_teacher_review: true,
     reason,
   };
@@ -296,7 +297,12 @@ async function processStudentSubmission(
     let groupProviderNotConfigured = false;
     let groupRetryableFailure = false;
 
-    if (pages.length !== group.expected_page_count || declaredIds.length !== group.expected_page_count) {
+    const actualPageOrders = pages.map((page) => page.page_order);
+    const expectedPageOrders = group.expected_page_orders ?? [];
+    if (pages.length !== group.expected_page_count ||
+        declaredIds.length !== group.expected_page_count ||
+        expectedPageOrders.length !== group.expected_page_count ||
+        expectedPageOrders.some((order, index) => order !== actualPageOrders[index])) {
       const { error } = await admin.rpc("complete_student_online_assessment_question_group_v1", {
         p_group_id: group.group_id,
         p_status: "NEEDS_TEACHER_REVIEW",
@@ -356,6 +362,7 @@ async function processStudentSubmission(
         } else if (detection.state !== "COMPLETED" ||
             detection.answerRegionStatus !== "LOCALIZED" ||
             !detection.answerCropBytes || !detection.answerCropMimeType ||
+            detection.imageQuality === "POOR" || detection.imageQuality === "UNCLEAR" ||
             (detection.handwritingStatus !== "HANDWRITTEN" && detection.handwritingStatus !== "MIXED")) {
           pageState = "NEEDS_TEACHER_REVIEW";
           if (detection.reason?.includes("NOT_CONFIGURED")) groupProviderNotConfigured = true;
