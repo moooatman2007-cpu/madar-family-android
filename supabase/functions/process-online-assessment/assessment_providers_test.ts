@@ -120,6 +120,7 @@ Deno.test("handwriting adapter uses answer-region request and maps missing local
     attemptId: ids.attempt,
     questionId: ids.question,
     pageOrder: 1,
+    sha256: "a".repeat(64),
     questionPrompt: "اشرح السبب",
     mimeType: "image/jpeg",
     imageBytes: new Uint8Array([1, 2, 3]),
@@ -192,8 +193,10 @@ Deno.test("Mubsir adapter uses its own OpenAI-compatible chat-completions reques
   };
   const provider = new MubsirVllmHtrProvider(cfg, fakeFetch);
   const result = await provider.transcribe({
+    attemptId: ids.attempt,
     questionId: ids.question,
     pageOrder: 1,
+    sha256: "a".repeat(64),
     mimeType: "image/jpeg",
     imageBytes: new Uint8Array([1, 2, 3]),
   });
@@ -220,7 +223,7 @@ Deno.test("HTR uncertain spans force teacher review and preserve the transcript 
     }) } }],
   }), { status: 200 }));
   const result = await provider.transcribe({
-    questionId: ids.question, pageOrder: 1, mimeType: "image/jpeg", imageBytes: new Uint8Array([1]),
+    attemptId: ids.attempt, questionId: ids.question, pageOrder: 1, sha256: "a".repeat(64), mimeType: "image/jpeg", imageBytes: new Uint8Array([1]),
   });
   assert(result.transcribedText?.includes("[غير واضح]"), "uncertain text must not be removed or guessed");
   assert(result.uncertainSpans.length === 1, "uncertain offsets must be retained");
