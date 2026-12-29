@@ -133,7 +133,7 @@ export function parseEssayPageOcrResultV1(raw: unknown): EssayPageOcrResultV1 {
     const end = requireFiniteNumber(item.end, "uncertain_spans.end");
     const reason = requireNonEmptyString(item.reason, "uncertain_spans.reason", 500);
     if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start ||
-        transcript === null || end > transcript.length) fail("OCR_UNCERTAINTY_RANGE_INVALID:" + index);
+        transcript === null || end > transcriptCodePointLength) fail("OCR_UNCERTAINTY_RANGE_INVALID:" + index);
     return { start, end, reason };
   });
 
