@@ -28,6 +28,7 @@ type ClaimedQuestionGroup = {
     job_status: string | null;
   }>;
   processing_attempts: number;
+  max_processing_attempts: number;
 };
 type TeacherPage = {
   document_id: string;
@@ -154,7 +155,7 @@ function providerFeedback(
 async function completePageJob(
   admin: SupabaseClient,
   page: ClaimedQuestionGroup["pages"][number],
-  status: "PRELIMINARY_READY" | "NEEDS_TEACHER_REVIEW" | "FAILED",
+  status: "PRELIMINARY_READY" | "NEEDS_TEACHER_REVIEW" | "RETRY_WAIT" | "FAILED",
   extractedText: string | null,
   feedback: JsonRecord,
   provider: string | null,
@@ -206,6 +207,15 @@ async function consumeProviderRateLimit(
   });
   if (error) throw new Error("PROVIDER_RATE_LIMIT_UNAVAILABLE");
   return data === true;
+}
+
+function isRetryableProviderFailure(code: string | null): boolean {
+  if (!code) return false;
+  return code.includes("TIMEOUT") ||
+    code.includes("PRIVATE_PAGE_DOWNLOAD_FAILED") ||
+    code.includes("PROVIDER_RETRY_EXHAUSTED") ||
+    /_HTTP_(408|429|5\d\d)$/.test(code) ||
+    code === "PAGE_JOB_COMPLETION_FAILED";
 }
 
 async function processStudentSubmission(
@@ -284,6 +294,7 @@ async function processStudentSubmission(
     const pages = [...(group.pages ?? [])].sort((a, b) => a.page_order - b.page_order);
     const pageRecords: QuestionPageOcrRecordV1[] = [];
     let groupProviderNotConfigured = false;
+    let groupRetryableFailure = false;
 
     if (pages.length !== group.expected_page_count || declaredIds.length !== group.expected_page_count) {
       const { error } = await admin.rpc("complete_student_online_assessment_question_group_v1", {
@@ -319,6 +330,7 @@ async function processStudentSubmission(
       let htrResult: { transcribedText: string | null; uncertainSpans: Array<{ start: number; end: number; reason: string }>; provider: string | null; model: string | null } | null = null;
       let pageState: QuestionPageOcrRecordV1["state"] = "NEEDS_TEACHER_REVIEW";
       let errorCode: string | null = null;
+      let retryablePageFailure = false;
 
       try {
         if (!pageMime) throw new Error("PAGE_MIME_TYPE_UNSUPPORTED");
@@ -338,6 +350,9 @@ async function processStudentSubmission(
             detection.handwritingStatus === "PRINTED_ONLY" ||
             detection.handwritingStatus === "BLANK") {
           pageState = "RETAKE_REQUIRED";
+        } else if (detection.state === "FAILED") {
+          pageState = "FAILED";
+          errorCode = detection.reason ?? "HANDWRITING_PROVIDER_FAILED";
         } else if (detection.state !== "COMPLETED" ||
             detection.answerRegionStatus !== "LOCALIZED" ||
             !detection.answerCropBytes || !detection.answerCropMimeType ||
@@ -376,6 +391,7 @@ async function processStudentSubmission(
         pageState = "FAILED";
         errorCode = safeErrorCode(error);
       }
+      retryablePageFailure = pageState === "FAILED" && isRetryableProviderFailure(errorCode);
 
       const pageFeedback = providerFeedback(
         page,
@@ -390,6 +406,8 @@ async function processStudentSubmission(
           admin,
           page,
           pageState === "COMPLETED" ? "PRELIMINARY_READY" :
+            pageState === "FAILED" && retryablePageFailure &&
+              group.processing_attempts < group.max_processing_attempts ? "RETRY_WAIT" :
             pageState === "FAILED" ? "FAILED" : "NEEDS_TEACHER_REVIEW",
           htrResult?.transcribedText ?? null,
           pageFeedback,
@@ -401,6 +419,7 @@ async function processStudentSubmission(
       } catch {
         pageState = "FAILED";
         errorCode = "PAGE_JOB_COMPLETION_FAILED";
+        retryablePageFailure = group.processing_attempts < group.max_processing_attempts;
       }
 
       pageRecords.push({
@@ -414,6 +433,7 @@ async function processStudentSubmission(
         ocr_model: htrResult?.model ?? null,
         state: pageState,
       });
+      if (retryablePageFailure) groupRetryableFailure = true;
     }
 
     const aggregate = aggregateQuestionOcrV1({
@@ -429,6 +449,7 @@ async function processStudentSubmission(
 
     let groupStatus: string;
     if (groupProviderNotConfigured) groupStatus = htrGate?.state === "PROVIDER_DISABLED" ? "PROVIDER_DISABLED" : "PROVIDER_NOT_CONFIGURED";
+    else if (groupRetryableFailure && group.processing_attempts < group.max_processing_attempts) groupStatus = "RETRY_WAIT";
     else if (aggregate.status === "COMPLETED") groupStatus = "COMPLETED";
     else if (aggregate.status === "RETAKE_REQUIRED") groupStatus = "RETAKE_REQUIRED";
     else if (aggregate.status === "FAILED") groupStatus = "FAILED";
@@ -442,7 +463,8 @@ async function processStudentSubmission(
       p_provider: handwritingProvider.name,
       p_model: config.handwritingModel,
       p_latency_ms: null,
-      p_error_code: groupStatus === "FAILED" ? "QUESTION_OCR_FAILED" : null,
+      p_error_code: groupRetryableFailure ? "TRANSIENT_PROVIDER_OR_STORAGE_FAILURE" :
+        groupStatus === "FAILED" ? "QUESTION_OCR_FAILED" : null,
     });
     if (groupError) throw new Error("QUESTION_GROUP_COMPLETION_FAILED");
 
