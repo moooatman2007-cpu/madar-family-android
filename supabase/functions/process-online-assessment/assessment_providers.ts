@@ -394,6 +394,7 @@ function parseHtrContent(raw: string, provider: string, model: string): ArabicHt
     return { state: "NEEDS_TEACHER_REVIEW", transcribedText: null, uncertainSpans: [], provider, model, errorCode: "HTR_RESULT_INVALID" };
   }
   const uncertainSpans: Array<{ start: number; end: number; reason: string }> = [];
+  const transcriptCodePointLength = Array.from(value.transcribed_text).length;
   for (const item of value.uncertain_spans) {
     if (typeof item !== "object" || item === null || Array.isArray(item)) {
       return { state: "NEEDS_TEACHER_REVIEW", transcribedText: value.transcribed_text, uncertainSpans: [], provider, model, errorCode: "HTR_UNCERTAINTY_INVALID" };
