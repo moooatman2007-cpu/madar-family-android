@@ -2,6 +2,7 @@ package com.example.data.assessment
 
 import com.example.data.remote.StudentOnlineAssessmentQuestionPageManifestV1Dto
 import com.example.domain.model.EssayAnswerPage
+import com.example.domain.model.ExamSubmitReason
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -190,6 +191,60 @@ class EssayPageManifestRecoveryTest {
 
         assertTrue(coordinator.execute(emptyList()).isComplete)
         assertEquals(0, finalizeCalls)
+    }
+
+    @Test
+    fun manualSubmitAndAutoTimeoutShareOneFinalizeOwnerAndOneWorkerKick() = runBlocking {
+        listOf(ExamSubmitReason.MANUAL, ExamSubmitReason.AUTO_TIMEOUT).forEach { reason ->
+            var uploadCalls = 0
+            var persistCalls = 0
+            var finalizeCalls = 0
+            val coordinator = EssayPageManifestRecoveryCoordinator(
+                uploadPage = {
+                    uploadCalls++
+                    Result.success(confirmed(it))
+                },
+                persistConfirmedPage = {
+                    persistCalls++
+                    Result.success(Unit)
+                },
+                finalizeManifest = {
+                    finalizeCalls++
+                    Result.success(Unit)
+                },
+            )
+
+            val outcome = coordinator.execute(listOf(page("page-1-$reason", 1)))
+
+            assertTrue("recovery completes for $reason", outcome.isComplete)
+            assertEquals("one pending page upload for $reason", 1, uploadCalls)
+            assertEquals("one durable receipt write for $reason", 1, persistCalls)
+            assertEquals("one Finalize caller for $reason", 1, finalizeCalls)
+        }
+    }
+
+    @Test
+    fun forceStopRestorationWithConfirmedPageSkipsUploadAndReplaysIdempotentManifest() = runBlocking {
+        var uploadCalls = 0
+        var finalizeCalls = 0
+        val restoredFromEncryptedSession = confirmed(page("page-restored", 1))
+        val coordinator = EssayPageManifestRecoveryCoordinator(
+            uploadPage = {
+                uploadCalls++
+                Result.success(confirmed(it))
+            },
+            persistConfirmedPage = { Result.success(Unit) },
+            finalizeManifest = {
+                finalizeCalls++
+                Result.success(Unit)
+            },
+        )
+
+        val outcome = coordinator.execute(listOf(restoredFromEncryptedSession))
+
+        assertTrue(outcome.isComplete)
+        assertEquals("confirmed upload receipt survives force-stop; do not upload again", 0, uploadCalls)
+        assertEquals("manifest replay is the single recovery request", 1, finalizeCalls)
     }
 
     @Test
