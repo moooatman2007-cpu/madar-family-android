@@ -54,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,8 +103,10 @@ import com.example.domain.model.QuestionAnswerDraft
 import com.example.domain.model.ScreenUiState
 import com.example.domain.model.toV2Model
 import com.example.presentation.state.StudentDashboardUiState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -278,6 +281,39 @@ fun StudentOnlineExamSessionScreen(
     var resyncErrorMessage by remember { mutableStateOf<String?>(null) }
     var isResyncingTime by remember { mutableStateOf(false) }
     var localSaveError by remember(studentId, targetId) { mutableStateOf(false) }
+    var manifestFinalizationPending by remember(sessionState?.attemptId, sessionState?.submissionConfirmed) {
+        mutableStateOf(
+            sessionState?.submissionConfirmed == true &&
+                sessionState.answersByQuestionId.values.any { it.essayPages.isNotEmpty() },
+        )
+    }
+    var manifestFinalizationInProgress by remember { mutableStateOf(false) }
+    var manifestFinalizationMessage by remember { mutableStateOf<String?>(null) }
+    var pendingManifestAttemptId by remember(sessionState?.attemptId, sessionState?.submissionConfirmed) {
+        mutableStateOf(
+            sessionState?.attemptId?.takeIf {
+                sessionState.submissionConfirmed &&
+                    sessionState.answersByQuestionId.values.any { answer -> answer.essayPages.isNotEmpty() }
+            },
+        )
+    }
+    var pendingManifestPages by remember(sessionState?.attemptId, sessionState?.submissionConfirmed) {
+        mutableStateOf(
+            if (sessionState?.submissionConfirmed == true) {
+                sessionState.answersByQuestionId.values.flatMap { it.essayPages }
+                    .sortedWith(compareBy<EssayAnswerPage> { it.questionId }.thenBy { it.pageOrder })
+            } else {
+                emptyList()
+            },
+        )
+    }
+    var clearLocalAfterManifestFinalization by remember(sessionState?.attemptId) {
+        mutableStateOf(
+            sessionState?.submissionReason != ExamSubmitReason.AUTO_TIMEOUT.wireValue,
+        )
+    }
+    var manifestFinalizedAttemptId by remember { mutableStateOf<String?>(null) }
+    val manifestRetryScope = rememberCoroutineScope()
     var lifecycleState by remember(sessionState?.attemptId) {
         mutableStateOf<OnlineAssessmentAttemptLifecycleStateV1?>(null)
     }
@@ -359,6 +395,109 @@ fun StudentOnlineExamSessionScreen(
             }
         }
 
+    suspend fun finalizeConfirmedSubmissionAndOpenResult(
+        confirmedAttemptId: String,
+        pages: List<EssayAnswerPage>,
+        clearLocalSession: Boolean,
+        confirmedSession: PersistedExamSessionV2,
+    ) {
+        if (manifestFinalizationInProgress) return
+        manifestFinalizationInProgress = true
+        val resolvedAttemptId = confirmedAttemptId.ifBlank { confirmedSession.attemptId }
+        val manifestResult = try {
+            if (pages.isEmpty()) Result.success(Unit)
+            else onFinalizeQuestionPageManifestsV1(resolvedAttemptId, pages)
+        } catch (cancelled: CancellationException) {
+            manifestFinalizationInProgress = false
+            throw cancelled
+        } catch (_: Throwable) {
+            Result.failure(IllegalStateException("QUESTION_MANIFEST_FINALIZATION_FAILED"))
+        }
+        manifestFinalizationInProgress = false
+
+        if (manifestResult.isFailure) {
+            // Submission is already committed. Keep the encrypted local pages and expose a
+            // retry action; never present a manifest RPC failure as a failed exam submission.
+            manifestFinalizationPending = true
+            manifestFinalizationMessage =
+                "تم تأكيد التسليم، لكن تعذر حفظ ترتيب صفحات الإجابة على الخادم. صورك المشفرة محفوظة، ويمكن إعادة المحاولة."
+            pendingManifestAttemptId = resolvedAttemptId
+            pendingManifestPages = pages
+            clearLocalAfterManifestFinalization = clearLocalSession
+            persistSession(
+                confirmedSession.copy(
+                    pendingServerSync = false,
+                    submissionConfirmed = true,
+                    syncStatus = PersistedExamSessionV2.SYNC_CONFIRMED,
+                ),
+            )
+            return
+        }
+
+        manifestFinalizedAttemptId = resolvedAttemptId
+        manifestFinalizationPending = false
+        manifestFinalizationMessage = null
+        pendingManifestAttemptId = null
+        pendingManifestPages = emptyList()
+        if (clearLocalSession && studentId.isNotBlank()) {
+            val clearLocalSessionCallback = onClearSessionV2
+            if (clearLocalSessionCallback != null) {
+                clearLocalSessionCallback(studentId, targetId, confirmedSession.attemptId)
+            } else {
+                OnlineExamV2AutosaveStore.clearAfterServerConfirmation(
+                    context = context,
+                    studentId = studentId,
+                    targetId = targetId,
+                    attemptId = confirmedSession.attemptId,
+                    serverConfirmedReceipt = true,
+                )
+                OnlineAttemptPersistence.clearExamDraft(context, studentId, targetId)
+            }
+        } else if (studentId.isNotBlank()) {
+            persistSession(
+                confirmedSession.copy(
+                    pendingServerSync = false,
+                    submissionConfirmed = true,
+                    syncStatus = PersistedExamSessionV2.SYNC_CONFIRMED,
+                ),
+            )
+        }
+        OnlineExamFocusController.deactivate(context)
+        onOpenResult(resolvedAttemptId)
+    }
+
+    val retryManifestFinalization: () -> Unit = {
+        val retryAttemptId = pendingManifestAttemptId
+        if (retryAttemptId != null && !manifestFinalizationInProgress) {
+            manifestRetryScope.launch {
+                val retainedSession = sessionState
+                    ?: return@launch
+                finalizeConfirmedSubmissionAndOpenResult(
+                    confirmedAttemptId = retryAttemptId,
+                    pages = pendingManifestPages,
+                    clearLocalSession = clearLocalAfterManifestFinalization,
+                    confirmedSession = retainedSession,
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(isOnline, manifestFinalizationPending, pendingManifestAttemptId) {
+        if (isOnline == true && manifestFinalizationPending &&
+            pendingManifestAttemptId != null && !manifestFinalizationInProgress
+        ) {
+            val retainedSession = sessionState
+            if (retainedSession != null) {
+                finalizeConfirmedSubmissionAndOpenResult(
+                    confirmedAttemptId = pendingManifestAttemptId!!,
+                    pages = pendingManifestPages,
+                    clearLocalSession = clearLocalAfterManifestFinalization,
+                    confirmedSession = retainedSession,
+                )
+            }
+        }
+    }
+
     // Retry encrypted essay pages when the app is open and connectivity returns.
     // A missing/expired intent is never recreated after the server deadline; the local page stays.
     LaunchedEffect(
@@ -407,14 +546,20 @@ fun StudentOnlineExamSessionScreen(
         }
 
         val latestSession = sessionState ?: active
-        if (latestSession.submissionConfirmed || latestSession.timedOut) {
+        if (latestSession.submissionConfirmed &&
+            latestSession.attemptId != manifestFinalizedAttemptId &&
+            pendingManifestAttemptId == null && !manifestFinalizationPending
+        ) {
             val allPages = latestSession.answersByQuestionId.values
                 .flatMap { it.essayPages }
                 .sortedWith(compareBy<EssayAnswerPage> { it.questionId }.thenBy { it.pageOrder })
             if (allPages.isNotEmpty()) {
-                runCatching {
-                    onFinalizeQuestionPageManifestsV1(latestSession.attemptId, allPages)
-                }
+                finalizeConfirmedSubmissionAndOpenResult(
+                    confirmedAttemptId = latestSession.attemptId,
+                    pages = allPages,
+                    clearLocalSession = latestSession.submissionReason != ExamSubmitReason.AUTO_TIMEOUT.wireValue,
+                    confirmedSession = latestSession,
+                )
             }
         }
     }
@@ -698,39 +843,14 @@ fun StudentOnlineExamSessionScreen(
                             submitRequestInFlight = false
                             submittedConfirmed = true
                             pendingServerConfirmationBanner = false
-                            if (studentId.isNotBlank()) {
-                                val keepTimedOutLocalPhotos =
-                                    reason == ExamSubmitReason.AUTO_TIMEOUT
-                                if (keepTimedOutLocalPhotos) {
-                                    // The server timeout RPC deliberately accepts only previously
-                                    // saved answers; never discard unuploaded originals after timeout.
-                                    persistSession(
-                                        frozenSubmission.copy(
-                                            pendingServerSync = false,
-                                            submissionConfirmed = true,
-                                            syncStatus = PersistedExamSessionV2.SYNC_CONFIRMED,
-                                        ),
-                                    )
-                                } else {
-                                    val clearLocalSession = onClearSessionV2
-                                    if (clearLocalSession != null) {
-                                        clearLocalSession(studentId, targetId, active.attemptId)
-                                    } else {
-                                        // Compatibility fallback for isolated screen previews/tests. The real
-                                        // navigation host supplies the ViewModel's serialized IO cleanup.
-                                        OnlineExamV2AutosaveStore.clearAfterServerConfirmation(
-                                            context = context,
-                                            studentId = studentId,
-                                            targetId = targetId,
-                                            attemptId = active.attemptId,
-                                            serverConfirmedReceipt = true,
-                                        )
-                                        OnlineAttemptPersistence.clearExamDraft(context, studentId, targetId)
-                                    }
-                                }
+                            manifestRetryScope.launch {
+                                finalizeConfirmedSubmissionAndOpenResult(
+                                    confirmedAttemptId = confirmedAttemptId,
+                                    pages = allEssayPages,
+                                    clearLocalSession = reason != ExamSubmitReason.AUTO_TIMEOUT,
+                                    confirmedSession = frozenSubmission,
+                                )
                             }
-                            OnlineExamFocusController.deactivate(context)
-                            onOpenResult(confirmedAttemptId.ifBlank { active.attemptId })
                         },
                         {
                             submitRequestInFlight = false
@@ -1443,6 +1563,42 @@ fun StudentOnlineExamSessionScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                         )
+                    }
+                }
+
+                if (manifestFinalizationPending) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("exam_manifest_finalization_error"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "تم تأكيد تسليم الامتحان",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                            Text(
+                                text = manifestFinalizationMessage
+                                    ?: "تعذر تثبيت ترتيب صفحات الإجابة. الصور المشفرة محفوظة ولن يُلغى التسليم.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                            MadarOutlinedButton(
+                                text = if (manifestFinalizationInProgress) "جارٍ إعادة المحاولة..." else "إعادة محاولة حفظ الصفحات",
+                                onClick = retryManifestFinalization,
+                                enabled = !manifestFinalizationInProgress && isOnline == true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("exam_manifest_finalization_retry_btn"),
+                            )
+                        }
                     }
                 }
 
