@@ -488,7 +488,8 @@ export class MadarHandwritingJsonProvider implements HandwritingDetectionProvide
       const hasRegion = value.answer_region_status === "LOCALIZED" && rect !== null &&
         typeof value.answer_crop_base64 === "string" &&
         ["image/jpeg", "image/png", "image/webp"].includes(String(value.answer_crop_mime_type));
-      if (!hasRegion || confidence === null || confidence < 0.75 || status === "UNCLEAR") {
+      if (!hasRegion || confidence === null || confidence < 0.75 ||
+          status === "UNCLEAR" || (quality !== "GOOD" && quality !== "FAIR")) {
         return {
           state: "NEEDS_TEACHER_REVIEW", handwritingStatus: "UNCLEAR",
           imageQuality: quality as ImageQuality, answerRegionStatus: "NOT_LOCALIZED",
