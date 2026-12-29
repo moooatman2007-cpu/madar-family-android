@@ -7,7 +7,7 @@ package com.example.core.camera
  * the camera screen only knows the number of pages already attached to this question.
  */
 object EssayDocumentScannerPageLimit {
-    const val MAX_PAGES_PER_QUESTION = 50
+    const val MAX_PAGES_PER_QUESTION = 30
 
     fun remainingSlots(existingQuestionPages: Int, newlyCapturedQuestionPages: Int): Int {
         val existing = existingQuestionPages.coerceAtLeast(0)
