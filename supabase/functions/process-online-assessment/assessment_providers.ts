@@ -320,6 +320,36 @@ async function fetchWithTimeout(
   }
 }
 
+async function fetchWithRetry(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  fetcher: typeof fetch = fetch,
+  maxAttempts = 2,
+): Promise<Response> {
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < Math.max(1, Math.min(maxAttempts, 3)); attempt++) {
+    try {
+      const response = await fetchWithTimeout(url, init, timeoutMs, fetcher);
+      const retryable = response.status === 408 || response.status === 429 || response.status >= 500;
+      if (!retryable || attempt + 1 >= maxAttempts) return response;
+      const retryAfter = Number(response.headers.get("Retry-After") ?? "");
+      const delayMs = Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(5000, retryAfter * 1000)
+        : Math.min(1500, 300 * (2 ** attempt));
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    } catch (error) {
+      lastError = error;
+      const retryable = error instanceof Error &&
+        (error.message.includes("MADAR_PROVIDER_TIMEOUT") || error.name === "TypeError");
+      if (!retryable || attempt + 1 >= maxAttempts) throw error;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(1500, 300 * (2 ** attempt))));
+    }
+  }
+  if (lastError) throw lastError;
+  throw new Error("MADAR_PROVIDER_RETRY_EXHAUSTED");
+}
+
 function responseContent(body: unknown): string {
   if (typeof body !== "object" || body === null) throw new Error("PROVIDER_RESPONSE_INVALID");
   const choices = (body as Record<string, unknown>).choices;
@@ -402,7 +432,7 @@ export class MadarHandwritingJsonProvider implements HandwritingDetectionProvide
 
     const url = this.config.handwritingBaseUrl + "/v1/handwriting/detect";
     try {
-      const response = await fetchWithTimeout(url, {
+      const response = await fetchWithRetry(url, {
         method: "POST",
         headers: {
           "Authorization": "Bearer " + this.config.handwritingApiKey,
@@ -503,7 +533,7 @@ abstract class ChatCompletionHtrProvider implements ArabicHtrProvider {
       provider: null, model: null, errorCode: gate.reason,
     };
     try {
-      const response = await fetchWithTimeout(this.endpoint(), {
+      const response = await fetchWithRetry(this.endpoint(), {
         method: "POST",
         headers: {
           "Authorization": "Bearer " + this.config.htrApiKey,
@@ -587,7 +617,7 @@ export class WarraqTransformersBridgeProvider implements ArabicHtrProvider {
       provider: null, model: null, errorCode: gate.reason,
     };
     try {
-      const response = await fetchWithTimeout(this.config.htrBaseUrl + "/v1/arabic-htr/transcribe", {
+      const response = await fetchWithRetry(this.config.htrBaseUrl + "/v1/arabic-htr/transcribe", {
         method: "POST",
         headers: {
           "Authorization": "Bearer " + this.config.htrApiKey,
@@ -664,7 +694,7 @@ export class OpenAiCompatibleGradingProvider implements AiGradingProvider {
     });
 
     try {
-      const response = await fetchWithTimeout(this.config.gradingBaseUrl + "/chat/completions", {
+      const response = await fetchWithRetry(this.config.gradingBaseUrl + "/chat/completions", {
         method: "POST",
         headers: {
           "Authorization": "Bearer " + this.config.gradingApiKey,
