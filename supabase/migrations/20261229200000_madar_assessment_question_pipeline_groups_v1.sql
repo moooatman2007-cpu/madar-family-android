@@ -191,12 +191,13 @@ BEGIN
   ELSE
     INSERT INTO private.assessment_attempt_question_groups_v1(
       attempt_id,assessment_id,target_id,student_id,family_student_id,actor_user_id,
-      question_id,manifest_request_key,expected_page_count,expected_page_orders,manifest_document_ids,
-      page_manifest,manifest_complete,status
+      teacher_id,organization_id,question_id,manifest_request_key,expected_page_count,
+      expected_page_orders,manifest_document_ids,page_manifest,manifest_complete,status
     ) VALUES (
       v_session.attempt_id,v_session.assessment_id,v_session.target_id,v_session.student_id,
       v_session.family_student_id,v_session.actor_user_id,v_session.teacher_id,v_session.organization_id,
-      p_question_id,p_request_key,p_expected_page_count,v_document_ids,v_page_manifest,v_complete,v_status
+      v_session.teacher_id,v_session.organization_id,p_question_id,p_request_key,
+      v_expected_count,p_expected_page_orders,v_document_ids,v_page_manifest,v_complete,v_status
     ) RETURNING * INTO v_existing;
   END IF;
 
@@ -215,7 +216,7 @@ $function$;
 
 REVOKE ALL ON FUNCTION public.finalize_student_online_assessment_question_page_manifest_v1(uuid,uuid,integer[],uuid)
   FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.finalize_student_online_assessment_question_page_manifest_v1(uuid,uuid,integer,uuid)
+GRANT EXECUTE ON FUNCTION public.finalize_student_online_assessment_question_page_manifest_v1(uuid,uuid,integer[],uuid)
   TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.mark_student_online_assessment_question_groups_provider_not_configured_v1(
