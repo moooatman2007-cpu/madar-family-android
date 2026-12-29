@@ -196,8 +196,8 @@ BEGIN
     ) VALUES (
       v_session.attempt_id,v_session.assessment_id,v_session.target_id,v_session.student_id,
       v_session.family_student_id,v_session.actor_user_id,v_session.teacher_id,v_session.organization_id,
-      v_session.teacher_id,v_session.organization_id,p_question_id,p_request_key,
-      v_expected_count,p_expected_page_orders,v_document_ids,v_page_manifest,v_complete,v_status
+      p_question_id,p_request_key,v_expected_count,p_expected_page_orders,
+      v_document_ids,v_page_manifest,v_complete,v_status
     ) RETURNING * INTO v_existing;
   END IF;
 
