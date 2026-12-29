@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.domain.model.StudentQuestionProcessingStatusV1
+import com.example.data.remote.StudentOnlineAssessmentQuestionPageManifestV1Dto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -53,6 +54,47 @@ class StudentQuestionProcessingStatusV1Test {
             needsTeacherReview = true,
         )
         assertFalse(status.isPageManifestComplete)
+    }
+
+    @Test
+    fun manifestRpcSuccessWithMissingPagesIsNotTreatedAsComplete() {
+        val response = StudentOnlineAssessmentQuestionPageManifestV1Dto(
+            status = "MANIFEST_INCOMPLETE",
+            manifestComplete = false,
+            expectedPageCount = 2,
+            uploadedPageCount = 1,
+            missingPageOrders = listOf(3),
+        )
+
+        assertFalse(response.isCompleteFor(2))
+    }
+
+    @Test
+    fun manifestRpcMustConfirmExactExpectedAndUploadedCounts() {
+        val mismatch = StudentOnlineAssessmentQuestionPageManifestV1Dto(
+            status = "PENDING",
+            manifestComplete = true,
+            expectedPageCount = 2,
+            uploadedPageCount = 1,
+            missingPageOrders = emptyList(),
+        )
+
+        assertFalse(mismatch.isCompleteFor(2))
+        assertFalse(mismatch.isCompleteFor(1))
+    }
+
+    @Test
+    fun completeManifestRpcResponseAllowsPageCleanupGate() {
+        val response = StudentOnlineAssessmentQuestionPageManifestV1Dto(
+            status = "PENDING",
+            manifestComplete = true,
+            expectedPageCount = 2,
+            uploadedPageCount = 2,
+            missingPageOrders = emptyList(),
+            replayed = true,
+        )
+
+        assertTrue(response.isCompleteFor(2))
     }
 
     @Test
