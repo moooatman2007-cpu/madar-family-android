@@ -126,6 +126,51 @@ class EssayAnswerImagePipelineTest {
     }
 
     @Test
+    fun conservativeLineSegmentationReturnsOrderedCropsWithoutChangingOriginal() {
+        val image = bitmap(240, 160, Color.WHITE)
+        val canvas = Canvas(image)
+        val ink = Paint().apply { color = Color.BLACK; strokeWidth = 3f }
+        canvas.drawLine(30f, 42f, 190f, 42f, ink)
+        canvas.drawLine(35f, 47f, 150f, 47f, ink)
+        canvas.drawLine(28f, 88f, 205f, 88f, ink)
+        canvas.drawLine(40f, 93f, 180f, 93f, ink)
+
+        val result = MadarEssayImagePreprocessor.segmentHandwritingLines(image)
+        assertTrue(result.isReliableProposal)
+        assertEquals(2, result.lines.size)
+        assertEquals(listOf(1, 2), result.lines.map { it.order })
+        assertTrue(result.lines[0].bounds.top < result.lines[1].bounds.top)
+        assertTrue(result.lines.all { it.bitmap.width > 100 && it.bitmap.height >= 8 })
+        assertFalse(image.isRecycled)
+        result.lines.forEach { it.bitmap.recycle() }
+        image.recycle()
+    }
+
+    @Test
+    fun conservativeLineSegmentationDoesNotInventLinesForBlankPage() {
+        val image = bitmap(240, 160, Color.WHITE)
+        val result = MadarEssayImagePreprocessor.segmentHandwritingLines(image)
+        assertEquals("UNCLEAR", result.status)
+        assertTrue(result.lines.isEmpty())
+        assertFalse(image.isRecycled)
+        image.recycle()
+    }
+
+    @Test
+    fun conservativeLineSegmentationTreatsFullWidthRulesAsNonTextEvidence() {
+        val image = bitmap(240, 160, Color.WHITE)
+        val canvas = Canvas(image)
+        val ink = Paint().apply { color = Color.BLACK; strokeWidth = 2f }
+        canvas.drawLine(20f, 40f, 200f, 40f, ink)
+        canvas.drawLine(0f, 65f, 239f, 65f, ink)
+        canvas.drawLine(25f, 92f, 210f, 92f, ink)
+        val result = MadarEssayImagePreprocessor.segmentHandwritingLines(image)
+        assertEquals(2, result.lines.size)
+        result.lines.forEach { it.bitmap.recycle() }
+        image.recycle()
+    }
+
+    @Test
     fun mildContrastPreservesSmallInkDots() {
         val image = bitmap(32, 32, Color.WHITE)
         val canvas = Canvas(image)
