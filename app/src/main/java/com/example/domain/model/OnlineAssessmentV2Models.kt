@@ -581,15 +581,17 @@ data class StudentQuestionProcessingStatusV1(
     val questionNumber: Int = 0,
     val status: String,
     val expectedPageCount: Int,
+    val expectedPageOrders: List<Int>,
     val uploadedPageCount: Int,
     val pageOrders: List<Int>,
     val needsTeacherReview: Boolean,
     val updatedAt: String? = null,
 ) {
     val isPageManifestComplete: Boolean
-        get() = expectedPageCount in 1..30 &&
+        get() = expectedPageOrders.isNotEmpty() &&
+            expectedPageOrders == expectedPageOrders.distinct().sorted() &&
             uploadedPageCount == expectedPageCount &&
-            pageOrders.sorted() == (1..expectedPageCount).toList()
+            pageOrders.distinct().sorted() == expectedPageOrders
 
     val statusLabelAr: String
         get() = when (status.trim().uppercase()) {
