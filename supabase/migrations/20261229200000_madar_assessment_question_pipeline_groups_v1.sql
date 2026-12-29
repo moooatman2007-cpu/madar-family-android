@@ -86,7 +86,7 @@ BEGIN
      OR cardinality(p_expected_page_orders) NOT BETWEEN 1 AND 30
      OR EXISTS (
        SELECT 1 FROM unnest(p_expected_page_orders) AS order_row(order_no)
-       WHERE order_no NOT BETWEEN 1 AND 30
+       WHERE order_no IS NULL OR order_no NOT BETWEEN 1 AND 30
      )
      OR cardinality(ARRAY(
        SELECT DISTINCT order_row.order_no
@@ -643,20 +643,26 @@ BEGIN
   FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'QUESTION_OCR_GROUP_NOT_FOUND'; END IF;
   IF v_group.status NOT IN ('COMPLETED','GRADING_SUGGESTED')
-     OR coalesce((v_group.ocr_result->>'page_manifest_complete')::boolean,false) IS DISTINCT FROM true
-     OR jsonb_typeof(v_group.ocr_result->'uncertain_spans') IS DISTINCT FROM 'array'
-     OR jsonb_array_length(coalesce(v_group.ocr_result->'uncertain_spans','[]'::jsonb)) <> 0
-     OR (
-       SELECT count(*) FROM public.assessment_attempt_documents d
-       WHERE d.id=ANY(v_group.manifest_document_ids)
-         AND d.attempt_id=p_attempt_id
-         AND d.question_id=p_question_id
-         AND d.ocr_status='READY_FOR_GRADING'
-         AND d.verification_status='HUMAN_VERIFIED'
-         AND d.teacher_review_required=false
-         AND nullif(btrim(d.verified_text),'') IS NOT NULL
-     ) <> v_group.expected_page_count THEN
+     OR coalesce((v_group.ocr_result->>'page_manifest_complete')::boolean,false) IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'QUESTION_OCR_GROUP_NOT_READY';
+  END IF;
+  IF jsonb_typeof(v_group.ocr_result->'uncertain_spans') IS DISTINCT FROM 'array' THEN
+    RAISE EXCEPTION 'QUESTION_OCR_UNCERTAINTY_NOT_VERIFIED';
+  END IF;
+  IF jsonb_array_length(v_group.ocr_result->'uncertain_spans') <> 0 THEN
+    RAISE EXCEPTION 'QUESTION_OCR_UNCERTAINTY_NOT_VERIFIED';
+  END IF;
+  IF (
+    SELECT count(*) FROM public.assessment_attempt_documents d
+    WHERE d.id=ANY(v_group.manifest_document_ids)
+      AND d.attempt_id=p_attempt_id
+      AND d.question_id=p_question_id
+      AND d.ocr_status='READY_FOR_GRADING'
+      AND d.verification_status='HUMAN_VERIFIED'
+      AND d.teacher_review_required=false
+      AND nullif(btrim(d.verified_text),'') IS NOT NULL
+  ) <> v_group.expected_page_count THEN
+    RAISE EXCEPTION 'ALL_QUESTION_PAGES_REQUIRE_HUMAN_VERIFICATION';
   END IF;
 
   IF p_grading_suggestion->>'question_id' IS DISTINCT FROM p_question_id::text
@@ -702,7 +708,7 @@ DECLARE
   v_actor uuid := auth.uid();
   v_session private.assessment_attempt_sessions_v2%rowtype;
 BEGIN
-  IF v_actor IS NULL OR p_attempt_id IS NULL
+  IF v_actor IS NULL OR p_attempt_id IS NULL OR p_permission IS NULL
      OR p_permission NOT IN ('view_grades','record_grades') THEN
     RAISE EXCEPTION 'INVALID_PERMISSION_ASSERTION' USING ERRCODE='22023';
   END IF;
