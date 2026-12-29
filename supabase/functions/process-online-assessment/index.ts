@@ -258,6 +258,7 @@ async function consumeProviderRateLimit(
 function isRetryableProviderFailure(code: string | null): boolean {
   if (!code) return false;
   return code.includes("TIMEOUT") ||
+    code.includes("NETWORK_ERROR") ||
     code.includes("PRIVATE_PAGE_DOWNLOAD_FAILED") ||
     code.includes("PROVIDER_RETRY_EXHAUSTED") ||
     /_HTTP_(408|429|5\d\d)$/.test(code) ||
