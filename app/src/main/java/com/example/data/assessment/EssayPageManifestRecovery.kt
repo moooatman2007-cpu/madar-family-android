@@ -2,6 +2,9 @@ package com.example.data.assessment
 
 import com.example.data.remote.StudentOnlineAssessmentQuestionPageManifestV1Dto
 import com.example.domain.model.EssayAnswerPage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 
 internal enum class EssayManifestRecoveryFailure {
@@ -43,11 +46,14 @@ internal class EssayPageManifestRecoveryCoordinator(
                 ?: continue
             if (isServerConfirmed(currentPage)) continue
 
-            val uploaded = try {
+            val uploadedResult = try {
                 uploadPage(currentPage)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Throwable) {
                 Result.failure(IllegalStateException("ESSAY_PAGE_UPLOAD_FAILED"))
-            }.getOrElse {
+            }
+            val uploaded = uploadedResult.getOrElse {
                 return EssayManifestRecoveryOutcome(pages, EssayManifestRecoveryFailure.PAGE_UPLOAD_FAILED)
             }
 
@@ -61,6 +67,8 @@ internal class EssayPageManifestRecoveryCoordinator(
 
             val persisted = try {
                 persistConfirmedPage(uploaded)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Throwable) {
                 Result.failure(IllegalStateException("ESSAY_PAGE_LOCAL_PERSIST_FAILED"))
             }
@@ -80,6 +88,8 @@ internal class EssayPageManifestRecoveryCoordinator(
 
         val finalized = try {
             finalizeManifest(pages)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Throwable) {
             Result.failure(IllegalStateException("QUESTION_MANIFEST_FINALIZATION_FAILED"))
         }
@@ -105,19 +115,18 @@ internal class EssayPageManifestRecoveryCoordinator(
  */
 internal class EssayManifestWorkerDispatchGate {
     private val acceptedAttempts = ConcurrentHashMap.newKeySet<String>()
-    private val inFlightAttempts = ConcurrentHashMap.newKeySet<String>()
+    private val dispatchMutex = Mutex()
 
     suspend fun dispatchOnce(attemptId: String, dispatch: suspend () -> Boolean): Boolean {
         if (attemptId.isBlank()) return false
-        if (attemptId in acceptedAttempts) return true
-        if (!inFlightAttempts.add(attemptId)) return true
-
-        return try {
-            val accepted = dispatch()
-            if (accepted) acceptedAttempts.add(attemptId)
-            accepted
-        } finally {
-            inFlightAttempts.remove(attemptId)
+        return dispatchMutex.withLock {
+            if (attemptId in acceptedAttempts) {
+                true
+            } else {
+                val accepted = dispatch()
+                if (accepted) acceptedAttempts.add(attemptId)
+                accepted
+            }
         }
     }
 }
