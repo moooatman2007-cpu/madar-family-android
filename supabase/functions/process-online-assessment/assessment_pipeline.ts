@@ -147,14 +147,14 @@ export function parseEssayPageOcrResultV1(raw: unknown): EssayPageOcrResultV1 {
       fail("OCR_READY_GATE_NOT_MET");
     }
   }
+  if (handwritingStatus === "UNCLEAR" &&
+      (ocrStatus === "READY_FOR_REVIEW" || ocrStatus === "RETAKE_REQUIRED")) {
+    fail("OCR_UNCLEAR_MUST_NOT_BE_AUTO_REJECTED_OR_READY");
+  }
   if (ocrStatus === "RETAKE_REQUIRED") {
     if ((handwritingStatus !== "PRINTED_ONLY" && handwritingStatus !== "BLANK") || transcript !== null) {
       fail("OCR_RETAKE_GATE_NOT_MET");
     }
-  }
-  if (handwritingStatus === "UNCLEAR" &&
-      (ocrStatus === "READY_FOR_REVIEW" || ocrStatus === "RETAKE_REQUIRED")) {
-    fail("OCR_UNCLEAR_MUST_NOT_BE_AUTO_REJECTED_OR_READY");
   }
   if (imageQuality === "POOR" && ocrStatus === "READY_FOR_REVIEW") fail("OCR_POOR_IMAGE_MUST_NOT_BE_READY");
 
