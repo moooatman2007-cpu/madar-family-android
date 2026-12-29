@@ -233,6 +233,7 @@ Deno.test("aggregation is question-scoped and deterministic across arrival order
     attempt_id: ids.attempt,
     question_id: ids.question,
     expected_page_count: 2,
+    expected_page_orders: [1, 2],
     manifest_complete: true,
     manifest_document_ids: [ids.page2, ids.page1],
     pages: [
@@ -253,6 +254,7 @@ Deno.test("aggregation never claims complete when expected manifest is missing o
     attempt_id: ids.attempt,
     question_id: ids.question,
     expected_page_count: 3,
+    expected_page_orders: [1, 2, 3],
     manifest_complete: true,
     manifest_document_ids: [ids.page1, ids.page2],
     pages: [
@@ -265,7 +267,7 @@ Deno.test("aggregation never claims complete when expected manifest is missing o
   assert(result.missing_page_orders.join(",") === "2", "missing page 2 must be visible");
   assert(result.transcribed_text === null, "partial text must not be declared ready");
 
-  const unknownCount = aggregateQuestionOcrV1({ ...common, expected_page_count: null, manifest_complete: false });
+  const unknownCount = aggregateQuestionOcrV1({ ...common, expected_page_count: null, expected_page_orders: null, manifest_complete: false });
   assert(unknownCount.status === "WAITING_FOR_PAGES", "without a manifest, completeness is unknown");
   assert(unknownCount.transcribed_text === null, "without a manifest no final transcript is assembled");
 });
@@ -276,6 +278,7 @@ Deno.test("aggregation rejects cross-question page identity and duplicate page o
     attempt_id: ids.attempt,
     question_id: ids.question,
     expected_page_count: 1,
+    expected_page_orders: [1],
     manifest_complete: true,
     manifest_document_ids: [ids.page1],
   };
@@ -289,7 +292,7 @@ Deno.test("aggregation rejects cross-question page identity and duplicate page o
   assert(threw, "page absent from the question manifest must be rejected");
   threw = false;
   try { aggregateQuestionOcrV1({
-    ...base, expected_page_count: 2, manifest_document_ids: [ids.page1, ids.page2],
+    ...base, expected_page_count: 2, expected_page_orders: [1, 2], manifest_document_ids: [ids.page1, ids.page2],
     pages: [page, { ...page, document_id: ids.page2 }],
   }); } catch { threw = true; }
   assert(threw, "duplicate page order must be rejected");
