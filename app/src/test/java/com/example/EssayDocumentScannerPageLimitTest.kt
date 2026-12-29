@@ -7,26 +7,26 @@ import org.junit.Test
 class EssayDocumentScannerPageLimitTest {
     @Test
     fun emptyQuestionAllowsFiftyPages() {
-        assertEquals(50, EssayDocumentScannerPageLimit.remainingSlots(0, 0))
+        assertEquals(30, EssayDocumentScannerPageLimit.remainingSlots(0, 0))
     }
 
     @Test
     fun countsExistingAndNewPagesTogether() {
-        assertEquals(35, EssayDocumentScannerPageLimit.remainingSlots(12, 3))
+        assertEquals(15, EssayDocumentScannerPageLimit.remainingSlots(12, 3))
     }
 
     @Test
     fun reachesZeroAtFiftyPages() {
-        assertEquals(0, EssayDocumentScannerPageLimit.remainingSlots(40, 10))
+        assertEquals(0, EssayDocumentScannerPageLimit.remainingSlots(20, 10))
     }
 
     @Test
     fun neverReturnsNegativeCapacity() {
-        assertEquals(0, EssayDocumentScannerPageLimit.remainingSlots(55, 0))
+        assertEquals(0, EssayDocumentScannerPageLimit.remainingSlots(35, 0))
     }
 
     @Test
     fun negativeCountsAreTreatedAsZero() {
-        assertEquals(50, EssayDocumentScannerPageLimit.remainingSlots(-2, -1))
+        assertEquals(30, EssayDocumentScannerPageLimit.remainingSlots(-2, -1))
     }
 }
