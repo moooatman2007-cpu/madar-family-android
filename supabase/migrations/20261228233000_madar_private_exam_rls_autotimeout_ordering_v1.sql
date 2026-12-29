@@ -692,7 +692,10 @@ begin
 
   if found then
     if v_assessment.ends_at is not null and v_assessment.ends_at < now() then
-      delete from private.assessment_attempt_starts
+      -- Retain the expired V1 start record for audit/history; mark it consumed
+      -- instead of deleting an attempt-start row.
+      update private.assessment_attempt_starts
+      set consumed_at = coalesce(consumed_at, now())
       where attempt_id = v_start.attempt_id
         and consumed_at is null;
     else
