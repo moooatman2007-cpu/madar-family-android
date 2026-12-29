@@ -1729,6 +1729,12 @@ fun MadarAppRoot(
                                         page = page,
                                     )
                                 },
+                                onFinalizeQuestionPageManifestsV1 = { manifestAttemptId, pages ->
+                                    studentDataViewModel.finalizeOnlineAssessmentQuestionPageManifestsV1(
+                                        attemptId = manifestAttemptId,
+                                        pages = pages,
+                                    )
+                                },
                             )
                         }
 
@@ -1751,6 +1757,9 @@ fun MadarAppRoot(
                             StudentOnlineAssessmentResultScreen(
                                 attemptId = attemptId,
                                 onLoadResult = { id -> studentDataViewModel.getStudentOnlineAssessmentAttemptResultV2(id) },
+                                onLoadQuestionStatuses = { id ->
+                                    studentDataViewModel.getOnlineAssessmentQuestionProcessingStatusV1(id)
+                                },
                                 onBack = { navController.popBackStack() },
                                 activityLabel = activityLabel,
                             )
