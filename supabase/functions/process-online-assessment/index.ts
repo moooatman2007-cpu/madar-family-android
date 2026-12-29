@@ -38,6 +38,12 @@ type GeminiGradingOutput = {
   language: string;
 };
 
+// Gemini API Additional Terms prohibit API Clients directed to or likely accessed by
+// under-18s. MADAR Family is a student app; no external image provider is approved here.
+// Keep this hard-disabled until an independently reviewed, age-appropriate legal contract
+// and privacy approval exist. Do not replace this with a runtime secret toggle.
+const EXTERNAL_STUDENT_IMAGE_PROVIDER_APPROVED = false;
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -324,14 +330,10 @@ Deno.serve(async (request: Request): Promise<Response> => {
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const apiKey = Deno.env.get("GEMINI_API_KEY");
+  const apiKey = Deno.env.get("GEMINI_API_KEY") ?? "";
   const model = Deno.env.get("GEMINI_MODEL")?.trim() || "gemini-3.8-flash";
   if (!supabaseUrl || !serviceRoleKey) {
     return response({ error: "SERVER_CONFIGURATION_UNAVAILABLE" }, 503);
-  }
-  if (!apiKey) {
-    // This exact external setting name is safe to report; never report or log its value.
-    return response({ status: "provider_unconfigured", required_secret: "GEMINI_API_KEY" }, 503);
   }
 
   const admin = createClient(supabaseUrl, serviceRoleKey, {
@@ -364,10 +366,73 @@ Deno.serve(async (request: Request): Promise<Response> => {
   if (claimedJobs.length === 0) {
     return response({
       status: "no_pending_jobs",
-      provider: "google-gemini",
+      provider: "disabled_by_student_data_privacy_policy",
       final_grade_changed: false,
       teacher_approval_required: true,
     });
+  }
+
+  // Fail closed: do not download, encode, or transmit any student image to Gemini.
+  // The existing database completion RPC records a teacher-review state without a
+  // fabricated OCR transcript, score, or confidence value.
+  if (!EXTERNAL_STUDENT_IMAGE_PROVIDER_APPROVED) {
+    let batch = claimedJobs;
+    let markedForReview = 0;
+    for (let batchIndex = 0; batchIndex < MAX_BATCHES_PER_INVOCATION && batch.length > 0; batchIndex++) {
+      const completions = await Promise.allSettled(batch.map(async (job) => {
+        const { error } = await admin.rpc("complete_student_online_assessment_ai_grading_job_v1", {
+          p_job_id: job.job_id,
+          p_status: "NEEDS_TEACHER_REVIEW",
+          p_extracted_text: null,
+          p_suggested_score: null,
+          p_confidence: null,
+          p_feedback: {
+            review_required: true,
+            reason: "EXTERNAL_PROVIDER_NOT_APPROVED_FOR_STUDENT_DATA",
+          },
+          p_provider: "disabled-privacy-guard",
+          p_model_version: null,
+          p_latency_ms: 0,
+          p_error_code: "EXTERNAL_PROVIDER_NOT_APPROVED",
+        });
+        if (error) throw new Error("MANUAL_REVIEW_STATUS_WRITE_FAILED");
+      }));
+      const failed = completions.some((result) => result.status === "rejected");
+      markedForReview += completions.filter((result) => result.status === "fulfilled").length;
+      if (failed) {
+        console.error("assessment_privacy_guard_review_persist_failed");
+        return response({
+          status: "manual_review_persistence_failed",
+          marked_for_review: markedForReview,
+          final_grade_changed: false,
+          teacher_approval_required: true,
+        }, 503);
+      }
+
+      if (batchIndex + 1 >= MAX_BATCHES_PER_INVOCATION) break;
+      const { data: nextJobs, error: nextClaimError } = await admin.rpc(
+        "claim_student_online_assessment_ai_grading_jobs_v1",
+        {
+          p_attempt_id: input.attempt_id,
+          p_actor_user_id: userResult.user.id,
+          p_limit: BATCH_SIZE,
+        },
+      );
+      if (nextClaimError) {
+        console.error("assessment_privacy_guard_followup_claim_failed");
+        break;
+      }
+      batch = (nextJobs ?? []) as GradingJob[];
+    }
+
+    return response({
+      status: "needs_teacher_review",
+      marked_for_review: markedForReview,
+      provider: "disabled_by_student_data_privacy_policy",
+      external_image_transfer: false,
+      final_grade_changed: false,
+      teacher_approval_required: true,
+    }, 202);
   }
 
   // The student receives an immediate accepted response; OCR/model work continues
