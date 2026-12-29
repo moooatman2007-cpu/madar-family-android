@@ -113,6 +113,18 @@ data class StudentEssayUploadReceiptV1Dto(
 )
 
 @Serializable
+data class StudentOnlineAssessmentQuestionPageManifestV1Dto(
+    @SerialName("group_id") val groupId: String = "",
+    val status: String = "MANIFEST_INCOMPLETE",
+    @SerialName("manifest_complete") val manifestComplete: Boolean = false,
+    @SerialName("expected_page_count") val expectedPageCount: Int = 0,
+    @SerialName("uploaded_page_count") val uploadedPageCount: Int = 0,
+    @SerialName("missing_page_orders") val missingPageOrders: List<Int> = emptyList(),
+    val replayed: Boolean = false,
+)
+
+
+@Serializable
 data class StudentOnlineAssessmentAttemptLifecycleStateV1Dto(
     @SerialName("attempt_id") val attemptId: String,
     val status: String = "IN_PROGRESS",
