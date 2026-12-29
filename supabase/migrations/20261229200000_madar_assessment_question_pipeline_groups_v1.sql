@@ -138,7 +138,7 @@ BEGIN
 
   SELECT coalesce(array_agg(order_no ORDER BY order_no),ARRAY[]::integer[])
   INTO v_missing
-  FROM generate_series(1,p_expected_page_count) order_no
+  FROM generate_series(1,p_expected_page_count) AS gs(order_no)
   WHERE NOT EXISTS (
     SELECT 1 FROM public.assessment_attempt_documents d
     WHERE d.attempt_id=p_attempt_id AND d.question_id=p_question_id AND d.page_order=order_no
@@ -513,6 +513,103 @@ $function$;
 REVOKE ALL ON FUNCTION public.get_teacher_online_assessment_question_processing_v1(uuid)
   FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_teacher_online_assessment_question_processing_v1(uuid)
+  TO authenticated, service_role;
+
+
+CREATE OR REPLACE FUNCTION public.record_teacher_online_assessment_question_grading_metadata_v1(
+  p_attempt_id uuid,
+  p_question_id uuid,
+  p_grading_suggestion jsonb,
+  p_provider text,
+  p_model text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_session private.assessment_attempt_sessions_v2%rowtype;
+  v_suggestion_score numeric;
+  v_max_score numeric;
+  v_answer private.assessment_attempt_answers_v2%rowtype;
+  v_group private.assessment_attempt_question_groups_v1%rowtype;
+BEGIN
+  IF v_actor IS NULL OR p_attempt_id IS NULL OR p_question_id IS NULL
+     OR jsonb_typeof(p_grading_suggestion) IS DISTINCT FROM 'object' THEN
+    RAISE EXCEPTION 'INVALID_QUESTION_GRADING_METADATA' USING ERRCODE='22023';
+  END IF;
+
+  SELECT * INTO v_session
+  FROM private.assessment_attempt_sessions_v2 s
+  WHERE s.attempt_id=p_attempt_id
+  FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'ATTEMPT_NOT_FOUND'; END IF;
+  IF NOT public.evaluation_owner_or_permission(v_session.organization_id,'record_grades') THEN
+    RAISE EXCEPTION 'INSUFFICIENT_PERMISSION' USING ERRCODE='42501';
+  END IF;
+  IF v_session.status NOT IN ('PENDING_REVIEW','PROVISIONAL_RESULT','SUBMITTED') THEN
+    RAISE EXCEPTION 'ATTEMPT_NOT_READY_FOR_AI_SUGGESTION';
+  END IF;
+
+  IF p_grading_suggestion->>'status' IS DISTINCT FROM 'DRAFT_SUGGESTION'
+     OR (p_grading_suggestion->>'automatically_approved')::boolean IS DISTINCT FROM false
+     OR (p_grading_suggestion->>'requires_teacher_confirmation')::boolean IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'AI_SUGGESTION_APPROVAL_GATE_INVALID' USING ERRCODE='22023';
+  END IF;
+
+  SELECT * INTO v_answer
+  FROM private.assessment_attempt_answers_v2 a
+  WHERE a.attempt_id=p_attempt_id AND a.question_id=p_question_id
+  FOR UPDATE;
+  IF NOT FOUND OR v_answer.ai_suggested_score IS NULL
+     OR v_answer.grading_status NOT IN ('AI_SUGGESTED','TEACHER_REVIEWED') THEN
+    RAISE EXCEPTION 'AI_SUGGESTION_NOT_RECORDED';
+  END IF;
+
+  SELECT q.max_score INTO v_max_score
+  FROM public.assessment_questions q
+  WHERE q.id=p_question_id
+    AND q.assessment_id=v_session.assessment_id
+    AND q.teacher_id=v_session.teacher_id
+    AND q.organization_id=v_session.organization_id
+    AND q.question_type='ESSAY';
+  IF NOT FOUND OR v_answer.ai_suggested_score < 0 OR v_answer.ai_suggested_score > v_max_score THEN
+    RAISE EXCEPTION 'QUESTION_AI_SCORE_OUT_OF_RANGE';
+  END IF;
+
+  SELECT * INTO v_group
+  FROM private.assessment_attempt_question_groups_v1 g
+  WHERE g.attempt_id=p_attempt_id AND g.question_id=p_question_id
+    AND g.teacher_id=v_session.teacher_id
+    AND g.organization_id=v_session.organization_id
+  FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'QUESTION_OCR_GROUP_NOT_FOUND'; END IF;
+  IF v_group.status NOT IN ('COMPLETED','NEEDS_TEACHER_REVIEW','GRADING_SUGGESTED') THEN
+    RAISE EXCEPTION 'QUESTION_OCR_GROUP_NOT_READY';
+  END IF;
+
+  UPDATE private.assessment_attempt_question_groups_v1
+  SET status='GRADING_SUGGESTED',
+      grading_suggestion=p_grading_suggestion,
+      grading_provider=left(p_provider,80),
+      grading_model=left(p_model,160),
+      updated_at=clock_timestamp()
+  WHERE group_id=v_group.group_id;
+
+  RETURN jsonb_build_object(
+    'group_id',v_group.group_id,
+    'question_id',p_question_id,
+    'status','GRADING_SUGGESTED',
+    'automatically_approved',false,
+    'final_grade_changed',false
+  );
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.record_teacher_online_assessment_question_grading_metadata_v1(uuid,uuid,jsonb,text,text)
+  FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.record_teacher_online_assessment_question_grading_metadata_v1(uuid,uuid,jsonb,text,text)
   TO authenticated, service_role;
 
 COMMIT;
