@@ -1688,4 +1688,66 @@ begin
 end;
 $function$;
 
+
+-- Prevent authenticated callers from using these membership predicates as a user-ID oracle.
+-- All current policy/RPC call sites pass auth.uid(); preserve the existing grants and signature.
+CREATE OR REPLACE FUNCTION private.can_access_teacher_chat_group(p_group_id uuid, p_user_id uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+    SELECT p_user_id IS NOT NULL
+      AND p_user_id = auth.uid()
+      AND EXISTS (
+        SELECT 1
+        FROM public.teacher_chat_groups g
+        WHERE g.id = p_group_id
+          AND (
+              g.teacher_id = p_user_id
+              OR EXISTS (
+                  SELECT 1
+                  FROM public.organization_members om
+                  WHERE om.organization_id = g.organization_id
+                    AND om.teacher_id = p_user_id
+                    AND om.status = 'active'
+                    AND om.role IN ('owner', 'admin', 'teacher', 'secretary')
+              )
+              OR EXISTS (
+                  SELECT 1
+                  FROM public.teacher_chat_group_members m
+                  WHERE m.group_id = g.id
+                    AND m.student_user_id = p_user_id
+                    AND m.status = 'ACTIVE'
+              )
+          )
+    );
+$function$;
+
+CREATE OR REPLACE FUNCTION private.is_teacher_for_chat_group(p_group_id uuid, p_user_id uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+    SELECT p_user_id IS NOT NULL
+      AND p_user_id = auth.uid()
+      AND EXISTS (
+        SELECT 1
+        FROM public.teacher_chat_groups g
+        WHERE g.id = p_group_id
+          AND (
+              g.teacher_id = p_user_id
+              OR EXISTS (
+                  SELECT 1
+                  FROM public.organization_members om
+                  WHERE om.organization_id = g.organization_id
+                    AND om.teacher_id = p_user_id
+                    AND om.status = 'active'
+                    AND om.role IN ('owner', 'admin', 'teacher', 'secretary')
+              )
+          )
+    );
+$function$;
+
 COMMIT;
