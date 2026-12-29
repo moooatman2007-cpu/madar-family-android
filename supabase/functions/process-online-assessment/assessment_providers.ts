@@ -517,11 +517,13 @@ export class MadarHandwritingJsonProvider implements HandwritingDetectionProvide
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : "HANDWRITING_PROVIDER_FAILED";
+      const errorCode = message.includes("TIMEOUT") ? "HANDWRITING_PROVIDER_TIMEOUT" :
+        error instanceof TypeError ? "HANDWRITING_PROVIDER_NETWORK_ERROR" : "HANDWRITING_PROVIDER_FAILED";
       return {
         state: "FAILED", handwritingStatus: "UNCLEAR", imageQuality: "UNCLEAR",
         answerRegionStatus: "NOT_LOCALIZED", answerRegion: null, answerCropMimeType: null,
         answerCropBytes: null, confidence: null,
-        reason: message.includes("TIMEOUT") ? "HANDWRITING_PROVIDER_TIMEOUT" : "HANDWRITING_PROVIDER_FAILED",
+        reason: errorCode,
         provider: this.name, model: this.config.handwritingModel,
       };
     }
@@ -567,7 +569,8 @@ abstract class ChatCompletionHtrProvider implements ArabicHtrProvider {
       return {
         state: "FAILED", transcribedText: null, uncertainSpans: [],
         provider: this.name, model: this.config.htrModel,
-        errorCode: reason.includes("TIMEOUT") ? "HTR_PROVIDER_TIMEOUT" : "HTR_PROVIDER_FAILED",
+        errorCode: reason.includes("TIMEOUT") ? "HTR_PROVIDER_TIMEOUT" :
+          error instanceof TypeError ? "HTR_PROVIDER_NETWORK_ERROR" : "HTR_PROVIDER_FAILED",
       };
     }
   }
@@ -745,7 +748,8 @@ export class OpenAiCompatibleGradingProvider implements AiGradingProvider {
       const reason = error instanceof Error ? error.message : "";
       return {
         state: "NEEDS_TEACHER_REVIEW", suggestion: null, provider: this.name, model: this.config.gradingModel,
-        errorCode: reason.includes("TIMEOUT") ? "GRADING_PROVIDER_TIMEOUT" : "GRADING_PROVIDER_INVALID_OR_FAILED",
+        errorCode: reason.includes("TIMEOUT") ? "GRADING_PROVIDER_TIMEOUT" :
+          error instanceof TypeError ? "GRADING_PROVIDER_NETWORK_ERROR" : "GRADING_PROVIDER_INVALID_OR_FAILED",
       };
     }
   }
