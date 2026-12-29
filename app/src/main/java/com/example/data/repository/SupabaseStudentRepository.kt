@@ -112,12 +112,7 @@ class SupabaseStudentRepository(
 
                 // The RPC may return a successful JSON response with MANIFEST_INCOMPLETE.
                 // Only a server-confirmed complete manifest permits local page cleanup/result UI.
-                require(
-                    manifestResponse.manifestComplete &&
-                        manifestResponse.expectedPageCount == ordered.size &&
-                        manifestResponse.uploadedPageCount == ordered.size &&
-                        manifestResponse.missingPageOrders.isEmpty()
-                ) {
+                require(manifestResponse.isCompleteFor(ordered.size)) {
                     "QUESTION_MANIFEST_INCOMPLETE"
                 }
             }
