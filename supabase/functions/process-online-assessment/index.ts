@@ -193,6 +193,21 @@ async function claimQuestionGroups(
   return (data ?? []) as ClaimedQuestionGroup[];
 }
 
+async function consumeProviderRateLimit(
+  admin: SupabaseClient,
+  actorUserId: string,
+  actionName: "STUDENT_OCR" | "TEACHER_GRADING",
+  limit = 12,
+): Promise<boolean> {
+  const { data, error } = await admin.rpc("consume_madar_assessment_provider_rate_limit_v1", {
+    p_actor_user_id: actorUserId,
+    p_action_name: actionName,
+    p_limit: limit,
+  });
+  if (error) throw new Error("PROVIDER_RATE_LIMIT_UNAVAILABLE");
+  return data === true;
+}
+
 async function processStudentSubmission(
   admin: SupabaseClient,
   attemptId: string,
@@ -215,9 +230,34 @@ async function processStudentSubmission(
     }, 202);
   }
 
+  const htrGate = htrProviderGate(config);
+  if (htrGate) {
+    const reason = htrGate.state === "PROVIDER_DISABLED" ? "PROVIDER_DISABLED" : "PROVIDER_NOT_CONFIGURED";
+    await admin.rpc("mark_student_online_assessment_question_groups_provider_not_configured_v1", {
+      p_attempt_id: attemptId, p_actor_user_id: actorUserId, p_reason: reason,
+    });
+    return response({
+      status: reason,
+      reason: htrGate.reason,
+      external_image_transfer: false,
+      pages_lost: false,
+      final_grade_changed: false,
+      teacher_approval_required: true,
+    }, 202);
+  }
+
+  if (!(await consumeProviderRateLimit(admin, actorUserId, "STUDENT_OCR", 12))) {
+    return response({
+      status: "PROVIDER_RATE_LIMITED",
+      retry_after_seconds: 300,
+      pages_lost: false,
+      final_grade_changed: false,
+      teacher_approval_required: true,
+    }, 429);
+  }
+
   const handwritingProvider = createHandwritingProvider(config);
   const htrProvider = createHtrProvider(config);
-  const htrGate = htrProviderGate(config);
   const groups = await claimQuestionGroups(admin, attemptId, actorUserId, 10);
   if (groups.length === 0) {
     return response({
@@ -448,6 +488,7 @@ function isApprovedQuestionPages(pages: TeacherPage[], questionId: string, expec
 async function processTeacherGrading(
   admin: SupabaseClient,
   token: string,
+  actorUserId: string,
   attemptId: string,
   config: ReturnType<typeof readProviderConfig>,
 ): Promise<Response> {
@@ -459,6 +500,15 @@ async function processTeacherGrading(
       final_grade_changed: false,
       teacher_approval_required: true,
     }, 202);
+  }
+
+  if (!(await consumeProviderRateLimit(admin, actorUserId, "TEACHER_GRADING", 12))) {
+    return response({
+      status: "PROVIDER_RATE_LIMITED",
+      retry_after_seconds: 300,
+      final_grade_changed: false,
+      teacher_approval_required: true,
+    }, 429);
   }
 
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
@@ -626,7 +676,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
 
   try {
     if (action === "process_teacher_grading") {
-      return await processTeacherGrading(admin, token, input.attempt_id, config);
+      return await processTeacherGrading(admin, token, userResult.user.id, input.attempt_id, config);
     }
     return await processStudentSubmission(admin, input.attempt_id, userResult.user.id, config);
   } catch (error) {
