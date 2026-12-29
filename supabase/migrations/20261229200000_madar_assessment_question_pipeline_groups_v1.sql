@@ -88,7 +88,15 @@ BEGIN
        SELECT 1 FROM unnest(p_expected_page_orders) AS order_row(order_no)
        WHERE order_no NOT BETWEEN 1 AND 30
      )
-     OR cardinality(ARRAY(SELECT DISTINCT order_no FROM unnest(p_expected_page_orders) order_no)) <> cardinality(p_expected_page_orders) THEN
+     OR cardinality(ARRAY(
+       SELECT DISTINCT order_row.order_no
+       FROM unnest(p_expected_page_orders) AS order_row(order_no)
+     )) <> cardinality(p_expected_page_orders)
+     OR p_expected_page_orders IS DISTINCT FROM ARRAY(
+       SELECT order_row.order_no
+       FROM unnest(p_expected_page_orders) AS order_row(order_no)
+       ORDER BY order_row.order_no
+     ) THEN
     RAISE EXCEPTION 'INVALID_QUESTION_PAGE_MANIFEST' USING ERRCODE = '22023';
   END IF;
 
