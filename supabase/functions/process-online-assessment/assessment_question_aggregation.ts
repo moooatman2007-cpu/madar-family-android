@@ -189,7 +189,7 @@ export function aggregateQuestionOcrV1(input: QuestionOcrAggregationInputV1): Qu
         reason: "PAGE_" + page.page_order + ":" + span.reason,
       });
     }
-    textOffset += pageText.length + (i < sortedPages.length - 1 ? 1 : 0);
+    textOffset += Array.from(pageText).length + (i < sortedPages.length - 1 ? 1 : 0);
   }
 
   const providerSet = new Set(sortedPages.map((page) => page.ocr_provider).filter((value): value is string => Boolean(value)));
