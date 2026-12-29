@@ -56,6 +56,7 @@ type TeacherAttempt = {
   essay_pages?: TeacherPage[];
 };
 type TeacherGroup = {
+  group_id: string;
   question_id: string;
   expected_page_count: number;
   expected_page_orders: number[];
@@ -633,6 +634,14 @@ async function processTeacherGrading(
   }, 403);
 
   const attempt = asRecord(attemptValue) as TeacherAttempt | null;
+  if (!attempt || !isUuid(attempt.assessment_id)) {
+    return response({
+      status: "NEEDS_TEACHER_REVIEW",
+      reason: "TEACHER_ATTEMPT_IDENTITY_INVALID",
+      final_grade_changed: false,
+      teacher_approval_required: true,
+    }, 409);
+  }
   const groups = Array.isArray(groupValue) ? groupValue as TeacherGroup[] : [];
   const questions = Array.isArray(attempt?.questions) ? attempt.questions : [];
   const pages = Array.isArray(attempt?.essay_pages) ? attempt.essay_pages : [];
