@@ -5,7 +5,7 @@
 // This worker never returns the answer key/rubric and never writes a final grade.
 // A teacher must review/approve every result.
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 type GradingJob = {
   job_id: string;
@@ -56,7 +56,11 @@ function response(body: Record<string, unknown>, status = 200): Response {
 }
 
 function sha256Hex(bytes: Uint8Array): Promise<string> {
-  return crypto.subtle.digest("SHA-256", bytes).then((digest) =>
+  // Allocate an owned ArrayBuffer instead of passing a possibly SharedArrayBuffer-backed
+  // view into WebCrypto's stricter BufferSource type.
+  const stableBuffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(stableBuffer).set(bytes);
+  return crypto.subtle.digest("SHA-256", stableBuffer).then((digest) =>
     Array.from(new Uint8Array(digest), (v) => v.toString(16).padStart(2, "0")).join("")
   );
 }
@@ -217,7 +221,7 @@ async function callGemini(
 }
 
 async function finishJob(
-  admin: ReturnType<typeof createClient>,
+  admin: SupabaseClient<any, "public", any>,
   job: GradingJob,
   status: "PRELIMINARY_READY" | "NEEDS_TEACHER_REVIEW" | "RETRY_WAIT" | "FAILED",
   fields: {
@@ -253,7 +257,7 @@ async function finishJob(
 }
 
 async function processJob(
-  admin: ReturnType<typeof createClient>,
+  admin: SupabaseClient<any, "public", any>,
   job: GradingJob,
   apiKey: string,
   model: string,
@@ -330,9 +334,6 @@ Deno.serve(async (request: Request): Promise<Response> => {
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  // Deliberately no external API key lookup while the student-data provider gate is closed.
-  const apiKey = "";
-  const model = "disabled";
   if (!supabaseUrl || !serviceRoleKey) {
     return response({ error: "SERVER_CONFIGURATION_UNAVAILABLE" }, 503);
   }
@@ -441,50 +442,11 @@ Deno.serve(async (request: Request): Promise<Response> => {
     }, 202);
   }
 
-  // The student receives an immediate accepted response; OCR/model work continues
-  // in the Edge Runtime background and cannot delay final submission/result loading.
-  // Process a bounded number of small parallel batches so essays with more than three
-  // confirmed pages do not leave the remaining page jobs permanently queued.
-  const background = (async () => {
-    let batch = claimedJobs;
-    for (let batchIndex = 0; batchIndex < MAX_BATCHES_PER_INVOCATION && batch.length > 0; batchIndex++) {
-      const currentBatch = batch;
-      await Promise.all(currentBatch.map(async (job) => {
-        try {
-          await processJob(admin, job, apiKey, model);
-        } catch {
-          // Errors are recorded per job; never log a prompt, rubric, image, key or student data.
-          console.error("assessment_ai_job_unhandled_failure");
-        }
-      }));
-
-      if (batchIndex + 1 >= MAX_BATCHES_PER_INVOCATION) break;
-      const { data: nextJobs, error: nextClaimError } = await admin.rpc(
-        "claim_student_online_assessment_ai_grading_jobs_v1",
-        {
-          p_attempt_id: input.attempt_id,
-          p_actor_user_id: userResult.user.id,
-          p_limit: BATCH_SIZE,
-        },
-      );
-      if (nextClaimError) {
-        console.error("assessment_ai_job_batch_claim_failed");
-        break;
-      }
-      batch = (nextJobs ?? []) as GradingJob[];
-    }
-  })();
-  EdgeRuntime.waitUntil(background);
-
+  // This point is unreachable while external student-image processing is disabled.
+  // No background dispatch is performed through EdgeRuntime or an in-memory task list.
   return response({
-    status: "accepted",
-    queued: claimedJobs.length,
-    max_batches: MAX_BATCHES_PER_INVOCATION,
-    batch_size: BATCH_SIZE,
-    provider: "google-gemini",
-    model,
+    status: "external_provider_disabled",
     final_grade_changed: false,
     teacher_approval_required: true,
-    confidence_is_model_estimate: true,
-  }, 202);
+  }, 503);
 });
