@@ -252,6 +252,26 @@ Deno.test("aggregation is question-scoped and deterministic across arrival order
   assert(result.needs_teacher_review, "OCR is not teacher-approved");
 });
 
+Deno.test("aggregation supports exact non-contiguous page orders without inferring deleted pages", () => {
+  const result = aggregateQuestionOcrV1({
+    assessment_id: ids.assessment,
+    attempt_id: ids.attempt,
+    question_id: ids.question,
+    expected_page_count: 2,
+    expected_page_orders: [1, 3],
+    manifest_complete: true,
+    manifest_document_ids: [ids.page1, ids.page2],
+    pages: [
+      { document_id: ids.page2, page_order: 3, handwriting_status: "HANDWRITTEN", image_quality: "GOOD", transcribed_text: "تتمة", uncertain_spans: [], ocr_provider: "mubsir", ocr_model: "v1", state: "COMPLETED" },
+      { document_id: ids.page1, page_order: 1, handwriting_status: "HANDWRITTEN", image_quality: "GOOD", transcribed_text: "بداية", uncertain_spans: [], ocr_provider: "mubsir", ocr_model: "v1", state: "COMPLETED" },
+    ],
+  });
+  assert(result.page_manifest_complete, "declared [1,3] manifest should be complete");
+  assert(result.expected_page_orders.join(",") === "1,3", "expected page orders must be retained");
+  assert(result.missing_page_orders.length === 0, "there must be no inferred page 2");
+  assert(result.transcribed_text === "بداية\nتتمة", "text must follow declared page order");
+});
+
 Deno.test("aggregation never claims complete when expected manifest is missing or page gaps exist", () => {
   const common = {
     assessment_id: ids.assessment,
