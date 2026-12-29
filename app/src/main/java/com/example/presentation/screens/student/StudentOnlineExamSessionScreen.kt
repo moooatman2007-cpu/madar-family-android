@@ -283,28 +283,28 @@ fun StudentOnlineExamSessionScreen(
     var localSaveError by remember(studentId, targetId) { mutableStateOf(false) }
     var manifestFinalizationPending by remember(sessionState?.attemptId, sessionState?.submissionConfirmed) {
         mutableStateOf(
-            sessionState?.submissionConfirmed == true &&
-                sessionState.answersByQuestionId.values.any { it.essayPages.isNotEmpty() },
+            sessionState?.let { saved ->
+                saved.submissionConfirmed &&
+                    saved.answersByQuestionId.values.any { it.essayPages.isNotEmpty() }
+            } == true,
         )
     }
     var manifestFinalizationInProgress by remember { mutableStateOf(false) }
     var manifestFinalizationMessage by remember { mutableStateOf<String?>(null) }
     var pendingManifestAttemptId by remember(sessionState?.attemptId, sessionState?.submissionConfirmed) {
         mutableStateOf(
-            sessionState?.attemptId?.takeIf {
-                sessionState.submissionConfirmed &&
-                    sessionState.answersByQuestionId.values.any { answer -> answer.essayPages.isNotEmpty() }
-            },
+            sessionState?.takeIf { saved ->
+                saved.submissionConfirmed &&
+                    saved.answersByQuestionId.values.any { answer -> answer.essayPages.isNotEmpty() }
+            }?.attemptId,
         )
     }
     var pendingManifestPages by remember(sessionState?.attemptId, sessionState?.submissionConfirmed) {
         mutableStateOf(
-            if (sessionState?.submissionConfirmed == true) {
-                sessionState.answersByQuestionId.values.flatMap { it.essayPages }
-                    .sortedWith(compareBy<EssayAnswerPage> { it.questionId }.thenBy { it.pageOrder })
-            } else {
-                emptyList()
-            },
+            sessionState?.takeIf { it.submissionConfirmed }?.answersByQuestionId?.values
+                ?.flatMap { it.essayPages }
+                ?.sortedWith(compareBy<EssayAnswerPage> { it.questionId }.thenBy { it.pageOrder })
+                ?: emptyList(),
         )
     }
     var clearLocalAfterManifestFinalization by remember(sessionState?.attemptId) {
