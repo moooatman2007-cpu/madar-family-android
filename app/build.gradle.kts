@@ -231,6 +231,8 @@ dependencies {
   // Local QR rendering keeps student attendance codes available without internet.
   implementation("com.google.zxing:core:3.5.3")
   implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+  // Full document capture, automatic perspective crop and optional gallery import.
+  implementation(libs.play.services.mlkit.document.scanner)
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.camera.camera2)
