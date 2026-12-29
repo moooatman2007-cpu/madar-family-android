@@ -124,6 +124,7 @@ export function parseEssayPageOcrResultV1(raw: unknown): EssayPageOcrResultV1 {
   const transcript = value.transcribed_text as string | null;
   if (transcript !== null && transcript.length > 200_000) fail("OCR_TRANSCRIPT_TOO_LARGE");
   if (!Array.isArray(value.uncertain_spans) || value.uncertain_spans.length > 10_000) fail("OCR_UNCERTAINTY_INVALID");
+  const transcriptCodePointLength = transcript === null ? 0 : Array.from(transcript).length;
 
   const uncertainSpans = value.uncertain_spans.map((item, index): UncertainSpanV1 => {
     if (!isRecord(item)) fail("OCR_UNCERTAINTY_ITEM_INVALID");
