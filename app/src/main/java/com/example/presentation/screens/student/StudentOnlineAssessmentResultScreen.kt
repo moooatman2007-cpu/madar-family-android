@@ -332,7 +332,7 @@ private fun QuestionProcessingStatusCard(items: List<StudentQuestionProcessingSt
                         color = CosmicPalette.TextSecondary,
                     )
                     if (item.expectedPageCount > 0 && !item.isPageManifestComplete) {
-                        val missing = (1..item.expectedPageCount).filterNot { it in item.pageOrders }
+                        val missing = item.expectedPageOrders.filterNot { it in item.pageOrders }
                         if (missing.isNotEmpty()) {
                             Text(
                                 "صفحات لم تصل بعد: \${missing.joinToString("، ")}",
