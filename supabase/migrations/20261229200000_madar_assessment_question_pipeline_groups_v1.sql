@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS private.assessment_attempt_question_groups_v1 (
   question_id uuid NOT NULL,
   manifest_request_key uuid NOT NULL,
   expected_page_count smallint NOT NULL CHECK (expected_page_count BETWEEN 1 AND 30),
+  expected_page_orders integer[] NOT NULL CHECK (cardinality(expected_page_orders) BETWEEN 1 AND 30),
   manifest_document_ids uuid[] NOT NULL DEFAULT '{}'::uuid[],
   page_manifest jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(page_manifest) = 'array'),
   manifest_complete boolean NOT NULL DEFAULT false,
@@ -57,7 +58,7 @@ COMMENT ON TABLE private.assessment_attempt_question_groups_v1 IS
 CREATE OR REPLACE FUNCTION public.finalize_student_online_assessment_question_page_manifest_v1(
   p_attempt_id uuid,
   p_question_id uuid,
-  p_expected_page_count integer,
+  p_expected_page_orders integer[],
   p_request_key uuid
 )
 RETURNS jsonb
@@ -74,13 +75,20 @@ DECLARE
   v_page_manifest jsonb;
   v_document_count integer;
   v_missing integer[];
+  v_expected_count integer;
   v_existing private.assessment_attempt_question_groups_v1%rowtype;
   v_complete boolean;
   v_status text;
 BEGIN
   IF v_actor IS NULL THEN RAISE EXCEPTION 'UNAUTHENTICATED'; END IF;
   IF p_attempt_id IS NULL OR p_question_id IS NULL OR p_request_key IS NULL
-     OR p_expected_page_count IS NULL OR p_expected_page_count NOT BETWEEN 1 AND 30 THEN
+     OR p_expected_page_orders IS NULL
+     OR cardinality(p_expected_page_orders) NOT BETWEEN 1 AND 30
+     OR EXISTS (
+       SELECT 1 FROM unnest(p_expected_page_orders) AS order_row(order_no)
+       WHERE order_no NOT BETWEEN 1 AND 30
+     )
+     OR cardinality(ARRAY(SELECT DISTINCT order_no FROM unnest(p_expected_page_orders) order_no)) <> cardinality(p_expected_page_orders) THEN
     RAISE EXCEPTION 'INVALID_QUESTION_PAGE_MANIFEST' USING ERRCODE = '22023';
   END IF;
 
@@ -94,6 +102,8 @@ BEGIN
   IF v_session.status NOT IN ('SUBMITTED','PENDING_REVIEW','PROVISIONAL_RESULT') THEN
     RAISE EXCEPTION 'ATTEMPT_NOT_SUBMITTED' USING ERRCODE = '55000';
   END IF;
+
+  v_expected_count := cardinality(p_expected_page_orders);
 
   SELECT q.value INTO v_question
   FROM jsonb_array_elements(v_session.question_snapshot) q(value)
@@ -122,14 +132,14 @@ BEGIN
     AND d.organization_id = v_session.organization_id
     AND d.storage_bucket = 'madar-assessment-submissions';
 
-  IF v_document_count > p_expected_page_count THEN
+  IF v_document_count > v_expected_count THEN
     RAISE EXCEPTION 'QUESTION_PAGE_MANIFEST_COUNT_CONFLICT' USING ERRCODE = '23505';
   END IF;
   IF EXISTS (
     SELECT 1 FROM public.assessment_attempt_documents d
     WHERE d.attempt_id = p_attempt_id
       AND d.question_id = p_question_id
-      AND (d.page_order IS NULL OR d.page_order NOT BETWEEN 1 AND p_expected_page_count
+      AND (d.page_order IS NULL OR NOT (d.page_order = ANY(p_expected_page_orders))
         OR d.mime_type <> 'image/jpeg'
         OR coalesce(d.sha256,'') !~ '^[0-9a-f]{64}$')
   ) THEN
@@ -138,12 +148,12 @@ BEGIN
 
   SELECT coalesce(array_agg(order_no ORDER BY order_no),ARRAY[]::integer[])
   INTO v_missing
-  FROM generate_series(1,p_expected_page_count) AS gs(order_no)
+  FROM unnest(p_expected_page_orders) AS gs(order_no)
   WHERE NOT EXISTS (
     SELECT 1 FROM public.assessment_attempt_documents d
     WHERE d.attempt_id=p_attempt_id AND d.question_id=p_question_id AND d.page_order=order_no
   );
-  v_complete := cardinality(v_missing)=0 AND v_document_count=p_expected_page_count;
+  v_complete := cardinality(v_missing)=0 AND v_document_count=v_expected_count;
   v_status := CASE WHEN v_complete THEN 'PENDING' ELSE 'MANIFEST_INCOMPLETE' END;
 
   SELECT * INTO v_existing
@@ -152,7 +162,7 @@ BEGIN
   FOR UPDATE;
 
   IF FOUND THEN
-    IF v_existing.expected_page_count <> p_expected_page_count THEN
+    IF v_existing.expected_page_orders IS DISTINCT FROM p_expected_page_orders THEN
       RAISE EXCEPTION 'QUESTION_PAGE_MANIFEST_IDEMPOTENCY_CONFLICT' USING ERRCODE = '23505';
     END IF;
     IF v_existing.manifest_request_key <> p_request_key THEN
@@ -181,7 +191,7 @@ BEGIN
   ELSE
     INSERT INTO private.assessment_attempt_question_groups_v1(
       attempt_id,assessment_id,target_id,student_id,family_student_id,actor_user_id,
-      question_id,manifest_request_key,expected_page_count,manifest_document_ids,
+      question_id,manifest_request_key,expected_page_count,expected_page_orders,manifest_document_ids,
       page_manifest,manifest_complete,status
     ) VALUES (
       v_session.attempt_id,v_session.assessment_id,v_session.target_id,v_session.student_id,
@@ -195,6 +205,7 @@ BEGIN
     'status',v_existing.status,
     'manifest_complete',v_existing.manifest_complete,
     'expected_page_count',v_existing.expected_page_count,
+    'expected_page_orders',to_jsonb(v_existing.expected_page_orders),
     'uploaded_page_count',cardinality(v_existing.manifest_document_ids),
     'missing_page_orders',to_jsonb(v_missing),
     'replayed',false
@@ -202,7 +213,7 @@ BEGIN
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.finalize_student_online_assessment_question_page_manifest_v1(uuid,uuid,integer,uuid)
+REVOKE ALL ON FUNCTION public.finalize_student_online_assessment_question_page_manifest_v1(uuid,uuid,integer[],uuid)
   FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.finalize_student_online_assessment_question_page_manifest_v1(uuid,uuid,integer,uuid)
   TO authenticated;
@@ -250,6 +261,7 @@ RETURNS TABLE(
   assessment_id uuid,
   question_id uuid,
   expected_page_count integer,
+  expected_page_orders integer[],
   page_manifest jsonb,
   question_prompt text,
   max_score numeric,
@@ -304,7 +316,7 @@ BEGIN
   )
   SELECT
     c.group_id,c.attempt_id,c.assessment_id,c.question_id,c.expected_page_count,
-    c.page_manifest,
+    c.expected_page_orders,c.page_manifest,
     coalesce((
       SELECT q.value->>'prompt'
       FROM private.assessment_attempt_sessions_v2 s,
@@ -422,6 +434,7 @@ RETURNS TABLE(
   question_number integer,
   status text,
   expected_page_count integer,
+  expected_page_orders integer[],
   uploaded_page_count integer,
   page_orders integer[],
   needs_teacher_review boolean,
@@ -457,6 +470,7 @@ BEGIN
     ),0),
     g.status,
     g.expected_page_count::integer,
+    g.expected_page_orders,
     cardinality(g.manifest_document_ids)::integer,
     coalesce(ARRAY(
       SELECT (page.value->>'page_order')::integer
