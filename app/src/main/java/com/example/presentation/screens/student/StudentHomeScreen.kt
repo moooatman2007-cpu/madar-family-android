@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Campaign
@@ -103,6 +104,7 @@ fun StudentHomeScreen(
     onOpenOnlineExams: () -> Unit = {},
     onOpenOnlineRecitations: () -> Unit = {},
     onOpenQuestionRecitations: () -> Unit = {},
+    onOpenPayments: () -> Unit = {},
 ) {
     StudentCosmicTheme {
         CosmicBackground(modifier = modifier) {
@@ -384,6 +386,43 @@ fun StudentHomeScreen(
                                     accent = CosmicPalette.Lime,
                                     onClick = onOpenReports,
                                 )
+                            }
+                        }
+                    }
+                    item(key = "student_payments_shortcut") {
+                        CosmicCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .testTag("student_qa_payments"),
+                            borderColor = CosmicPalette.Gold,
+                            contentPadding = PaddingValues(16.dp),
+                            onClick = onOpenPayments,
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AccountBalanceWallet,
+                                    contentDescription = null,
+                                    tint = CosmicPalette.Gold,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "المدفوعات",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = CosmicPalette.TextPrimary,
+                                    )
+                                    Text(
+                                        text = "عرض الشهور التي تم السداد عنها وإيصالات كل مدرس",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = CosmicPalette.TextSecondary,
+                                    )
+                                }
                             }
                         }
                     }
