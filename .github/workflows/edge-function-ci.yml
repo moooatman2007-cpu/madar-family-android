@@ -30,6 +30,6 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check assessment worker and provider contracts
-        run: deno check --no-lock supabase/functions/process-online-assessment/index.ts supabase/functions/process-online-assessment/assessment_pipeline.ts supabase/functions/process-online-assessment/assessment_providers.ts supabase/functions/process-online-assessment/assessment_question_aggregation.ts supabase/functions/process-online-assessment/assessment_pipeline_test.ts supabase/functions/process-online-assessment/assessment_providers_test.ts
+        run: deno check --no-lock supabase/functions/process-online-assessment/index.ts supabase/functions/process-online-assessment/assessment_pipeline.ts supabase/functions/process-online-assessment/assessment_text_normalization.ts supabase/functions/process-online-assessment/assessment_providers.ts supabase/functions/process-online-assessment/assessment_question_aggregation.ts supabase/functions/process-online-assessment/assessment_pipeline_test.ts supabase/functions/process-online-assessment/assessment_text_normalization_test.ts supabase/functions/process-online-assessment/assessment_providers_test.ts
       - name: Test OCR, providers and question aggregation
         run: deno test --no-lock supabase/functions/process-online-assessment/assessment_pipeline_test.ts supabase/functions/process-online-assessment/assessment_providers_test.ts
