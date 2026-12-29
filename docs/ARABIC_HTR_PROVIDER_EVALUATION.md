@@ -15,7 +15,7 @@ Decision: **no external provider enabled; no production HTR or grading model sel
 
 - The model card identifies the task as Arabic handwritten text recognition, reports the KHATT test metrics above, and explains that its training included KHATT training data. The benchmark is therefore in-domain, not proof of accuracy on Egyptian pupils, classroom answer sheets, or mobile images with glare and shadows.
 - The adapter is approximately 162 MB, but it is not a standalone 162 MB model: it loads the 7B QCRI/Fanar vision-language base model. Hosting needs substantially more compute than the adapter file suggests.
-- The model card demonstrates phone-photo examples and describes a line splitter, but selected examples do not replace a held-out evaluation set.
+- The model card demonstrates phone-photo examples, states that one handwritten line works best, and recommends splitting multi-line pages into lines first. The PR now includes a conservative Android line-crop proposal utility and requires the Warraq bridge to segment lines top-to-bottom while preserving diacritics/dots. Neither is benchmarked on MADAR photos.
 - The adapter and QCRI base model list Apache-2.0. The licenses and permitted use of every training dataset (KHATT, OnlineKhatt and Muharaf) must be checked independently before redistribution or training on those data.
 
 References:
@@ -77,15 +77,23 @@ The intended secret names are:
 - `MADAR_GRADING_PROVIDER`
 - `MADAR_GRADING_API_KEY`
 
-A provider may also need a private base URL and model identifier. These values belong only in Supabase Edge Function Secrets. No key should be placed in Android, source files, GitHub Actions artifacts, or app metadata.
+A provider may also need a private base URL and model identifier. The current Edge adapters reserve:
+- `MADAR_HANDWRITING_PROVIDER`, `MADAR_HANDWRITING_BASE_URL`, `MADAR_HANDWRITING_MODEL`, `MADAR_HANDWRITING_API_KEY`, `MADAR_HANDWRITING_ENABLED`
+- `MADAR_HTR_PROVIDER`, `MADAR_HTR_BASE_URL`, `MADAR_HTR_MODEL`, `MADAR_HTR_API_KEY`, `MADAR_HTR_ENABLED`
+- `MADAR_GRADING_PROVIDER`, `MADAR_GRADING_BASE_URL`, `MADAR_GRADING_MODEL`, `MADAR_GRADING_API_KEY`, `MADAR_GRADING_ENABLED`
+- `MADAR_EXTERNAL_PROCESSING_ENABLED`, `MADAR_STUDENT_DATA_PROCESSING_APPROVED`, `MADAR_AI_PROVIDER_TIMEOUT_MS`
 
-An API key alone must not enable image transfer. The current code-level false privacy gate stays closed until there is a recorded provider review covering age eligibility, data-processing terms, retention, region, subprocessors, consent, model license and measured quality. If an approved provider is unavailable or fails, the job remains pending/teacher-review and the student's encrypted page stays intact.
+These values belong only in Supabase Edge Function Secrets/config. No key should be placed in Android, source files, GitHub Actions artifacts, or app metadata.
+
+An API key alone must not enable image transfer. Every external-processing, provider-specific enable and student-data approval flag defaults to false when absent. The gate stays closed until there is a recorded provider review covering age eligibility, data-processing terms, retention, region, subprocessors, consent, model license and measured quality. If an approved provider is unavailable or fails, the job remains pending/teacher-review and the student's encrypted page stays intact.
 
 ## Current outcome
 
-- Production HTR provider: **none**.
+- Production answer-region/handwriting detector: **none**. The detector adapter contract is present, but no trained detector model or service is selected.
+- Production HTR provider: **none**. Mubsir and Warraq adapters are implemented in the PR but not connected to a running host.
 - Production AI grading provider: **none**.
-- Public free production inference API verified for Warraq or Mubsir: **none**.
+- Hugging Face shows the Warraq model is not deployed behind an inference provider; the PR requires a separately operated Transformers/PEFT bridge.
+- Mubsir's model card documents a self-hosted vLLM OpenAI-compatible endpoint, not a MADAR-hosted free inference endpoint.
 - Groq enabled: **no**.
 - Supabase secrets or migrations added by this branch: **none**.
 - Production Edge Function deployed by this branch: **no**.
