@@ -82,7 +82,8 @@ function hex(bytes: Uint8Array): string {
   return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
 }
 async function sha256(bytes: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const stableBytes = bytes.slice();
+  const digest = await crypto.subtle.digest("SHA-256", stableBytes.buffer as ArrayBuffer);
   return hex(new Uint8Array(digest));
 }
 function pageManifestIds(group: ClaimedQuestionGroup): string[] {
