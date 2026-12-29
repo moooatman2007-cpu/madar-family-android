@@ -1,7 +1,7 @@
 package com.example
 
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -94,13 +94,13 @@ class StudentPaymentsScreenTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("ديسمبر 2026").assertExists()
-        composeRule.onNodeWithText("أ. محمد عبد السلام").assertExists()
-        composeRule.onNodeWithText("الرياضيات").assertExists()
+        composeRule.onNodeWithText("ديسمبر 2026").assertIsDisplayed()
+        composeRule.onNodeWithText("أ. محمد عبد السلام").assertIsDisplayed()
+        composeRule.onNodeWithText("الرياضيات").assertIsDisplayed()
         composeRule.onNodeWithTag("payment_receipt_card_${decemberReceiptOne.transactionId}").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("payment_receipt_detail_sheet").assertExists()
-        composeRule.onNodeWithTag("receipt_download_pdf_btn").assertExists()
-        composeRule.onNodeWithTag("receipt_open_pdf_btn").assertExists()
+        composeRule.onNodeWithTag("payment_receipt_detail_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("receipt_download_pdf_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("receipt_open_pdf_btn").assertIsDisplayed()
     }
 }
