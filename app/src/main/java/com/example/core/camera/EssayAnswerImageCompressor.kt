@@ -56,6 +56,7 @@ object EssayAnswerImageCompressor {
 
             val rotated = applyExifRotation(decoded, sourceFile.absolutePath)
             val scaled = scaleDownIfNeeded(rotated, MAX_DIMENSION_PX)
+            val quality = EssayAnswerImageQualityAnalyzer.analyze(scaled)
 
             val jpegBytes = try {
                 ByteArrayOutputStream().use { out ->
@@ -95,6 +96,11 @@ object EssayAnswerImageCompressor {
                 isUploaded = false,
                 uploadConfirmed = false,
                 syncState = EssayAnswerPage.SYNC_STATE_LOCAL_ENCRYPTED,
+                localImageQuality = quality.status,
+                localBrightnessMean = quality.brightnessMean,
+                localContrastStdDev = quality.contrastStdDev,
+                localLaplacianVariance = quality.laplacianVariance,
+                localClippedPixelRatio = quality.clippedPixelRatio,
             )
         }
     } finally {
