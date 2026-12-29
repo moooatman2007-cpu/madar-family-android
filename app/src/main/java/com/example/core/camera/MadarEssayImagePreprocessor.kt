@@ -20,6 +20,121 @@ import kotlin.math.roundToInt
 object MadarEssayImagePreprocessor {
     data class NormalizedRect(val x: Float, val y: Float, val width: Float, val height: Float)
 
+    data class LineBounds(val left: Int, val top: Int, val width: Int, val height: Int)
+    data class LineCrop(val order: Int, val bounds: LineBounds, val bitmap: Bitmap)
+    data class LineSegmentationResult(
+        val status: String,
+        val lines: List<LineCrop>,
+        val reason: String? = null,
+    ) {
+        val isReliableProposal: Boolean get() = status == "SEGMENTED" && lines.isNotEmpty()
+    }
+
+    /**
+     * Conservative horizontal-projection line proposals.
+     *
+     * It never deletes or paints over pixels. Each result is a crop from the original answer
+     * region, padded vertically to retain Arabic dots/diacritics and descenders. If the projection
+     * is too sparse, excessive, or ambiguous, it returns UNCLEAR instead of inventing lines.
+     * Ruled lines are ignored as segmentation evidence but remain inside the returned crops.
+     */
+    fun segmentHandwritingLines(
+        source: Bitmap,
+        inkThreshold: Int = 205,
+        maximumLines: Int = 30,
+    ): LineSegmentationResult {
+        require(!source.isRecycled && source.width >= 24 && source.height >= 24) {
+            "LINE_SEGMENTATION_SOURCE_INVALID"
+        }
+        require(inkThreshold in 32..245 && maximumLines in 1..50) {
+            "LINE_SEGMENTATION_ARGUMENT_INVALID"
+        }
+
+        val width = source.width
+        val height = source.height
+        val rowInk = IntArray(height)
+        val minimumInkPerRow = maxOf(2, (width * 0.0015f).toInt())
+        val rulingLineRatio = 0.72f
+
+        for (y in 0 until height) {
+            var ink = 0
+            for (x in 0 until width) {
+                val pixel = source.getPixel(x, y)
+                val red = (pixel shr 16) and 0xFF
+                val green = (pixel shr 8) and 0xFF
+                val blue = pixel and 0xFF
+                val luminance = (77 * red + 150 * green + 29 * blue) shr 8
+                if (luminance <= inkThreshold) ink++
+            }
+            // Full-width horizontal rules are not text-line evidence. They are not erased.
+            rowInk[y] = if (ink >= (width * rulingLineRatio).toInt()) 0 else ink
+        }
+
+        val maxMergeGap = maxOf(3, (height * 0.008f).toInt())
+        val rawBands = mutableListOf<Pair<Int, Int>>()
+        var start = -1
+        var lastInk = -1
+        for (y in 0 until height) {
+            if (rowInk[y] >= minimumInkPerRow) {
+                if (start < 0) start = y
+                if (lastInk >= 0 && y - lastInk - 1 > maxMergeGap) {
+                    rawBands += start to lastInk
+                    start = y
+                }
+                lastInk = y
+            }
+        }
+        if (start >= 0 && lastInk >= start) rawBands += start to lastInk
+
+        if (rawBands.isEmpty()) {
+            return LineSegmentationResult("UNCLEAR", emptyList(), "NO_STABLE_TEXT_ROWS")
+        }
+        if (rawBands.size > maximumLines) {
+            return LineSegmentationResult("UNCLEAR", emptyList(), "TOO_MANY_LINE_PROPOSALS")
+        }
+
+        val verticalPadding = maxOf(2, (height * 0.012f).toInt())
+        val horizontalPadding = maxOf(1, (width * 0.004f).toInt())
+        val lineCrops = mutableListOf<LineCrop>()
+
+        rawBands.forEachIndexed { index, band ->
+            val top = (band.first - verticalPadding).coerceAtLeast(0)
+            val bottomExclusive = (band.second + verticalPadding + 1).coerceAtMost(height)
+            var left = width
+            var right = -1
+            for (y in band.first..band.second) {
+                for (x in 0 until width) {
+                    val pixel = source.getPixel(x, y)
+                    val red = (pixel shr 16) and 0xFF
+                    val green = (pixel shr 8) and 0xFF
+                    val blue = pixel and 0xFF
+                    val luminance = (77 * red + 150 * green + 29 * blue) shr 8
+                    if (luminance <= inkThreshold) {
+                        if (x < left) left = x
+                        if (x > right) right = x
+                    }
+                }
+            }
+            if (right < left) return LineSegmentationResult("UNCLEAR", emptyList(), "LINE_BOUNDS_UNSTABLE")
+            left = (left - horizontalPadding).coerceAtLeast(0)
+            val rightExclusive = (right + horizontalPadding + 1).coerceAtMost(width)
+            val lineHeight = bottomExclusive - top
+            val lineWidth = rightExclusive - left
+            if (lineHeight < 3 || lineWidth < 3 || lineHeight > height * 0.45f) {
+                lineCrops.forEach { it.bitmap.recycle() }
+                return LineSegmentationResult("UNCLEAR", emptyList(), "LINE_PROPOSAL_DIMENSIONS_INVALID")
+            }
+            val crop = Bitmap.createBitmap(source, left, top, lineWidth, lineHeight)
+            lineCrops += LineCrop(
+                order = index + 1,
+                bounds = LineBounds(left, top, lineWidth, lineHeight),
+                bitmap = crop,
+            )
+        }
+
+        return LineSegmentationResult("SEGMENTED", lineCrops)
+    }
+
     fun cropAnswerRegion(source: Bitmap, region: NormalizedRect): Bitmap {
         require(!source.isRecycled && source.width > 0 && source.height > 0) { "SOURCE_BITMAP_INVALID" }
         require(
