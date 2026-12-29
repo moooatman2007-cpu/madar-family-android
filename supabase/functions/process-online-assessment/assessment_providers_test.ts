@@ -375,6 +375,7 @@ Deno.test("grading accepts only verified evidence and never turns a suggestion i
     }) } }],
   }), { status: 200 }));
   const result = await provider.suggest({
+    attemptId: ids.attempt,
     questionId: ids.question,
     questionPrompt: "اشرح السبب",
     maxScore: 5,
