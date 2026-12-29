@@ -45,7 +45,7 @@ object MadarRoutes {
     const val STUDENT_NOTIFICATIONS = "student_notifications"
     const val STUDENT_ACCOUNT = "student_account"
 
-    // Student Detail & Feature Routes (Never take arbitrary studentId or expose payments)
+    // Student Detail & Feature Routes (never expose family-wide payment balances to students)
     const val STUDENT_TEACHER_DETAILS = "student_teacher_details/{teacherId}"
     const val STUDENT_ATTENDANCE = "student_attendance"
     const val STUDENT_HOMEWORK = "student_homework"
@@ -57,6 +57,7 @@ object MadarRoutes {
     const val STUDENT_ONLINE_RECITATIONS = "student_online_recitations"
     const val STUDENT_RECITATION_STUDIO = "student_recitation_studio/{targetId}"
     const val STUDENT_REPORTS = "student_reports"
+    const val STUDENT_PAYMENTS = "student_payments"
     const val STUDENT_ANNOUNCEMENTS = "student_announcements"
     const val STUDENT_NOTIFICATION_SETTINGS = "student_notification_settings"
     const val STUDENT_JOIN_TEACHER = "student_join_teacher"
