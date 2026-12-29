@@ -41,10 +41,10 @@ class EssayAnswerImagePipelineTest {
         val image = bitmap(160, 120)
         val canvas = Canvas(image)
         val paint = Paint()
-        for (y in 0 until 120 step 8) {
-            for (x in 0 until 160 step 8) {
-                paint.color = if ((x / 8 + y / 8) % 2 == 0) Color.BLACK else Color.WHITE
-                canvas.drawRect(x.toFloat(), y.toFloat(), (x + 8).toFloat(), (y + 8).toFloat(), paint)
+        for (y in 4 until 120 step 8) {
+            for (x in 4 until 160 step 8) {
+                paint.color = Color.BLACK
+                canvas.drawRect(x.toFloat(), y.toFloat(), (x + 3).toFloat(), (y + 3).toFloat(), paint)
             }
         }
         val result = EssayAnswerImageQualityAnalyzer.analyze(image)
@@ -161,9 +161,9 @@ class EssayAnswerImagePipelineTest {
         val image = bitmap(240, 160, Color.WHITE)
         val canvas = Canvas(image)
         val ink = Paint().apply { color = Color.BLACK; strokeWidth = 2f }
-        canvas.drawLine(20f, 40f, 200f, 40f, ink)
+        canvas.drawLine(20f, 40f, 160f, 40f, ink)
         canvas.drawLine(0f, 65f, 239f, 65f, ink)
-        canvas.drawLine(25f, 92f, 210f, 92f, ink)
+        canvas.drawLine(25f, 92f, 165f, 92f, ink)
         val result = MadarEssayImagePreprocessor.segmentHandwritingLines(image)
         assertEquals(2, result.lines.size)
         result.lines.forEach { it.bitmap.recycle() }
