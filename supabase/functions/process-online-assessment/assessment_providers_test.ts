@@ -328,6 +328,7 @@ Deno.test("question-level OCR blocks grading on non-zero uncertainties and prese
     attempt_id: ids.attempt,
     question_id: ids.question,
     expected_page_count: 1,
+    expected_page_orders: [1],
     manifest_complete: true,
     manifest_document_ids: [ids.page1],
     pages: [{
