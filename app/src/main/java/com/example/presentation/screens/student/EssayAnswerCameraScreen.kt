@@ -103,6 +103,8 @@ fun EssayAnswerCameraScreen(
     questionId: String,
     questionNumber: Int,
     existingPagesCount: Int,
+    existingAttemptPagesCount: Int,
+    existingMaxPageOrder: Int,
     onPagesConfirmed: (List<EssayAnswerPage>) -> Unit,
     onDismiss: () -> Unit,
     onPageCapturedImmediately: suspend (EssayAnswerPage) -> Result<EssayAnswerPage> = { Result.success(it) },
@@ -139,6 +141,18 @@ fun EssayAnswerCameraScreen(
     var isCapturing by remember { mutableStateOf(false) }
     var captureError by remember { mutableStateOf<String?>(null) }
     val capturedPages = remember { mutableStateListOf<EssayAnswerPage>() }
+    // Capture a stable base snapshot. The parent persists each page immediately and
+    // recomposes with updated counts; counting both parent state and this local list
+    // would otherwise double-count pages and skip page_order values.
+    val baseExistingQuestionPagesCount = remember(attemptId, questionId) {
+        existingPagesCount.coerceAtLeast(0)
+    }
+    val baseExistingAttemptPagesCount = remember(attemptId, questionId) {
+        existingAttemptPagesCount.coerceAtLeast(baseExistingQuestionPagesCount)
+    }
+    val baseExistingMaxPageOrder = remember(attemptId, questionId) {
+        existingMaxPageOrder.coerceAtLeast(0)
+    }
     var imageCaptureRef by remember { mutableStateOf<ImageCapture?>(null) }
     var cameraProviderRef by remember { mutableStateOf<ProcessCameraProvider?>(null) }
 
@@ -153,7 +167,7 @@ fun EssayAnswerCameraScreen(
             if (imageUris.isEmpty()) {
                 captureError = "لم يتم استلام صفحات من الماسح. يمكنك التصوير بالكاميرا كبديل."
             } else {
-                val remainingSlots = EssayDocumentScannerPageLimit.remainingSlots(existingPagesCount, capturedPages.size)
+                val remainingSlots = EssayDocumentScannerPageLimit.remainingSlots(baseExistingQuestionPagesCount, baseExistingAttemptPagesCount, capturedPages.size)
                 val selectedUris = imageUris.take(remainingSlots)
                 scope.launch {
                     isCapturing = true
@@ -162,7 +176,7 @@ fun EssayAnswerCameraScreen(
                             val tempFile = withContext(Dispatchers.IO) {
                                 copyScannerImageToTempFile(context, uri)
                             }
-                            val nextOrder = existingPagesCount + capturedPages.size + 1
+                            val nextOrder = EssayDocumentScannerPageLimit.nextPageOrder(baseExistingMaxPageOrder, capturedPages.map { it.pageOrder })
                             val compressed = withContext(Dispatchers.IO) {
                                 EssayAnswerImageCompressor.compressCapturedFileToQuestionPage(
                                     context = context,
@@ -322,7 +336,7 @@ fun EssayAnswerCameraScreen(
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
                 ) {
                     Text(
-                        text = "س $questionNumber • ${existingPagesCount + capturedPages.size} صفحة",
+                        text = "س $questionNumber • ${baseExistingQuestionPagesCount + capturedPages.size} صفحة",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
@@ -439,7 +453,7 @@ fun EssayAnswerCameraScreen(
                                 ) {
                                 EncryptedEssayAsyncImage(
                                     localPath = page.localPath,
-                                    contentDescription = "صورة صفحة ${existingPagesCount + idx + 1}",
+                                    contentDescription = "صورة صفحة ${page.pageOrder}",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),
                                 )
@@ -451,7 +465,7 @@ fun EssayAnswerCameraScreen(
                                         .padding(4.dp),
                                 ) {
                                     Text(
-                                        text = "${existingPagesCount + idx + 1}",
+                                        text = "${page.pageOrder}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White,
                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
@@ -573,7 +587,7 @@ fun EssayAnswerCameraScreen(
                                 },
                             )
                         },
-                        enabled = !isCapturing && existingPagesCount + capturedPages.size < 30,
+                        enabled = !isCapturing && EssayDocumentScannerPageLimit.remainingSlots(\n                            baseExistingQuestionPagesCount,\n                            baseExistingAttemptPagesCount,\n                            capturedPages.size,\n                        ) > 0,
                         shape = CircleShape,
                         color = Color.White,
                         border = BorderStroke(4.dp, Color.White.copy(alpha = 0.5f)),
