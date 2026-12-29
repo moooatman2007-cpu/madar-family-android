@@ -573,6 +573,7 @@ data class OnlineAssessmentAttemptResultV2(
 
 data class StudentQuestionProcessingStatusV1(
     val questionId: String,
+    val questionNumber: Int = 0,
     val status: String,
     val expectedPageCount: Int,
     val uploadedPageCount: Int,
