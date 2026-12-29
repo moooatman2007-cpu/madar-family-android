@@ -1094,7 +1094,7 @@ BEGIN
     'server_now', v_now
   );
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.submit_student_online_assessment_v2(p_target_id uuid, p_attempt_id uuid, p_idempotency_key uuid, p_submit_reason text, p_answers jsonb, p_essay_pages jsonb)
@@ -1472,7 +1472,7 @@ begin
 
   return p_attempt_id;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.claim_student_online_assessment_ai_grading_jobs_v1(p_attempt_id uuid, p_actor_user_id uuid, p_limit integer DEFAULT 4)
@@ -1568,7 +1568,7 @@ BEGIN
   WHERE q.question_type = 'ESSAY'
   ORDER BY d.document_number, d.page_order, d.id;
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.get_teacher_online_assessment_attempt_v2(p_attempt_id uuid)
@@ -1748,6 +1748,137 @@ AS $function$
               )
           )
     );
+$function$;
+
+
+-- Limit new server upload intents to the same 50-page cap enforced at V2 submission.
+CREATE OR REPLACE FUNCTION public.create_student_online_assessment_essay_upload_intent_v1(p_attempt_id uuid, p_question_id uuid, p_page_order integer, p_byte_size bigint, p_sha256 text, p_request_key uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_family_student_id uuid := public.require_bound_student_id();
+  v_session private.assessment_attempt_sessions_v2%rowtype;
+  v_existing private.assessment_attempt_upload_intents_v2%rowtype;
+  v_question jsonb;
+  v_now timestamptz := clock_timestamp();
+  v_grace_seconds integer;
+  v_storage_path text;
+BEGIN
+  IF v_actor IS NULL THEN RAISE EXCEPTION 'UNAUTHENTICATED'; END IF;
+  IF p_attempt_id IS NULL OR p_question_id IS NULL OR p_request_key IS NULL
+     OR p_page_order IS NULL OR p_page_order NOT BETWEEN 1 AND 30
+     OR p_byte_size IS NULL OR p_byte_size NOT BETWEEN 1 AND 26214400
+     OR coalesce(p_sha256, '') !~ '^[0-9a-f]{64}$' THEN
+    RAISE EXCEPTION 'INVALID_UPLOAD_INTENT_ARGUMENT' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_session
+  FROM private.assessment_attempt_sessions_v2 s
+  WHERE s.attempt_id = p_attempt_id
+    AND s.actor_user_id = v_actor
+    AND s.family_student_id = v_family_student_id
+  FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'ATTEMPT_NOT_FOUND' USING ERRCODE = '42501'; END IF;
+
+  -- Replays return the exact same server-created path and expiry, even after the
+  -- deadline. They never create a new permission window.
+  SELECT * INTO v_existing
+  FROM private.assessment_attempt_upload_intents_v2 i
+  WHERE i.attempt_id = p_attempt_id
+    AND i.request_key = p_request_key
+  FOR UPDATE;
+  IF FOUND THEN
+    IF v_existing.question_id IS DISTINCT FROM p_question_id
+       OR v_existing.page_order IS DISTINCT FROM p_page_order
+       OR v_existing.byte_size IS DISTINCT FROM p_byte_size
+       OR v_existing.sha256 IS DISTINCT FROM p_sha256 THEN
+      RAISE EXCEPTION 'UPLOAD_INTENT_IDEMPOTENCY_CONFLICT' USING ERRCODE = '23505';
+    END IF;
+    RETURN jsonb_build_object(
+      'intent_id', v_existing.id,
+      'storage_path', v_existing.storage_path,
+      'transfer_expires_at', v_existing.transfer_expires_at,
+      'server_now', v_now,
+      'confirmed', v_existing.confirmed_at IS NOT NULL,
+      'document_id', v_existing.document_id
+    );
+  END IF;
+
+  -- V2 submission and the AI worker both support at most 50 confirmed pages
+  -- per attempt. The session row lock above serializes intent creation so this
+  -- count is race-safe. Existing request-key replays returned above remain valid.
+  IF (
+    SELECT count(*)
+    FROM private.assessment_attempt_upload_intents_v2 i
+    WHERE i.attempt_id = p_attempt_id
+  ) >= 50 THEN
+    RAISE EXCEPTION 'ESSAY_PAGE_LIMIT_EXCEEDED' USING ERRCODE = '22023';
+  END IF;
+
+  IF v_session.status <> 'IN_PROGRESS'
+     OR v_session.explicit_exit_count >= 2
+     OR (v_session.explicit_exit_count = 1 AND v_session.first_return_at IS NULL) THEN
+    RAISE EXCEPTION 'ATTEMPT_NOT_UPLOADABLE' USING ERRCODE = '55000';
+  END IF;
+  IF v_session.expires_at IS NULL OR v_now >= v_session.expires_at THEN
+    RAISE EXCEPTION 'UPLOAD_INTENT_DEADLINE_PASSED' USING ERRCODE = '55000';
+  END IF;
+
+  SELECT q.value INTO v_question
+  FROM jsonb_array_elements(v_session.question_snapshot) q(value)
+  WHERE q.value->>'question_id' = p_question_id::text
+    AND q.value->>'question_type' = 'ESSAY';
+  IF NOT FOUND THEN RAISE EXCEPTION 'ESSAY_QUESTION_NOT_IN_ATTEMPT' USING ERRCODE = '42501'; END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM private.assessment_attempt_upload_intents_v2 i
+    WHERE i.attempt_id = p_attempt_id
+      AND i.question_id = p_question_id
+      AND i.page_order = p_page_order
+      AND i.sha256 <> p_sha256
+      AND (i.confirmed_at IS NOT NULL OR EXISTS (
+        SELECT 1 FROM storage.objects o
+        WHERE o.bucket_id = i.storage_bucket AND o.name = i.storage_path
+      ))
+  ) THEN
+    RAISE EXCEPTION 'ESSAY_PAGE_ORDER_ALREADY_USED' USING ERRCODE = '23505';
+  END IF;
+
+  SELECT s.transfer_grace_seconds INTO v_grace_seconds
+  FROM private.assessment_attempt_upload_intent_settings_v1 s
+  WHERE s.singleton_id = 1;
+  v_grace_seconds := greatest(60, least(coalesce(v_grace_seconds, 300), 900));
+
+  v_storage_path := v_actor::text || '/' || v_session.target_id::text || '/' ||
+    v_session.attempt_id::text || '/q_' || p_question_id::text ||
+    '/page_' || p_page_order::text || '_' || p_sha256 || '.jpg';
+
+  INSERT INTO private.assessment_attempt_upload_intents_v2(
+    attempt_id, target_id, student_id, family_student_id, actor_user_id,
+    question_id, page_order, request_key, storage_path, byte_size, sha256,
+    transfer_expires_at
+  ) VALUES (
+    v_session.attempt_id, v_session.target_id, v_session.student_id,
+    v_session.family_student_id, v_session.actor_user_id,
+    p_question_id, p_page_order, p_request_key, v_storage_path, p_byte_size,
+    p_sha256, v_session.expires_at + make_interval(secs => v_grace_seconds)
+  )
+  RETURNING * INTO v_existing;
+
+  RETURN jsonb_build_object(
+    'intent_id', v_existing.id,
+    'storage_path', v_existing.storage_path,
+    'transfer_expires_at', v_existing.transfer_expires_at,
+    'server_now', v_now,
+    'confirmed', false,
+    'document_id', null
+  );
+END;
 $function$;
 
 COMMIT;
