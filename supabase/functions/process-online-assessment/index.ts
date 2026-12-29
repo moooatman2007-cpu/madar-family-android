@@ -50,12 +50,15 @@ type TeacherQuestion = {
   rubric: unknown;
 };
 type TeacherAttempt = {
+  attempt_id?: string;
+  assessment_id?: string;
   questions?: TeacherQuestion[];
   essay_pages?: TeacherPage[];
 };
 type TeacherGroup = {
   question_id: string;
   expected_page_count: number;
+  expected_page_orders: number[];
   uploaded_page_count: number;
   status: string;
   ocr_result: JsonRecord | null;
@@ -543,17 +546,28 @@ function asRecord(value: unknown): JsonRecord | null {
   if (!isObject(value)) return null;
   return value;
 }
-function isApprovedQuestionPages(pages: TeacherPage[], questionId: string, expectedCount: number): boolean {
+function isApprovedQuestionPages(
+  pages: TeacherPage[],
+  questionId: string,
+  expectedPageOrders: number[],
+): boolean {
+  const expected = [...expectedPageOrders];
+  if (expected.length < 1 || expected.length > 30 ||
+      expected.some((order) => !Number.isInteger(order) || order < 1 || order > 30) ||
+      new Set(expected).size !== expected.length ||
+      expected.some((order, index) => index > 0 && order <= expected[index - 1])) return false;
   const relevant = pages.filter((page) => page.question_id === questionId);
-  if (relevant.length !== expectedCount) return false;
+  if (relevant.length !== expected.length) return false;
   const sorted = [...relevant].sort((a, b) => a.page_order - b.page_order);
   return sorted.every((page, index) =>
-    page.page_order === index + 1 &&
+    page.page_order === expected[index] &&
+    isUuid(page.document_id) &&
     page.ocr_status === "READY_FOR_GRADING" &&
     page.verification_status === "HUMAN_VERIFIED" &&
     page.teacher_review_required === false &&
     typeof page.verified_text === "string" &&
-    page.verified_text.trim().length > 0
+    page.verified_text.trim().length > 0 &&
+    page.verified_text.length <= 200_000
   );
 }
 
@@ -595,6 +609,17 @@ async function processTeacherGrading(
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: "Bearer " + token } },
   });
+  const { error: gradePermissionError } = await teacherClient.rpc(
+    "assert_teacher_online_assessment_permission_v1",
+    { p_attempt_id: attemptId, p_permission: "record_grades" },
+  );
+  if (gradePermissionError) return response({
+    status: "NEEDS_TEACHER_REVIEW",
+    reason: "TEACHER_RECORD_GRADES_PERMISSION_REQUIRED",
+    final_grade_changed: false,
+    teacher_approval_required: true,
+  }, 403);
+
   const [{ data: attemptValue, error: attemptError }, { data: groupValue, error: groupError }] =
     await Promise.all([
       teacherClient.rpc("get_teacher_online_assessment_attempt_v2", { p_attempt_id: attemptId }),
@@ -620,15 +645,60 @@ async function processTeacherGrading(
   }> = [];
 
   for (const group of groups) {
-    if (group.status !== "COMPLETED" || !isUuid(group.question_id)) continue;
+    if (!["COMPLETED", "NEEDS_TEACHER_REVIEW"].includes(group.status) ||
+        !isUuid(group.question_id) ||
+        group.uploaded_page_count !== group.expected_page_count) continue;
     const question = questions.find((item) => item.question_id === group.question_id);
-    if (!question || question.question_type !== "ESSAY" || !isApprovedQuestionPages(pages, question.question_id, group.expected_page_count)) {
+    if (!question || question.question_type !== "ESSAY" ||
+        !Number.isFinite(question.max_score) || question.max_score <= 0 ||
+        !isApprovedQuestionPages(pages, question.question_id, group.expected_page_orders)) {
       continue;
     }
+    const orderedVerifiedPages = pages
+      .filter((item) => item.question_id === question.question_id)
+      .sort((a, b) => a.page_order - b.page_order);
     const verifiedPages: Record<number, string> = {};
-    for (const page of pages.filter((item) => item.question_id === question.question_id)) {
-      verifiedPages[page.page_order] = page.verified_text!.trim();
-    }
+    for (const page of orderedVerifiedPages) verifiedPages[page.page_order] = page.verified_text!.trim();
+
+    const originalOcr = asRecord(group.ocr_result) ?? {};
+    const verifiedOcrResult: JsonRecord = {
+      schema_version: 1,
+      assessment_id: attempt.assessment_id,
+      attempt_id: attemptId,
+      question_id: question.question_id,
+      page_ids: orderedVerifiedPages.map((page) => page.document_id),
+      page_orders: orderedVerifiedPages.map((page) => page.page_order),
+      expected_page_count: group.expected_page_count,
+      expected_page_orders: group.expected_page_orders,
+      page_manifest_complete: true,
+      missing_page_orders: [],
+      handwriting_status: originalOcr.handwriting_status ?? "UNCLEAR",
+      image_quality: originalOcr.image_quality ?? "UNCLEAR",
+      transcribed_text: group.expected_page_orders
+        .map((order) => verifiedPages[order])
+        .join("\n"),
+      uncertain_spans: [],
+      ocr_provider: typeof originalOcr.ocr_provider === "string" ? originalOcr.ocr_provider : null,
+      ocr_model: typeof originalOcr.ocr_model === "string" ? originalOcr.ocr_model : null,
+      needs_teacher_review: true,
+      status: "COMPLETED",
+      review_reasons: ["ALL_PAGES_HUMAN_VERIFIED"],
+    };
+    const { error: verifiedOcrSaveError } = await admin.rpc(
+      "complete_student_online_assessment_question_group_v1",
+      {
+        p_group_id: group.group_id,
+        p_status: "COMPLETED",
+        p_ocr_result: verifiedOcrResult,
+        p_review_reasons: ["ALL_PAGES_HUMAN_VERIFIED"],
+        p_provider: typeof originalOcr.ocr_provider === "string" ? originalOcr.ocr_provider : null,
+        p_model: typeof originalOcr.ocr_model === "string" ? originalOcr.ocr_model : null,
+        p_latency_ms: null,
+        p_error_code: null,
+      },
+    );
+    if (verifiedOcrSaveError) continue;
+
     const result = await gradingProvider.suggest({
       attemptId,
       questionId: question.question_id,
