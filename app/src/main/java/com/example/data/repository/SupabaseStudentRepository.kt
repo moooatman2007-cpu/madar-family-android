@@ -1133,7 +1133,13 @@ class SupabaseStudentRepository(
 
             val first = loadStatuses()
             val shouldProcess = MadarNetworkMonitor.isOnline.value == true &&
-                first.any { it.status.equals("PENDING", true) || it.status.equals("RETRY_WAIT", true) }
+                first.any {
+                    it.status.equals("PENDING", true) ||
+                        it.status.equals("RETRY_WAIT", true) ||
+                        it.status.equals("PROCESSING", true) ||
+                        it.status.equals("PROVIDER_NOT_CONFIGURED", true) ||
+                        it.status.equals("PROVIDER_DISABLED", true)
+                }
             if (shouldProcess) {
                 // The server controls next_retry_at and the attempt claim is protected by
                 // FOR UPDATE SKIP LOCKED. Refreshing this screen is therefore an idempotent
