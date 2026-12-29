@@ -267,7 +267,8 @@ RETURNS TABLE(
   question_prompt text,
   max_score numeric,
   pages jsonb,
-  processing_attempts integer
+  processing_attempts integer,
+  max_processing_attempts integer
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -352,7 +353,8 @@ BEGIN
         AND d.attempt_id=c.attempt_id
         AND d.question_id=c.question_id
     ),'[]'::jsonb),
-    c.processing_attempts
+    c.processing_attempts,
+    c.max_processing_attempts
   FROM claimed c
   ORDER BY c.question_id;
 END;
@@ -379,6 +381,7 @@ SET search_path TO ''
 AS $function$
 DECLARE
   v_group private.assessment_attempt_question_groups_v1%rowtype;
+  v_final_status text := p_status;
   v_allowed text[] := ARRAY[
     'PROVIDER_NOT_CONFIGURED','PROVIDER_DISABLED','COMPLETED',
     'NEEDS_TEACHER_REVIEW','RETAKE_REQUIRED','FAILED','RETRY_WAIT'
@@ -402,22 +405,26 @@ BEGIN
   FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'QUESTION_GROUP_NOT_FOUND'; END IF;
 
+  IF p_status='RETRY_WAIT' AND v_group.processing_attempts >= v_group.max_processing_attempts THEN
+    v_final_status := 'NEEDS_TEACHER_REVIEW';
+  END IF;
+
   UPDATE private.assessment_attempt_question_groups_v1
-  SET status=p_status,
+  SET status=v_final_status,
       ocr_result=coalesce(p_ocr_result,ocr_result),
       review_reasons=coalesce(p_review_reasons,'[]'::jsonb),
       ocr_provider=left(p_provider,80),
       ocr_model=left(p_model,160),
       latency_ms=p_latency_ms,
       error_code=left(p_error_code,120),
-      next_retry_at=CASE WHEN p_status='RETRY_WAIT' THEN clock_timestamp()+interval '2 minutes' ELSE NULL END,
-      claimed_at=CASE WHEN p_status='RETRY_WAIT' THEN NULL ELSE claimed_at END,
+      next_retry_at=CASE WHEN v_final_status='RETRY_WAIT' THEN clock_timestamp()+interval '2 minutes' ELSE NULL END,
+      claimed_at=CASE WHEN v_final_status='RETRY_WAIT' THEN NULL ELSE claimed_at END,
       updated_at=clock_timestamp()
   WHERE group_id=p_group_id;
 
   RETURN jsonb_build_object(
     'group_id',p_group_id,
-    'status',p_status,
+    'status',v_final_status,
     'attempt_id',v_group.attempt_id,
     'question_id',v_group.question_id,
     'final_grade_changed',false
