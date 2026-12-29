@@ -115,5 +115,5 @@ object MadarEssayImagePreprocessor {
     }
 
     private fun distance(first: PointF, second: PointF): Float =
-        hypot(first.x - second.x, first.y - second.y)
+        hypot((first.x - second.x).toDouble(), (first.y - second.y).toDouble()).toFloat()
 }
