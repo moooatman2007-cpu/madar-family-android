@@ -188,6 +188,7 @@ export interface ArabicHtrProvider {
 }
 
 export interface AiGradingRequest {
+  attemptId: string;
   questionId: string;
   questionPrompt: string;
   maxScore: number;
@@ -699,7 +700,7 @@ export class OpenAiCompatibleGradingProvider implements AiGradingProvider {
         headers: {
           "Authorization": "Bearer " + this.config.gradingApiKey,
           "Content-Type": "application/json",
-          "Idempotency-Key": "grading:" + input.questionId + ":" + this.config.gradingModel,
+          "Idempotency-Key": "grading:" + input.attemptId + ":" + input.questionId + ":" + this.config.gradingModel,
         },
         body: JSON.stringify({
           model: this.config.gradingModel,
