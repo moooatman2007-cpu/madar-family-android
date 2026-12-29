@@ -790,6 +790,38 @@ class StudentDataViewModel(
         }
     }
 
+    suspend fun getOnlineAssessmentQuestionProcessingStatusV1(
+        attemptId: String,
+    ): Result<List<StudentQuestionProcessingStatusV1>> {
+        if (attemptId.isBlank()) {
+            return Result.failure(IllegalArgumentException("معرّف المحاولة غير صالح."))
+        }
+        val sourceRepository = repository
+        val requestStudentId = lastLoadedStudentId ?: sourceRepository.boundStudentId
+        val result = sourceRepository.getStudentOnlineAssessmentQuestionProcessingStatusV1(attemptId)
+        if (_uiState.value.boundStudentId != requestStudentId ||
+            lastLoadedStudentId != requestStudentId
+        ) {
+            return Result.failure(IllegalStateException("STUDENT_SESSION_CHANGED"))
+        }
+        return result
+    }
+
+    suspend fun finalizeOnlineAssessmentQuestionPageManifestsV1(
+        attemptId: String,
+        pages: List<EssayAnswerPage>,
+    ): Result<Unit> {
+        if (attemptId.isBlank() || pages.isEmpty()) return Result.success(Unit)
+        val sourceRepository = repository
+        if (sourceRepository.isPreviewSource || sourceRepository.boundStudentId.isBlank()) {
+            return Result.failure(IllegalStateException("STUDENT_SESSION_UNAVAILABLE"))
+        }
+        if (MadarNetworkMonitor.isOnline.value != true) {
+            return Result.failure(java.io.IOException("ESSAY_UPLOAD_OFFLINE"))
+        }
+        return sourceRepository.finalizeStudentOnlineAssessmentQuestionPageManifestsV1(attemptId, pages)
+    }
+
     fun getOnlineAssessmentAttemptLifecycleStateV1(
         attemptId: String,
         onLoaded: (Result<OnlineAssessmentAttemptLifecycleStateV1>) -> Unit,
