@@ -563,7 +563,8 @@ begin
        or (v_document->>'byte_size')::bigint > 26214400 then
       raise exception 'INVALID_FILE_SIZE';
     end if;
-    if coalesce(v_document->>'sha256','') !~ '^[0-9a-f]{64}
+    if char_length(coalesce(v_document->>'sha256','')) <> 64
+       or coalesce(v_document->>'sha256','') ~ '[^0-9a-f]' then
     end if;
     v_total_bytes := v_total_bytes + (v_document->>'byte_size')::bigint;
     if v_total_bytes > 52428800 then raise exception 'TOTAL_FILE_SIZE_EXCEEDED'; end if;
