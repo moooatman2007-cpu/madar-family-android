@@ -107,6 +107,7 @@ import com.example.presentation.screens.notifications.NotificationsCenterScreen
 import com.example.presentation.screens.payments.PaymentsScreen
 import com.example.presentation.screens.schedule.ScheduleScreen
 import com.example.presentation.screens.student.StudentAccountSettingsScreen
+import com.example.presentation.screens.student.StudentPaymentsScreen
 import com.example.presentation.screens.student.StudentAnnouncementsScreen
 import com.example.presentation.screens.student.StudentAttendanceScreen
 import com.example.presentation.screens.student.StudentExamsScreen
@@ -182,6 +183,7 @@ private val studentRoutesSet = setOf(
     MadarRoutes.STUDENT_ONLINE_RECITATIONS,
     MadarRoutes.STUDENT_RECITATION_STUDIO,
     MadarRoutes.STUDENT_REPORTS,
+    MadarRoutes.STUDENT_PAYMENTS,
     MadarRoutes.STUDENT_ANNOUNCEMENTS,
     MadarRoutes.STUDENT_NOTIFICATION_SETTINGS,
     MadarRoutes.STUDENT_JOIN_TEACHER,
@@ -468,6 +470,7 @@ fun MadarAppRoot(
                 MadarRoutes.STUDENT_WEEKLY_GOALS,
                 MadarRoutes.STUDENT_FLASHCARD_PRACTICE -> StudentBottomTab.STUDY
                 MadarRoutes.STUDENT_PLANNER -> StudentBottomTab.SCHEDULE
+                MadarRoutes.STUDENT_PAYMENTS -> StudentBottomTab.ACCOUNT
                 else -> StudentBottomTab.entries.firstOrNull { it.route == currentRoute }
                     ?: if (currentRoute == null) StudentBottomTab.HOME else null
             }
@@ -1366,6 +1369,7 @@ fun MadarAppRoot(
                                 onOpenHomework = { navController.navigate(MadarRoutes.STUDENT_HOMEWORK) },
                                 onOpenExams = { navController.navigate(MadarRoutes.STUDENT_EXAMS) },
                                 onOpenReports = { navController.navigate(MadarRoutes.STUDENT_REPORTS) },
+                                onOpenPayments = { navController.navigate(MadarRoutes.STUDENT_PAYMENTS) },
                                 onOpenAttendance = { navController.navigate(MadarRoutes.STUDENT_ATTENDANCE) },
                                 onOpenAnnouncements = { navController.navigate(MadarRoutes.STUDENT_ANNOUNCEMENTS) },
                                 onOpenMessaging = { navController.navigate(MadarRoutes.STUDENT_MESSAGING) },
@@ -1805,6 +1809,21 @@ fun MadarAppRoot(
                         }
 
                         composable(
+                            route = MadarRoutes.STUDENT_PAYMENTS,
+                            deepLinks = listOf(navDeepLink { uriPattern = "madar://student/payments" }),
+                        ) {
+                            if (sessionState.activeRole != AccountRole.STUDENT) {
+                                RoleBlockedPlaceholder()
+                                return@composable
+                            }
+                            StudentPaymentsScreen(
+                                uiState = studentUiState,
+                                onRetry = { studentDataViewModel.refresh() },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(
                             route = MadarRoutes.STUDENT_REPORTS,
                             deepLinks = listOf(navDeepLink { uriPattern = "madar://student/reports" }),
                         ) {
@@ -1997,6 +2016,7 @@ fun MadarAppRoot(
                                 onToggleRtl = { sessionViewModel.toggleRtl(it) },
                                 onOpenJoinTeacher = { navController.navigate(MadarRoutes.STUDENT_JOIN_TEACHER) },
                                 onOpenMessaging = { navController.navigate(MadarRoutes.STUDENT_MESSAGING) },
+                                onOpenPayments = { navController.navigate(MadarRoutes.STUDENT_PAYMENTS) },
                                 onOpenNotificationsSettings = { navController.navigate(MadarRoutes.STUDENT_NOTIFICATION_SETTINGS) },
                                 onDeleteAccount = { onResult -> sessionViewModel.deleteAccount(onResult) },
                                 onChangePassword = { currentPassword, newPassword, onResult ->
