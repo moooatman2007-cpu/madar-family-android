@@ -525,6 +525,7 @@ GRANT EXECUTE ON FUNCTION public.get_student_online_assessment_question_processi
 
 CREATE OR REPLACE FUNCTION public.get_teacher_online_assessment_question_processing_v1(p_attempt_id uuid)
 RETURNS TABLE(
+  group_id uuid,
   question_id uuid,
   expected_page_count integer,
   expected_page_orders integer[],
@@ -556,7 +557,7 @@ BEGIN
   END IF;
 
   RETURN QUERY
-  SELECT g.question_id,g.expected_page_count::integer,g.expected_page_orders,
+  SELECT g.group_id,g.question_id,g.expected_page_count::integer,g.expected_page_orders,
     cardinality(g.manifest_document_ids)::integer,g.status,g.ocr_result,g.grading_suggestion,
     g.review_reasons,g.ocr_provider,g.ocr_model,g.grading_provider,g.grading_model,g.updated_at
   FROM private.assessment_attempt_question_groups_v1 g
