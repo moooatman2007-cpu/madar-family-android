@@ -145,6 +145,7 @@ internal fun StudentOnlineAssessmentAttemptLifecycleStateV1Dto.toDomain() =
 @Serializable
 data class StudentOnlineAssessmentQuestionProcessingStatusV1Dto(
     @SerialName("question_id") val questionId: String,
+    @SerialName("question_number") val questionNumber: Int = 0,
     val status: String = "WAITING_FOR_PAGES",
     @SerialName("expected_page_count") val expectedPageCount: Int = 0,
     @SerialName("uploaded_page_count") val uploadedPageCount: Int = 0,
@@ -154,6 +155,7 @@ data class StudentOnlineAssessmentQuestionProcessingStatusV1Dto(
 ) {
     fun toDomain(): StudentQuestionProcessingStatusV1 = StudentQuestionProcessingStatusV1(
         questionId = questionId,
+        questionNumber = questionNumber.coerceIn(0, 1000),
         status = status,
         expectedPageCount = expectedPageCount.coerceIn(0, 30),
         uploadedPageCount = uploadedPageCount.coerceIn(0, 30),
