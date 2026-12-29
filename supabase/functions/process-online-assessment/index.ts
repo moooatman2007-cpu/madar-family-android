@@ -12,6 +12,7 @@ type ClaimedQuestionGroup = {
   assessment_id: string;
   question_id: string;
   expected_page_count: number;
+  expected_page_orders: number[];
   page_manifest: Array<{ document_id: string; page_order: number; sha256: string; byte_size: number; mime_type: string; storage_bucket: string }>;
   question_prompt: string;
   max_score: number;
@@ -377,6 +378,7 @@ async function processStudentSubmission(
       attempt_id: group.attempt_id,
       question_id: group.question_id,
       expected_page_count: group.expected_page_count,
+      expected_page_orders: group.expected_page_orders,
       manifest_complete: declaredIds.length === group.expected_page_count,
       manifest_document_ids: declaredIds,
       pages: pageRecords,
