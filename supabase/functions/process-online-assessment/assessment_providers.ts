@@ -139,6 +139,7 @@ export interface HandwritingDetectionRequest {
   attemptId: string;
   questionId: string;
   pageOrder: number;
+  sha256: string;
   questionPrompt: string;
   mimeType: "image/jpeg" | "image/png" | "image/webp";
   imageBytes: Uint8Array;
@@ -164,8 +165,10 @@ export interface HandwritingDetectionProvider {
 }
 
 export interface ArabicHtrRequest {
+  attemptId: string;
   questionId: string;
   pageOrder: number;
+  sha256: string;
   mimeType: "image/jpeg" | "image/png" | "image/webp";
   imageBytes: Uint8Array;
 }
@@ -302,9 +305,16 @@ async function fetchWithTimeout(
   fetcher: typeof fetch = fetch,
 ): Promise<Response> {
   const timeout = new AbortController();
-  const timer = setTimeout(() => timeout.abort("MADAR_PROVIDER_TIMEOUT"), timeoutMs);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    timeout.abort("MADAR_PROVIDER_TIMEOUT");
+  }, timeoutMs);
   try {
     return await fetcher(url, { ...init, signal: timeout.signal });
+  } catch (error) {
+    if (timedOut) throw new Error("MADAR_PROVIDER_TIMEOUT");
+    throw error;
   } finally {
     clearTimeout(timer);
   }
@@ -397,6 +407,7 @@ export class MadarHandwritingJsonProvider implements HandwritingDetectionProvide
         headers: {
           "Authorization": "Bearer " + this.config.handwritingApiKey,
           "Content-Type": "application/json",
+          "Idempotency-Key": "handwriting:" + input.attemptId + ":" + input.questionId + ":" + input.pageOrder + ":" + input.sha256,
         },
         body: JSON.stringify({
           schema_version: 1,
@@ -497,6 +508,7 @@ abstract class ChatCompletionHtrProvider implements ArabicHtrProvider {
         headers: {
           "Authorization": "Bearer " + this.config.htrApiKey,
           "Content-Type": "application/json",
+          "Idempotency-Key": "htr:" + input.attemptId + ":" + input.questionId + ":" + input.pageOrder + ":" + input.sha256,
         },
         body: JSON.stringify(this.requestBody(input)),
       }, this.config.timeoutMs, this.fetcher);
@@ -580,6 +592,7 @@ export class WarraqTransformersBridgeProvider implements ArabicHtrProvider {
         headers: {
           "Authorization": "Bearer " + this.config.htrApiKey,
           "Content-Type": "application/json",
+          "Idempotency-Key": "htr:" + input.attemptId + ":" + input.questionId + ":" + input.pageOrder + ":" + input.sha256,
         },
         body: JSON.stringify({
           schema_version: 1,
@@ -656,6 +669,7 @@ export class OpenAiCompatibleGradingProvider implements AiGradingProvider {
         headers: {
           "Authorization": "Bearer " + this.config.gradingApiKey,
           "Content-Type": "application/json",
+          "Idempotency-Key": "grading:" + input.questionId + ":" + this.config.gradingModel,
         },
         body: JSON.stringify({
           model: this.config.gradingModel,
