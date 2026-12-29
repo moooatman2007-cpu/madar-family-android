@@ -16,7 +16,7 @@ class EssayDocumentScannerPageLimitTest {
     }
 
     @Test
-    fun reachesZeroAtFiftyPages() {
+    fun reachesZeroAtThirtyPages() {
         assertEquals(0, EssayDocumentScannerPageLimit.remainingSlots(20, 10))
     }
 
