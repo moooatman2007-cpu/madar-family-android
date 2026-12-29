@@ -507,3 +507,147 @@ Deno.test("grading accepts only verified evidence and never turns a suggestion i
   assert(result.suggestion?.needs_teacher_review === true, "teacher approval remains required");
   assert(result.suggestion?.evidence[0].quote === "النص الذي تحقّق منه المدرس", "evidence must be grounded");
 });
+
+
+function syntheticGradingConfig(overrides: Partial<ProviderConfig> = {}): ProviderConfig {
+  return config({
+    externalProcessingEnabled: true,
+    studentDataProcessingApproved: true,
+    gradingEnabled: true,
+    gradingProvider: "openai-compatible",
+    gradingBaseUrl: "https://api.groq.com/openai/v1",
+    gradingModel: "openai/gpt-oss-120b",
+    gradingApiKey: "test-only-not-a-real-key",
+    ...overrides,
+  });
+}
+
+function syntheticGradingRequest() {
+  return {
+    attemptId: ids.attempt,
+    questionId: ids.question,
+    questionPrompt: "اشرح السبب العلمي.",
+    maxScore: 5,
+    answerKey: { expected: "التفسير العلمي الاصطناعي" },
+    rubric: [{ criterion_id: "reason", criterion: "تفسير السبب", max_score: 5 }],
+    verifiedPages: { 1: "النص الاصطناعي الذي تحقّق منه المدرس." },
+    validationContext: {
+      ocr_verified: true,
+      unresolved_span_count: 0,
+      verified_pages: { 1: "النص الاصطناعي الذي تحقّق منه المدرس." },
+    },
+  };
+}
+
+function syntheticGradingResponse() {
+  return {
+    choices: [{
+      message: {
+        content: JSON.stringify({
+          schema_version: 1,
+          question_id: ids.question,
+          max_score: 5,
+          suggested_score: 4,
+          rubric_breakdown: [{
+            criterion_id: "reason",
+            criterion: "تفسير السبب",
+            max_score: 5,
+            suggested_score: 4,
+            explanation: "إجابة اصطناعية تشرح السبب.",
+          }],
+          evidence: [{
+            page_order: 1,
+            quote: "النص الاصطناعي الذي تحقّق منه المدرس",
+            criterion_id: "reason",
+          }],
+          missing_points: ["تفصيل افتراضي"],
+          needs_teacher_review: true,
+        }),
+      },
+    }],
+  };
+}
+
+Deno.test("Groq-compatible grading targets the official OpenAI-compatible route with verified text only", async () => {
+  const cfg = syntheticGradingConfig();
+  let requestedUrl = "";
+  let requestHeaders = new Headers();
+  let requestBody: Record<string, unknown> = {};
+  const provider = new (await import("./assessment_providers.ts")).OpenAiCompatibleGradingProvider(
+    cfg,
+    async (input, init) => {
+      requestedUrl = String(input);
+      requestHeaders = new Headers(init?.headers);
+      requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return new Response(JSON.stringify(syntheticGradingResponse()), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+  );
+  const result = await provider.suggest(syntheticGradingRequest());
+  assert(requestedUrl === "https://api.groq.com/openai/v1/chat/completions",
+    "Groq endpoint must use the official OpenAI-compatible path");
+  assert(requestHeaders.get("Authorization") === "Bearer test-only-not-a-real-key",
+    "server-side bearer authentication header must be sent");
+  assert(requestBody.model === cfg.gradingModel, "configured Groq model must be sent");
+  const serialized = JSON.stringify(requestBody);
+  assert(serialized.includes("النص الاصطناعي الذي تحقّق منه المدرس"),
+    "verified synthetic text must be the grading input");
+  assert(!serialized.includes("image_base64") && !serialized.includes("data:image"),
+    "the text grading adapter must not send images");
+  assert(result.state === "COMPLETED" && result.suggestion?.suggested_score === 4,
+    "valid synthetic grading response must be parsed");
+  assert(result.suggestion?.needs_teacher_review === true,
+    "grading output must remain a draft for teacher review");
+});
+
+for (const status of [401, 403, 404, 429, 500]) {
+  Deno.test(`grading maps provider HTTP ${status} to a safe non-final state`, async () => {
+    const cfg = syntheticGradingConfig();
+    let calls = 0;
+    const provider = new (await import("./assessment_providers.ts")).OpenAiCompatibleGradingProvider(
+      cfg,
+      async () => {
+        calls++;
+        return new Response(JSON.stringify({ error: { message: "synthetic provider error" } }), {
+          status,
+          headers: status === 429 ? { "Retry-After": "1" } : undefined,
+        });
+      },
+    );
+    const result = await provider.suggest(syntheticGradingRequest());
+    assert(result.suggestion === null, "provider HTTP errors must not produce a suggestion");
+    assert(result.errorCode === `GRADING_PROVIDER_HTTP_${status}`,
+      "provider HTTP status must be mapped without leaking the body");
+    assert(result.state === (status === 429 || status >= 500 ? "FAILED" : "NEEDS_TEACHER_REVIEW"),
+      "provider failure must remain non-final");
+    assert(calls === (status === 429 || status >= 500 ? 2 : 1),
+      "only transient provider errors should be retried");
+  });
+}
+
+Deno.test("grading rejects malformed provider JSON without creating a suggestion", async () => {
+  const cfg = syntheticGradingConfig();
+  const provider = new (await import("./assessment_providers.ts")).OpenAiCompatibleGradingProvider(
+    cfg,
+    async () => new Response(JSON.stringify({
+      choices: [{ message: { content: "not-json" } }],
+    }), { status: 200 }),
+  );
+  const result = await provider.suggest(syntheticGradingRequest());
+  assert(result.suggestion === null, "invalid model output must not create a suggestion");
+  assert(result.state === "NEEDS_TEACHER_REVIEW", "malformed JSON must require manual review");
+});
+
+Deno.test("grading maps transient network timeout to a safe timeout result", async () => {
+  const cfg = syntheticGradingConfig();
+  const provider = new (await import("./assessment_providers.ts")).OpenAiCompatibleGradingProvider(
+    cfg,
+    async () => { throw new Error("MADAR_PROVIDER_TIMEOUT"); },
+  );
+  const result = await provider.suggest(syntheticGradingRequest());
+  assert(result.suggestion === null, "timeout must not create a suggestion");
+  assert(result.state === "NEEDS_TEACHER_REVIEW", "timeout must require manual review");
+  assert(result.errorCode === "GRADING_PROVIDER_TIMEOUT", "timeout must be classified safely");
+});
