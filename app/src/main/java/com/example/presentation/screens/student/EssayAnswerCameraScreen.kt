@@ -183,7 +183,7 @@ fun EssayAnswerCameraScreen(
                         }
                     }
                     if (imageUris.size > selectedUris.size) {
-                        captureError = "تم بلوغ حد 50 صفحة لهذا السؤال؛ لم تتم إضافة الصفحات الزائدة."
+                        captureError = "تم بلوغ حد 30 صفحة لهذا السؤال؛ لم تتم إضافة الصفحات الزائدة."
                     }
                     isCapturing = false
                 }
@@ -355,7 +355,7 @@ fun EssayAnswerCameraScreen(
                         if (isCapturing) return@IconButton
                         val remainingSlots = EssayDocumentScannerPageLimit.remainingSlots(existingPagesCount, capturedPages.size)
                         if (remainingSlots == 0) {
-                            captureError = "وصلت إلى حد 50 صفحة لهذا السؤال."
+                            captureError = "وصلت إلى حد 30 صفحة لهذا السؤال."
                             return@IconButton
                         }
                         val activity = context.findActivity()
@@ -573,7 +573,7 @@ fun EssayAnswerCameraScreen(
                                 },
                             )
                         },
-                        enabled = !isCapturing && existingPagesCount + capturedPages.size < 50,
+                        enabled = !isCapturing && existingPagesCount + capturedPages.size < 30,
                         shape = CircleShape,
                         color = Color.White,
                         border = BorderStroke(4.dp, Color.White.copy(alpha = 0.5f)),
