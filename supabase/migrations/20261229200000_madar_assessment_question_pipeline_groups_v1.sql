@@ -353,7 +353,9 @@ BEGIN
         'mime_type',d.mime_type,
         'byte_size',d.byte_size,
         'sha256',d.sha256,
-        'job_status',j.status
+        'job_status',j.status,
+        'extracted_text',j.extracted_text,
+        'job_feedback',j.feedback
       ) ORDER BY d.page_order,d.id)
       FROM public.assessment_attempt_documents d
       JOIN private.assessment_attempt_ai_grading_jobs_v1 j ON j.document_id=d.id
