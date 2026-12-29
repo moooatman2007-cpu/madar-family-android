@@ -162,20 +162,20 @@ fun StudentPaymentsScreen(
                         }
                     } else {
                         monthGroups.forEach { month ->
-                            item(key = "student_payment_month_\u0024{month.year}_\u0024{month.month}") {
+                            item(key = "student_payment_month_${month.year}_${month.month}") {
                                 MadarSectionHeader(
                                     title = PaymentSummaryCalculator.formatMonthYearArabic(month.month, month.year),
-                                    subtitle = "\u0024{month.transactionCount} عملية دفع • \u0024{PaymentSummaryCalculator.formatEgp(month.totalPaid)}",
+                                    subtitle = "${month.transactionCount} عملية دفع • ${PaymentSummaryCalculator.formatEgp(month.totalPaid)}",
                                     showRule = true,
                                 )
                             }
 
                             month.teacherGroups.forEach { teacher ->
-                                item(key = "student_payment_teacher_\u0024{month.year}_\u0024{month.month}_\u0024{teacher.teacherId}_\u0024{teacher.subjectName}") {
+                                item(key = "student_payment_teacher_${month.year}_${month.month}_${teacher.teacherId}_${teacher.subjectName}") {
                                     Surface(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .testTag("student_payment_teacher_\u0024{teacher.teacherId}_\u0024{month.year}_\u0024{month.month}"),
+                                            .testTag("student_payment_teacher_${teacher.teacherId}_${month.year}_${month.month}"),
                                         shape = RoundedCornerShape(18.dp),
                                         color = MaterialTheme.colorScheme.surface,
                                         border = BorderStroke(1.dp, ext.hairline),
@@ -200,7 +200,7 @@ fun StudentPaymentsScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 Text(
-                                                    text = "\u0024{teacher.receipts.size} إيصال",
+                                                    text = "${teacher.receipts.size} إيصال",
                                                     style = MaterialTheme.typography.labelMedium,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.weight(1f),
@@ -218,7 +218,7 @@ fun StudentPaymentsScreen(
 
                                 items(
                                     items = teacher.receipts,
-                                    key = { "student_payment_receipt_\u0024{it.transactionId}" },
+                                    key = { "student_payment_receipt_${it.transactionId}" },
                                 ) { receipt ->
                                     PaymentReceiptCard(
                                         receipt = receipt,
