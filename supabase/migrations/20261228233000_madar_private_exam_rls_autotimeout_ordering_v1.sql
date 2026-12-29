@@ -12,6 +12,107 @@ ALTER TABLE private.assessment_question_options_v2 ENABLE ROW LEVEL SECURITY;
 -- Make AUTO_TIMEOUT document numbering deterministic across concurrent Storage uploads.
 -- The folder UUID and filename page_order are parsed from the established V2 object path;
 -- `document_order` is intentionally not referenced (it is not a production column).
+CREATE OR REPLACE FUNCTION private.madar_v2_resequence_attempt_documents_v1(p_attempt_id uuid)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_base integer;
+  v_count integer;
+BEGIN
+  IF p_attempt_id IS NULL THEN
+    RAISE EXCEPTION 'INVALID_ATTEMPT_ID' USING ERRCODE = '22023';
+  END IF;
+
+  PERFORM 1
+  FROM private.assessment_attempt_sessions_v2 s
+  WHERE s.attempt_id = p_attempt_id
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'ATTEMPT_NOT_FOUND' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT coalesce(max(d.document_number), 0), count(*)::integer
+  INTO v_base, v_count
+  FROM public.assessment_attempt_documents d
+  WHERE d.attempt_id = p_attempt_id;
+
+  IF v_count = 0 THEN
+    RETURN 0;
+  END IF;
+  IF v_base > 2147483647 - v_count THEN
+    RAISE EXCEPTION 'DOCUMENT_NUMBER_RANGE_EXCEEDED' USING ERRCODE = '22003';
+  END IF;
+
+  -- Move existing values into a disjoint positive range first. This preserves the
+  -- immediate UNIQUE(attempt_id, document_number) constraint without deferring or
+  -- dropping it while the final canonical sequence is assigned.
+  WITH ranked AS (
+    SELECT d.id,
+      row_number() OVER (
+        ORDER BY
+          CASE WHEN d.question_id IS NULL THEN 1 ELSE 0 END,
+          snapshot_question.question_number NULLS LAST,
+          d.page_order NULLS LAST,
+          CASE WHEN d.question_id IS NULL THEN d.document_number ELSE 0 END,
+          d.id
+      )::integer AS sequence_number
+    FROM public.assessment_attempt_documents d
+    LEFT JOIN private.assessment_attempt_sessions_v2 s
+      ON s.attempt_id = d.attempt_id
+    LEFT JOIN LATERAL (
+      SELECT (q.value->>'question_number')::integer AS question_number
+      FROM jsonb_array_elements(coalesce(s.question_snapshot, '[]'::jsonb)) q(value)
+      WHERE q.value->>'question_id' = d.question_id::text
+      ORDER BY (q.value->>'question_number')::integer
+      LIMIT 1
+    ) snapshot_question ON true
+    WHERE d.attempt_id = p_attempt_id
+  )
+  UPDATE public.assessment_attempt_documents d
+  SET document_number = v_base + ranked.sequence_number
+  FROM ranked
+  WHERE d.id = ranked.id;
+
+  -- Canonical order is the frozen question order, then the original page_order,
+  -- then immutable document ID. Legacy documents without question metadata retain
+  -- their existing relative order after V2 question pages.
+  WITH ranked AS (
+    SELECT d.id,
+      row_number() OVER (
+        ORDER BY
+          CASE WHEN d.question_id IS NULL THEN 1 ELSE 0 END,
+          snapshot_question.question_number NULLS LAST,
+          d.page_order NULLS LAST,
+          CASE WHEN d.question_id IS NULL THEN d.document_number ELSE 0 END,
+          d.id
+      )::integer AS sequence_number
+    FROM public.assessment_attempt_documents d
+    LEFT JOIN private.assessment_attempt_sessions_v2 s
+      ON s.attempt_id = d.attempt_id
+    LEFT JOIN LATERAL (
+      SELECT (q.value->>'question_number')::integer AS question_number
+      FROM jsonb_array_elements(coalesce(s.question_snapshot, '[]'::jsonb)) q(value)
+      WHERE q.value->>'question_id' = d.question_id::text
+      ORDER BY (q.value->>'question_number')::integer
+      LIMIT 1
+    ) snapshot_question ON true
+    WHERE d.attempt_id = p_attempt_id
+  )
+  UPDATE public.assessment_attempt_documents d
+  SET document_number = ranked.sequence_number
+  FROM ranked
+  WHERE d.id = ranked.id;
+
+  RETURN v_count;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION private.madar_v2_resequence_attempt_documents_v1(uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION private.madar_v2_finalize_expired_attempt(
   p_attempt_id uuid,
   p_submit_idempotency_key uuid DEFAULT NULL
@@ -850,106 +951,7 @@ $function$
 
 
 
-CREATE OR REPLACE FUNCTION private.madar_v2_resequence_attempt_documents_v1(p_attempt_id uuid)
- RETURNS integer
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-DECLARE
-  v_base integer;
-  v_count integer;
-BEGIN
-  IF p_attempt_id IS NULL THEN
-    RAISE EXCEPTION 'INVALID_ATTEMPT_ID' USING ERRCODE = '22023';
-  END IF;
 
-  PERFORM 1
-  FROM private.assessment_attempt_sessions_v2 s
-  WHERE s.attempt_id = p_attempt_id
-  FOR UPDATE;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'ATTEMPT_NOT_FOUND' USING ERRCODE = '42501';
-  END IF;
-
-  SELECT coalesce(max(d.document_number), 0), count(*)::integer
-  INTO v_base, v_count
-  FROM public.assessment_attempt_documents d
-  WHERE d.attempt_id = p_attempt_id;
-
-  IF v_count = 0 THEN
-    RETURN 0;
-  END IF;
-  IF v_base > 2147483647 - v_count THEN
-    RAISE EXCEPTION 'DOCUMENT_NUMBER_RANGE_EXCEEDED' USING ERRCODE = '22003';
-  END IF;
-
-  -- Move existing values into a disjoint positive range first. This preserves the
-  -- immediate UNIQUE(attempt_id, document_number) constraint without deferring or
-  -- dropping it while the final canonical sequence is assigned.
-  WITH ranked AS (
-    SELECT d.id,
-      row_number() OVER (
-        ORDER BY
-          CASE WHEN d.question_id IS NULL THEN 1 ELSE 0 END,
-          snapshot_question.question_number NULLS LAST,
-          d.page_order NULLS LAST,
-          CASE WHEN d.question_id IS NULL THEN d.document_number ELSE 0 END,
-          d.id
-      )::integer AS sequence_number
-    FROM public.assessment_attempt_documents d
-    LEFT JOIN private.assessment_attempt_sessions_v2 s
-      ON s.attempt_id = d.attempt_id
-    LEFT JOIN LATERAL (
-      SELECT (q.value->>'question_number')::integer AS question_number
-      FROM jsonb_array_elements(coalesce(s.question_snapshot, '[]'::jsonb)) q(value)
-      WHERE q.value->>'question_id' = d.question_id::text
-      ORDER BY (q.value->>'question_number')::integer
-      LIMIT 1
-    ) snapshot_question ON true
-    WHERE d.attempt_id = p_attempt_id
-  )
-  UPDATE public.assessment_attempt_documents d
-  SET document_number = v_base + ranked.sequence_number
-  FROM ranked
-  WHERE d.id = ranked.id;
-
-  -- Canonical order is the frozen question order, then the original page_order,
-  -- then immutable document ID. Legacy documents without question metadata retain
-  -- their existing relative order after V2 question pages.
-  WITH ranked AS (
-    SELECT d.id,
-      row_number() OVER (
-        ORDER BY
-          CASE WHEN d.question_id IS NULL THEN 1 ELSE 0 END,
-          snapshot_question.question_number NULLS LAST,
-          d.page_order NULLS LAST,
-          CASE WHEN d.question_id IS NULL THEN d.document_number ELSE 0 END,
-          d.id
-      )::integer AS sequence_number
-    FROM public.assessment_attempt_documents d
-    LEFT JOIN private.assessment_attempt_sessions_v2 s
-      ON s.attempt_id = d.attempt_id
-    LEFT JOIN LATERAL (
-      SELECT (q.value->>'question_number')::integer AS question_number
-      FROM jsonb_array_elements(coalesce(s.question_snapshot, '[]'::jsonb)) q(value)
-      WHERE q.value->>'question_id' = d.question_id::text
-      ORDER BY (q.value->>'question_number')::integer
-      LIMIT 1
-    ) snapshot_question ON true
-    WHERE d.attempt_id = p_attempt_id
-  )
-  UPDATE public.assessment_attempt_documents d
-  SET document_number = ranked.sequence_number
-  FROM ranked
-  WHERE d.id = ranked.id;
-
-  RETURN v_count;
-END;
-$function$;
-
-REVOKE ALL ON FUNCTION private.madar_v2_resequence_attempt_documents_v1(uuid)
-  FROM PUBLIC, anon, authenticated, service_role;
 
 
 
