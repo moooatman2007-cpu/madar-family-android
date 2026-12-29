@@ -1,3 +1,4 @@
+import { normalizeArabicHtrTextV1 } from "./assessment_text_normalization.ts";
 import {
   parseEssayGradingSuggestionV1,
   type EssayGradingSuggestionV1,
@@ -389,28 +390,35 @@ function parseHtrContent(raw: string, provider: string, model: string): ArabicHt
     return { state: "NEEDS_TEACHER_REVIEW", transcribedText: null, uncertainSpans: [], provider, model, errorCode: "HTR_RESULT_NOT_OBJECT" };
   }
   const value = parsed as Record<string, unknown>;
-  if (typeof value.transcribed_text !== "string" || value.transcribed_text.length > 200_000 ||
+  if (typeof value.transcribed_text !== "string" ||
       !Array.isArray(value.uncertain_spans) || value.uncertain_spans.length > 10000) {
     return { state: "NEEDS_TEACHER_REVIEW", transcribedText: null, uncertainSpans: [], provider, model, errorCode: "HTR_RESULT_INVALID" };
   }
+  let preserved;
+  try {
+    preserved = normalizeArabicHtrTextV1(value.transcribed_text);
+  } catch {
+    return { state: "NEEDS_TEACHER_REVIEW", transcribedText: null, uncertainSpans: [], provider, model, errorCode: "HTR_TEXT_NORMALIZATION_FAILED" };
+  }
+  const transcript = preserved.text;
   const uncertainSpans: Array<{ start: number; end: number; reason: string }> = [];
-  const transcriptCodePointLength = Array.from(value.transcribed_text).length;
+  const transcriptCodePointLength = preserved.code_point_length;
   for (const item of value.uncertain_spans) {
     if (typeof item !== "object" || item === null || Array.isArray(item)) {
-      return { state: "NEEDS_TEACHER_REVIEW", transcribedText: value.transcribed_text, uncertainSpans: [], provider, model, errorCode: "HTR_UNCERTAINTY_INVALID" };
+      return { state: "NEEDS_TEACHER_REVIEW", transcribedText: transcript, uncertainSpans: [], provider, model, errorCode: "HTR_UNCERTAINTY_INVALID" };
     }
     const span = item as Record<string, unknown>;
     if (typeof span.start !== "number" || typeof span.end !== "number" ||
         !Number.isInteger(span.start) || !Number.isInteger(span.end) ||
         span.start < 0 || span.end <= span.start || span.end > transcriptCodePointLength ||
         typeof span.reason !== "string" || span.reason.length < 1 || span.reason.length > 500) {
-      return { state: "NEEDS_TEACHER_REVIEW", transcribedText: value.transcribed_text, uncertainSpans: [], provider, model, errorCode: "HTR_UNCERTAINTY_INVALID" };
+      return { state: "NEEDS_TEACHER_REVIEW", transcribedText: transcript, uncertainSpans: [], provider, model, errorCode: "HTR_UNCERTAINTY_INVALID" };
     }
     uncertainSpans.push({ start: span.start, end: span.end, reason: span.reason });
   }
   return {
     state: uncertainSpans.length === 0 && value.transcribed_text.trim() ? "COMPLETED" : "NEEDS_TEACHER_REVIEW",
-    transcribedText: value.transcribed_text,
+    transcribedText: transcript,
     uncertainSpans,
     provider,
     model,
@@ -630,8 +638,16 @@ export class WarraqTransformersBridgeProvider implements ArabicHtrProvider {
           schema_version: 1,
           model: this.config.htrModel,
           task: "ARABIC_HANDWRITING_TRANSCRIPTION",
+          adapter_model: this.config.htrModel,
+          base_model: "QCRI/Fanar-2-Oryx-IVU",
           mime_type: input.mimeType,
           image_base64: toBase64(input.imageBytes),
+          line_segmentation: {
+            enabled: true,
+            reading_order: "TOP_TO_BOTTOM",
+            preserve_diacritics_and_dots: true,
+            preserve_crossed_out_text: true,
+          },
           question_id: input.questionId,
           page_order: input.pageOrder,
           prompt: "Transcribe the Arabic handwriting exactly. Never guess unreadable words. Return JSON only.",
