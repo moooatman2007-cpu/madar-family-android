@@ -6,7 +6,7 @@ import org.junit.Test
 
 class EssayDocumentScannerPageLimitTest {
     @Test
-    fun emptyQuestionAllowsFiftyPages() {
+    fun emptyQuestionAllowsThirtyPages() {
         assertEquals(30, EssayDocumentScannerPageLimit.remainingSlots(0, 0))
     }
 
