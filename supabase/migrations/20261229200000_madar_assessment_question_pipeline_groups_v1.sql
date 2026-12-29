@@ -419,6 +419,7 @@ GRANT EXECUTE ON FUNCTION public.complete_student_online_assessment_question_gro
 CREATE OR REPLACE FUNCTION public.get_student_online_assessment_question_processing_status_v1(p_attempt_id uuid)
 RETURNS TABLE(
   question_id uuid,
+  question_number integer,
   status text,
   expected_page_count integer,
   uploaded_page_count integer,
@@ -446,6 +447,14 @@ BEGIN
   RETURN QUERY
   SELECT
     g.question_id,
+    coalesce((
+      SELECT (q.value->>'question_number')::integer
+      FROM private.assessment_attempt_sessions_v2 s,
+           lateral jsonb_array_elements(s.question_snapshot) q(value)
+      WHERE s.attempt_id=g.attempt_id
+        AND q.value->>'question_id'=g.question_id::text
+      LIMIT 1
+    ),0),
     g.status,
     g.expected_page_count::integer,
     cardinality(g.manifest_document_ids)::integer,
