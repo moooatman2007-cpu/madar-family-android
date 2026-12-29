@@ -87,7 +87,9 @@ class SupabaseStudentRepository(
                     parameters = buildJsonObject {
                         put("p_attempt_id", attemptId)
                         put("p_question_id", questionId)
-                        put("p_expected_page_count", ordered.size)
+                        put("p_expected_page_orders", buildJsonArray {
+                            ordered.forEach { page -> add(page.pageOrder) }
+                        })
                         put("p_request_key", requestKey)
                     },
                 )
