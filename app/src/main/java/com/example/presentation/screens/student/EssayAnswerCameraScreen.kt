@@ -613,7 +613,11 @@ fun EssayAnswerCameraScreen(
                                 },
                             )
                         },
-                        enabled = !isCapturing && EssayDocumentScannerPageLimit.remainingSlots(\n                            baseExistingQuestionPagesCount,\n                            baseExistingAttemptPagesCount,\n                            capturedPages.size,\n                        ) > 0,
+                        enabled = !isCapturing && EssayDocumentScannerPageLimit.remainingSlots(
+                            baseExistingQuestionPagesCount,
+                            baseExistingAttemptPagesCount,
+                            capturedPages.size,
+                        ) > 0,
                         shape = CircleShape,
                         color = Color.White,
                         border = BorderStroke(4.dp, Color.White.copy(alpha = 0.5f)),
