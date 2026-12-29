@@ -288,6 +288,7 @@ async function processStudentSubmission(
           attemptId: group.attempt_id,
           questionId: group.question_id,
           pageOrder: page.page_order,
+          sha256: page.sha256,
           questionPrompt: group.question_prompt,
           mimeType: pageMime,
           imageBytes,
@@ -309,8 +310,10 @@ async function processStudentSubmission(
           errorCode = htrGate.reason;
         } else {
           const result = await htrProvider.transcribe({
+            attemptId: group.attempt_id,
             questionId: group.question_id,
             pageOrder: page.page_order,
+            sha256: page.sha256,
             mimeType: detection.answerCropMimeType,
             imageBytes: detection.answerCropBytes,
           });
