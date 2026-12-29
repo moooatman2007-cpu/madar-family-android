@@ -150,6 +150,11 @@ interface StudentDataRepository {
         attemptId: String,
     ): Result<OnlineAssessmentAttemptResultV2> =
         Result.failure(IllegalStateException("نتائج المحاولة غير متاحة في هذا الوضع."))
+
+    suspend fun getStudentOnlineAssessmentQuestionProcessingStatusV1(
+        attemptId: String,
+    ): Result<List<StudentQuestionProcessingStatusV1>> =
+        Result.success(emptyList())
     suspend fun getStudentOnlineAssessmentAttemptLifecycleStateV1(
         attemptId: String,
     ): Result<OnlineAssessmentAttemptLifecycleStateV1> =
