@@ -7,7 +7,7 @@
 - Enabled scanner review, JPEG page results, and gallery import. The scanner's own review UI is used before the result is handed back to the app.
 - Scanner output is copied to a temporary cache file only, then passed through the existing image compressor/encryption path. That path applies EXIF orientation, resizes to at most 1600 px, writes JPEG quality 82, calculates SHA-256, encrypts with the existing Android Keystore-backed storage bridge, and deletes its temporary plaintext source.
 - Kept the CameraX capture path available when ML Kit cannot start or its Google Play Services component is unavailable.
-- Added and unit-tested a local page-capacity policy for the current question. The database remains the authoritative 50-page-per-attempt guard.
+- Added and unit-tested local limits of 30 pages per question and 50 pages per attempt, plus stable ordering and no double-counting across parent recompositions. The database remains authoritative. Local-only pages can be removed; once a page has been sent or its upload is pending/ambiguous, deletion is locked because Production currently has no matching remote-delete RPC.
 - Added a server-side privacy guard to `process-online-assessment`. Until the app/provider usage has a compatible written approval, the function does not download or transmit student images to Gemini. Claimed jobs are recorded as `NEEDS_TEACHER_REVIEW` with null OCR text, null suggested score, and null confidence. It does not create a score or change a final grade.
 
 ## Privacy decision
