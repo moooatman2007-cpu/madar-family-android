@@ -97,7 +97,7 @@ class StudentPaymentsScreenTest {
         composeRule.onNodeWithText("ديسمبر 2026").assertExists()
         composeRule.onNodeWithText("أ. محمد عبد السلام").assertExists()
         composeRule.onNodeWithText("الرياضيات").assertExists()
-        composeRule.onNodeWithTag("payment_receipt_card_\u0024{decemberReceiptOne.transactionId}").performClick()
+        composeRule.onNodeWithTag("payment_receipt_card_${decemberReceiptOne.transactionId}").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("payment_receipt_detail_sheet").assertExists()
         composeRule.onNodeWithTag("receipt_download_pdf_btn").assertExists()
