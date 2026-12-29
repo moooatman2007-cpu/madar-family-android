@@ -1,9 +1,14 @@
 package com.example.presentation.screens.student
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -36,9 +41,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,7 +77,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import com.example.core.camera.EssayAnswerImageCompressor
+import com.example.core.camera.EssayDocumentScannerPageLimit
 import com.example.data.ExamV2PhotoStorageBridge
 import com.example.domain.model.EssayAnswerPage
 import kotlinx.coroutines.Dispatchers
@@ -93,6 +104,8 @@ fun EssayAnswerCameraScreen(
     questionId: String,
     questionNumber: Int,
     existingPagesCount: Int,
+    existingAttemptPagesCount: Int,
+    existingMaxPageOrder: Int,
     onPagesConfirmed: (List<EssayAnswerPage>) -> Unit,
     onDismiss: () -> Unit,
     onPageCapturedImmediately: suspend (EssayAnswerPage) -> Result<EssayAnswerPage> = { Result.success(it) },
@@ -129,8 +142,69 @@ fun EssayAnswerCameraScreen(
     var isCapturing by remember { mutableStateOf(false) }
     var captureError by remember { mutableStateOf<String?>(null) }
     val capturedPages = remember { mutableStateListOf<EssayAnswerPage>() }
+    // Capture a stable base snapshot. The parent persists each page immediately and
+    // recomposes with updated counts; counting both parent state and this local list
+    // would otherwise double-count pages and skip page_order values.
+    val baseExistingQuestionPagesCount = remember(attemptId, questionId) {
+        existingPagesCount.coerceAtLeast(0)
+    }
+    val baseExistingAttemptPagesCount = remember(attemptId, questionId) {
+        existingAttemptPagesCount.coerceAtLeast(baseExistingQuestionPagesCount)
+    }
+    val baseExistingMaxPageOrder = remember(attemptId, questionId) {
+        existingMaxPageOrder.coerceAtLeast(0)
+    }
     var imageCaptureRef by remember { mutableStateOf<ImageCapture?>(null) }
     var cameraProviderRef by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+
+    // ML Kit owns the full document-scanning UI (edge detection, perspective crop,
+    // page review and optional gallery import). CameraX remains the fallback.
+    val documentScannerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { activityResult ->
+        if (activityResult.resultCode == Activity.RESULT_OK) {
+            val scanResult = GmsDocumentScanningResult.fromActivityResultIntent(activityResult.data)
+            val imageUris = scanResult?.pages?.map { it.imageUri }.orEmpty()
+            if (imageUris.isEmpty()) {
+                captureError = "لم يتم استلام صفحات من الماسح. يمكنك التصوير بالكاميرا كبديل."
+            } else {
+                val remainingSlots = EssayDocumentScannerPageLimit.remainingSlots(baseExistingQuestionPagesCount, baseExistingAttemptPagesCount, capturedPages.size)
+                val selectedUris = imageUris.take(remainingSlots)
+                scope.launch {
+                    isCapturing = true
+                    for (uri in selectedUris) {
+                        try {
+                            val tempFile = withContext(Dispatchers.IO) {
+                                copyScannerImageToTempFile(context, uri)
+                            }
+                            val nextOrder = EssayDocumentScannerPageLimit.nextPageOrder(baseExistingMaxPageOrder, capturedPages.map { it.pageOrder })
+                            val compressed = withContext(Dispatchers.IO) {
+                                EssayAnswerImageCompressor.compressCapturedFileToQuestionPage(
+                                    context = context,
+                                    sourceFile = tempFile,
+                                    studentId = studentId,
+                                    attemptId = attemptId,
+                                    questionId = questionId,
+                                    pageOrder = nextOrder,
+                                    deleteSourceAfterSave = true,
+                                )
+                            }.getOrThrow()
+                            val persisted = onPageCapturedImmediately(compressed).getOrThrow()
+                            capturedPages.add(persisted)
+                        } catch (error: Exception) {
+                            captureError = error.message
+                                ?: "تعذر حفظ إحدى صفحات المسح. يمكنك متابعة التصوير بالكاميرا."
+                            break
+                        }
+                    }
+                    if (imageUris.size > selectedUris.size) {
+                        captureError = "تم بلوغ الحد المسموح لصفحات السؤال أو المحاولة؛ لم تتم إضافة الصفحات الزائدة."
+                    }
+                    isCapturing = false
+                }
+            }
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -263,7 +337,7 @@ fun EssayAnswerCameraScreen(
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
                 ) {
                     Text(
-                        text = "س $questionNumber • ${existingPagesCount + capturedPages.size} صفحة",
+                        text = "س $questionNumber • ${baseExistingQuestionPagesCount + capturedPages.size} صفحة",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
@@ -288,6 +362,50 @@ fun EssayAnswerCameraScreen(
                         },
                         contentDescription = "تبديل الفلاش",
                         tint = if (flashMode == ImageCapture.FLASH_MODE_ON) Color(0xFFFFD54F) else Color.White,
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        if (isCapturing) return@IconButton
+                        val remainingSlots = EssayDocumentScannerPageLimit.remainingSlots(baseExistingQuestionPagesCount, baseExistingAttemptPagesCount, capturedPages.size)
+                        if (remainingSlots == 0) {
+                            captureError = "وصلت إلى الحد المسموح لصفحات السؤال أو المحاولة."
+                            return@IconButton
+                        }
+                        val activity = context.findActivity()
+                        if (activity == null) {
+                            captureError = "تعذر تشغيل ماسح المستندات؛ استخدم كاميرا مدار كبديل."
+                            return@IconButton
+                        }
+                        val options = GmsDocumentScannerOptions.Builder()
+                            .setGalleryImportAllowed(true)
+                            .setPageLimit(remainingSlots)
+                            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+                            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+                            .build()
+                        GmsDocumentScanning.getClient(options)
+                            .getStartScanIntent(activity)
+                            .addOnSuccessListener(activity) { intentSender ->
+                                runCatching {
+                                    documentScannerLauncher.launch(
+                                        IntentSenderRequest.Builder(intentSender).build(),
+                                    )
+                                }.onFailure {
+                                    captureError = "تعذر فتح ماسح المستندات؛ يمكنك استخدام كاميرا مدار."
+                                }
+                            }
+                            .addOnFailureListener(activity) {
+                                captureError = "ماسح المستندات غير متاح على هذا الجهاز أو لم تُثبت مكوناته. استخدم كاميرا مدار."
+                            }
+                    },
+                    enabled = !isCapturing,
+                    modifier = Modifier.testTag("essay_document_scanner_btn"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CropFree,
+                        contentDescription = "مسح المستند أو الاستيراد من المعرض",
+                        tint = Color.White,
                     )
                 }
             }
@@ -324,6 +442,13 @@ fun EssayAnswerCameraScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         itemsIndexed(capturedPages, key = { _, page -> page.pageId }) { idx, page ->
+                            val canDeleteBeforeUpload =
+                                !page.isUploaded &&
+                                    !page.uploadConfirmed &&
+                                    page.uploadIntentId.isNullOrBlank() &&
+                                    page.uploadedStoragePath.isNullOrBlank() &&
+                                    (page.syncState == EssayAnswerPage.SYNC_STATE_LOCAL_ENCRYPTED ||
+                                        page.syncState == EssayAnswerPage.SYNC_STATE_FAILED)
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier.width(88.dp),
@@ -336,7 +461,7 @@ fun EssayAnswerCameraScreen(
                                 ) {
                                 EncryptedEssayAsyncImage(
                                     localPath = page.localPath,
-                                    contentDescription = "صورة صفحة ${existingPagesCount + idx + 1}",
+                                    contentDescription = "صورة صفحة ${page.pageOrder}",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),
                                 )
@@ -348,36 +473,54 @@ fun EssayAnswerCameraScreen(
                                         .padding(4.dp),
                                 ) {
                                     Text(
-                                        text = "${existingPagesCount + idx + 1}",
+                                        text = "${page.pageOrder}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White,
                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                                     )
                                 }
-                                IconButton(
-                                    onClick = {
-                                        ExamV2PhotoStorageBridge.deleteSingleEncryptedPage(page.localPath)
-                                        onPageDeletedImmediately(page)
-                                        capturedPages.removeAt(idx)
-                                    },
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .size(48.dp),
-                                ) {
-                                    Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.65f)) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.DeleteOutline,
-                                            contentDescription = "حذف الصفحة",
-                                            tint = Color(0xFFFF8A80),
-                                            modifier = Modifier
-                                                .padding(4.dp)
-                                                .size(16.dp),
-                                        )
+                                if (canDeleteBeforeUpload) {
+                                    IconButton(
+                                        onClick = {
+                                            ExamV2PhotoStorageBridge.deleteSingleEncryptedPage(page.localPath)
+                                            onPageDeletedImmediately(page)
+                                            capturedPages.removeAt(idx)
+                                        },
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(48.dp),
+                                    ) {
+                                        Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.65f)) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.DeleteOutline,
+                                                contentDescription = "حذف الصفحة قبل رفعها",
+                                                tint = Color(0xFFFF8A80),
+                                                modifier = Modifier
+                                                    .padding(4.dp)
+                                                    .size(16.dp),
+                                            )
+                                        }
                                     }
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lock,
+                                        contentDescription = "تم إرسال الصفحة؛ لا يمكن حذف النسخة المحلية وحدها",
+                                        tint = Color.White,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(8.dp)
+                                            .size(18.dp),
+                                    )
                                 }
                                 }
                                 Text(
-                                    text = when (page.syncState) {
+                                    text = if (!canDeleteBeforeUpload) {
+                                        when (page.syncState) {
+                                            EssayAnswerPage.SYNC_STATE_CONFIRMED,
+                                            EssayAnswerPage.SYNC_STATE_UPLOADED -> "وصلت للخادم • الحذف مقيد"
+                                            else -> "رفع معلّق • الحذف مقيد"
+                                        }
+                                    } else when (page.syncState) {
                                         EssayAnswerPage.SYNC_STATE_CONFIRMED -> "تم رفعها"
                                         EssayAnswerPage.SYNC_STATE_UPLOADED -> "وصلت للخادم"
                                         EssayAnswerPage.SYNC_STATE_UPLOADING -> "جاري الرفع"
@@ -431,7 +574,7 @@ fun EssayAnswerCameraScreen(
                                 object : ImageCapture.OnImageSavedCallback {
                                     override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
                                         scope.launch {
-                                            val nextOrder = existingPagesCount + capturedPages.size + 1
+                                            val nextOrder = EssayDocumentScannerPageLimit.nextPageOrder(baseExistingMaxPageOrder, capturedPages.map { it.pageOrder })
                                             val res = withContext(Dispatchers.IO) {
                                                 EssayAnswerImageCompressor.compressCapturedFileToQuestionPage(
                                                     context = context,
@@ -470,7 +613,11 @@ fun EssayAnswerCameraScreen(
                                 },
                             )
                         },
-                        enabled = !isCapturing,
+                        enabled = !isCapturing && EssayDocumentScannerPageLimit.remainingSlots(
+                            baseExistingQuestionPagesCount,
+                            baseExistingAttemptPagesCount,
+                            capturedPages.size,
+                        ) > 0,
                         shape = CircleShape,
                         color = Color.White,
                         border = BorderStroke(4.dp, Color.White.copy(alpha = 0.5f)),
@@ -517,5 +664,35 @@ fun EssayAnswerCameraScreen(
                 }
             }
         }
+    }
+}
+
+private fun Context.findActivity(): Activity? {
+    var current: Context = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return current as? Activity
+}
+
+/**
+ * ML Kit result URIs are copied only to a temporary cache file. The existing
+ * compressor encrypts the output with Android Keystore and deletes this plaintext
+ * temporary source in its finally block.
+ */
+private fun copyScannerImageToTempFile(context: Context, uri: Uri): File {
+    val destination = File.createTempFile("madar_scanned_essay_", ".jpg", context.cacheDir)
+    try {
+        val input = context.contentResolver.openInputStream(uri)
+            ?: error("تعذر قراءة الصورة من ماسح المستندات.")
+        input.use { source ->
+            destination.outputStream().use { output -> source.copyTo(output) }
+        }
+        check(destination.length() > 0L) { "صورة المسح فارغة." }
+        return destination
+    } catch (error: Exception) {
+        destination.delete()
+        throw error
     }
 }

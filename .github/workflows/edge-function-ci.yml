@@ -1,0 +1,33 @@
+name: Edge Function CI
+
+on:
+  push:
+    branches: [main, 'feature/**', 'fix/**']
+    paths:
+      - 'supabase/functions/process-online-assessment/**'
+      - '.github/workflows/edge-function-ci.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/functions/process-online-assessment/**'
+      - '.github/workflows/edge-function-ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: edge-function-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check assessment worker
+        run: deno check --no-lock supabase/functions/process-online-assessment/index.ts
