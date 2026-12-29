@@ -145,13 +145,14 @@ export function aggregateQuestionOcrV1(input: QuestionOcrAggregationInputV1): Qu
 
   const handwriting = combineHandwritingStatus(sortedPages.map((page) => page.handwriting_status));
   const quality = combineImageQuality(sortedPages.map((page) => page.image_quality));
-  const allPageOcrCompleted = sortedPages.length > 0 && sortedPages.every((page) =>
-    page.state === "COMPLETED" &&
-    page.transcribed_text !== null &&
-    page.transcribed_text.trim().length > 0
+  const allPageTranscriptsPresent = sortedPages.length > 0 && sortedPages.every((page) =>
+    page.transcribed_text !== null && page.transcribed_text.trim().length > 0
   );
+  const allPageOcrCompleted = allPageTranscriptsPresent &&
+    sortedPages.every((page) => page.state === "COMPLETED");
   const allPageTextsCertain = sortedPages.every((page) => page.uncertain_spans.length === 0);
-  const canAssembleText = manifestSetMatches && allPageOcrCompleted;
+  // Keep partial/uncertain text for teacher verification, but never mark it ready.
+  const canAssembleText = manifestSetMatches && allPageTranscriptsPresent;
   const pageIds = sortedPages.map((page) => page.document_id);
   const orders = sortedPages.map((page) => page.page_order);
 
