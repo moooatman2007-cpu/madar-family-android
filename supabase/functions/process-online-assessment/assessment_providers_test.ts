@@ -170,6 +170,43 @@ Deno.test("handwriting adapter accepts MIXED only when a real crop and strong re
   assert(result.answerCropBytes?.length === 8, "only the returned crop is sent to HTR");
 });
 
+Deno.test("poor answer-region quality never triggers automatic printed-only retake", async () => {
+  const cfg = config({
+    externalProcessingEnabled: true,
+    studentDataProcessingApproved: true,
+    handwritingEnabled: true,
+    handwritingProvider: "madar-json-v1",
+    handwritingBaseUrl: "https://handwriting.example",
+    handwritingModel: "answer-region-v1",
+    handwritingApiKey: "test-key",
+  });
+  const crop = btoa(String.fromCharCode(255, 216, 255, 217));
+  const fakeFetch: typeof fetch = async () => new Response(JSON.stringify({
+    schema_version: 1,
+    handwriting_status: "PRINTED_ONLY",
+    image_quality: "POOR",
+    answer_region_status: "LOCALIZED",
+    answer_region: { x: 0.1, y: 0.2, width: 0.7, height: 0.5 },
+    answer_crop_mime_type: "image/jpeg",
+    answer_crop_base64: crop,
+    confidence: 0.99,
+  }), { status: 200 });
+  const provider = new MadarHandwritingJsonProvider(cfg, fakeFetch);
+  const result = await provider.analyze({
+    assessmentId: ids.assessment,
+    attemptId: ids.attempt,
+    questionId: ids.question,
+    pageOrder: 1,
+    sha256: "a".repeat(64),
+    questionPrompt: "اكتب الإجابة",
+    mimeType: "image/jpeg",
+    imageBytes: new Uint8Array([1]),
+  });
+  assert(result.state === "NEEDS_TEACHER_REVIEW", "poor image must not request retake automatically");
+  assert(result.handwritingStatus === "UNCLEAR", "classification must remain unclear");
+  assert(result.answerRegionStatus === "NOT_LOCALIZED", "poor region must not be marked reliable");
+});
+
 Deno.test("Mubsir adapter uses its own OpenAI-compatible chat-completions request", async () => {
   const cfg = config({
     externalProcessingEnabled: true,
