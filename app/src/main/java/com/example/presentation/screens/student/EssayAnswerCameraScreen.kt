@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -441,6 +442,13 @@ fun EssayAnswerCameraScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         itemsIndexed(capturedPages, key = { _, page -> page.pageId }) { idx, page ->
+                            val canDeleteBeforeUpload =
+                                !page.isUploaded &&
+                                    !page.uploadConfirmed &&
+                                    page.uploadIntentId.isNullOrBlank() &&
+                                    page.uploadedStoragePath.isNullOrBlank() &&
+                                    (page.syncState == EssayAnswerPage.SYNC_STATE_LOCAL_ENCRYPTED ||
+                                        page.syncState == EssayAnswerPage.SYNC_STATE_FAILED)
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier.width(88.dp),
@@ -471,30 +479,48 @@ fun EssayAnswerCameraScreen(
                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                                     )
                                 }
-                                IconButton(
-                                    onClick = {
-                                        ExamV2PhotoStorageBridge.deleteSingleEncryptedPage(page.localPath)
-                                        onPageDeletedImmediately(page)
-                                        capturedPages.removeAt(idx)
-                                    },
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .size(48.dp),
-                                ) {
-                                    Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.65f)) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.DeleteOutline,
-                                            contentDescription = "حذف الصفحة",
-                                            tint = Color(0xFFFF8A80),
-                                            modifier = Modifier
-                                                .padding(4.dp)
-                                                .size(16.dp),
-                                        )
+                                if (canDeleteBeforeUpload) {
+                                    IconButton(
+                                        onClick = {
+                                            ExamV2PhotoStorageBridge.deleteSingleEncryptedPage(page.localPath)
+                                            onPageDeletedImmediately(page)
+                                            capturedPages.removeAt(idx)
+                                        },
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(48.dp),
+                                    ) {
+                                        Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.65f)) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.DeleteOutline,
+                                                contentDescription = "حذف الصفحة قبل رفعها",
+                                                tint = Color(0xFFFF8A80),
+                                                modifier = Modifier
+                                                    .padding(4.dp)
+                                                    .size(16.dp),
+                                            )
+                                        }
                                     }
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lock,
+                                        contentDescription = "تم إرسال الصفحة؛ لا يمكن حذف النسخة المحلية وحدها",
+                                        tint = Color.White,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(8.dp)
+                                            .size(18.dp),
+                                    )
                                 }
                                 }
                                 Text(
-                                    text = when (page.syncState) {
+                                    text = if (!canDeleteBeforeUpload) {
+                                        when (page.syncState) {
+                                            EssayAnswerPage.SYNC_STATE_CONFIRMED,
+                                            EssayAnswerPage.SYNC_STATE_UPLOADED -> "وصلت للخادم • الحذف مقيد"
+                                            else -> "رفع معلّق • الحذف مقيد"
+                                        }
+                                    } else when (page.syncState) {
                                         EssayAnswerPage.SYNC_STATE_CONFIRMED -> "تم رفعها"
                                         EssayAnswerPage.SYNC_STATE_UPLOADED -> "وصلت للخادم"
                                         EssayAnswerPage.SYNC_STATE_UPLOADING -> "جاري الرفع"
