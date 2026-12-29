@@ -159,6 +159,7 @@ Deno.test("handwriting adapter accepts MIXED only when a real crop and strong re
     attemptId: ids.attempt,
     questionId: ids.question,
     pageOrder: 1,
+    sha256: "a".repeat(64),
     questionPrompt: "اكتب الإجابة",
     mimeType: "image/jpeg",
     imageBytes: new Uint8Array([1, 2, 3]),
