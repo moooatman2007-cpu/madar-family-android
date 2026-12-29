@@ -1582,6 +1582,16 @@ fun StudentOnlineExamSessionScreen(
                                     .fillMaxWidth()
                                     .testTag("exam_manifest_finalization_retry_btn"),
                             )
+                            MadarOutlinedButton(
+                                text = "عرض حالة التسليم",
+                                onClick = {
+                                    pendingManifestAttemptId?.takeIf(String::isNotBlank)?.let(onOpenResult)
+                                },
+                                enabled = !pendingManifestAttemptId.isNullOrBlank(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("exam_manifest_open_result_btn"),
+                            )
                         }
                     }
                 }
