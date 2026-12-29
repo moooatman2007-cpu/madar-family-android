@@ -1,11 +1,7 @@
 package com.example.core.camera
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
-import android.graphics.Paint
 import android.graphics.PointF
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -156,9 +152,10 @@ object MadarEssayImagePreprocessor {
     fun correctPerspective(source: Bitmap, corners: List<PointF>): Bitmap {
         require(!source.isRecycled) { "SOURCE_BITMAP_INVALID" }
         require(corners.size == 4) { "PERSPECTIVE_REQUIRES_FOUR_CORNERS" }
-        require(corners.all { it.x >= 0f && it.y >= 0f && it.x < source.width && it.y < source.height }) {
-            "PERSPECTIVE_CORNER_OUT_OF_BOUNDS"
-        }
+        require(corners.all {
+            it.x.isFinite() && it.y.isFinite() &&
+                it.x >= 0f && it.y >= 0f && it.x < source.width && it.y < source.height
+        }) { "PERSPECTIVE_CORNER_OUT_OF_BOUNDS" }
 
         val left = corners.minOf { it.x }.toInt().coerceIn(0, source.width - 1)
         val top = corners.minOf { it.y }.toInt().coerceIn(0, source.height - 1)
@@ -193,14 +190,92 @@ object MadarEssayImagePreprocessor {
                 outputWidth.toFloat(), outputHeight.toFloat(),
                 0f, outputHeight.toFloat(),
             )
-            val transform = Matrix()
-            require(transform.setPolyToPoly(sourcePoints, 0, destinationPoints, 0, 4)) {
-                "PERSPECTIVE_TRANSFORM_INVALID"
+            val values = solvePerspectiveTransform(sourcePoints, destinationPoints)
+                ?: throw IllegalArgumentException("PERSPECTIVE_TRANSFORM_INVALID")
+            val transform = Matrix().apply { setValues(values) }
+            val transformed = Bitmap.createBitmap(
+                boundedCrop,
+                0,
+                0,
+                boundedCrop.width,
+                boundedCrop.height,
+                transform,
+                true,
+            )
+            // Android may return the input bitmap for an identity transform. The bounded crop is
+            // released below, so return an independent copy in that case.
+            if (transformed === boundedCrop) {
+                transformed.copy(transformed.config ?: Bitmap.Config.ARGB_8888, true)
+            } else {
+                transformed
             }
-            Bitmap.createBitmap(boundedCrop, 0, 0, boundedCrop.width, boundedCrop.height, transform, true)
         } finally {
             if (boundedCrop !== source) boundedCrop.recycle()
         }
+    }
+
+    /**
+     * Solves the eight homography coefficients for four ordered point correspondences.
+     * Solving explicitly avoids platform implementations that only support affine (three-point)
+     * poly-to-poly transforms and lets us reject degenerate quadrilaterals deterministically.
+     */
+    private fun solvePerspectiveTransform(source: FloatArray, destination: FloatArray): FloatArray? {
+        if (source.size != 8 || destination.size != 8 ||
+            source.any { !it.isFinite() } || destination.any { !it.isFinite() }
+        ) return null
+
+        val rows = Array(8) { DoubleArray(9) }
+        for (index in 0 until 4) {
+            val x = source[index * 2].toDouble()
+            val y = source[index * 2 + 1].toDouble()
+            val u = destination[index * 2].toDouble()
+            val v = destination[index * 2 + 1].toDouble()
+            val first = index * 2
+            rows[first] = doubleArrayOf(x, y, 1.0, 0.0, 0.0, 0.0, -u * x, -u * y, u)
+            rows[first + 1] = doubleArrayOf(0.0, 0.0, 0.0, x, y, 1.0, -v * x, -v * y, v)
+        }
+
+        for (column in 0 until 8) {
+            var pivotRow = column
+            for (candidate in column + 1 until 8) {
+                if (kotlin.math.abs(rows[candidate][column]) >
+                    kotlin.math.abs(rows[pivotRow][column])
+                ) pivotRow = candidate
+            }
+            val pivotMagnitude = kotlin.math.abs(rows[pivotRow][column])
+            if (!pivotMagnitude.isFinite() || pivotMagnitude < 1e-10) return null
+
+            if (pivotRow != column) {
+                val temporary = rows[column]
+                rows[column] = rows[pivotRow]
+                rows[pivotRow] = temporary
+            }
+
+            val pivot = rows[column][column]
+            for (entry in column until 9) rows[column][entry] /= pivot
+            for (row in 0 until 8) {
+                if (row == column) continue
+                val factor = rows[row][column]
+                if (factor == 0.0) continue
+                for (entry in column until 9) {
+                    rows[row][entry] -= factor * rows[column][entry]
+                }
+            }
+        }
+
+        val coefficients = DoubleArray(8) { rows[it][8] }
+        if (coefficients.any { !it.isFinite() || kotlin.math.abs(it) > Float.MAX_VALUE }) return null
+        return floatArrayOf(
+            coefficients[0].toFloat(),
+            coefficients[1].toFloat(),
+            coefficients[2].toFloat(),
+            coefficients[3].toFloat(),
+            coefficients[4].toFloat(),
+            coefficients[5].toFloat(),
+            coefficients[6].toFloat(),
+            coefficients[7].toFloat(),
+            1f,
+        )
     }
     fun deskew(source: Bitmap, angleDegrees: Float, maxAbsAngle: Float = 12f): Bitmap {
         require(!source.isRecycled) { "SOURCE_BITMAP_INVALID" }
@@ -221,22 +296,25 @@ object MadarEssayImagePreprocessor {
         require(!source.isRecycled && contrast in 0.75f..1.35f && brightness in -24f..24f) {
             "CONTRAST_ARGUMENT_INVALID"
         }
-        val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(output)
-        val offset = 128f * (1f - contrast) + brightness
-        val matrix = ColorMatrix(
-            floatArrayOf(
-                contrast, 0f, 0f, 0f, offset,
-                0f, contrast, 0f, 0f, offset,
-                0f, 0f, contrast, 0f, offset,
-                0f, 0f, 0f, 1f, 0f,
-            ),
-        )
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            colorFilter = ColorMatrixColorFilter(matrix)
+        val pixelCount = source.width * source.height
+        val pixels = IntArray(pixelCount)
+        source.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
+
+        for (index in pixels.indices) {
+            val pixel = pixels[index]
+            val alpha = pixel ushr 24
+            val red = (((pixel ushr 16) and 0xFF) - 128f)
+                .let { (it * contrast + 128f + brightness).roundToInt().coerceIn(0, 255) }
+            val green = (((pixel ushr 8) and 0xFF) - 128f)
+                .let { (it * contrast + 128f + brightness).roundToInt().coerceIn(0, 255) }
+            val blue = ((pixel and 0xFF) - 128f)
+                .let { (it * contrast + 128f + brightness).roundToInt().coerceIn(0, 255) }
+            pixels[index] = (alpha shl 24) or (red shl 16) or (green shl 8) or blue
         }
-        canvas.drawBitmap(source, 0f, 0f, paint)
-        return output
+
+        return Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888).apply {
+            setPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
+        }
     }
 
     private fun distance(first: PointF, second: PointF): Float =
