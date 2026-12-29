@@ -513,6 +513,7 @@ CREATE OR REPLACE FUNCTION public.get_teacher_online_assessment_question_process
 RETURNS TABLE(
   question_id uuid,
   expected_page_count integer,
+  expected_page_orders integer[],
   uploaded_page_count integer,
   status text,
   ocr_result jsonb,
@@ -541,7 +542,7 @@ BEGIN
   END IF;
 
   RETURN QUERY
-  SELECT g.question_id,g.expected_page_count::integer,
+  SELECT g.question_id,g.expected_page_count::integer,g.expected_page_orders,
     cardinality(g.manifest_document_ids)::integer,g.status,g.ocr_result,g.grading_suggestion,
     g.review_reasons,g.ocr_provider,g.ocr_model,g.grading_provider,g.grading_model,g.updated_at
   FROM private.assessment_attempt_question_groups_v1 g
@@ -627,8 +628,27 @@ BEGIN
     AND g.organization_id=v_session.organization_id
   FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'QUESTION_OCR_GROUP_NOT_FOUND'; END IF;
-  IF v_group.status NOT IN ('COMPLETED','NEEDS_TEACHER_REVIEW','GRADING_SUGGESTED') THEN
+  IF v_group.status NOT IN ('COMPLETED','GRADING_SUGGESTED')
+     OR coalesce((v_group.ocr_result->>'page_manifest_complete')::boolean,false) IS DISTINCT FROM true
+     OR jsonb_typeof(v_group.ocr_result->'uncertain_spans') IS DISTINCT FROM 'array'
+     OR jsonb_array_length(coalesce(v_group.ocr_result->'uncertain_spans','[]'::jsonb)) <> 0
+     OR (
+       SELECT count(*) FROM public.assessment_attempt_documents d
+       WHERE d.id=ANY(v_group.manifest_document_ids)
+         AND d.attempt_id=p_attempt_id
+         AND d.question_id=p_question_id
+         AND d.ocr_status='READY_FOR_GRADING'
+         AND d.verification_status='HUMAN_VERIFIED'
+         AND d.teacher_review_required=false
+         AND nullif(btrim(d.verified_text),'') IS NOT NULL
+     ) <> v_group.expected_page_count THEN
     RAISE EXCEPTION 'QUESTION_OCR_GROUP_NOT_READY';
+  END IF;
+
+  IF p_grading_suggestion->>'question_id' IS DISTINCT FROM p_question_id::text
+     OR (p_grading_suggestion->>'suggested_score')::numeric IS DISTINCT FROM v_answer.ai_suggested_score
+     OR (p_grading_suggestion->>'max_score')::numeric IS DISTINCT FROM v_max_score THEN
+    RAISE EXCEPTION 'QUESTION_GRADING_METADATA_MISMATCH';
   END IF;
 
   UPDATE private.assessment_attempt_question_groups_v1
@@ -651,6 +671,40 @@ $function$;
 REVOKE ALL ON FUNCTION public.record_teacher_online_assessment_question_grading_metadata_v1(uuid,uuid,jsonb,text,text)
   FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.record_teacher_online_assessment_question_grading_metadata_v1(uuid,uuid,jsonb,text,text)
+  TO authenticated, service_role;
+
+
+CREATE OR REPLACE FUNCTION public.assert_teacher_online_assessment_permission_v1(
+  p_attempt_id uuid,
+  p_permission text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_session private.assessment_attempt_sessions_v2%rowtype;
+BEGIN
+  IF v_actor IS NULL OR p_attempt_id IS NULL
+     OR p_permission NOT IN ('view_grades','record_grades') THEN
+    RAISE EXCEPTION 'INVALID_PERMISSION_ASSERTION' USING ERRCODE='22023';
+  END IF;
+  SELECT * INTO v_session
+  FROM private.assessment_attempt_sessions_v2 s
+  WHERE s.attempt_id=p_attempt_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'ATTEMPT_NOT_FOUND'; END IF;
+  IF NOT public.evaluation_owner_or_permission(v_session.organization_id,p_permission) THEN
+    RAISE EXCEPTION 'INSUFFICIENT_PERMISSION' USING ERRCODE='42501';
+  END IF;
+  RETURN true;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.assert_teacher_online_assessment_permission_v1(uuid,text)
+  FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.assert_teacher_online_assessment_permission_v1(uuid,text)
   TO authenticated, service_role;
 
 
