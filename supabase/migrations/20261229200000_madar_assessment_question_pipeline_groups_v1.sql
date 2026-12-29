@@ -299,6 +299,17 @@ BEGIN
     RAISE EXCEPTION 'ATTEMPT_NOT_OWNED_OR_NOT_SUBMITTED' USING ERRCODE='42501';
   END IF;
 
+  UPDATE private.assessment_attempt_question_groups_v1 g
+  SET status='NEEDS_TEACHER_REVIEW',
+      error_code='PROCESSING_LEASE_EXPIRED_MAX_ATTEMPTS',
+      claimed_at=NULL,
+      updated_at=clock_timestamp()
+  WHERE g.attempt_id=p_attempt_id
+    AND g.actor_user_id=p_actor_user_id
+    AND g.status='PROCESSING'
+    AND g.claimed_at < clock_timestamp()-interval '5 minutes'
+    AND g.processing_attempts >= g.max_processing_attempts;
+
   RETURN QUERY
   WITH candidates AS (
     SELECT g.group_id
@@ -306,8 +317,11 @@ BEGIN
     WHERE g.attempt_id=p_attempt_id
       AND g.manifest_complete=true
       AND g.expected_page_count BETWEEN 1 AND 30
-      AND g.status IN ('PENDING','PROVIDER_NOT_CONFIGURED','RETRY_WAIT')
-      AND (g.next_retry_at IS NULL OR g.next_retry_at<=clock_timestamp())
+      AND (
+        (g.status IN ('PENDING','PROVIDER_NOT_CONFIGURED','PROVIDER_DISABLED','RETRY_WAIT')
+          AND (g.next_retry_at IS NULL OR g.next_retry_at<=clock_timestamp()))
+        OR (g.status='PROCESSING' AND g.claimed_at < clock_timestamp()-interval '5 minutes')
+      )
       AND g.processing_attempts<g.max_processing_attempts
       AND g.actor_user_id=p_actor_user_id
     ORDER BY g.created_at,g.question_id
