@@ -113,6 +113,9 @@ export function aggregateQuestionOcrV1(input: QuestionOcrAggregationInputV1): Qu
     requireUuid(page.document_id, "document_id");
     if (!manifestIds.has(page.document_id)) throw new Error("QUESTION_OCR_PAGE_NOT_IN_MANIFEST");
     if (documentIds.has(page.document_id)) throw new Error("QUESTION_OCR_DUPLICATE_DOCUMENT");
+    if (input.expected_page_orders && !input.expected_page_orders.includes(page.page_order)) {
+      throw new Error("QUESTION_OCR_PAGE_ORDER_NOT_IN_MANIFEST");
+    }
     if (!Number.isInteger(page.page_order) || page.page_order < 1 || page.page_order > 30) {
       throw new Error("QUESTION_OCR_PAGE_ORDER_INVALID");
     }
