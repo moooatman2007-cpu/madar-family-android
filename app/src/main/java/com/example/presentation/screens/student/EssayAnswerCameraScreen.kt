@@ -80,6 +80,7 @@ import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import com.example.core.camera.EssayAnswerImageCompressor
+import com.example.core.camera.EssayDocumentScannerPageLimit
 import com.example.data.ExamV2PhotoStorageBridge
 import com.example.domain.model.EssayAnswerPage
 import kotlinx.coroutines.Dispatchers
@@ -152,7 +153,7 @@ fun EssayAnswerCameraScreen(
             if (imageUris.isEmpty()) {
                 captureError = "لم يتم استلام صفحات من الماسح. يمكنك التصوير بالكاميرا كبديل."
             } else {
-                val remainingSlots = (50 - existingPagesCount - capturedPages.size).coerceAtLeast(0)
+                val remainingSlots = EssayDocumentScannerPageLimit.remainingSlots(existingPagesCount, capturedPages.size)
                 val selectedUris = imageUris.take(remainingSlots)
                 scope.launch {
                     isCapturing = true
@@ -352,7 +353,7 @@ fun EssayAnswerCameraScreen(
                 IconButton(
                     onClick = {
                         if (isCapturing) return@IconButton
-                        val remainingSlots = (50 - existingPagesCount - capturedPages.size).coerceAtLeast(0)
+                        val remainingSlots = EssayDocumentScannerPageLimit.remainingSlots(existingPagesCount, capturedPages.size)
                         if (remainingSlots == 0) {
                             captureError = "وصلت إلى حد 50 صفحة لهذا السؤال."
                             return@IconButton
