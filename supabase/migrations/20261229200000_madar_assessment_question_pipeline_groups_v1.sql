@@ -168,7 +168,7 @@ BEGIN
     IF v_existing.manifest_request_key <> p_request_key THEN
       RAISE EXCEPTION 'QUESTION_PAGE_MANIFEST_ALREADY_FINALIZED' USING ERRCODE = '23505';
     END IF;
-    IF v_existing.status IN ('PROCESSING','COMPLETED','NEEDS_TEACHER_REVIEW','RETAKE_REQUIRED','GRADING_SUGGESTED') THEN
+    IF v_existing.status IN ('PROCESSING','RETRY_WAIT','COMPLETED','NEEDS_TEACHER_REVIEW','RETAKE_REQUIRED','GRADING_SUGGESTED') THEN
       RETURN jsonb_build_object(
         'group_id',v_existing.group_id,
         'status',v_existing.status,
