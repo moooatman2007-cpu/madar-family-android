@@ -202,12 +202,22 @@ object MadarEssayImagePreprocessor {
                 transform,
                 true,
             )
-            // Android may return the input bitmap for an identity transform. The bounded crop is
-            // released below, so return an independent copy in that case.
-            if (transformed === boundedCrop) {
-                transformed.copy(transformed.config ?: Bitmap.Config.ARGB_8888, true)
+            // Normalize the raster bounds to the measured quadrilateral dimensions. The
+            // transformed bitmap may include an extra border pixel because Bitmap coordinates
+            // address pixel centers while the output size is measured corner-to-corner.
+            val sized = if (transformed.width != outputWidth || transformed.height != outputHeight) {
+                Bitmap.createScaledBitmap(transformed, outputWidth, outputHeight, true)
             } else {
                 transformed
+            }
+            if (transformed !== boundedCrop && transformed !== sized) transformed.recycle()
+
+            // Android may return the input bitmap for an identity transform. The bounded crop is
+            // released below, so return an independent copy in that case.
+            if (sized === boundedCrop) {
+                sized.copy(sized.config ?: Bitmap.Config.ARGB_8888, true)
+            } else {
+                sized
             }
         } finally {
             if (boundedCrop !== source) boundedCrop.recycle()
