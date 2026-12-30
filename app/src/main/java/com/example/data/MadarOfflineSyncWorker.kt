@@ -19,6 +19,9 @@ import com.example.data.repository.StudentChatGroupsRepository
 import com.example.data.remote.StudentPersonalItemDto
 import com.example.core.util.OnlineExamV2AutosaveStore
 import com.example.domain.model.AccountRole
+import com.example.domain.model.EssayAnswerPage
+import com.example.domain.model.ExamSubmitReason
+import com.example.domain.model.QuestionAnswerDraft
 import com.example.domain.model.MessageAttachment
 import com.example.domain.model.OnlineAssessmentV2
 import com.example.domain.model.ScreenUiState
@@ -519,91 +522,79 @@ class MadarOfflineSyncWorker(
                             }
                         }
 
-                        // Upload every encrypted essay photo strictly from memory (no plaintext temp file!).
-                        val bucket = client.storage.from(OnlineAssessmentV2.PRIVATE_SUBMISSION_BUCKET)
-                        val essayJsonPayload = buildJsonArray {
-                            essayPages
-                                .sortedWith(compareBy<ExamV2PhotoStorageBridge.OutboxEssayPageV2> { it.questionId }.thenBy { it.pageOrder })
-                                .forEach { page ->
-                                    val plainBytes = ExamV2PhotoStorageBridge
-                                        .readPageBytesAndVerifySha256(page.localPath, page.sha256)
-                                        .getOrThrow()
-                                    val sha256 = page.sha256.ifBlank {
-                                        EncryptedEssayPhotoStore.sha256Hex(plainBytes)
-                                    }
-                                    val storagePath = page.storagePath.ifBlank {
-                                        OnlineAssessmentV2.buildEssayStoragePath(
-                                            actorUserId = session.userId,
-                                            targetId = targetId,
-                                            attemptId = attemptId,
-                                            questionId = page.questionId,
-                                            pageOrder = page.pageOrder,
-                                            sha256 = sha256,
-                                        )
-                                    }
-                                    if (!page.isUploaded) {
-                                        try {
-                                            bucket.upload(storagePath, plainBytes) {
-                                                upsert = false
-                                                contentType = ContentType.Image.JPEG
-                                            }
-                                        } catch (uploadError: Throwable) {
-                                            if (!isAlreadyUploadedObject(uploadError)) throw uploadError
-                                        }
-                                    }
-                                    add(
-                                        buildJsonObject {
-                                            put("question_id", page.questionId)
-                                            put("page_order", page.pageOrder)
-                                            put("storage_path", storagePath)
-                                            put(
-                                                "original_file_name",
-                                                page.originalFileName.ifBlank { "page_${page.pageOrder}.jpg" }.take(255),
-                                            )
-                                            put("mime_type", "image/jpeg")
-                                            put("byte_size", plainBytes.size)
-                                            put("sha256", sha256)
-                                        },
-                                    )
-                                }
+                        // Reuse the same production repository contract as the online screen.
+                        // This prevents the offline/force-stop path from bypassing page upload
+                        // confirmations, the question Manifest RPC or the Worker dispatch gate.
+                        val studentRepository = SupabaseStudentRepository(studentId)
+                        val domainPages = essayPages.map { page ->
+                            EssayAnswerPage(
+                                pageId = page.pageId,
+                                questionId = page.questionId,
+                                localPath = page.localPath,
+                                pageOrder = page.pageOrder,
+                                uploadRequestKey = page.pageId,
+                                mimeType = page.mimeType,
+                                byteSize = page.byteSize,
+                                sha256 = page.sha256,
+                                originalFileName = page.originalFileName,
+                                uploadedStoragePath = page.storagePath.takeIf { it.isNotBlank() },
+                                isUploaded = page.isUploaded,
+                                uploadConfirmed = page.uploadConfirmed,
+                                syncState = if (page.uploadConfirmed && page.isUploaded && page.storagePath.isNotBlank()) {
+                                    EssayAnswerPage.SYNC_STATE_CONFIRMED
+                                } else {
+                                    EssayAnswerPage.SYNC_STATE_PENDING_RETRY
+                                },
+                            )
+                        }
+                        val domainAnswers = answers.map { answer ->
+                            QuestionAnswerDraft(
+                                questionId = answer.questionId,
+                                selectedOptionId = answer.selectedOptionId,
+                                shortAnswerText = answer.shortAnswerText,
+                                flaggedForReview = answer.flaggedForReview,
+                            )
+                        }
+                        val reason = if (submitReason == ExamSubmitReason.AUTO_TIMEOUT.wireValue) {
+                            ExamSubmitReason.AUTO_TIMEOUT
+                        } else {
+                            ExamSubmitReason.MANUAL
                         }
 
-                        // Submit with exact frozen payload and exact original idempotency key.
-                        // Never delete encrypted files if RPC fails!
-                        client.postgrest.rpc(
-                            function = "submit_student_online_assessment_v2",
-                            parameters = buildJsonObject {
-                                put("p_target_id", targetId)
-                                put("p_attempt_id", attemptId)
-                                put("p_idempotency_key", idempotencyKey)
-                                put("p_submit_reason", submitReason)
-                                put(
-                                    "p_answers",
-                                    buildJsonArray {
-                                        answers.forEach { a ->
-                                            add(
-                                                buildJsonObject {
-                                                    put("question_id", a.questionId)
-                                                    put(
-                                                        "selected_option_id",
-                                                        a.selectedOptionId?.takeIf { it.isNotBlank() }
-                                                            ?.let(::JsonPrimitive) ?: JsonNull,
-                                                    )
-                                                    put(
-                                                        "short_answer_text",
-                                                        if (!a.selectedOptionId.isNullOrBlank()) "" else a.shortAnswerText,
-                                                    )
-                                                    put("flagged_for_review", a.flaggedForReview)
-                                                },
-                                            )
-                                        }
-                                    },
-                                )
-                                put("p_essay_pages", essayJsonPayload)
-                            },
-                        )
+                        // Submission RPC first. It retains its original attempt/idempotency key.
+                        // AUTO_TIMEOUT upload is best-effort here; the explicit recovery below
+                        // retries every page and will not proceed to Finalize on any upload error.
+                        val confirmedAttemptId = studentRepository.submitStudentOnlineAssessmentV2(
+                            targetId = targetId,
+                            attemptId = attemptId,
+                            idempotencyKey = idempotencyKey,
+                            reason = reason,
+                            answers = domainAnswers,
+                            essayPages = domainPages,
+                        ).getOrElse { throw it }
 
-                        // Server explicitly confirmed receipt — ONLY now remove encrypted local files!
+                        val serverConfirmedPages = domainPages.map { page ->
+                            studentRepository.uploadStudentOnlineAssessmentEssayPageV1(
+                                targetId = targetId,
+                                attemptId = confirmedAttemptId,
+                                page = page,
+                            ).getOrElse {
+                                throw java.io.IOException("ESSAY_PAGE_UPLOAD_RETRY_PENDING", it)
+                            }
+                        }
+
+                        // The Repository validates the exact Production RPC counts and missing
+                        // page orders, then dispatches the Worker once. Any incomplete/failed
+                        // manifest remains retryable in the encrypted outbox and keeps local
+                        // encrypted page/session files untouched.
+                        studentRepository.finalizeStudentOnlineAssessmentQuestionPageManifestsV1(
+                            attemptId = confirmedAttemptId,
+                            pages = serverConfirmedPages,
+                        ).getOrElse {
+                            throw java.io.IOException("QUESTION_MANIFEST_FINALIZATION_RETRY_PENDING", it)
+                        }
+
+                        // Cleanup is permitted only after complete server manifest confirmation.
                         OnlineExamV2AutosaveStore.clearAfterServerConfirmation(
                             context = applicationContext,
                             studentId = studentId,
