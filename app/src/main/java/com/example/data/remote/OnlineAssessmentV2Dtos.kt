@@ -179,9 +179,9 @@ data class StudentOnlineAssessmentQuestionProcessingStatusV1Dto(
         questionNumber = questionNumber.coerceIn(0, 1000),
         status = status,
         expectedPageCount = expectedPageCount.coerceIn(0, 30),
-        expectedPageOrders = expectedPageOrders.filter { it in 1..30 }.distinct().sorted(),
+        expectedPageOrders = expectedPageOrders.filter { it in 1..30 }.sorted(),
         uploadedPageCount = uploadedPageCount.coerceIn(0, 30),
-        pageOrders = pageOrders.filter { it in 1..30 }.distinct().sorted(),
+        pageOrders = pageOrders.filter { it in 1..30 }.sorted(),
         needsTeacherReview = needsTeacherReview,
         updatedAt = updatedAt,
     )
