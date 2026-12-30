@@ -2,7 +2,8 @@ name: Edge Function CI
 
 on:
   push:
-    branches: [main, 'feature/**', 'fix/**']
+    # fix/** branches are validated by their PR event; avoid duplicate push runs.
+    branches: [main, 'feature/**']
     paths:
       - 'supabase/functions/process-online-assessment/**'
       - '.github/workflows/edge-function-ci.yml'
@@ -16,12 +17,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: edge-function-ci-${{ github.ref }}
+  group: edge-function-ci-${{ github.event.pull_request.head.ref && format('refs/heads/{0}', github.event.pull_request.head.ref) || github.ref }}
   cancel-in-progress: true
 
 jobs:
   check:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
