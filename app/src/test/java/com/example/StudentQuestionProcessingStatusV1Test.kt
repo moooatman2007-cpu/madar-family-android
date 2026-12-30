@@ -43,6 +43,40 @@ class StudentQuestionProcessingStatusV1Test {
     }
 
     @Test
+    fun completedStatusCannotImplyProcessingWhenExpectedPagesAreMissing() {
+        val status = StudentQuestionProcessingStatusV1(
+            questionId = "question-1",
+            questionNumber = 5,
+            status = "COMPLETED",
+            expectedPageCount = 2,
+            expectedPageOrders = listOf(1, 3),
+            uploadedPageCount = 1,
+            pageOrders = listOf(1),
+            needsTeacherReview = true,
+        )
+
+        assertFalse(status.isPageManifestComplete)
+        assertEquals("بانتظار رفع جميع الصفحات", status.statusLabelAr)
+    }
+
+    @Test
+    fun pendingStatusCannotImplyProcessingWhenUploadedCountDoesNotMatch() {
+        val status = StudentQuestionProcessingStatusV1(
+            questionId = "question-1",
+            questionNumber = 6,
+            status = "PENDING",
+            expectedPageCount = 3,
+            expectedPageOrders = listOf(1, 2, 3),
+            uploadedPageCount = 2,
+            pageOrders = listOf(1, 3),
+            needsTeacherReview = true,
+        )
+
+        assertFalse(status.isPageManifestComplete)
+        assertEquals("بانتظار رفع جميع الصفحات", status.statusLabelAr)
+    }
+
+    @Test
     fun manifestWithUnknownExpectedOrdersNeverClaimsComplete() {
         val status = StudentQuestionProcessingStatusV1(
             questionId = "question-1",
