@@ -222,8 +222,7 @@ class OnlineExamAnswerInteractionTest {
                         }
                     },
                     onClearSessionV2 = { sid, target, attempt ->
-                        // Keep cleanup on the same serialized IO writer, after any pending saves.
-                        persistenceExecutor.execute {
+                        val clear = {
                             OnlineExamV2AutosaveStore.clearAfterServerConfirmation(
                                 context = context.applicationContext,
                                 studentId = sid,
@@ -232,6 +231,15 @@ class OnlineExamAnswerInteractionTest {
                                 serverConfirmedReceipt = true,
                             )
                             OnlineAttemptPersistence.clearExamDraft(context.applicationContext, sid, target)
+                        }
+                        if (deferSubmitSnapshotPersistence) {
+                            // This test exercises the submit/result boundary, not executor ordering.
+                            // Keep its confirmed cleanup synchronous so no callback can target a
+                            // terminated test executor after Compose disposes the screen.
+                            clear()
+                        } else {
+                            // Other UI tests retain the serialized IO cleanup behavior.
+                            persistenceExecutor.execute { clear() }
                         }
                     },
                     onSyncDraftV2 = { _, _, answers ->
