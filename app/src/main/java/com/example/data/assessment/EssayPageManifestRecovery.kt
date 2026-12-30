@@ -113,18 +113,46 @@ internal class EssayPageManifestRecoveryCoordinator(
  * PROCESSING/COMPLETED/NEEDS_TEACHER_REVIEW groups are not dispatched again.
  * A failed invoke is deliberately not memoized so a later manifest retry can dispatch it.
  */
-internal class EssayManifestWorkerDispatchGate {
-    private val acceptedAttempts = ConcurrentHashMap.newKeySet<String>()
-    private val dispatchMutex = Mutex()
+internal object EssayQuestionManifestFinalizationGate {
+    private val completedAttempts = ConcurrentHashMap<String, Boolean>()
+    private val attemptLocks = ConcurrentHashMap<String, Mutex>()
+
+    suspend fun finalizeOnce(
+        attemptId: String,
+        finalize: suspend () -> Result<Boolean>,
+    ): Result<Boolean> {
+        if (attemptId.isBlank()) return Result.failure(IllegalArgumentException("QUESTION_MANIFEST_ATTEMPT_INVALID"))
+        val lock = attemptLocks.computeIfAbsent(attemptId) { Mutex() }
+        return lock.withLock {
+            completedAttempts[attemptId]?.let { return@withLock Result.success(it) }
+            val result = finalize()
+            if (result.isSuccess) completedAttempts[attemptId] = result.getOrThrow()
+            result
+        }
+    }
+}
+
+internal object EssayManifestWorkerDispatchGate {
+    private val acceptedAttempts = ConcurrentHashMap<String, Long>()
+    private val attemptLocks = ConcurrentHashMap<String, Mutex>()
+
+    // A short process-local suppression window prevents screen + WorkManager races from
+    // dispatching the same attempt twice. Server question-group claiming remains the durable
+    // cross-process idempotency boundary if Android is killed between HTTP acceptance and claim.
+    private const val ACCEPTED_DISPATCH_WINDOW_MS = 10 * 60 * 1000L
 
     suspend fun dispatchOnce(attemptId: String, dispatch: suspend () -> Boolean): Boolean {
         if (attemptId.isBlank()) return false
-        return dispatchMutex.withLock {
-            if (attemptId in acceptedAttempts) {
+        val lock = attemptLocks.computeIfAbsent(attemptId) { Mutex() }
+        return lock.withLock {
+            val acceptedAt = acceptedAttempts[attemptId]
+            if (acceptedAt != null &&
+                System.currentTimeMillis() - acceptedAt < ACCEPTED_DISPATCH_WINDOW_MS
+            ) {
                 true
             } else {
                 val accepted = dispatch()
-                if (accepted) acceptedAttempts.add(attemptId)
+                if (accepted) acceptedAttempts[attemptId] = System.currentTimeMillis()
                 accepted
             }
         }
