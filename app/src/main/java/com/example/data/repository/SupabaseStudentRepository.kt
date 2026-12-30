@@ -1180,36 +1180,13 @@ class SupabaseStudentRepository(
             return Result.failure(IllegalArgumentException("معرّف المحاولة غير صالح."))
         }
         return runCatching {
-            suspend fun loadStatuses(): List<StudentQuestionProcessingStatusV1> =
-                client.postgrest.rpc(
-                    function = "get_student_online_assessment_question_processing_status_v1",
-                    parameters = buildJsonObject { put("p_attempt_id", attemptId) },
-                ).decodeList<StudentOnlineAssessmentQuestionProcessingStatusV1Dto>()
-                    .map { it.toDomain() }
-
-            val first = loadStatuses()
-            val shouldProcess = MadarNetworkMonitor.isOnline.value == true &&
-                first.any {
-                    it.status.equals("PENDING", true) ||
-                        it.status.equals("RETRY_WAIT", true) ||
-                        it.status.equals("PROCESSING", true) ||
-                        it.status.equals("PROVIDER_NOT_CONFIGURED", true) ||
-                        it.status.equals("PROVIDER_DISABLED", true)
-                }
-            if (shouldProcess) {
-                // The server controls next_retry_at and the attempt claim is protected by
-                // FOR UPDATE SKIP LOCKED. Refreshing this screen is therefore an idempotent
-                // opportunity to resume pending work, never a way to create a second job.
-                runCatching {
-                    client.functions.invoke(
-                        function = "process-online-assessment",
-                        body = buildJsonObject { put("attempt_id", attemptId) },
-                    )
-                }
-                loadStatuses()
-            } else {
-                first
-            }
+            // Status refresh is READ-ONLY. It must never start another Worker invocation:
+            // dispatch is owned exclusively by the post-Manifest finalizer above.
+            client.postgrest.rpc(
+                function = "get_student_online_assessment_question_processing_status_v1",
+                parameters = buildJsonObject { put("p_attempt_id", attemptId) },
+            ).decodeList<StudentOnlineAssessmentQuestionProcessingStatusV1Dto>()
+                .map { it.toDomain() }
         }
     }
 
