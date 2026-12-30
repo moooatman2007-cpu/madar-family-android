@@ -2,7 +2,8 @@ name: Android CI
 
 on:
   push:
-    branches: [main, 'feature/**', 'fix/**', 'release/**']
+    # fix/** branches are validated by their PR event; avoid a duplicate push run.
+    branches: [main, 'feature/**', 'release/**']
   pull_request:
     branches: [main, 'feature/**', 'fix/**']
 
