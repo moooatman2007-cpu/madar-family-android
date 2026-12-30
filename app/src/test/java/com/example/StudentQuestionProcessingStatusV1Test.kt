@@ -77,6 +77,33 @@ class StudentQuestionProcessingStatusV1Test {
     }
 
     @Test
+    fun manifestOrderListMustMatchExpectedCountExactly() {
+        val mismatchedExpectedCount = StudentQuestionProcessingStatusV1(
+            questionId = "question-1",
+            status = "PENDING",
+            expectedPageCount = 1,
+            expectedPageOrders = listOf(1, 3),
+            uploadedPageCount = 2,
+            pageOrders = listOf(1, 3),
+            needsTeacherReview = true,
+        )
+        val mismatchedUploadedCount = StudentQuestionProcessingStatusV1(
+            questionId = "question-2",
+            status = "PENDING",
+            expectedPageCount = 2,
+            expectedPageOrders = listOf(1, 3),
+            uploadedPageCount = 2,
+            pageOrders = listOf(1),
+            needsTeacherReview = true,
+        )
+
+        assertFalse(mismatchedExpectedCount.isPageManifestComplete)
+        assertFalse(mismatchedUploadedCount.isPageManifestComplete)
+        assertEquals("بانتظار رفع جميع الصفحات", mismatchedExpectedCount.statusLabelAr)
+        assertEquals("بانتظار رفع جميع الصفحات", mismatchedUploadedCount.statusLabelAr)
+    }
+
+    @Test
     fun manifestWithUnknownExpectedOrdersNeverClaimsComplete() {
         val status = StudentQuestionProcessingStatusV1(
             questionId = "question-1",
