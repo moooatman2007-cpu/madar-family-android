@@ -198,7 +198,10 @@ class OnlineExamAnswerInteractionTest {
                     onExitSession = {},
                     onOpenResult = onResultOpened,
                     onPersistSessionV2 = { snapshot, onComplete ->
-                        if (deferSubmitSnapshotPersistence && !snapshot.submissionReason.isNullOrBlank()) {
+                        if (deferSubmitSnapshotPersistence &&
+                            !snapshot.submissionConfirmed &&
+                            !snapshot.submissionReason.isNullOrBlank()
+                        ) {
                             deferredSubmitSnapshot = snapshot
                             completeDeferredSubmitSave = onComplete
                         } else {
