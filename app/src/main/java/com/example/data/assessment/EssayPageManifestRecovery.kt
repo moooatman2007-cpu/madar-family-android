@@ -133,26 +133,21 @@ internal object EssayQuestionManifestFinalizationGate {
 }
 
 internal object EssayManifestWorkerDispatchGate {
-    private val acceptedAttempts = ConcurrentHashMap<String, Long>()
+    private val acceptedAttempts = ConcurrentHashMap.newKeySet<String>()
     private val attemptLocks = ConcurrentHashMap<String, Mutex>()
 
-    // A short process-local suppression window prevents screen + WorkManager races from
-    // dispatching the same attempt twice. Server question-group claiming remains the durable
-    // cross-process idempotency boundary if Android is killed between HTTP acceptance and claim.
-    private const val ACCEPTED_DISPATCH_WINDOW_MS = 10 * 60 * 1000L
-
+    // Process-local screen + WorkManager races are suppressed for the entire attempt.
+    // Across process death, the Edge Function's atomic question-group claim is the durable
+    // idempotency boundary; an accepted HTTP invoke is never repeated by another caller here.
     suspend fun dispatchOnce(attemptId: String, dispatch: suspend () -> Boolean): Boolean {
         if (attemptId.isBlank()) return false
         val lock = attemptLocks.computeIfAbsent(attemptId) { Mutex() }
         return lock.withLock {
-            val acceptedAt = acceptedAttempts[attemptId]
-            if (acceptedAt != null &&
-                System.currentTimeMillis() - acceptedAt < ACCEPTED_DISPATCH_WINDOW_MS
-            ) {
+            if (attemptId in acceptedAttempts) {
                 true
             } else {
                 val accepted = dispatch()
-                if (accepted) acceptedAttempts[attemptId] = System.currentTimeMillis()
+                if (accepted) acceptedAttempts.add(attemptId)
                 accepted
             }
         }
