@@ -202,8 +202,16 @@ class OnlineExamAnswerInteractionTest {
                             !snapshot.submissionConfirmed &&
                             !snapshot.submissionReason.isNullOrBlank()
                         ) {
+                            // Hold only the frozen pre-submit snapshot so the test can prove the
+                            // server submit waits for its durable acknowledgement.
                             deferredSubmitSnapshot = snapshot
                             completeDeferredSubmitSave = onComplete
+                        } else if (deferSubmitSnapshotPersistence && snapshot.submissionConfirmed) {
+                            // The post-submit receipt is acknowledged immediately by this test
+                            // double. Persistence/encryption itself is covered by dedicated tests;
+                            // do not queue a second handler round-trip that can outlive Compose
+                            // disposal and obscure the result-navigation assertion.
+                            onComplete(Result.success(Unit))
                         } else {
                             // A single IO writer mirrors the production serialized persistence
                             // boundary without coupling Compose UI tests to ViewModel Main scheduling.
