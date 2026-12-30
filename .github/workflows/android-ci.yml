@@ -9,12 +9,12 @@ on:
 
 # Keep only the newest CI run for a branch to avoid duplicate dependency downloads.
 concurrency:
-  group: android-ci-${{ github.ref }}
+  group: android-ci-${{ github.event.pull_request.head.ref && format('refs/heads/{0}', github.event.pull_request.head.ref) || github.ref }}
   cancel-in-progress: true
 
 jobs:
   verify:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -129,7 +129,7 @@ jobs:
   # Skipped ONLY on fix/* branches/PRs when APK/test-APK builds are explicitly disabled.
   keystore-instrumentation:
     if: ${{ !((github.event_name == 'pull_request' && startsWith(github.head_ref, 'fix/') && github.head_ref != 'fix/production-exam-lifecycle-rollout-20261228' && github.head_ref != 'fix/family-assessment-manifest-retry-20261229') || (github.event_name == 'push' && ((startsWith(github.ref, 'refs/heads/fix/') && github.ref != 'refs/heads/fix/production-exam-lifecycle-rollout-20261228' && github.ref != 'refs/heads/fix/family-assessment-manifest-retry-20261229') || github.ref == 'refs/heads/main'))) }}
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -216,7 +216,7 @@ jobs:
   build-debug-apk:
     # Build the installable debug APK for this feature PR only when real shared Firebase config is available.
     if: ${{ (github.event_name == 'pull_request' && (github.head_ref == 'feature/family-online-assessment-recitation' || startsWith(github.head_ref, 'feat/family-parent-essay-results-') || startsWith(github.head_ref, 'feat/online-assessment-lifecycle-') || github.head_ref == 'fix/production-exam-lifecycle-rollout-20261228' || github.head_ref == 'feature/production-exam-hardening-ai-20261228' || github.head_ref == 'feature/arabic-essay-scan-pipeline-20261229' || github.head_ref == 'feature/student-payment-history-20261229' || github.head_ref == 'feature/family-arabic-handwriting-exams' || github.head_ref == 'fix/family-assessment-manifest-retry-20261229')) || (github.event_name == 'push' && (github.ref == 'refs/heads/feature/production-exam-hardening-ai-20261228' || github.ref == 'refs/heads/feature/arabic-essay-scan-pipeline-20261229' || github.ref == 'refs/heads/feature/student-payment-history-20261229' || github.ref == 'refs/heads/feature/family-arabic-handwriting-exams' || github.ref == 'refs/heads/feature/family-online-assessment-recitation' || github.ref == 'refs/heads/fix/family-assessment-manifest-retry-20261229' || startsWith(github.ref, 'refs/heads/feat/online-assessment-lifecycle-') || startsWith(github.ref, 'refs/heads/release/') || github.ref == 'refs/heads/fix/production-exam-lifecycle-rollout-20261228' || github.ref == 'refs/heads/main')) }}
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
