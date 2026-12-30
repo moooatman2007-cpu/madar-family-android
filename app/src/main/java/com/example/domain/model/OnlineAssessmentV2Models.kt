@@ -594,17 +594,22 @@ data class StudentQuestionProcessingStatusV1(
             pageOrders.distinct().sorted() == expectedPageOrders
 
     val statusLabelAr: String
-        get() = when (status.trim().uppercase()) {
-            "MANIFEST_INCOMPLETE", "WAITING_FOR_PAGES" -> "بانتظار رفع جميع الصفحات"
-            "PENDING", "PROCESSING", "RETRY_WAIT" -> "جارٍ تحليل صفحات السؤال"
-            "PROVIDER_NOT_CONFIGURED" -> "الصفحات محفوظة • المعالجة بانتظار إعداد الخدمة"
-            "PROVIDER_DISABLED" -> "المعالجة الآلية متوقفة حاليًا"
-            "COMPLETED" -> "اكتملت القراءة الأولية • بانتظار مراجعة المدرس"
-            "NEEDS_TEACHER_REVIEW" -> "الإجابة تحتاج مراجعة المدرس"
-            "RETAKE_REQUIRED" -> "مطلوب إعادة تصوير إجابة السؤال"
-            "FAILED" -> "تعذرت المعالجة • الصفحات محفوظة للمراجعة"
-            "GRADING_SUGGESTED" -> "اقتراح درجة جاهز للمدرس • غير معتمد"
-            else -> "حالة المعالجة غير معروفة • ستظل الإجابة محفوظة"
+        get() = if (!isPageManifestComplete) {
+            // A status enum alone must never make missing/unconfirmed page sets look processed.
+            "بانتظار رفع جميع الصفحات"
+        } else {
+            when (status.trim().uppercase()) {
+                "MANIFEST_INCOMPLETE", "WAITING_FOR_PAGES" -> "بانتظار رفع جميع الصفحات"
+                "PENDING", "PROCESSING", "RETRY_WAIT" -> "جارٍ تحليل صفحات السؤال"
+                "PROVIDER_NOT_CONFIGURED" -> "الصفحات محفوظة • المعالجة بانتظار إعداد الخدمة"
+                "PROVIDER_DISABLED" -> "المعالجة الآلية متوقفة حاليًا"
+                "COMPLETED" -> "اكتملت القراءة الأولية • بانتظار مراجعة المدرس"
+                "NEEDS_TEACHER_REVIEW" -> "الإجابة تحتاج مراجعة المدرس"
+                "RETAKE_REQUIRED" -> "مطلوب إعادة تصوير إجابة السؤال"
+                "FAILED" -> "تعذرت المعالجة • الصفحات محفوظة للمراجعة"
+                "GRADING_SUGGESTED" -> "اقتراح درجة جاهز للمدرس • غير معتمد"
+                else -> "حالة المعالجة غير معروفة • ستظل الإجابة محفوظة"
+            }
         }
 
     val shouldShowRetakeRequest: Boolean
