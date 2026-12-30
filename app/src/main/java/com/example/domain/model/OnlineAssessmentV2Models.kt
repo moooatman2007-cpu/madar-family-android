@@ -589,9 +589,12 @@ data class StudentQuestionProcessingStatusV1(
 ) {
     val isPageManifestComplete: Boolean
         get() = expectedPageOrders.isNotEmpty() &&
+            expectedPageOrders.size == expectedPageCount &&
             expectedPageOrders == expectedPageOrders.distinct().sorted() &&
+            pageOrders.size == uploadedPageCount &&
+            pageOrders.distinct().size == pageOrders.size &&
             uploadedPageCount == expectedPageCount &&
-            pageOrders.distinct().sorted() == expectedPageOrders
+            pageOrders.sorted() == expectedPageOrders
 
     val statusLabelAr: String
         get() = if (!isPageManifestComplete) {
