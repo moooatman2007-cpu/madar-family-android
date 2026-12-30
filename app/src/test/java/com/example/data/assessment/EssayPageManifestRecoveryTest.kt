@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class EssayPageManifestRecoveryTest {
     private fun page(
@@ -249,32 +250,80 @@ class EssayPageManifestRecoveryTest {
 
     @Test
     fun workerDispatchGateCallsOnceForAcceptedAttemptAndRetriesOnlyAfterFailure() = runBlocking {
-        val gate = EssayManifestWorkerDispatchGate()
+        val gate = EssayManifestWorkerDispatchGate
         var calls = 0
+        val acceptedAttempt = "attempt-${UUID.randomUUID()}"
+        val failedAttempt = "attempt-${UUID.randomUUID()}"
 
-        assertTrue(gate.dispatchOnce("attempt-1") {
+        assertTrue(gate.dispatchOnce(acceptedAttempt) {
             calls++
             true
         })
-        assertTrue(gate.dispatchOnce("attempt-1") {
+        assertTrue(gate.dispatchOnce(acceptedAttempt) {
             calls++
             true
         })
         assertEquals("one accepted Worker call for the same in-process submit cycle", 1, calls)
 
-        assertFalse(gate.dispatchOnce("attempt-2") {
+        assertFalse(gate.dispatchOnce(failedAttempt) {
             calls++
             false
         })
-        assertTrue(gate.dispatchOnce("attempt-2") {
+        assertTrue(gate.dispatchOnce(failedAttempt) {
             calls++
             true
         })
-        assertTrue(gate.dispatchOnce("attempt-2") {
+        assertTrue(gate.dispatchOnce(failedAttempt) {
             calls++
             true
         })
         assertEquals("a failed dispatch is retryable; an accepted retry is not repeated", 3, calls)
+    }
+
+    @Test
+    fun screenAndWorkManagerShareOneManifestFinalizeCallPerAttempt() = runBlocking {
+        val attemptId = "attempt-${UUID.randomUUID()}"
+        var finalizeCalls = 0
+
+        val screenPath = EssayQuestionManifestFinalizationGate.finalizeOnce(attemptId) {
+            finalizeCalls++
+            Result.success(true)
+        }
+        val forceStopWorkerPath = EssayQuestionManifestFinalizationGate.finalizeOnce(attemptId) {
+            finalizeCalls++
+            Result.success(false)
+        }
+
+        assertTrue(screenPath.isSuccess)
+        assertTrue(forceStopWorkerPath.isSuccess)
+        assertTrue(screenPath.getOrThrow())
+        assertTrue(forceStopWorkerPath.getOrThrow())
+        assertEquals("screen + WorkManager must share the same per-attempt Finalize result", 1, finalizeCalls)
+    }
+
+    @Test
+    fun failedManifestCallCanRetryButAcceptedManifestIsMemoized() = runBlocking {
+        val attemptId = "attempt-${UUID.randomUUID()}"
+        var finalizeCalls = 0
+
+        val first = EssayQuestionManifestFinalizationGate.finalizeOnce(attemptId) {
+            finalizeCalls++
+            Result.failure(IllegalStateException("synthetic RPC failure"))
+        }
+        assertTrue(first.isFailure)
+
+        val retry = EssayQuestionManifestFinalizationGate.finalizeOnce(attemptId) {
+            finalizeCalls++
+            Result.success(false)
+        }
+        val duplicate = EssayQuestionManifestFinalizationGate.finalizeOnce(attemptId) {
+            finalizeCalls++
+            Result.success(true)
+        }
+
+        assertEquals(2, finalizeCalls)
+        assertFalse(retry.getOrThrow())
+        assertFalse(duplicate.getOrThrow())
     }
 
     @Test
