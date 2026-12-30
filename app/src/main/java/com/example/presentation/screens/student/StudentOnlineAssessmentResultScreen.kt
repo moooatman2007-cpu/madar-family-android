@@ -44,6 +44,7 @@ fun StudentOnlineAssessmentResultScreen(
     var state by remember(attemptId) { mutableStateOf<ExamResultUiState>(ExamResultUiState.Loading) }
     val retryScope = rememberCoroutineScope()
     var questionStatuses by remember(attemptId) { mutableStateOf<List<StudentQuestionProcessingStatusV1>>(emptyList()) }
+    var questionStatusMessage by remember(attemptId) { mutableStateOf<String?>(null) }
     val currentLoader by rememberUpdatedState(onLoadResult)
     val currentQuestionStatusLoader by rememberUpdatedState(onLoadQuestionStatuses)
 
@@ -64,6 +65,18 @@ fun StudentOnlineAssessmentResultScreen(
             Result.failure(error)
         }
         questionStatuses = processing.getOrDefault(emptyList())
+        questionStatusMessage = processing.fold(
+            onSuccess = { statuses ->
+                if (statuses.isEmpty()) {
+                    "لم يُرجع الخادم سجلات لحالة صفحات هذه المحاولة. هذا لا يُعد تأكيدًا على اكتمال رفع الصفحات أو معالجتها."
+                } else {
+                    null
+                }
+            },
+            onFailure = {
+                "تعذر جلب حالة صفحات الإجابة من الخادم. لا يمكن اعتبار معالجة الصفحات مكتملة قبل ظهور حالة مؤكدة."
+            },
+        )
         state = loaded.fold(
             { ExamResultUiState.Loaded(it) },
             { ExamResultUiState.Failed(it.message?.takeIf(String::isNotBlank) ?: "تعذر تحميل النتيجة. تحقق من الاتصال ثم أعد المحاولة.") },
@@ -273,11 +286,12 @@ fun StudentOnlineAssessmentResultScreen(
                     if (questionStatuses.isNotEmpty()) {
                         QuestionProcessingStatusCard(questionStatuses)
                         if (questionStatuses.any {
-                            it.status.equals("PENDING", true) ||
+                            !it.isPageManifestComplete ||
+                                it.status.equals("PENDING", true) ||
                                 it.status.equals("RETRY_WAIT", true) ||
                                 it.status.equals("PROCESSING", true) ||
-                            it.status.equals("PROVIDER_NOT_CONFIGURED", true) ||
-                            it.status.equals("PROVIDER_DISABLED", true)
+                                it.status.equals("PROVIDER_NOT_CONFIGURED", true) ||
+                                it.status.equals("PROVIDER_DISABLED", true)
                         }) {
                             CosmicPillButton(
                                 text = "تحديث حالة المعالجة",
@@ -286,6 +300,20 @@ fun StudentOnlineAssessmentResultScreen(
                                 testTag = "exam_question_processing_refresh_btn",
                             )
                         }
+                    } else {
+                        NoticeCard(
+                            title = "حالة صفحات الإجابة غير مؤكدة",
+                            message = questionStatusMessage
+                                ?: "لم تصل بعد حالة موثوقة لصفحات الإجابة من الخادم.",
+                            tag = "exam_question_processing_status_unavailable",
+                            accentColor = CosmicPalette.Gold,
+                        )
+                        CosmicPillButton(
+                            text = "إعادة تحميل حالة الصفحات",
+                            onClick = { retryScope.launch { loadResult() } },
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "exam_question_processing_refresh_btn",
+                        )
                     }
                     Spacer(Modifier.height(24.dp))
                 }
