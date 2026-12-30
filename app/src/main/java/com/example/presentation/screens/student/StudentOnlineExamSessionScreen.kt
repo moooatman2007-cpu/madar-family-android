@@ -428,7 +428,10 @@ fun StudentOnlineExamSessionScreen(
         clearLocalSession: Boolean,
         confirmedSession: PersistedExamSessionV2,
     ) {
-        if (manifestFinalizationInProgress || isOnline != true) return
+        // MCQ-only attempts have no page Manifest to upload/finalize. A server-confirmed
+        // submission can open its result even when the device's local network monitor is offline;
+        // essay attempts still wait for connectivity before any page upload or Manifest RPC.
+        if (manifestFinalizationInProgress || (pages.isNotEmpty() && isOnline != true)) return
         manifestFinalizationInProgress = true
         manifestRecoveryAttempted = true
         val resolvedAttemptId = confirmedAttemptId.ifBlank { confirmedSession.attemptId }
