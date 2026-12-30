@@ -3,6 +3,7 @@ package com.example.data.repository
 import com.example.data.SupabaseClientProvider
 import com.example.data.assessment.AssessmentQuestionManifestWorkerPolicy
 import com.example.data.assessment.EssayManifestWorkerDispatchGate
+import com.example.data.assessment.EssayQuestionManifestFinalizationGate
 import com.example.data.MadarOfflineCache
 import com.example.data.MadarOfflineOutbox
 import com.example.data.MadarNetworkMonitor
@@ -37,7 +38,6 @@ class SupabaseStudentRepository(
     override val isPreviewSource: Boolean = false
 
     private val client get() = SupabaseClientProvider.client
-    private val essayManifestWorkerDispatchGate = EssayManifestWorkerDispatchGate()
 
     /**
      * Starts server-side OCR/grading only after the submission transaction has committed.
@@ -46,7 +46,7 @@ class SupabaseStudentRepository(
      * successfully submitted exam; the durable job remains available for teacher review.
      */
     private suspend fun triggerEssayGradingWorker(attemptId: String): Boolean =
-        essayManifestWorkerDispatchGate.dispatchOnce(attemptId) {
+        EssayManifestWorkerDispatchGate.dispatchOnce(attemptId) {
             try {
                 client.functions.invoke(
                     function = "process-online-assessment",
@@ -69,6 +69,13 @@ class SupabaseStudentRepository(
      * Failure here never rolls back a successful submission or deletes a local encrypted page.
      */
     private suspend fun finalizeQuestionPageManifestsV1(
+        attemptId: String,
+        essayPages: List<EssayAnswerPage>,
+    ): Result<Boolean> = EssayQuestionManifestFinalizationGate.finalizeOnce(attemptId) {
+        performQuestionPageManifestsV1(attemptId, essayPages)
+    }
+
+    private suspend fun performQuestionPageManifestsV1(
         attemptId: String,
         essayPages: List<EssayAnswerPage>,
     ): Result<Boolean> {
