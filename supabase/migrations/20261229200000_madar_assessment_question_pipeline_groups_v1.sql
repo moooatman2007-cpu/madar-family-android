@@ -513,20 +513,23 @@ BEGIN
     ),ARRAY[]::integer[]),
     g.status IN ('NEEDS_TEACHER_REVIEW','RETAKE_REQUIRED','FAILED','MANIFEST_INCOMPLETE'),
     CASE
-      WHEN g.ocr_result IS NOT NULL
-        THEN coalesce(nullif(upper(g.ocr_result->>'handwriting_status'),''),'UNCLEAR')
+      WHEN upper(coalesce(g.ocr_result->>'handwriting_status','')) IN
+        ('HANDWRITTEN','MIXED','PRINTED_ONLY','BLANK','UNCLEAR')
+        THEN upper(g.ocr_result->>'handwriting_status')
       WHEN g.status IN ('MANIFEST_INCOMPLETE','PENDING','PROCESSING','RETRY_WAIT')
         THEN 'WAITING'
       ELSE 'UNCLEAR'
     END,
     CASE
-      WHEN g.ocr_result IS NOT NULL
-        THEN coalesce(nullif(upper(g.ocr_result->>'status'),''),g.status)
+      WHEN upper(coalesce(g.ocr_result->>'status','')) IN
+        ('WAITING_FOR_MANIFEST','WAITING_FOR_PAGES','PROCESSING','PROVIDER_NOT_CONFIGURED',
+         'PROVIDER_DISABLED','COMPLETED','NEEDS_TEACHER_REVIEW','RETAKE_REQUIRED','FAILED')
+        THEN upper(g.ocr_result->>'status')
       WHEN g.status IN ('PENDING','PROCESSING','RETRY_WAIT')
         THEN g.status
       WHEN g.status='MANIFEST_INCOMPLETE'
         THEN 'WAITING_FOR_PAGES'
-      ELSE g.status
+      ELSE 'NEEDS_TEACHER_REVIEW'
     END,
     g.updated_at
   FROM private.assessment_attempt_question_groups_v1 g
