@@ -7,7 +7,7 @@ import java.util.TimeZone
 
 class NotificationTimestampPresentationTest {
     private val cairo = TimeZone.getTimeZone("GMT+02:00")
-    private val now = 1798466400000L // 2026-12-28 14:00 in Cairo
+    private val now = 1798466400000L // 2026-12-28 14:00 UTC / 16:00 in Cairo
 
     @Test
     fun formatsUtcTimestampAsSeparateArabicDateAndTime() {
