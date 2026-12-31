@@ -253,6 +253,9 @@ fun MadarAppRoot(
             false -> wasOffline.value = true
             true -> {
                 if (wasOffline.value && sessionState.isAuthenticatedOrPreview) {
+                    // A reconnect must drain encrypted mutations (including one-page essay
+                    // uploads) immediately instead of waiting for the six-hour periodic worker.
+                    MadarOfflineSyncScheduler.requestImmediateRefresh(context)
                     when (sessionState.activeRole) {
                         AccountRole.PARENT -> dataViewModel.refresh(sessionState.selectedChildId)
                         AccountRole.STUDENT -> studentDataViewModel.refresh()
