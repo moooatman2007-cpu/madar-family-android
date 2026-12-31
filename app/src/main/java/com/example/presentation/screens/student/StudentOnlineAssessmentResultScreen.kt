@@ -392,7 +392,13 @@ private fun QuestionProcessingStatusCard(items: List<StudentQuestionProcessingSt
                         modifier = Modifier.testTag("exam_question_handwriting_status_${item.questionId}"),
                     )
                     Text(
-                        "استخراج النص: ${item.htrStatusLabelAr}",
+                        "حالة OCR: ${item.ocrStatusLabelAr}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CosmicPalette.TextSecondary,
+                        modifier = Modifier.testTag("exam_question_ocr_status_${item.questionId}"),
+                    )
+                    Text(
+                        "حالة HTR: ${item.htrStatusLabelAr}",
                         style = MaterialTheme.typography.bodySmall,
                         color = CosmicPalette.TextSecondary,
                         modifier = Modifier.testTag("exam_question_htr_status_${item.questionId}"),
