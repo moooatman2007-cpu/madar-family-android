@@ -516,8 +516,10 @@ BEGIN
       WHEN upper(coalesce(g.ocr_result->>'handwriting_status','')) IN
         ('HANDWRITTEN','MIXED','PRINTED_ONLY','BLANK','UNCLEAR')
         THEN upper(g.ocr_result->>'handwriting_status')
-      WHEN g.status IN ('MANIFEST_INCOMPLETE','PENDING','PROCESSING','RETRY_WAIT')
-        THEN 'WAITING'
+      WHEN g.status IN (
+        'MANIFEST_INCOMPLETE','PENDING','PROCESSING','RETRY_WAIT',
+        'PROVIDER_NOT_CONFIGURED','PROVIDER_DISABLED'
+      ) THEN 'WAITING'
       ELSE 'UNCLEAR'
     END,
     CASE
@@ -525,8 +527,9 @@ BEGIN
         ('WAITING_FOR_MANIFEST','WAITING_FOR_PAGES','PROCESSING','PROVIDER_NOT_CONFIGURED',
          'PROVIDER_DISABLED','COMPLETED','NEEDS_TEACHER_REVIEW','RETAKE_REQUIRED','FAILED')
         THEN upper(g.ocr_result->>'status')
-      WHEN g.status IN ('PENDING','PROCESSING','RETRY_WAIT')
-        THEN g.status
+      WHEN g.status IN (
+        'PENDING','PROCESSING','RETRY_WAIT','PROVIDER_NOT_CONFIGURED','PROVIDER_DISABLED'
+      ) THEN g.status
       WHEN g.status='MANIFEST_INCOMPLETE'
         THEN 'WAITING_FOR_PAGES'
       ELSE 'NEEDS_TEACHER_REVIEW'
