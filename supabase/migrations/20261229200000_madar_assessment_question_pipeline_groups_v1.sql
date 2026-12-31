@@ -526,6 +526,8 @@ BEGIN
     CASE
       WHEN g.status='PROVIDER_NOT_CONFIGURED' THEN 'PROVIDER_NOT_CONFIGURED'
       WHEN g.status='PROVIDER_DISABLED' THEN 'PROVIDER_DISABLED'
+      WHEN g.status='RETAKE_REQUIRED' THEN 'PENDING'
+      WHEN g.status='FAILED' THEN 'FAILED'
       WHEN NOT g.manifest_complete THEN 'WAITING_FOR_PAGES'
       WHEN EXISTS (
         SELECT 1 FROM public.assessment_attempt_documents d
