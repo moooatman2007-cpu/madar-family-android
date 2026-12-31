@@ -585,8 +585,36 @@ data class StudentQuestionProcessingStatusV1(
     val uploadedPageCount: Int,
     val pageOrders: List<Int>,
     val needsTeacherReview: Boolean,
+    /** Sanitized handwriting detector classification; never includes answer text. */
+    val handwritingStatus: String = "WAITING",
+    /** Sanitized question-level text extraction state; never includes transcript content. */
+    val htrStatus: String = "WAITING",
     val updatedAt: String? = null,
 ) {
+    val handwritingStatusLabelAr: String
+        get() = when (handwritingStatus.trim().uppercase()) {
+            "HANDWRITTEN" -> "خط يد"
+            "MIXED" -> "خط مختلط"
+            "PRINTED_ONLY" -> "طباعة فقط"
+            "BLANK" -> "صفحة فارغة"
+            "UNCLEAR" -> "غير واضح"
+            "WAITING", "PENDING", "PROCESSING" -> "بانتظار تحليل الخط"
+            else -> "غير متاح"
+        }
+
+    val htrStatusLabelAr: String
+        get() = when (htrStatus.trim().uppercase()) {
+            "COMPLETED" -> "اكتمل استخراج النص الأولي • بانتظار مراجعة المدرس"
+            "NEEDS_TEACHER_REVIEW" -> "النص يحتاج مراجعة المدرس"
+            "RETAKE_REQUIRED" -> "جودة الصفحة تتطلب إعادة التصوير"
+            "FAILED" -> "تعذر استخراج النص • الصفحات محفوظة"
+            "PROVIDER_NOT_CONFIGURED" -> "خدمة استخراج النص غير مهيأة"
+            "PROVIDER_DISABLED" -> "استخراج النص متوقف حاليًا"
+            "PENDING", "PROCESSING", "RETRY_WAIT" -> "استخراج النص قيد المعالجة"
+            "WAITING_FOR_PAGES", "WAITING_FOR_MANIFEST" -> "بانتظار اكتمال رفع الصفحات"
+            else -> "لم يبدأ استخراج النص بعد"
+        }
+
     val isPageManifestComplete: Boolean
         get() = expectedPageOrders.isNotEmpty() &&
             expectedPageOrders.size == expectedPageCount &&
