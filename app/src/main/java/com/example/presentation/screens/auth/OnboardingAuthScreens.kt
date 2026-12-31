@@ -1160,6 +1160,7 @@ fun StudentSignInScreen(
     CosmicAuthTheme {
         Scaffold(
             containerColor = CosmicAuthPalette.BgBottom,
+            modifier = Modifier.testTag("student_sign_in_screen"),
         ) { padding ->
             BoxWithConstraints(
                 modifier = Modifier
@@ -1174,8 +1175,7 @@ fun StudentSignInScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = minScreenHeight)
-                        .verticalScroll(rememberScrollState())
-                        .testTag("student_sign_in_screen"),
+                        .verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     StableHeroFade(visible = visible, reduceMotion = reduceMotion) {
