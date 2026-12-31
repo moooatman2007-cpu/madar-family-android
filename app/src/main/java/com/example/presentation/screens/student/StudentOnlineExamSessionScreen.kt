@@ -448,6 +448,7 @@ fun StudentOnlineExamSessionScreen(
             return
         }
         pendingEssayPageSyncInProgress = true
+        var localReceiptPersistFailed = false
         try {
             for (candidate in pendingPages) {
                 if (MadarNetworkMonitor.isOnline.value != true) break
@@ -465,9 +466,6 @@ fun StudentOnlineExamSessionScreen(
                     throw cancelled
                 } catch (_: Throwable) {
                     Result.failure(java.io.IOException("ESSAY_PAGE_QUEUE_FAILED"))
-                }
-                if (queued.isFailure) {
-                    pageQueueWarningMessage = "الصفحة محفوظة مشفرة، لكن تعذرت جدولة رفعها بالخلفية. أعد المحاولة قبل انتهاء الوقت."
                 }
                 val upload = try {
                     onUploadEssayPageV1(targetId, active.attemptId, page)
@@ -502,10 +500,23 @@ fun StudentOnlineExamSessionScreen(
                     })
                 }
                 if (persistSessionAndAwait(updated).isFailure) {
-                    pageQueueWarningMessage = "أكد الخادم رفع صفحة، لكن تعذر حفظ إيصالها المشفر محليًا. الصورة الأصلية محفوظة."
-                } else {
-                    pageQueueWarningMessage = null
+                    localReceiptPersistFailed = true
                 }
+            }
+            val latestSession = sessionState
+            val stillPending = latestSession?.takeIf { it.attemptId == active.attemptId }
+                ?.answersByQuestionId?.values?.flatMap { it.essayPages }
+                ?.any { page ->
+                    !page.uploadConfirmed || !page.isUploaded ||
+                        page.uploadedStoragePath.isNullOrBlank() ||
+                        page.syncState != EssayAnswerPage.SYNC_STATE_CONFIRMED
+                } == true
+            pageQueueWarningMessage = when {
+                localReceiptPersistFailed ->
+                    "أكد الخادم رفع صفحة، لكن تعذر حفظ إيصالها المشفر محليًا. الصورة الأصلية محفوظة."
+                stillPending ->
+                    "توجد صفحات محفوظة مشفرة تنتظر تأكيد الرفع. سيُعاد المحاولة عند عودة الاتصال؛ لم يُعلن اكتمال التسليم."
+                else -> null
             }
         } finally {
             pendingEssayPageSyncInProgress = false
