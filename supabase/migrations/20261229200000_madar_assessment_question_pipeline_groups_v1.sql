@@ -550,7 +550,7 @@ BEGIN
       )=g.expected_page_count AND NOT EXISTS (
         SELECT 1 FROM public.assessment_attempt_documents d
         WHERE d.id=ANY(g.manifest_document_ids)
-          AND d.ocr_status<>'READY_FOR_GRADING'
+          AND coalesce(d.ocr_status,'')<>'READY_FOR_GRADING'
       ) THEN 'READY_FOR_GRADING'
       WHEN (
         SELECT count(*) FROM public.assessment_attempt_documents d
@@ -558,7 +558,7 @@ BEGIN
       )=g.expected_page_count AND NOT EXISTS (
         SELECT 1 FROM public.assessment_attempt_documents d
         WHERE d.id=ANY(g.manifest_document_ids)
-          AND d.ocr_status NOT IN ('OCR_COMPLETED','READY_FOR_GRADING')
+          AND coalesce(d.ocr_status,'') NOT IN ('OCR_COMPLETED','READY_FOR_GRADING')
       ) THEN 'OCR_COMPLETED'
       ELSE 'NEEDS_TEACHER_REVIEW'
     END,
