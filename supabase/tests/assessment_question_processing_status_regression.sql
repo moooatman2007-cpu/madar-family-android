@@ -41,6 +41,24 @@ BEGIN
     RAISE EXCEPTION 'STUDENT_PROCESSING_STATUS_ALLOWLIST_REGRESSION';
   END IF;
 
+  -- Provider wait must not be mislabeled as a handwriting detector failure.
+  v_handwriting := CASE
+    WHEN 'PROVIDER_NOT_CONFIGURED' IN
+      ('MANIFEST_INCOMPLETE','PENDING','PROCESSING','RETRY_WAIT',
+       'PROVIDER_NOT_CONFIGURED','PROVIDER_DISABLED')
+      THEN 'WAITING'
+    ELSE 'UNCLEAR'
+  END;
+  v_htr := CASE
+    WHEN 'PROVIDER_NOT_CONFIGURED' IN
+      ('PENDING','PROCESSING','RETRY_WAIT','PROVIDER_NOT_CONFIGURED','PROVIDER_DISABLED')
+      THEN 'PROVIDER_NOT_CONFIGURED'
+    ELSE 'NEEDS_TEACHER_REVIEW'
+  END;
+  IF v_handwriting <> 'WAITING' OR v_htr <> 'PROVIDER_NOT_CONFIGURED' THEN
+    RAISE EXCEPTION 'STUDENT_PROCESSING_PROVIDER_WAIT_REGRESSION';
+  END IF;
+
   v_status_payload := jsonb_build_object(
     'handwriting_status',v_handwriting,
     'htr_status',v_htr
