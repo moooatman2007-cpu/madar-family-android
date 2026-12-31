@@ -1,6 +1,8 @@
 package com.example
 
 import com.example.domain.model.StudentQuestionProcessingStatusV1
+import com.example.data.remote.StudentOnlineAssessmentQuestionPageManifestV1Dto
+import com.example.data.remote.StudentOnlineAssessmentQuestionProcessingStatusV1Dto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -42,6 +44,92 @@ class StudentQuestionProcessingStatusV1Test {
     }
 
     @Test
+    fun completedStatusCannotImplyProcessingWhenExpectedPagesAreMissing() {
+        val status = StudentQuestionProcessingStatusV1(
+            questionId = "question-1",
+            questionNumber = 5,
+            status = "COMPLETED",
+            expectedPageCount = 2,
+            expectedPageOrders = listOf(1, 3),
+            uploadedPageCount = 1,
+            pageOrders = listOf(1),
+            needsTeacherReview = true,
+        )
+
+        assertFalse(status.isPageManifestComplete)
+        assertEquals("بانتظار رفع جميع الصفحات", status.statusLabelAr)
+    }
+
+    @Test
+    fun pendingStatusCannotImplyProcessingWhenUploadedCountDoesNotMatch() {
+        val status = StudentQuestionProcessingStatusV1(
+            questionId = "question-1",
+            questionNumber = 6,
+            status = "PENDING",
+            expectedPageCount = 3,
+            expectedPageOrders = listOf(1, 2, 3),
+            uploadedPageCount = 2,
+            pageOrders = listOf(1, 3),
+            needsTeacherReview = true,
+        )
+
+        assertFalse(status.isPageManifestComplete)
+        assertEquals("بانتظار رفع جميع الصفحات", status.statusLabelAr)
+    }
+
+    @Test
+    fun duplicateExpectedOrUploadedPageOrdersNeverCountAsComplete() {
+        val response = StudentOnlineAssessmentQuestionProcessingStatusV1Dto(
+            questionId = "question-1",
+            status = "PENDING",
+            expectedPageCount = 2,
+            expectedPageOrders = listOf(1, 1),
+            uploadedPageCount = 2,
+            pageOrders = listOf(1, 2),
+            needsTeacherReview = true,
+        ).toDomain()
+        val duplicateUploads = StudentQuestionProcessingStatusV1(
+            questionId = "question-2",
+            status = "PENDING",
+            expectedPageCount = 2,
+            expectedPageOrders = listOf(1, 2),
+            uploadedPageCount = 2,
+            pageOrders = listOf(1, 1),
+            needsTeacherReview = true,
+        )
+
+        assertFalse(response.isPageManifestComplete)
+        assertFalse(duplicateUploads.isPageManifestComplete)
+    }
+
+    @Test
+    fun manifestOrderListMustMatchExpectedCountExactly() {
+        val mismatchedExpectedCount = StudentQuestionProcessingStatusV1(
+            questionId = "question-1",
+            status = "PENDING",
+            expectedPageCount = 1,
+            expectedPageOrders = listOf(1, 3),
+            uploadedPageCount = 2,
+            pageOrders = listOf(1, 3),
+            needsTeacherReview = true,
+        )
+        val mismatchedUploadedCount = StudentQuestionProcessingStatusV1(
+            questionId = "question-2",
+            status = "PENDING",
+            expectedPageCount = 2,
+            expectedPageOrders = listOf(1, 3),
+            uploadedPageCount = 2,
+            pageOrders = listOf(1),
+            needsTeacherReview = true,
+        )
+
+        assertFalse(mismatchedExpectedCount.isPageManifestComplete)
+        assertFalse(mismatchedUploadedCount.isPageManifestComplete)
+        assertEquals("بانتظار رفع جميع الصفحات", mismatchedExpectedCount.statusLabelAr)
+        assertEquals("بانتظار رفع جميع الصفحات", mismatchedUploadedCount.statusLabelAr)
+    }
+
+    @Test
     fun manifestWithUnknownExpectedOrdersNeverClaimsComplete() {
         val status = StudentQuestionProcessingStatusV1(
             questionId = "question-1",
@@ -53,6 +141,47 @@ class StudentQuestionProcessingStatusV1Test {
             needsTeacherReview = true,
         )
         assertFalse(status.isPageManifestComplete)
+    }
+
+    @Test
+    fun manifestRpcSuccessWithMissingPagesIsNotTreatedAsComplete() {
+        val response = StudentOnlineAssessmentQuestionPageManifestV1Dto(
+            status = "MANIFEST_INCOMPLETE",
+            manifestComplete = false,
+            expectedPageCount = 2,
+            uploadedPageCount = 1,
+            missingPageOrders = listOf(3),
+        )
+
+        assertFalse(response.isCompleteFor(2))
+    }
+
+    @Test
+    fun manifestRpcMustConfirmExactExpectedAndUploadedCounts() {
+        val mismatch = StudentOnlineAssessmentQuestionPageManifestV1Dto(
+            status = "PENDING",
+            manifestComplete = true,
+            expectedPageCount = 2,
+            uploadedPageCount = 1,
+            missingPageOrders = emptyList(),
+        )
+
+        assertFalse(mismatch.isCompleteFor(2))
+        assertFalse(mismatch.isCompleteFor(1))
+    }
+
+    @Test
+    fun completeManifestRpcResponseAllowsPageCleanupGate() {
+        val response = StudentOnlineAssessmentQuestionPageManifestV1Dto(
+            status = "PENDING",
+            manifestComplete = true,
+            expectedPageCount = 2,
+            uploadedPageCount = 2,
+            missingPageOrders = emptyList(),
+            replayed = true,
+        )
+
+        assertTrue(response.isCompleteFor(2))
     }
 
     @Test

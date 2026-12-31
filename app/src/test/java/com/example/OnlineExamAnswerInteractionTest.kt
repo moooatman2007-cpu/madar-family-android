@@ -198,9 +198,20 @@ class OnlineExamAnswerInteractionTest {
                     onExitSession = {},
                     onOpenResult = onResultOpened,
                     onPersistSessionV2 = { snapshot, onComplete ->
-                        if (deferSubmitSnapshotPersistence && !snapshot.submissionReason.isNullOrBlank()) {
+                        if (deferSubmitSnapshotPersistence &&
+                            !snapshot.submissionConfirmed &&
+                            !snapshot.submissionReason.isNullOrBlank()
+                        ) {
+                            // Hold only the frozen pre-submit snapshot so the test can prove the
+                            // server submit waits for its durable acknowledgement.
                             deferredSubmitSnapshot = snapshot
                             completeDeferredSubmitSave = onComplete
+                        } else if (deferSubmitSnapshotPersistence && snapshot.submissionConfirmed) {
+                            // The post-submit receipt is acknowledged immediately by this test
+                            // double. Persistence/encryption itself is covered by dedicated tests;
+                            // do not queue a second handler round-trip that can outlive Compose
+                            // disposal and obscure the result-navigation assertion.
+                            onComplete(Result.success(Unit))
                         } else {
                             // A single IO writer mirrors the production serialized persistence
                             // boundary without coupling Compose UI tests to ViewModel Main scheduling.
@@ -211,8 +222,7 @@ class OnlineExamAnswerInteractionTest {
                         }
                     },
                     onClearSessionV2 = { sid, target, attempt ->
-                        // Keep cleanup on the same serialized IO writer, after any pending saves.
-                        persistenceExecutor.execute {
+                        val clear = {
                             OnlineExamV2AutosaveStore.clearAfterServerConfirmation(
                                 context = context.applicationContext,
                                 studentId = sid,
@@ -221,6 +231,15 @@ class OnlineExamAnswerInteractionTest {
                                 serverConfirmedReceipt = true,
                             )
                             OnlineAttemptPersistence.clearExamDraft(context.applicationContext, sid, target)
+                        }
+                        if (deferSubmitSnapshotPersistence) {
+                            // This test exercises the submit/result boundary, not executor ordering.
+                            // Keep its confirmed cleanup synchronous so no callback can target a
+                            // terminated test executor after Compose disposes the screen.
+                            clear()
+                        } else {
+                            // Other UI tests retain the serialized IO cleanup behavior.
+                            persistenceExecutor.execute { clear() }
                         }
                     },
                     onSyncDraftV2 = { _, _, answers ->

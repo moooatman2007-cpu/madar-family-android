@@ -54,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +70,8 @@ import coil.compose.AsyncImage
 import com.example.presentation.screens.student.cosmic.CosmicBackground
 import com.example.presentation.screens.student.cosmic.StudentCosmicTheme
 import com.example.data.MadarNetworkMonitor
+import com.example.data.assessment.EssayManifestRecoveryFailure
+import com.example.data.assessment.EssayPageManifestRecoveryCoordinator
 import com.example.core.audio.formatDurationMmSs
 import com.example.core.components.MadarBadge
 import com.example.core.components.MadarBadgeTone
@@ -102,9 +105,13 @@ import com.example.domain.model.QuestionAnswerDraft
 import com.example.domain.model.ScreenUiState
 import com.example.domain.model.toV2Model
 import com.example.presentation.state.StudentDashboardUiState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import java.util.UUID
 
 /**
@@ -278,6 +285,41 @@ fun StudentOnlineExamSessionScreen(
     var resyncErrorMessage by remember { mutableStateOf<String?>(null) }
     var isResyncingTime by remember { mutableStateOf(false) }
     var localSaveError by remember(studentId, targetId) { mutableStateOf(false) }
+    var manifestFinalizationPending by remember(sessionState?.attemptId) {
+        mutableStateOf(
+            sessionState?.let { saved ->
+                saved.submissionConfirmed &&
+                    saved.answersByQuestionId.values.any { it.essayPages.isNotEmpty() }
+            } == true,
+        )
+    }
+    var manifestFinalizationInProgress by remember { mutableStateOf(false) }
+    var manifestFinalizationMessage by remember { mutableStateOf<String?>(null) }
+    var pendingManifestAttemptId by remember(sessionState?.attemptId) {
+        mutableStateOf(
+            sessionState?.takeIf { saved ->
+                saved.submissionConfirmed &&
+                    saved.answersByQuestionId.values.any { answer -> answer.essayPages.isNotEmpty() }
+            }?.attemptId,
+        )
+    }
+    var pendingManifestPages by remember(sessionState?.attemptId) {
+        mutableStateOf(
+            sessionState?.takeIf { it.submissionConfirmed }?.answersByQuestionId?.values
+                ?.flatMap { it.essayPages }
+                ?.sortedWith(compareBy<EssayAnswerPage> { it.questionId }.thenBy { it.pageOrder })
+                ?: emptyList(),
+        )
+    }
+    var clearLocalAfterManifestFinalization by remember(sessionState?.attemptId) {
+        mutableStateOf(
+            sessionState?.submissionReason != ExamSubmitReason.AUTO_TIMEOUT.wireValue,
+        )
+    }
+    var manifestFinalizedAttemptId by remember { mutableStateOf<String?>(null) }
+    var manifestRecoveryAttempted by remember(sessionState?.attemptId) { mutableStateOf(false) }
+    var lastManifestOnlineState by remember { mutableStateOf<Boolean?>(null) }
+    val manifestRetryScope = rememberCoroutineScope()
     var lifecycleState by remember(sessionState?.attemptId) {
         mutableStateOf<OnlineAssessmentAttemptLifecycleStateV1?>(null)
     }
@@ -359,63 +401,202 @@ fun StudentOnlineExamSessionScreen(
             }
         }
 
-    // Retry encrypted essay pages when the app is open and connectivity returns.
-    // A missing/expired intent is never recreated after the server deadline; the local page stays.
-    LaunchedEffect(
-        isOnline,
-        sessionState?.attemptId,
-        sessionState?.submissionConfirmed,
-        sessionState?.timedOut,
-    ) {
-        val active = sessionState ?: return@LaunchedEffect
-        if (isOnline != true || studentId.isBlank() || active.attemptId.isBlank() ||
-            active.attemptId.startsWith("pending_")
-        ) return@LaunchedEffect
+    suspend fun persistSessionAndAwait(updated: PersistedExamSessionV2): Result<Unit> {
+        sessionState = updated
+        if (studentId.isBlank()) return Result.success(Unit)
 
-        val pendingPages = active.answersByQuestionId.values
-            .flatMap { it.essayPages }
-            .filterNot { it.uploadConfirmed || it.syncState == EssayAnswerPage.SYNC_STATE_CONFIRMED }
-            .sortedWith(compareBy<EssayAnswerPage> { it.questionId }.thenBy { it.pageOrder })
-
-        for (page in pendingPages) {
-            val latest = sessionState ?: break
-            val currentPage = latest.answersByQuestionId[page.questionId]?.essayPages
-                ?.firstOrNull { it.pageId == page.pageId } ?: continue
-            if (currentPage.uploadConfirmed) continue
-
-            val upload = runCatching {
-                onUploadEssayPageV1(targetId, latest.attemptId, currentPage)
-            }.getOrElse { Result.failure(it) }
-
-            upload.onSuccess { confirmedPage ->
-                val current = sessionState ?: return@onSuccess
-                val updated = OnlineExamV2AutosaveStore.updateQuestionDraft(
-                    current,
-                    page.questionId,
-                ) { draft ->
-                    draft.copy(
-                        essayPages = draft.essayPages.map {
-                            if (it.pageId == page.pageId) confirmedPage else it
-                        },
-                    )
+        val persistOnIo = onPersistSessionV2
+        if (persistOnIo != null) {
+            return suspendCancellableCoroutine { continuation ->
+                persistOnIo(updated) { result ->
+                    localSaveError = result.isFailure
+                    if (continuation.isActive) continuation.resume(result)
                 }
-                persistSession(updated)
-            }.onFailure {
-                // Do not delete or rewrite the encrypted page. A later reconnect/submit retries
-                // the same server idempotency key and cannot obtain a fresh post-deadline intent.
             }
         }
 
-        val latestSession = sessionState ?: active
-        if (latestSession.submissionConfirmed || latestSession.timedOut) {
-            val allPages = latestSession.answersByQuestionId.values
+        val result = withContext(Dispatchers.IO) {
+            OnlineExamV2AutosaveStore.save(context, updated)
+        }
+        localSaveError = result.isFailure
+        return result
+    }
+
+    suspend fun finalizeConfirmedSubmissionAndOpenResult(
+        confirmedAttemptId: String,
+        pages: List<EssayAnswerPage>,
+        clearLocalSession: Boolean,
+        confirmedSession: PersistedExamSessionV2,
+    ) {
+        // MCQ-only attempts have no page Manifest to upload/finalize. A server-confirmed
+        // submission can open its result even when the device's local network monitor is offline;
+        // essay attempts still wait for connectivity before any page upload or Manifest RPC.
+        if (manifestFinalizationInProgress || (pages.isNotEmpty() && isOnline != true)) return
+        manifestFinalizationInProgress = true
+        manifestRecoveryAttempted = true
+        val resolvedAttemptId = confirmedAttemptId.ifBlank { confirmedSession.attemptId }
+        var retainedSession = confirmedSession.copy(
+            pendingServerSync = false,
+            submissionConfirmed = true,
+            syncStatus = PersistedExamSessionV2.SYNC_CONFIRMED,
+        )
+
+        try {
+            // Commit the confirmed submit receipt locally before retryable upload/manifest calls.
+            val initialPersist = persistSessionAndAwait(retainedSession)
+            if (initialPersist.isFailure) {
+                manifestFinalizationPending = pages.isNotEmpty()
+                manifestFinalizationMessage =
+                    "تم تأكيد التسليم، لكن تعذر حفظ حالة التأكيد المشفرة على الجهاز. لم تُحذف أي صورة."
+                pendingManifestAttemptId = resolvedAttemptId
+                pendingManifestPages = pages
+                clearLocalAfterManifestFinalization = clearLocalSession
+                return
+            }
+
+            val recovery = EssayPageManifestRecoveryCoordinator(
+                uploadPage = { page ->
+                    onUploadEssayPageV1(targetId, resolvedAttemptId, page)
+                },
+                persistConfirmedPage = { confirmedPage ->
+                    val current = sessionState ?: retainedSession
+                    val updated = OnlineExamV2AutosaveStore.updateQuestionDraft(
+                        current,
+                        confirmedPage.questionId,
+                    ) { draft ->
+                        draft.copy(
+                            essayPages = draft.essayPages.map { page ->
+                                if (page.pageId == confirmedPage.pageId) confirmedPage else page
+                            },
+                        )
+                    }
+                    val saved = persistSessionAndAwait(updated)
+                    if (saved.isSuccess) retainedSession = updated
+                    saved
+                },
+                finalizeManifest = { confirmedPages ->
+                    onFinalizeQuestionPageManifestsV1(resolvedAttemptId, confirmedPages)
+                },
+            )
+            val outcome = recovery.execute(pages)
+            retainedSession = (sessionState ?: retainedSession).copy(
+                pendingServerSync = false,
+                submissionConfirmed = true,
+                syncStatus = PersistedExamSessionV2.SYNC_CONFIRMED,
+            )
+
+            if (!outcome.isComplete) {
+                manifestFinalizationPending = outcome.pages.isNotEmpty()
+                manifestFinalizationMessage = when (outcome.failure) {
+                    EssayManifestRecoveryFailure.PAGE_UPLOAD_FAILED ->
+                        "التسليم مؤكد، لكن تعذر رفع صفحة واحدة أو أكثر. ستظل الصور المشفرة محفوظة؛ أعد المحاولة عند عودة الاتصال."
+                    EssayManifestRecoveryFailure.PAGE_CONFIRMATION_INVALID ->
+                        "لم يؤكد الخادم استلام كل الصفحات بعد. لم يتم تثبيت الـManifest أو بدء المعالجة."
+                    EssayManifestRecoveryFailure.LOCAL_PAGE_PERSIST_FAILED ->
+                        "أكد الخادم رفع صفحة، لكن تعذر حفظ إيصالها المشفر محليًا. لم يتم تثبيت الـManifest."
+                    EssayManifestRecoveryFailure.MANIFEST_FINALIZATION_FAILED ->
+                        "تم رفع الصفحات وتأكيدها، لكن تعذر تأكيد اكتمال الـManifest أو بدء المعالجة. أعد المحاولة."
+                    null -> "لم تكتمل دورة صفحات الإجابة. الصور المشفرة محفوظة."
+                }
+                pendingManifestAttemptId = resolvedAttemptId
+                pendingManifestPages = outcome.pages
+                clearLocalAfterManifestFinalization = clearLocalSession
+                persistSessionAndAwait(retainedSession)
+                return
+            }
+
+            // Only the fully-confirmed Production manifest result reaches this cleanup gate.
+            manifestFinalizedAttemptId = resolvedAttemptId
+            manifestFinalizationPending = false
+            manifestFinalizationMessage = null
+            pendingManifestAttemptId = null
+            pendingManifestPages = emptyList()
+
+            if (clearLocalSession && studentId.isNotBlank()) {
+                val clearLocalSessionCallback = onClearSessionV2
+                if (clearLocalSessionCallback != null) {
+                    clearLocalSessionCallback(studentId, targetId, retainedSession.attemptId)
+                } else {
+                    OnlineExamV2AutosaveStore.clearAfterServerConfirmation(
+                        context = context,
+                        studentId = studentId,
+                        targetId = targetId,
+                        attemptId = retainedSession.attemptId,
+                        serverConfirmedReceipt = true,
+                    )
+                    OnlineAttemptPersistence.clearExamDraft(context, studentId, targetId)
+                }
+            } else if (studentId.isNotBlank()) {
+                persistSessionAndAwait(retainedSession)
+            }
+
+            OnlineExamFocusController.deactivate(context)
+            onOpenResult(resolvedAttemptId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            val latest = (sessionState ?: retainedSession).copy(
+                pendingServerSync = false,
+                submissionConfirmed = true,
+                syncStatus = PersistedExamSessionV2.SYNC_CONFIRMED,
+            )
+            manifestFinalizationPending = pages.isNotEmpty()
+            manifestFinalizationMessage =
+                "التسليم مؤكد، لكن تعذر إكمال رفع الصفحات أو تثبيت حالتها. الصور المشفرة محفوظة ويمكن إعادة المحاولة."
+            pendingManifestAttemptId = resolvedAttemptId
+            pendingManifestPages = latest.answersByQuestionId.values
                 .flatMap { it.essayPages }
                 .sortedWith(compareBy<EssayAnswerPage> { it.questionId }.thenBy { it.pageOrder })
-            if (allPages.isNotEmpty()) {
-                runCatching {
-                    onFinalizeQuestionPageManifestsV1(latestSession.attemptId, allPages)
-                }
+            clearLocalAfterManifestFinalization = clearLocalSession
+            persistSessionAndAwait(latest)
+        } finally {
+            manifestFinalizationInProgress = false
+        }
+    }
+
+    val retryManifestFinalization: () -> Unit = {
+        val retryAttemptId = pendingManifestAttemptId ?: sessionState?.attemptId
+        val retainedSession = sessionState
+        if (retryAttemptId != null && retainedSession != null && !manifestFinalizationInProgress) {
+            manifestRetryScope.launch {
+                manifestRecoveryAttempted = true
+                val latestPages = retainedSession.answersByQuestionId.values
+                    .flatMap { it.essayPages }
+                    .sortedWith(compareBy<EssayAnswerPage> { it.questionId }.thenBy { it.pageOrder })
+                finalizeConfirmedSubmissionAndOpenResult(
+                    confirmedAttemptId = retryAttemptId,
+                    pages = latestPages,
+                    clearLocalSession = clearLocalAfterManifestFinalization,
+                    confirmedSession = retainedSession,
+                )
             }
+        }
+    }
+
+    // One recovery owner handles every confirmed path: initial manual submit, AUTO_TIMEOUT,
+    // reconnect and process-death restoration. It uploads all pending pages before finalizing.
+    LaunchedEffect(isOnline, sessionState?.attemptId, sessionState?.submissionConfirmed) {
+        val wasOnline = lastManifestOnlineState
+        lastManifestOnlineState = isOnline
+        val active = sessionState ?: return@LaunchedEffect
+        if (isOnline != true || !active.submissionConfirmed || studentId.isBlank() ||
+            active.attemptId.isBlank() || active.attemptId.startsWith("pending_")
+        ) return@LaunchedEffect
+
+        val restoredOrReconnected = wasOnline == null || wasOnline == false
+        if (restoredOrReconnected) manifestRecoveryAttempted = false
+
+        if (!manifestRecoveryAttempted && !manifestFinalizationInProgress) {
+            manifestRecoveryAttempted = true
+            val allPages = active.answersByQuestionId.values
+                .flatMap { it.essayPages }
+                .sortedWith(compareBy<EssayAnswerPage> { it.questionId }.thenBy { it.pageOrder })
+            finalizeConfirmedSubmissionAndOpenResult(
+                confirmedAttemptId = active.attemptId,
+                pages = allPages,
+                clearLocalSession = active.submissionReason != ExamSubmitReason.AUTO_TIMEOUT.wireValue,
+                confirmedSession = active,
+            )
         }
     }
 
@@ -698,39 +879,27 @@ fun StudentOnlineExamSessionScreen(
                             submitRequestInFlight = false
                             submittedConfirmed = true
                             pendingServerConfirmationBanner = false
-                            if (studentId.isNotBlank()) {
-                                val keepTimedOutLocalPhotos =
-                                    reason == ExamSubmitReason.AUTO_TIMEOUT
-                                if (keepTimedOutLocalPhotos) {
-                                    // The server timeout RPC deliberately accepts only previously
-                                    // saved answers; never discard unuploaded originals after timeout.
-                                    persistSession(
-                                        frozenSubmission.copy(
-                                            pendingServerSync = false,
-                                            submissionConfirmed = true,
-                                            syncStatus = PersistedExamSessionV2.SYNC_CONFIRMED,
-                                        ),
-                                    )
-                                } else {
-                                    val clearLocalSession = onClearSessionV2
-                                    if (clearLocalSession != null) {
-                                        clearLocalSession(studentId, targetId, active.attemptId)
-                                    } else {
-                                        // Compatibility fallback for isolated screen previews/tests. The real
-                                        // navigation host supplies the ViewModel's serialized IO cleanup.
-                                        OnlineExamV2AutosaveStore.clearAfterServerConfirmation(
-                                            context = context,
-                                            studentId = studentId,
-                                            targetId = targetId,
-                                            attemptId = active.attemptId,
-                                            serverConfirmedReceipt = true,
-                                        )
-                                        OnlineAttemptPersistence.clearExamDraft(context, studentId, targetId)
-                                    }
-                                }
+                            manifestRecoveryAttempted = false
+                            manifestFinalizationPending = allEssayPages.isNotEmpty()
+                            manifestFinalizationMessage = null
+                            pendingManifestAttemptId = confirmedAttemptId.ifBlank { active.attemptId }
+                            pendingManifestPages = allEssayPages
+                            clearLocalAfterManifestFinalization = reason != ExamSubmitReason.AUTO_TIMEOUT
+                            val confirmedSession = frozenSubmission.copy(
+                                pendingServerSync = false,
+                                submissionConfirmed = true,
+                                syncStatus = PersistedExamSessionV2.SYNC_CONFIRMED,
+                            )
+                            // The screen is the sole post-submit Finalize caller. It persists the
+                            // receipt then performs upload -> Manifest -> Worker through the VM/repo.
+                            manifestRetryScope.launch {
+                                finalizeConfirmedSubmissionAndOpenResult(
+                                    confirmedAttemptId = confirmedAttemptId,
+                                    pages = allEssayPages,
+                                    clearLocalSession = reason != ExamSubmitReason.AUTO_TIMEOUT,
+                                    confirmedSession = confirmedSession,
+                                )
                             }
-                            OnlineExamFocusController.deactivate(context)
-                            onOpenResult(confirmedAttemptId.ifBlank { active.attemptId })
                         },
                         {
                             submitRequestInFlight = false
@@ -1443,6 +1612,52 @@ fun StudentOnlineExamSessionScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                         )
+                    }
+                }
+
+                if (manifestFinalizationPending) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("exam_manifest_finalization_error"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "تم تأكيد تسليم الامتحان",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                            Text(
+                                text = manifestFinalizationMessage
+                                    ?: "تعذر تثبيت ترتيب صفحات الإجابة. الصور المشفرة محفوظة ولن يُلغى التسليم.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                            MadarOutlinedButton(
+                                text = if (manifestFinalizationInProgress) "جارٍ إعادة المحاولة..." else "إعادة محاولة حفظ الصفحات",
+                                onClick = retryManifestFinalization,
+                                enabled = !manifestFinalizationInProgress && isOnline == true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("exam_manifest_finalization_retry_btn"),
+                            )
+                            MadarOutlinedButton(
+                                text = "عرض النتيجة وحالة الصفحات من الخادم",
+                                onClick = {
+                                    pendingManifestAttemptId?.takeIf(String::isNotBlank)?.let(onOpenResult)
+                                },
+                                enabled = !pendingManifestAttemptId.isNullOrBlank(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("exam_manifest_open_result_btn"),
+                            )
+                        }
                     }
                 }
 

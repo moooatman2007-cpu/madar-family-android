@@ -1,6 +1,9 @@
 package com.example.data.repository
 
 import com.example.data.SupabaseClientProvider
+import com.example.data.assessment.AssessmentQuestionManifestWorkerPolicy
+import com.example.data.assessment.EssayManifestWorkerDispatchGate
+import com.example.data.assessment.EssayQuestionManifestFinalizationGate
 import com.example.data.MadarOfflineCache
 import com.example.data.MadarOfflineOutbox
 import com.example.data.MadarNetworkMonitor
@@ -42,20 +45,22 @@ class SupabaseStudentRepository(
      * ownership before claiming any jobs. Worker/provider failure must never undo a
      * successfully submitted exam; the durable job remains available for teacher review.
      */
-    private suspend fun triggerEssayGradingWorker(attemptId: String) {
-        if (attemptId.isBlank()) return
-        try {
-            client.functions.invoke(
-                function = "process-online-assessment",
-                body = buildJsonObject { put("attempt_id", attemptId) },
-            )
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (_: Throwable) {
-            // Submission is already committed. Do not convert an AI-provider outage into
-            // a failed submission or delete the student's encrypted local pages.
+    private suspend fun triggerEssayGradingWorker(attemptId: String): Boolean =
+        EssayManifestWorkerDispatchGate.dispatchOnce(attemptId) {
+            try {
+                client.functions.invoke(
+                    function = "process-online-assessment",
+                    body = buildJsonObject { put("attempt_id", attemptId) },
+                )
+                true
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                // Keep the group PENDING and the encrypted pages locally so a later retry
+                // can safely dispatch again using the same attempt-level idempotency gate.
+                false
+            }
         }
-    }
 
     /**
      * Stores an explicit, deterministic question page manifest after the V2 submit RPC.
@@ -66,23 +71,54 @@ class SupabaseStudentRepository(
     private suspend fun finalizeQuestionPageManifestsV1(
         attemptId: String,
         essayPages: List<EssayAnswerPage>,
-    ) {
-        if (attemptId.isBlank() || essayPages.isEmpty()) return
-        essayPages.groupBy { it.questionId }.forEach { (questionId, pages) ->
-            val ordered = pages.distinctBy { it.pageId }.sortedBy { it.pageOrder }
-            if (questionId.isBlank() || ordered.isEmpty() || ordered.size !in 1..OnlineAssessmentV2.MAX_ESSAY_PAGES_PER_QUESTION) {
-                return@forEach
-            }
-            if (ordered.map { it.pageOrder }.distinct().size != ordered.size ||
-                ordered.any { it.pageOrder !in 1..OnlineAssessmentV2.MAX_ESSAY_PAGES_PER_QUESTION }
-            ) return@forEach
+    ): Result<Boolean> = EssayQuestionManifestFinalizationGate.finalizeOnce(attemptId) {
+        performQuestionPageManifestsV1(attemptId, essayPages)
+    }
 
-            val pageIdentity = ordered.joinToString("|") { "${it.pageId}:${it.pageOrder}" }
-            val requestKey = UUID.nameUUIDFromBytes(
-                "madar-question-page-manifest-v1:$attemptId:$questionId:$pageIdentity".toByteArray(),
-            ).toString()
-            runCatching {
-                client.postgrest.rpc(
+    private suspend fun performQuestionPageManifestsV1(
+        attemptId: String,
+        essayPages: List<EssayAnswerPage>,
+    ): Result<Boolean> {
+        if (attemptId.isBlank()) {
+            return Result.failure(IllegalArgumentException("QUESTION_MANIFEST_ATTEMPT_INVALID"))
+        }
+        if (essayPages.isEmpty()) return Result.success(false)
+
+        return try {
+            require(essayPages.all {
+                it.uploadConfirmed &&
+                    it.isUploaded &&
+                    !it.uploadedStoragePath.isNullOrBlank() &&
+                    it.syncState == EssayAnswerPage.SYNC_STATE_CONFIRMED
+            }) { "QUESTION_MANIFEST_PAGES_NOT_ALL_CONFIRMED" }
+
+            val manifestResponses = mutableListOf<StudentOnlineAssessmentQuestionPageManifestV1Dto>()
+            essayPages.groupBy { it.questionId }.forEach { (questionId, pages) ->
+                val ordered = pages.sortedBy { it.pageOrder }
+                val pageIds = ordered.map { it.pageId }
+                val pageOrders = ordered.map { it.pageOrder }
+
+                // Never silently discard a bad page from the manifest. The server derives
+                // manifest_document_ids only from confirmed Storage-upload records.
+                require(questionId.isNotBlank() && ordered.isNotEmpty()) {
+                    "QUESTION_MANIFEST_IDENTITY_INVALID"
+                }
+                require(pageIds.none(String::isBlank) && pageIds.distinct().size == pageIds.size) {
+                    "QUESTION_MANIFEST_DUPLICATE_PAGE_ID"
+                }
+                require(ordered.size in 1..OnlineAssessmentV2.MAX_ESSAY_PAGES_PER_QUESTION &&
+                    pageOrders.all { it in 1..OnlineAssessmentV2.MAX_ESSAY_PAGES_PER_QUESTION } &&
+                    pageOrders.distinct().size == pageOrders.size
+                ) {
+                    "QUESTION_MANIFEST_PAGE_ORDER_INVALID"
+                }
+
+                val pageIdentity = ordered.joinToString("|") { "${it.pageId}:${it.pageOrder}" }
+                val requestKey = UUID.nameUUIDFromBytes(
+                    "madar-question-page-manifest-v1:$attemptId:$questionId:$pageIdentity".toByteArray(),
+                ).toString()
+
+                val manifestResponse = client.postgrest.rpc(
                     function = "finalize_student_online_assessment_question_page_manifest_v1",
                     parameters = buildJsonObject {
                         put("p_attempt_id", attemptId)
@@ -92,8 +128,23 @@ class SupabaseStudentRepository(
                         })
                         put("p_request_key", requestKey)
                     },
-                )
+                ).decodeAs<StudentOnlineAssessmentQuestionPageManifestV1Dto>()
+
+                // A 200/RPC response can still say MANIFEST_INCOMPLETE. Every declared page
+                // must be present before this question can contribute to a Worker dispatch.
+                require(manifestResponse.isCompleteFor(ordered.size)) {
+                    "QUESTION_MANIFEST_INCOMPLETE"
+                }
+                manifestResponses += manifestResponse
             }
+
+            Result.success(AssessmentQuestionManifestWorkerPolicy.shouldTrigger(manifestResponses))
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            // Do not log exception text, request parameters, page IDs, image paths or user data.
+            android.util.Log.w("SupabaseStudentRepository", "QUESTION_MANIFEST_FINALIZATION_FAILED")
+            Result.failure(IllegalStateException("QUESTION_MANIFEST_FINALIZATION_FAILED"))
         }
     }
 
@@ -978,11 +1029,8 @@ class SupabaseStudentRepository(
                 uploadConfirmed = true,
                 syncState = EssayAnswerPage.SYNC_STATE_CONFIRMED,
             )
-            // A pre-deadline intent may finish transferring after AUTO_TIMEOUT. The confirm
-            // RPC then links its metadata to the already-closed attempt; start OCR for that
-            // newly linked page as well, because the first post-submit worker may have run
-            // before this transfer completed.
-            if (receipt.documentLinked) triggerEssayGradingWorker(attemptId)
+            // Upload confirmation alone is not a complete question manifest. The Worker
+            // must only be dispatched by finalizeStudentOnlineAssessmentQuestionPageManifestsV1.
             confirmedPage
         }
     }
@@ -990,8 +1038,18 @@ class SupabaseStudentRepository(
     override suspend fun finalizeStudentOnlineAssessmentQuestionPageManifestsV1(
         attemptId: String,
         pages: List<EssayAnswerPage>,
-    ): Result<Unit> = runCatching {
-        finalizeQuestionPageManifestsV1(attemptId, pages)
+    ): Result<Unit> {
+        val finalization = finalizeQuestionPageManifestsV1(attemptId, pages)
+        return finalization.fold(
+            onSuccess = { needsWorkerDispatch ->
+                if (!needsWorkerDispatch || triggerEssayGradingWorker(attemptId)) {
+                    Result.success(Unit)
+                } else {
+                    Result.failure(IllegalStateException("QUESTION_MANIFEST_WORKER_DISPATCH_FAILED"))
+                }
+            },
+            onFailure = { Result.failure(it) },
+        )
     }
 
     override suspend fun submitStudentOnlineAssessmentV2(
@@ -1042,10 +1100,9 @@ class SupabaseStudentRepository(
                 )
                 val confirmedAttemptId = runCatching { timeoutResponse.decodeAs<String>().trim().trim('"') }
                     .getOrNull()?.takeIf { it.isNotBlank() } ?: attemptId
-                if (essayPages.isNotEmpty()) {
-                    finalizeQuestionPageManifestsV1(confirmedAttemptId, essayPages)
-                    triggerEssayGradingWorker(confirmedAttemptId)
-                }
+                // Manifest finalization is intentionally owned by the confirmed screen callback.
+                // The screen uploads/retries every page first, then calls the single repository
+                // finalizer through StudentDataViewModel.
                 return@runCatching confirmedAttemptId
             }
 
@@ -1106,10 +1163,9 @@ class SupabaseStudentRepository(
                 .getOrNull()
                 ?.takeIf { it.isNotBlank() }
                 ?: attemptId
-            if (essayPages.isNotEmpty()) {
-                finalizeQuestionPageManifestsV1(confirmedAttemptId, essayPages)
-                triggerEssayGradingWorker(confirmedAttemptId)
-            }
+            // Manifest finalization is intentionally owned by the confirmed screen callback.
+            // Returning the confirmed attempt here lets one UI orchestration path handle
+            // Manual Submit, AUTO_TIMEOUT and idempotent recovery after force-stop.
             confirmedAttemptId
         }
     }
@@ -1124,36 +1180,13 @@ class SupabaseStudentRepository(
             return Result.failure(IllegalArgumentException("معرّف المحاولة غير صالح."))
         }
         return runCatching {
-            suspend fun loadStatuses(): List<StudentQuestionProcessingStatusV1> =
-                client.postgrest.rpc(
-                    function = "get_student_online_assessment_question_processing_status_v1",
-                    parameters = buildJsonObject { put("p_attempt_id", attemptId) },
-                ).decodeList<StudentOnlineAssessmentQuestionProcessingStatusV1Dto>()
-                    .map { it.toDomain() }
-
-            val first = loadStatuses()
-            val shouldProcess = MadarNetworkMonitor.isOnline.value == true &&
-                first.any {
-                    it.status.equals("PENDING", true) ||
-                        it.status.equals("RETRY_WAIT", true) ||
-                        it.status.equals("PROCESSING", true) ||
-                        it.status.equals("PROVIDER_NOT_CONFIGURED", true) ||
-                        it.status.equals("PROVIDER_DISABLED", true)
-                }
-            if (shouldProcess) {
-                // The server controls next_retry_at and the attempt claim is protected by
-                // FOR UPDATE SKIP LOCKED. Refreshing this screen is therefore an idempotent
-                // opportunity to resume pending work, never a way to create a second job.
-                runCatching {
-                    client.functions.invoke(
-                        function = "process-online-assessment",
-                        body = buildJsonObject { put("attempt_id", attemptId) },
-                    )
-                }
-                loadStatuses()
-            } else {
-                first
-            }
+            // Status refresh is READ-ONLY. It must never start another Worker invocation:
+            // dispatch is owned exclusively by the post-Manifest finalizer above.
+            client.postgrest.rpc(
+                function = "get_student_online_assessment_question_processing_status_v1",
+                parameters = buildJsonObject { put("p_attempt_id", attemptId) },
+            ).decodeList<StudentOnlineAssessmentQuestionProcessingStatusV1Dto>()
+                .map { it.toDomain() }
         }
     }
 
