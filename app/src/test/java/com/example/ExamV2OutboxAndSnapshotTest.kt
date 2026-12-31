@@ -157,6 +157,34 @@ class ExamV2OutboxAndSnapshotTest {
     }
 
     @Test
+    fun `essay page upload queue uses stable per-page mutation IDs and validates one page`() {
+        val first = MadarOfflineOutbox.essayPageUploadMutationId("student-1", "attempt-1", "page-1")
+        val replay = MadarOfflineOutbox.essayPageUploadMutationId("student-1", "attempt-1", "page-1")
+        val otherPage = MadarOfflineOutbox.essayPageUploadMutationId("student-1", "attempt-1", "page-2")
+        val otherAttempt = MadarOfflineOutbox.essayPageUploadMutationId("student-1", "attempt-2", "page-1")
+        assertEquals(first, replay)
+        assertNotEquals(first, otherPage)
+        assertNotEquals(first, otherAttempt)
+        val page = ExamV2PhotoStorageBridge.OutboxEssayPageV2(
+            pageId = "page-1",
+            questionId = "question-1",
+            localPath = "/no-backup/exam_answers_v2/page-1.enc",
+            pageOrder = 1,
+            byteSize = 1024L,
+            sha256 = "0123456789abcdef".repeat(4),
+        )
+        MadarOfflineOutbox.validateOutboxEssayPageUploadV2(listOf(page))
+        assertTrue(runCatching {
+            MadarOfflineOutbox.validateOutboxEssayPageUploadV2(
+                listOf(page, page.copy(pageId = "page-2", pageOrder = 2)),
+            )
+        }.isFailure)
+        assertTrue(runCatching {
+            MadarOfflineOutbox.validateOutboxEssayPageUploadV2(listOf(page.copy(localPath = "")))
+        }.isFailure)
+    }
+
+    @Test
     fun `encrypted outbox mutation payload keeps V2 distinct from V1 and hides plaintext in blob`() {
         val answersJson = ExamV2PhotoStorageBridge.encodeJson(
             listOf(ExamV2PhotoStorageBridge.OutboxAnswerV2("q-secret", shortAnswerText = "إجابة سرية داخل Outbox")),

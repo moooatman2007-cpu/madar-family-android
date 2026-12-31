@@ -3,12 +3,33 @@ package com.example
 import com.example.domain.model.StudentQuestionProcessingStatusV1
 import com.example.data.remote.StudentOnlineAssessmentQuestionPageManifestV1Dto
 import com.example.data.remote.StudentOnlineAssessmentQuestionProcessingStatusV1Dto
+import com.example.presentation.screens.student.shouldPollQuestionProcessingStatuses
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StudentQuestionProcessingStatusV1Test {
+    @Test
+    fun activeCompleteManifestStatusesArePolledButIncompleteOrTerminalStatusesStopPolling() {
+        fun status(state: String, complete: Boolean) = StudentQuestionProcessingStatusV1(
+            questionId = "question-1",
+            status = state,
+            expectedPageCount = if (complete) 1 else 2,
+            expectedPageOrders = if (complete) listOf(1) else listOf(1, 2),
+            uploadedPageCount = 1,
+            pageOrders = listOf(1),
+            needsTeacherReview = false,
+        )
+        assertTrue(shouldPollQuestionProcessingStatuses(listOf(status("PENDING", true))))
+        assertTrue(shouldPollQuestionProcessingStatuses(listOf(status("PROCESSING", true))))
+        assertTrue(shouldPollQuestionProcessingStatuses(listOf(status("RETRY_WAIT", true))))
+        assertFalse(shouldPollQuestionProcessingStatuses(listOf(status("PENDING", false))))
+        assertFalse(shouldPollQuestionProcessingStatuses(listOf(status("NEEDS_TEACHER_REVIEW", true))))
+        assertFalse(shouldPollQuestionProcessingStatuses(listOf(status("PROVIDER_DISABLED", true))))
+        assertFalse(shouldPollQuestionProcessingStatuses(emptyList()))
+    }
+
     @Test
     fun nonContiguousManifestIsCompleteWhenEveryDeclaredPageIsUploaded() {
         val status = StudentQuestionProcessingStatusV1(

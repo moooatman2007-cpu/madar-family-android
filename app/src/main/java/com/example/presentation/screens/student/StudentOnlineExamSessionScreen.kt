@@ -181,6 +181,13 @@ fun StudentOnlineExamSessionScreen(
         attemptId: String,
         pages: List<EssayAnswerPage>,
     ) -> Result<Unit> = { _, _ -> Result.success(Unit) },
+    onQueueEssayPageUploadV2: suspend (
+        studentId: String,
+        targetId: String,
+        attemptId: String,
+        page: EssayAnswerPage,
+    ) -> Result<Unit> = { _, _, _, _ -> Result.success(Unit) },
+    onRemoveEssayPageUploadV2: (studentId: String, attemptId: String, pageId: String) -> Unit = { _, _, _ -> },
     onResyncAfterReboot: (
         assessment: OnlineAssessmentV2,
         idempotencyKey: String,
@@ -295,6 +302,8 @@ fun StudentOnlineExamSessionScreen(
     }
     var manifestFinalizationInProgress by remember { mutableStateOf(false) }
     var manifestFinalizationMessage by remember { mutableStateOf<String?>(null) }
+    var pageQueueWarningMessage by remember(sessionState?.attemptId) { mutableStateOf<String?>(null) }
+    var pendingEssayPageSyncInProgress by remember(sessionState?.attemptId) { mutableStateOf(false) }
     var pendingManifestAttemptId by remember(sessionState?.attemptId) {
         mutableStateOf(
             sessionState?.takeIf { saved ->
@@ -422,6 +431,98 @@ fun StudentOnlineExamSessionScreen(
         return result
     }
 
+    suspend fun syncPendingEssayPagesBeforeDeadline() {
+        val active = sessionState ?: return
+        if (isOnline != true || active.attemptId.isBlank() ||
+            active.attemptId.startsWith("pending_") || active.submissionConfirmed ||
+            submittedConfirmed || pendingEssayPageSyncInProgress
+        ) return
+        val pendingPages = active.answersByQuestionId.values.flatMap { it.essayPages }
+            .filterNot { it.uploadConfirmed && it.isUploaded &&
+                !it.uploadedStoragePath.isNullOrBlank() &&
+                it.syncState == EssayAnswerPage.SYNC_STATE_CONFIRMED
+            }
+            .sortedWith(compareBy<EssayAnswerPage> { it.questionId }.thenBy { it.pageOrder })
+        if (pendingPages.isEmpty()) {
+            pageQueueWarningMessage = null
+            return
+        }
+        pendingEssayPageSyncInProgress = true
+        var localReceiptPersistFailed = false
+        try {
+            for (candidate in pendingPages) {
+                if (MadarNetworkMonitor.isOnline.value != true) break
+                val current = sessionState ?: break
+                if (current.attemptId != active.attemptId || current.submissionConfirmed || submittedConfirmed) break
+                val page = current.answersByQuestionId.values.flatMap { it.essayPages }
+                    .firstOrNull { it.pageId == candidate.pageId } ?: continue
+                if (page.uploadConfirmed && page.isUploaded &&
+                    !page.uploadedStoragePath.isNullOrBlank() &&
+                    page.syncState == EssayAnswerPage.SYNC_STATE_CONFIRMED
+                ) continue
+                val queued = try {
+                    onQueueEssayPageUploadV2(studentId, targetId, active.attemptId, page)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    Result.failure(java.io.IOException("ESSAY_PAGE_QUEUE_FAILED"))
+                }
+                val upload = try {
+                    onUploadEssayPageV1(targetId, active.attemptId, page)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    Result.failure(java.io.IOException("ESSAY_PAGE_RECONNECT_UPLOAD_FAILED"))
+                }
+                val confirmedPage = upload.getOrNull()
+                if (confirmedPage == null ||
+                    confirmedPage.pageId != page.pageId ||
+                    confirmedPage.questionId != page.questionId ||
+                    confirmedPage.pageOrder != page.pageOrder ||
+                    !confirmedPage.uploadConfirmed || !confirmedPage.isUploaded ||
+                    confirmedPage.uploadedStoragePath.isNullOrBlank() ||
+                    confirmedPage.syncState != EssayAnswerPage.SYNC_STATE_CONFIRMED
+                ) {
+                    pageQueueWarningMessage = "توجد صفحات محفوظة مشفرة تنتظر تأكيد الرفع. سيُعاد المحاولة عند عودة الاتصال؛ لم يُعلن اكتمال التسليم."
+                    continue
+                }
+                val latest = sessionState ?: current
+                if (latest.attemptId != active.attemptId || latest.submissionConfirmed) break
+                if (latest.answersByQuestionId.values.flatMap { it.essayPages }
+                    .none { it.pageId == confirmedPage.pageId }
+                ) continue
+                val updated = OnlineExamV2AutosaveStore.updateQuestionDraft(
+                    latest,
+                    confirmedPage.questionId,
+                ) { draft ->
+                    draft.copy(essayPages = draft.essayPages.map {
+                        if (it.pageId == confirmedPage.pageId) confirmedPage else it
+                    })
+                }
+                if (persistSessionAndAwait(updated).isFailure) {
+                    localReceiptPersistFailed = true
+                }
+            }
+            val latestSession = sessionState
+            val stillPending = latestSession?.takeIf { it.attemptId == active.attemptId }
+                ?.answersByQuestionId?.values?.flatMap { it.essayPages }
+                ?.any { page ->
+                    !page.uploadConfirmed || !page.isUploaded ||
+                        page.uploadedStoragePath.isNullOrBlank() ||
+                        page.syncState != EssayAnswerPage.SYNC_STATE_CONFIRMED
+                } == true
+            pageQueueWarningMessage = when {
+                localReceiptPersistFailed ->
+                    "أكد الخادم رفع صفحة، لكن تعذر حفظ إيصالها المشفر محليًا. الصورة الأصلية محفوظة."
+                stillPending ->
+                    "توجد صفحات محفوظة مشفرة تنتظر تأكيد الرفع. سيُعاد المحاولة عند عودة الاتصال؛ لم يُعلن اكتمال التسليم."
+                else -> null
+            }
+        } finally {
+            pendingEssayPageSyncInProgress = false
+        }
+    }
+
     suspend fun finalizeConfirmedSubmissionAndOpenResult(
         confirmedAttemptId: String,
         pages: List<EssayAnswerPage>,
@@ -506,6 +607,9 @@ fun StudentOnlineExamSessionScreen(
             }
 
             // Only the fully-confirmed Production manifest result reaches this cleanup gate.
+            pages.forEach { page ->
+                onRemoveEssayPageUploadV2(studentId, resolvedAttemptId, page.pageId)
+            }
             manifestFinalizedAttemptId = resolvedAttemptId
             manifestFinalizationPending = false
             manifestFinalizationMessage = null
@@ -789,6 +893,10 @@ fun StudentOnlineExamSessionScreen(
         displayedRemainingSeconds != 0 &&
         !needsServerTimeResync
 
+    val retryEssayPageUploads: () -> Unit = {
+        manifestRetryScope.launch { syncPendingEssayPagesBeforeDeadline() }
+    }
+
     val triggerServerResync: () -> Unit = {
         val exam = assessmentV2
         val active = sessionState
@@ -1016,6 +1124,10 @@ fun StudentOnlineExamSessionScreen(
         )
     }
 
+    LaunchedEffect(isOnline, sessionState?.attemptId, sessionState?.timedOut, submittedConfirmed) {
+        syncPendingEssayPagesBeforeDeadline()
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             // Keep Focus Mode active across configuration changes / backgrounding.
@@ -1130,6 +1242,18 @@ fun StudentOnlineExamSessionScreen(
                     val retained = localPage.copy(syncState = EssayAnswerPage.SYNC_STATE_FAILED)
                     return@EssayAnswerCameraScreen Result.success(retained)
                 }
+                val queued = try {
+                    onQueueEssayPageUploadV2(studentId, targetId, localSession.attemptId, localPage)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    Result.failure(java.io.IOException("ESSAY_PAGE_BACKGROUND_QUEUE_FAILED"))
+                }
+                pageQueueWarningMessage = if (queued.isFailure) {
+                    "تم حفظ الصفحة مشفرة، لكن تعذرت جدولة رفعها بالخلفية. حاول الرفع مع اتصال قبل انتهاء الوقت."
+                } else {
+                    null
+                }
 
                 val uploaded = if (
                     isOnline == true &&
@@ -1168,6 +1292,7 @@ fun StudentOnlineExamSessionScreen(
             },
             onPageDeletedImmediately = { removedPage ->
                 val cur = sessionState ?: return@EssayAnswerCameraScreen
+                onRemoveEssayPageUploadV2(studentId, cur.attemptId, removedPage.pageId)
                 val currentPages = cur.answersByQuestionId[activeCameraQuestion.questionId]?.essayPages.orEmpty()
                 val (remaining, _) = OnlineExamV2AutosaveStore.removeEssayPage(currentPages, removedPage.pageId)
                 val updated = OnlineExamV2AutosaveStore.updateQuestionDraft(cur, activeCameraQuestion.questionId) { d ->
@@ -1612,6 +1737,33 @@ fun StudentOnlineExamSessionScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                         )
+                    }
+                }
+
+                if (pageQueueWarningMessage != null) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("exam_essay_page_queue_warning"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = pageQueueWarningMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                            MadarOutlinedButton(
+                                text = if (pendingEssayPageSyncInProgress) "جارٍ إعادة المحاولة..." else "إعادة محاولة رفع الصفحات",
+                                onClick = retryEssayPageUploads,
+                                enabled = !pendingEssayPageSyncInProgress && isOnline == true,
+                                modifier = Modifier.fillMaxWidth().testTag("exam_essay_page_queue_retry_btn"),
+                            )
+                        }
                     }
                 }
 

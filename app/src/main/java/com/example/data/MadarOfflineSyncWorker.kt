@@ -411,6 +411,90 @@ class MadarOfflineSyncWorker(
                         ).decodeAs<String>()
                     }
 
+                    MadarOfflineOutbox.OP_UPLOAD_ONLINE_ASSESSMENT_ESSAY_PAGE_V2 -> {
+                        if (session.role != AccountRole.STUDENT) {
+                            error("V2 essay page upload is only valid for a student session.")
+                        }
+                        val studentId = session.boundStudentId
+                            ?: error("Missing verified student binding.")
+                        val targetId = payload.onlineAssessmentTargetId
+                            ?: error("Missing V2 target id.")
+                        val attemptId = payload.onlineAssessmentAttemptId
+                            ?: error("Missing V2 attempt id.")
+                        require(payload.boundStudentId == studentId) {
+                            "Queued V2 essay page belongs to a different student."
+                        }
+                        val pages = payload.v2EssayPagesJson
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { ExamV2PhotoStorageBridge.decodeJson<List<ExamV2PhotoStorageBridge.OutboxEssayPageV2>>(it) }
+                            ?: error("Missing V2 essay page upload payload.")
+                        MadarOfflineOutbox.validateOutboxEssayPageUploadV2(pages)
+                        val queuedPage = pages.single()
+                        val storedSession = OnlineExamV2AutosaveStore.load(applicationContext, studentId, targetId)
+                            ?: throw java.io.IOException("ESSAY_PAGE_SESSION_UNAVAILABLE")
+                        require(storedSession.studentId == studentId &&
+                            storedSession.targetId == targetId &&
+                            storedSession.attemptId == attemptId) {
+                            "ESSAY_PAGE_SESSION_SCOPE_MISMATCH"
+                        }
+
+                        // A removed page is not uploaded. The encrypted local session is authoritative.
+                        val page = storedSession.answersByQuestionId.values.flatMap { it.essayPages }
+                            .firstOrNull { it.pageId == queuedPage.pageId }
+                        if (page != null) {
+                            require(page.questionId == queuedPage.questionId &&
+                                page.pageOrder == queuedPage.pageOrder &&
+                                page.localPath == queuedPage.localPath &&
+                                (queuedPage.sha256.isBlank() || page.sha256 == queuedPage.sha256)) {
+                                "ESSAY_PAGE_OUTBOX_IDENTITY_MISMATCH"
+                            }
+                            val confirmed = page.uploadConfirmed && page.isUploaded &&
+                                !page.uploadedStoragePath.isNullOrBlank() &&
+                                page.syncState == EssayAnswerPage.SYNC_STATE_CONFIRMED
+                            if (!confirmed) {
+                                val uploaded = SupabaseStudentRepository(studentId)
+                                    .uploadStudentOnlineAssessmentEssayPageV1(targetId, attemptId, page)
+                                    .getOrElse {
+                                        throw java.io.IOException("ESSAY_PAGE_BACKGROUND_UPLOAD_RETRY_PENDING", it)
+                                    }
+                                require(uploaded.pageId == page.pageId &&
+                                    uploaded.questionId == page.questionId &&
+                                    uploaded.pageOrder == page.pageOrder &&
+                                    uploaded.uploadConfirmed && uploaded.isUploaded &&
+                                    !uploaded.uploadedStoragePath.isNullOrBlank() &&
+                                    uploaded.syncState == EssayAnswerPage.SYNC_STATE_CONFIRMED) {
+                                    "ESSAY_PAGE_BACKGROUND_RECEIPT_INVALID"
+                                }
+
+                                val latest = OnlineExamV2AutosaveStore.load(applicationContext, studentId, targetId)
+                                    ?: throw java.io.IOException("ESSAY_PAGE_SESSION_DISAPPEARED")
+                                require(latest.attemptId == attemptId) {
+                                    "ESSAY_PAGE_SESSION_CHANGED_DURING_UPLOAD"
+                                }
+                                val stillPresent = latest.answersByQuestionId.values.flatMap { it.essayPages }
+                                    .firstOrNull { it.pageId == uploaded.pageId }
+                                if (stillPresent != null) {
+                                    require(stillPresent.questionId == uploaded.questionId &&
+                                        stillPresent.pageOrder == uploaded.pageOrder &&
+                                        stillPresent.localPath == uploaded.localPath) {
+                                        "ESSAY_PAGE_CHANGED_DURING_UPLOAD"
+                                    }
+                                    val updated = OnlineExamV2AutosaveStore.updateQuestionDraft(
+                                        latest,
+                                        uploaded.questionId,
+                                    ) { draft ->
+                                        draft.copy(essayPages = draft.essayPages.map {
+                                            if (it.pageId == uploaded.pageId) uploaded else it
+                                        })
+                                    }
+                                    OnlineExamV2AutosaveStore.save(applicationContext, updated).getOrElse {
+                                        throw java.io.IOException("ESSAY_PAGE_RECEIPT_LOCAL_PERSIST_FAILED", it)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     MadarOfflineOutbox.OP_SAVE_ONLINE_ASSESSMENT_ANSWERS_V2 -> {
                         if (session.role != AccountRole.STUDENT) {
                             error("V2 exam answer save is only valid for a student session.")
@@ -592,6 +676,12 @@ class MadarOfflineSyncWorker(
                             pages = serverConfirmedPages,
                         ).getOrElse {
                             throw java.io.IOException("QUESTION_MANIFEST_FINALIZATION_RETRY_PENDING", it)
+                        }
+
+                        domainPages.forEach { page ->
+                            MadarOfflineCache.completeMutation(
+                                MadarOfflineOutbox.essayPageUploadMutationId(studentId, attemptId, page.pageId),
+                            )
                         }
 
                         // Cleanup is permitted only after complete server manifest confirmation.

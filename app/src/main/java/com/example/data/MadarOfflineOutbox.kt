@@ -73,6 +73,7 @@ internal object MadarOfflineOutbox {
                 OP_SEND_STUDENT_CHAT_GROUP_MESSAGE,
                 OP_SUBMIT_STUDENT_ONLINE_ASSESSMENT,
                 OP_SAVE_ONLINE_ASSESSMENT_ANSWERS_V2,
+                OP_UPLOAD_ONLINE_ASSESSMENT_ESSAY_PAGE_V2,
                 OP_SUBMIT_ONLINE_ASSESSMENT_V2,
             ),
         ) { "Unsupported offline operation." }
@@ -150,6 +151,14 @@ internal object MadarOfflineOutbox {
                 require(!v2AnswersJson.isNullOrBlank())
                 val answers = ExamV2PhotoStorageBridge.decodeJson<List<ExamV2PhotoStorageBridge.OutboxAnswerV2>>(v2AnswersJson)
                 validateOutboxAnswersV2(answers)
+            }
+            OP_UPLOAD_ONLINE_ASSESSMENT_ESSAY_PAGE_V2 -> {
+                require(role == "STUDENT" && !boundStudentId.isNullOrBlank())
+                require(isUuid(onlineAssessmentTargetId) && isUuid(onlineAssessmentAttemptId))
+                val pages = ExamV2PhotoStorageBridge.decodeJson<List<ExamV2PhotoStorageBridge.OutboxEssayPageV2>>(
+                    v2EssayPagesJson ?: error("Missing V2 essay page upload payload."),
+                )
+                validateOutboxEssayPageUploadV2(pages)
             }
             OP_SUBMIT_ONLINE_ASSESSMENT_V2 -> {
                 require(role == "STUDENT" && !boundStudentId.isNullOrBlank())
@@ -243,6 +252,60 @@ internal object MadarOfflineOutbox {
         return id
     }
 
+    /**
+     * Queues one encrypted essay page independently of submission. The deterministic mutation ID
+     * prevents duplicate WorkManager requests for the same student/attempt/page.
+     */
+    suspend fun enqueueEssayPageUploadV2(
+        studentId: String,
+        targetId: String,
+        attemptId: String,
+        page: com.example.domain.model.EssayAnswerPage,
+    ): String {
+        require(studentId.isNotBlank() && targetId.isNotBlank() && attemptId.isNotBlank())
+        require(page.pageId.isNotBlank() && page.questionId.isNotBlank() && page.localPath.isNotBlank())
+        val queuedPage = ExamV2PhotoStorageBridge.OutboxEssayPageV2(
+            pageId = page.pageId,
+            questionId = page.questionId,
+            localPath = page.localPath,
+            pageOrder = page.pageOrder,
+            mimeType = "image/jpeg",
+            byteSize = page.byteSize,
+            sha256 = page.sha256,
+            originalFileName = page.originalFileName,
+            storagePath = page.uploadedStoragePath.orEmpty(),
+            isUploaded = page.isUploaded,
+            uploadConfirmed = page.uploadConfirmed,
+        )
+        return enqueue(
+            id = essayPageUploadMutationId(studentId, attemptId, page.pageId),
+            role = "STUDENT",
+            operationType = OP_UPLOAD_ONLINE_ASSESSMENT_ESSAY_PAGE_V2,
+            boundStudentId = studentId,
+            onlineAssessmentTargetId = targetId,
+            onlineAssessmentAttemptId = attemptId,
+            v2EssayPagesJson = ExamV2PhotoStorageBridge.encodeJson(listOf(queuedPage)),
+        )
+    }
+
+    internal fun essayPageUploadMutationId(studentId: String, attemptId: String, pageId: String): String {
+        require(studentId.isNotBlank() && attemptId.isNotBlank() && pageId.isNotBlank())
+        return UUID.nameUUIDFromBytes(
+            "v2_essay_page_upload:$studentId:$attemptId:$pageId".toByteArray(),
+        ).toString()
+    }
+
+    internal fun validateOutboxEssayPageUploadV2(
+        pages: List<ExamV2PhotoStorageBridge.OutboxEssayPageV2>,
+    ) {
+        validateOutboxEssayPagesV2(pages)
+        require(pages.size == 1) { "V2_ESSAY_PAGE_UPLOAD_REQUIRES_ONE_PAGE" }
+        require(pages.single().pageId.isNotBlank() && pages.single().questionId.isNotBlank()) {
+            "V2_ESSAY_PAGE_IDENTITY_MISSING"
+        }
+        require(pages.single().localPath.isNotBlank()) { "V2_ESSAY_PAGE_LOCAL_PATH_MISSING" }
+    }
+
     internal fun validateOutboxAnswersV2(answers: List<ExamV2PhotoStorageBridge.OutboxAnswerV2>) {
         answers.forEach { a ->
             require(a.questionId.isNotBlank()) { "V2_MISSING_QUESTION_ID" }
@@ -297,6 +360,7 @@ internal object MadarOfflineOutbox {
     const val OP_SEND_STUDENT_CHAT_GROUP_MESSAGE = "SEND_STUDENT_CHAT_GROUP_MESSAGE"
     const val OP_SUBMIT_STUDENT_ONLINE_ASSESSMENT = "SUBMIT_STUDENT_ONLINE_ASSESSMENT"
     const val OP_SAVE_ONLINE_ASSESSMENT_ANSWERS_V2 = "SAVE_ONLINE_ASSESSMENT_ANSWERS_V2"
+    const val OP_UPLOAD_ONLINE_ASSESSMENT_ESSAY_PAGE_V2 = "UPLOAD_ONLINE_ASSESSMENT_ESSAY_PAGE_V2"
     const val OP_SUBMIT_ONLINE_ASSESSMENT_V2 = "SUBMIT_ONLINE_ASSESSMENT_V2"
 
     private val ONLINE_ASSESSMENT_ALLOWED_TYPES = setOf(
