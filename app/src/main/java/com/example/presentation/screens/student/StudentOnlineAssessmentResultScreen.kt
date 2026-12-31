@@ -385,6 +385,24 @@ private fun QuestionProcessingStatusCard(items: List<StudentQuestionProcessingSt
                         style = MaterialTheme.typography.bodySmall,
                         color = CosmicPalette.TextSecondary,
                     )
+                    Text(
+                        "كشف الخط اليدوي: ${item.handwritingStatusLabelAr}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CosmicPalette.TextSecondary,
+                        modifier = Modifier.testTag("exam_question_handwriting_status_${item.questionId}"),
+                    )
+                    Text(
+                        "حالة OCR: ${item.ocrStatusLabelAr}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CosmicPalette.TextSecondary,
+                        modifier = Modifier.testTag("exam_question_ocr_status_${item.questionId}"),
+                    )
+                    Text(
+                        "حالة HTR: ${item.htrStatusLabelAr}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CosmicPalette.TextSecondary,
+                        modifier = Modifier.testTag("exam_question_htr_status_${item.questionId}"),
+                    )
                     if (item.expectedPageCount > 0 && !item.isPageManifestComplete) {
                         val missing = item.expectedPageOrders.filterNot { it in item.pageOrders }
                         if (missing.isNotEmpty()) {
