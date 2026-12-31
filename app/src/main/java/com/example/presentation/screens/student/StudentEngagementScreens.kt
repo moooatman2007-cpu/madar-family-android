@@ -145,6 +145,7 @@ import com.example.domain.model.HomeworkStatus
 import com.example.domain.model.MessageAttachment
 import com.example.domain.model.NotificationItem
 import com.example.domain.model.NotificationType
+import com.example.presentation.screens.notifications.formatNotificationTimestampPresentation
 import com.example.domain.model.ScreenUiState
 import com.example.presentation.screens.student.cosmic.CosmicBackground
 import com.example.presentation.screens.student.cosmic.CosmicBadge
@@ -845,14 +846,47 @@ private fun CosmicNotificationCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = com.example.core.util.MadarDateTimeFormatter.formatNotificationTimestamp(notification.timestampLabel),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                ),
-                color = CosmicPalette.TextSecondary.copy(alpha = 0.85f),
-            )
+            val timestamp = formatNotificationTimestampPresentation(notification.timestampLabel)
+            if (timestamp != null) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(CosmicPalette.SurfaceElevated)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = timestamp.date,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 15.sp,
+                        ),
+                        color = CosmicPalette.TextPrimary,
+                        textAlign = TextAlign.End,
+                    )
+                    Text(
+                        text = timestamp.time,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp,
+                        ),
+                        color = CosmicPalette.TextSecondary,
+                        textAlign = TextAlign.End,
+                    )
+                }
+            } else {
+                Text(
+                    text = com.example.core.util.MadarDateTimeFormatter.formatNotificationTimestamp(notification.timestampLabel),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                    ),
+                    color = CosmicPalette.TextSecondary.copy(alpha = 0.85f),
+                )
+            }
         }
     }
 }
