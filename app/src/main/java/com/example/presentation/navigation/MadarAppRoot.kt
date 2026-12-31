@@ -1735,6 +1735,21 @@ fun MadarAppRoot(
                                         pages = pages,
                                     )
                                 },
+                                onQueueEssayPageUploadV2 = { queueStudentId, queueTargetId, queueAttemptId, page ->
+                                    studentDataViewModel.queueOnlineAssessmentEssayPageV2(
+                                        studentId = queueStudentId,
+                                        targetId = queueTargetId,
+                                        attemptId = queueAttemptId,
+                                        page = page,
+                                    )
+                                },
+                                onRemoveEssayPageUploadV2 = { queueStudentId, queueAttemptId, pageId ->
+                                    studentDataViewModel.removeQueuedEssayPageUploadV2(
+                                        studentId = queueStudentId,
+                                        attemptId = queueAttemptId,
+                                        pageId = pageId,
+                                    )
+                                },
                             )
                         }
 

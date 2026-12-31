@@ -962,6 +962,25 @@ class StudentDataViewModel(
         viewModelScope.launch {
             examSessionPersistenceMutex.withLock {
                 withContext(Dispatchers.IO) {
+                    val confirmedSession = OnlineExamV2AutosaveStore.load(
+                        context.applicationContext,
+                        studentId,
+                        targetId,
+                    )
+                    confirmedSession
+                        ?.takeIf { it.attemptId == attemptId }
+                        ?.answersByQuestionId
+                        ?.values
+                        ?.flatMap { it.essayPages }
+                        ?.forEach { page ->
+                            com.example.data.MadarOfflineCache.completeMutation(
+                                com.example.data.MadarOfflineOutbox.essayPageUploadMutationId(
+                                    studentId,
+                                    attemptId,
+                                    page.pageId,
+                                ),
+                            )
+                        }
                     OnlineExamV2AutosaveStore.clearAfterServerConfirmation(
                         context = context.applicationContext,
                         studentId = studentId,
@@ -976,6 +995,43 @@ class StudentDataViewModel(
                     )
                 }
             }
+        }
+    }
+
+    suspend fun queueOnlineAssessmentEssayPageV2(
+        studentId: String,
+        targetId: String,
+        attemptId: String,
+        page: EssayAnswerPage,
+    ): Result<Unit> {
+        val sourceRepository = repository
+        if (studentId.isBlank() || targetId.isBlank() || attemptId.isBlank() ||
+            _uiState.value.boundStudentId != studentId ||
+            sourceRepository.boundStudentId != studentId ||
+            sourceRepository.isPreviewSource
+        ) return Result.failure(SecurityException("STUDENT_SESSION_UNAVAILABLE"))
+        return runCatching {
+            com.example.data.MadarOfflineOutbox.enqueueEssayPageUploadV2(
+                studentId = studentId,
+                targetId = targetId,
+                attemptId = attemptId,
+                page = page,
+            )
+            Unit
+        }
+    }
+
+    fun removeQueuedEssayPageUploadV2(studentId: String, attemptId: String, pageId: String) {
+        if (studentId.isBlank() || attemptId.isBlank() || pageId.isBlank()) return
+        val sourceRepository = repository
+        if (_uiState.value.boundStudentId != studentId ||
+            sourceRepository.boundStudentId != studentId ||
+            sourceRepository.isPreviewSource
+        ) return
+        viewModelScope.launch {
+            com.example.data.MadarOfflineCache.completeMutation(
+                com.example.data.MadarOfflineOutbox.essayPageUploadMutationId(studentId, attemptId, pageId),
+            )
         }
     }
 

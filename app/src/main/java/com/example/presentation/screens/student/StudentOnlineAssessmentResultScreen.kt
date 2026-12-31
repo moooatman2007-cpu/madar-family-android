@@ -24,7 +24,15 @@ import com.example.presentation.screens.student.cosmic.CosmicPillButton
 import com.example.presentation.screens.student.cosmic.CosmicTopBar
 import com.example.presentation.screens.student.cosmic.StudentCosmicTheme
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+internal fun shouldPollQuestionProcessingStatuses(
+    statuses: List<StudentQuestionProcessingStatusV1>,
+): Boolean = statuses.any { status ->
+    status.isPageManifestComplete &&
+        status.status.trim().uppercase() in setOf("PENDING", "PROCESSING", "RETRY_WAIT")
+}
 
 private sealed interface ExamResultUiState {
     data object Loading : ExamResultUiState
@@ -48,8 +56,8 @@ fun StudentOnlineAssessmentResultScreen(
     val currentLoader by rememberUpdatedState(onLoadResult)
     val currentQuestionStatusLoader by rememberUpdatedState(onLoadQuestionStatuses)
 
-    suspend fun loadResult() {
-        state = ExamResultUiState.Loading
+    suspend fun loadResult(showLoading: Boolean = true) {
+        if (showLoading) state = ExamResultUiState.Loading
         val loaded = try {
             currentLoader(attemptId)
         } catch (cancelled: CancellationException) {
@@ -85,6 +93,10 @@ fun StudentOnlineAssessmentResultScreen(
 
     LaunchedEffect(attemptId) {
         loadResult()
+        while (shouldPollQuestionProcessingStatuses(questionStatuses)) {
+            delay(12_000L)
+            loadResult(showLoading = false)
+        }
     }
 
     StudentCosmicTheme {
