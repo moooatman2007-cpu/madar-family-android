@@ -627,7 +627,7 @@ data class StudentQuestionProcessingStatusV1(
             "PROVIDER_NOT_CONFIGURED" -> "مزود HTR غير مهيأ"
             "PROVIDER_DISABLED" -> "HTR متوقف حاليًا"
             "PENDING" -> "بانتظار بدء HTR"
-            "PROCESSING" -> "HTR قيد المعالجة"
+            "PROCESSING" -> "استخراج النص قيد المعالجة"
             "RETRY_WAIT" -> "إعادة محاولة HTR"
             "WAITING_FOR_PAGES", "WAITING_FOR_MANIFEST" -> "بانتظار اكتمال رفع الصفحات"
             else -> "حالة HTR غير متاحة"
