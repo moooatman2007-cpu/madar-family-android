@@ -172,6 +172,9 @@ data class StudentOnlineAssessmentQuestionProcessingStatusV1Dto(
     @SerialName("uploaded_page_count") val uploadedPageCount: Int = 0,
     @SerialName("page_orders") val pageOrders: List<Int> = emptyList(),
     @SerialName("needs_teacher_review") val needsTeacherReview: Boolean = true,
+    @SerialName("handwriting_status") val handwritingStatus: String = "WAITING",
+    @SerialName("ocr_status") val ocrStatus: String = "PENDING_OCR",
+    @SerialName("htr_status") val htrStatus: String = "PENDING",
     @SerialName("updated_at") val updatedAt: String? = null,
 ) {
     fun toDomain(): StudentQuestionProcessingStatusV1 = StudentQuestionProcessingStatusV1(
@@ -183,6 +186,9 @@ data class StudentOnlineAssessmentQuestionProcessingStatusV1Dto(
         uploadedPageCount = uploadedPageCount.coerceIn(0, 30),
         pageOrders = pageOrders.filter { it in 1..30 }.sorted(),
         needsTeacherReview = needsTeacherReview,
+        handwritingStatus = handwritingStatus.trim().uppercase().take(40).ifBlank { "WAITING" },
+        ocrStatus = ocrStatus.trim().uppercase().take(40).ifBlank { "PENDING_OCR" },
+        htrStatus = htrStatus.trim().uppercase().take(40).ifBlank { "PENDING" },
         updatedAt = updatedAt,
     )
 }

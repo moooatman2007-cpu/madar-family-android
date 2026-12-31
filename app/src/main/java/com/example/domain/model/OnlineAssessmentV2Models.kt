@@ -585,8 +585,54 @@ data class StudentQuestionProcessingStatusV1(
     val uploadedPageCount: Int,
     val pageOrders: List<Int>,
     val needsTeacherReview: Boolean,
+    /** Sanitized handwriting classification; never includes answer text. */
+    val handwritingStatus: String = "WAITING",
+    /** Per-document OCR lifecycle state, aggregated for the question. */
+    val ocrStatus: String = "PENDING_OCR",
+    /** Per-page Arabic HTR worker state, aggregated for the question. */
+    val htrStatus: String = "PENDING",
     val updatedAt: String? = null,
 ) {
+    val handwritingStatusLabelAr: String
+        get() = when (handwritingStatus.trim().uppercase()) {
+            "HANDWRITTEN" -> "خط يد"
+            "MIXED" -> "خط مختلط"
+            "PRINTED_ONLY" -> "طباعة فقط"
+            "BLANK" -> "صفحة فارغة"
+            "UNCLEAR" -> "غير واضح"
+            "WAITING", "PENDING", "PROCESSING" -> "بانتظار تحليل الخط"
+            else -> "غير متاح"
+        }
+
+    val ocrStatusLabelAr: String
+        get() = when (ocrStatus.trim().uppercase()) {
+            "PENDING_OCR", "WAITING_FOR_PAGES" -> "بانتظار بدء قراءة الصور"
+            "PROCESSING" -> "OCR قيد المعالجة"
+            "OCR_COMPLETED", "READY_FOR_REVIEW" -> "اكتمل OCR الأولي • بانتظار المراجعة"
+            "NEEDS_STUDENT_REVIEW", "NEEDS_TEACHER_REVIEW" -> "OCR يحتاج مراجعة"
+            "READY_FOR_GRADING" -> "اكتملت مراجعة النص"
+            "RETAKE_REQUIRED" -> "جودة الصورة تتطلب إعادة التصوير"
+            "FAILED" -> "تعذر OCR • الصفحات محفوظة"
+            "PROVIDER_NOT_CONFIGURED" -> "مزود OCR غير مهيأ"
+            "PROVIDER_DISABLED" -> "OCR متوقف حاليًا"
+            else -> "حالة OCR غير متاحة"
+        }
+
+    val htrStatusLabelAr: String
+        get() = when (htrStatus.trim().uppercase()) {
+            "COMPLETED", "PRELIMINARY_READY" -> "اكتمل استخراج النص الأولي • بانتظار مراجعة المدرس"
+            "NEEDS_TEACHER_REVIEW" -> "النص يحتاج مراجعة المدرس"
+            "RETAKE_REQUIRED" -> "جودة الصفحة تتطلب إعادة التصوير"
+            "FAILED" -> "تعذر استخراج النص • الصفحات محفوظة"
+            "PROVIDER_NOT_CONFIGURED" -> "مزود HTR غير مهيأ"
+            "PROVIDER_DISABLED" -> "HTR متوقف حاليًا"
+            "PENDING" -> "بانتظار بدء HTR"
+            "PROCESSING" -> "استخراج النص قيد المعالجة"
+            "RETRY_WAIT" -> "إعادة محاولة HTR"
+            "WAITING_FOR_PAGES", "WAITING_FOR_MANIFEST" -> "بانتظار اكتمال رفع الصفحات"
+            else -> "حالة HTR غير متاحة"
+        }
+
     val isPageManifestComplete: Boolean
         get() = expectedPageOrders.isNotEmpty() &&
             expectedPageOrders.size == expectedPageCount &&

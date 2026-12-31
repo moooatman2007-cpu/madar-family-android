@@ -470,6 +470,9 @@ RETURNS TABLE(
   uploaded_page_count integer,
   page_orders integer[],
   needs_teacher_review boolean,
+  handwriting_status text,
+  ocr_status text,
+  htr_status text,
   updated_at timestamptz
 )
 LANGUAGE plpgsql
@@ -510,6 +513,95 @@ BEGIN
       ORDER BY (page.value->>'page_order')::integer
     ),ARRAY[]::integer[]),
     g.status IN ('NEEDS_TEACHER_REVIEW','RETAKE_REQUIRED','FAILED','MANIFEST_INCOMPLETE'),
+    CASE
+      WHEN upper(coalesce(g.ocr_result->>'handwriting_status','')) IN
+        ('HANDWRITTEN','MIXED','PRINTED_ONLY','BLANK','UNCLEAR')
+        THEN upper(g.ocr_result->>'handwriting_status')
+      WHEN g.status IN (
+        'MANIFEST_INCOMPLETE','PENDING','PROCESSING','RETRY_WAIT',
+        'PROVIDER_NOT_CONFIGURED','PROVIDER_DISABLED'
+      ) THEN 'WAITING'
+      ELSE 'UNCLEAR'
+    END,
+    CASE
+      WHEN g.status='PROVIDER_NOT_CONFIGURED' THEN 'PROVIDER_NOT_CONFIGURED'
+      WHEN g.status='PROVIDER_DISABLED' THEN 'PROVIDER_DISABLED'
+      WHEN g.status='RETAKE_REQUIRED' THEN 'PENDING'
+      WHEN g.status='FAILED' THEN 'FAILED'
+      WHEN NOT g.manifest_complete THEN 'WAITING_FOR_PAGES'
+      WHEN EXISTS (
+        SELECT 1 FROM public.assessment_attempt_documents d
+        WHERE d.id=ANY(g.manifest_document_ids) AND d.ocr_status='FAILED'
+      ) THEN 'FAILED'
+      WHEN EXISTS (
+        SELECT 1 FROM public.assessment_attempt_documents d
+        WHERE d.id=ANY(g.manifest_document_ids)
+          AND d.ocr_status IN ('NEEDS_TEACHER_REVIEW','NEEDS_STUDENT_REVIEW')
+      ) THEN 'NEEDS_TEACHER_REVIEW'
+      WHEN EXISTS (
+        SELECT 1 FROM public.assessment_attempt_documents d
+        WHERE d.id=ANY(g.manifest_document_ids) AND d.ocr_status='PROCESSING'
+      ) THEN 'PROCESSING'
+      WHEN EXISTS (
+        SELECT 1 FROM public.assessment_attempt_documents d
+        WHERE d.id=ANY(g.manifest_document_ids) AND d.ocr_status='PENDING_OCR'
+      ) THEN 'PENDING_OCR'
+      WHEN (
+        SELECT count(*) FROM public.assessment_attempt_documents d
+        WHERE d.id=ANY(g.manifest_document_ids)
+      )=g.expected_page_count AND NOT EXISTS (
+        SELECT 1 FROM public.assessment_attempt_documents d
+        WHERE d.id=ANY(g.manifest_document_ids)
+          AND coalesce(d.ocr_status,'')<>'READY_FOR_GRADING'
+      ) THEN 'READY_FOR_GRADING'
+      WHEN (
+        SELECT count(*) FROM public.assessment_attempt_documents d
+        WHERE d.id=ANY(g.manifest_document_ids)
+      )=g.expected_page_count AND NOT EXISTS (
+        SELECT 1 FROM public.assessment_attempt_documents d
+        WHERE d.id=ANY(g.manifest_document_ids)
+          AND coalesce(d.ocr_status,'') NOT IN ('OCR_COMPLETED','READY_FOR_GRADING')
+      ) THEN 'OCR_COMPLETED'
+      ELSE 'NEEDS_TEACHER_REVIEW'
+    END,
+    CASE
+      WHEN g.status='PROVIDER_NOT_CONFIGURED' THEN 'PROVIDER_NOT_CONFIGURED'
+      WHEN g.status='PROVIDER_DISABLED' THEN 'PROVIDER_DISABLED'
+      WHEN g.status='RETAKE_REQUIRED' THEN 'RETAKE_REQUIRED'
+      WHEN g.status='FAILED' THEN 'FAILED'
+      WHEN NOT g.manifest_complete THEN 'WAITING_FOR_PAGES'
+      WHEN EXISTS (
+        SELECT 1 FROM private.assessment_attempt_ai_grading_jobs_v1 j
+        WHERE j.document_id=ANY(g.manifest_document_ids) AND j.status='FAILED'
+      ) THEN 'FAILED'
+      WHEN EXISTS (
+        SELECT 1 FROM private.assessment_attempt_ai_grading_jobs_v1 j
+        WHERE j.document_id=ANY(g.manifest_document_ids) AND j.status='NEEDS_TEACHER_REVIEW'
+      ) THEN 'NEEDS_TEACHER_REVIEW'
+      WHEN EXISTS (
+        SELECT 1 FROM private.assessment_attempt_ai_grading_jobs_v1 j
+        WHERE j.document_id=ANY(g.manifest_document_ids) AND j.status='RETRY_WAIT'
+      ) THEN 'RETRY_WAIT'
+      WHEN EXISTS (
+        SELECT 1 FROM private.assessment_attempt_ai_grading_jobs_v1 j
+        WHERE j.document_id=ANY(g.manifest_document_ids) AND j.status='PROCESSING'
+      ) THEN 'PROCESSING'
+      WHEN EXISTS (
+        SELECT 1 FROM private.assessment_attempt_ai_grading_jobs_v1 j
+        WHERE j.document_id=ANY(g.manifest_document_ids) AND j.status='PENDING'
+      ) THEN CASE WHEN EXISTS (
+        SELECT 1 FROM private.assessment_attempt_ai_grading_jobs_v1 j
+        WHERE j.document_id=ANY(g.manifest_document_ids) AND j.status='PRELIMINARY_READY'
+      ) THEN 'PROCESSING' ELSE 'PENDING' END
+      WHEN (
+        SELECT count(*) FROM private.assessment_attempt_ai_grading_jobs_v1 j
+        WHERE j.document_id=ANY(g.manifest_document_ids)
+      )=g.expected_page_count AND NOT EXISTS (
+        SELECT 1 FROM private.assessment_attempt_ai_grading_jobs_v1 j
+        WHERE j.document_id=ANY(g.manifest_document_ids) AND j.status<>'PRELIMINARY_READY'
+      ) THEN 'COMPLETED'
+      ELSE 'NEEDS_TEACHER_REVIEW'
+    END,
     g.updated_at
   FROM private.assessment_attempt_question_groups_v1 g
   WHERE g.attempt_id=p_attempt_id
