@@ -11,6 +11,40 @@ import org.junit.Test
 
 class StudentQuestionProcessingStatusV1Test {
     @Test
+    fun studentStatusMapsHandwritingAndHtrIndependentlyWithoutAnswerContent() {
+        val response = StudentOnlineAssessmentQuestionProcessingStatusV1Dto(
+            questionId = "question-1",
+            status = "NEEDS_TEACHER_REVIEW",
+            expectedPageCount = 2,
+            expectedPageOrders = listOf(1, 2),
+            uploadedPageCount = 2,
+            pageOrders = listOf(1, 2),
+            needsTeacherReview = true,
+            handwritingStatus = "MIXED",
+            htrStatus = "NEEDS_TEACHER_REVIEW",
+        ).toDomain()
+
+        assertEquals("خط مختلط", response.handwritingStatusLabelAr)
+        assertEquals("النص يحتاج مراجعة المدرس", response.htrStatusLabelAr)
+    }
+
+    @Test
+    fun providerAndPendingHtrStatesRemainDistinctForStudentDisplay() {
+        val providerWait = StudentOnlineAssessmentQuestionProcessingStatusV1Dto(
+            questionId = "question-1",
+            status = "PROVIDER_NOT_CONFIGURED",
+            handwritingStatus = "WAITING",
+            htrStatus = "PROVIDER_NOT_CONFIGURED",
+        ).toDomain()
+        val processing = providerWait.copy(htrStatus = "PROCESSING")
+        val complete = providerWait.copy(htrStatus = "COMPLETED")
+
+        assertEquals("خدمة استخراج النص غير مهيأة", providerWait.htrStatusLabelAr)
+        assertEquals("استخراج النص قيد المعالجة", processing.htrStatusLabelAr)
+        assertEquals("اكتمل استخراج النص الأولي • بانتظار مراجعة المدرس", complete.htrStatusLabelAr)
+    }
+
+    @Test
     fun activeCompleteManifestStatusesArePolledButIncompleteOrTerminalStatusesStopPolling() {
         fun status(state: String, complete: Boolean) = StudentQuestionProcessingStatusV1(
             questionId = "question-1",
