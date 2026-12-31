@@ -470,6 +470,8 @@ RETURNS TABLE(
   uploaded_page_count integer,
   page_orders integer[],
   needs_teacher_review boolean,
+  handwriting_status text,
+  htr_status text,
   updated_at timestamptz
 )
 LANGUAGE plpgsql
@@ -510,6 +512,22 @@ BEGIN
       ORDER BY (page.value->>'page_order')::integer
     ),ARRAY[]::integer[]),
     g.status IN ('NEEDS_TEACHER_REVIEW','RETAKE_REQUIRED','FAILED','MANIFEST_INCOMPLETE'),
+    CASE
+      WHEN g.ocr_result IS NOT NULL
+        THEN coalesce(nullif(upper(g.ocr_result->>'handwriting_status'),''),'UNCLEAR')
+      WHEN g.status IN ('MANIFEST_INCOMPLETE','PENDING','PROCESSING','RETRY_WAIT')
+        THEN 'WAITING'
+      ELSE 'UNCLEAR'
+    END,
+    CASE
+      WHEN g.ocr_result IS NOT NULL
+        THEN coalesce(nullif(upper(g.ocr_result->>'status'),''),g.status)
+      WHEN g.status IN ('PENDING','PROCESSING','RETRY_WAIT')
+        THEN g.status
+      WHEN g.status='MANIFEST_INCOMPLETE'
+        THEN 'WAITING_FOR_PAGES'
+      ELSE g.status
+    END,
     g.updated_at
   FROM private.assessment_attempt_question_groups_v1 g
   WHERE g.attempt_id=p_attempt_id
