@@ -65,9 +65,7 @@ Deno.test("legacy assessment fallback is bounded to five batches", async () => {
       if (name === "claim_student_online_assessment_ai_grading_jobs_v1") {
         claimCount++;
         return { data: Array.from({ length: 10 }, (_, i) => ({
-          job_id: [
-            "50000000-0000-4000-8000-00000000000" + (i + 1),
-          ][0],
+          job_id: `50000000-0000-4000-8000-${String((claimCount - 1) * 10 + i + 1).padStart(12, "0")}`,
         })) };
       }
       return { data: null };
