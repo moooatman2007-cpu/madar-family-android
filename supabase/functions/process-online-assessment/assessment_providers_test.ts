@@ -57,6 +57,27 @@ Deno.test("all provider gates are closed by default and incomplete config never 
   assert(createGradingProvider(parsed).name === "disabled", "default grading adapter must be disabled");
 });
 
+Deno.test("Cloudflare account credentials map to default AI providers without opening privacy gates", () => {
+  const raw: Record<string, string> = {
+    MADAR_CLOUDFLARE_ACCOUNT_ID: "account-123",
+    MADAR_CLOUDFLARE_API_TOKEN: "cloudflare-test-token",
+  };
+  const parsed = readProviderConfig((name) => raw[name]);
+  assert(parsed.handwritingProvider === "cloudflare-qwen-vision", "Cloudflare vision should be the default handwriting provider");
+  assert(parsed.htrProvider === "cloudflare-qwen-htr", "Cloudflare Qwen should be the default HTR provider");
+  assert(parsed.gradingProvider === "openai-compatible", "grading should use the compatible adapter");
+  assert(parsed.handwritingBaseUrl === "https://api.cloudflare.com/client/v4/accounts/account-123/ai/v1",
+    "Cloudflare account ID should form the official API base URL");
+  assert(parsed.htrApiKey === "cloudflare-test-token", "Cloudflare token should be available to the private worker");
+  assert(parsed.handwritingModel === "@cf/qwen/qwen3.8-27b", "the default vision model should be Qwen 3.8 27B");
+  assert(!parsed.externalProcessingEnabled, "external student processing must stay disabled");
+  assert(!parsed.studentDataProcessingApproved, "student data approval must remain explicitly closed");
+  assert(!parsed.handwritingEnabled && !parsed.htrEnabled && !parsed.gradingEnabled,
+    "provider switches must remain off until consent and controlled tests are complete");
+  assert(handwritingProviderGate(parsed)?.state === "PROVIDER_DISABLED",
+    "Cloudflare credentials alone must not transmit student images");
+});
+
 Deno.test("API keys alone do not enable any provider", () => {
   const parsed = config({
     handwritingApiKey: "secret",
