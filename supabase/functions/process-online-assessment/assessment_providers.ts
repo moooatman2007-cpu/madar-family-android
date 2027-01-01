@@ -740,7 +740,8 @@ export class OpenAiCompatibleGradingProvider implements AiGradingProvider {
         body: JSON.stringify({
           model: this.config.gradingModel,
           temperature: 0,
-          max_tokens: 4096,
+          max_completion_tokens: 4096,
+          options: { rejectIfBusy: true },
           messages: [
             { role: "system", content: system },
             { role: "user", content: user },
