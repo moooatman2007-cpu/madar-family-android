@@ -76,7 +76,7 @@ class OnlineAssessmentV2UiTest {
         title = "امتحان التفاضل الموحد",
         instructions = "أجب عن جميع الأسئلة.",
         startsAt = "2026-01-01T08:00:00Z",
-        endsAt = "2027-01-01T08:00:00Z",
+        endsAt = "2099-01-01T08:00:00Z",
         timeLimitMinutes = 45,
         maxScore = 30.0,
         maxAttempts = 2,
