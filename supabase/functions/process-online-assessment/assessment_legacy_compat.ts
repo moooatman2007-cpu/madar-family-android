@@ -1,6 +1,6 @@
 type RpcResult = { data?: unknown; error?: unknown };
 export interface LegacyAssessmentRpcClient {
-  rpc(name: string, args: Record<string, unknown>): Promise<RpcResult>;
+  rpc(name: string, args: Record<string, unknown>): PromiseLike<RpcResult>;
 }
 
 export interface LegacyReviewOutcome {
