@@ -4,6 +4,7 @@ import { readProviderConfig, createHandwritingProvider, createHtrProvider, creat
   handwritingProviderGate, htrProviderGate, gradingProviderGate,
   type HandwritingDetectionResult } from "./assessment_providers.ts";
 import { aggregateQuestionOcrV1, type QuestionPageOcrRecordV1 } from "./assessment_question_aggregation.ts";
+import { markLegacyAssessmentJobsForTeacherReview } from "./assessment_legacy_compat.ts";
 
 type JsonRecord = Record<string, unknown>;
 type ClaimedQuestionGroup = {
@@ -267,10 +268,55 @@ function isRetryableProviderFailure(code: string | null): boolean {
 
 async function processStudentSubmission(
   admin: SupabaseClient,
+  token: string,
   attemptId: string,
   actorUserId: string,
   config: ReturnType<typeof readProviderConfig>,
 ): Promise<Response> {
+  // Determine which durable processing contract owns this attempt using the student's JWT.
+  // A failed/unauthorized status lookup must never be misclassified as a legacy attempt.
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  if (!supabaseUrl || !anonKey) {
+    return response({
+      status: "NEEDS_TEACHER_REVIEW",
+      reason: "STUDENT_ATTEMPT_STATUS_LOOKUP_NOT_CONFIGURED",
+      external_image_transfer: false,
+      final_grade_changed: false,
+      teacher_approval_required: true,
+    }, 202);
+  }
+  const studentClient = createClient(supabaseUrl, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: "Bearer " + token } },
+  });
+  const { data: questionStatuses, error: questionStatusError } = await studentClient.rpc(
+    "get_student_online_assessment_question_processing_status_v1",
+    { p_attempt_id: attemptId },
+  );
+  if (questionStatusError || !Array.isArray(questionStatuses)) {
+    return response({
+      status: "NEEDS_TEACHER_REVIEW",
+      reason: "STUDENT_ATTEMPT_STATUS_LOOKUP_FAILED",
+      external_image_transfer: false,
+      final_grade_changed: false,
+      teacher_approval_required: true,
+    }, 202);
+  }
+
+  if (questionStatuses.length === 0) {
+    // Pre-manifest attempts keep the original per-document job contract. Preserve the
+    // existing privacy guard behavior rather than stranding old essay submissions.
+    const legacy = await markLegacyAssessmentJobsForTeacherReview(admin, attemptId, actorUserId);
+    return response({
+      status: legacy.status,
+      marked_for_review: legacy.markedForReview,
+      provider: "disabled_by_student_data_privacy_policy",
+      external_image_transfer: false,
+      final_grade_changed: false,
+      teacher_approval_required: true,
+    }, 202);
+  }
   const handwritingGate = handwritingProviderGate(config);
   if (handwritingGate) {
     const reason = handwritingGate.state === "PROVIDER_DISABLED" ? "PROVIDER_DISABLED" : "PROVIDER_NOT_CONFIGURED";
@@ -831,7 +877,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
     if (action === "process_teacher_grading") {
       return await processTeacherGrading(admin, token, userResult.user.id, input.attempt_id, config);
     }
-    return await processStudentSubmission(admin, input.attempt_id, userResult.user.id, config);
+    return await processStudentSubmission(admin, token, input.attempt_id, userResult.user.id, config);
   } catch (error) {
     console.error("assessment_pipeline_failure", {
       action,
