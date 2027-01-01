@@ -135,6 +135,7 @@ async function callChatCompletion(
           max_completion_tokens: 2048,
           store: false,
           stream: false,
+          options: { rejectIfBusy: true },
           messages,
         }),
       }, timeoutMs, fetcher);
