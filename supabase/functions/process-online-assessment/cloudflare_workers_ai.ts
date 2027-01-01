@@ -83,11 +83,11 @@ function disabledHandwriting(reason: string): HandwritingDetectionResult {
   };
 }
 
-function sharedGate(config: ProviderConfig, enabled: boolean, provider: string): string | null {
+function sharedGate(config: ProviderConfig, enabled: boolean, provider: string, baseUrl: string, model: string, apiKey: string): string | null {
   if (!config.externalProcessingEnabled) return "EXTERNAL_PROCESSING_KILL_SWITCH_OFF";
   if (!config.studentDataProcessingApproved) return "STUDENT_DATA_PROCESSING_NOT_APPROVED";
   if (!enabled) return provider + "_PROVIDER_DISABLED";
-  if (!config.handwritingApiKey || !config.handwritingBaseUrl || !config.handwritingModel) {
+  if (!apiKey || !baseUrl || !model) {
     return "CLOUDFLARE_CONFIGURATION_INCOMPLETE";
   }
   return null;
@@ -166,7 +166,7 @@ export class CloudflareQwenHandwritingProvider implements HandwritingDetectionPr
   ) {}
 
   async analyze(input: HandwritingDetectionRequest): Promise<HandwritingDetectionResult> {
-    const gate = sharedGate(this.config, this.config.handwritingEnabled, "HANDWRITING");
+    const gate = sharedGate(this.config, this.config.handwritingEnabled, "HANDWRITING", this.config.handwritingBaseUrl, this.config.handwritingModel, this.config.handwritingApiKey);
     if (gate) return disabledHandwriting(gate);
 
     try {
@@ -231,7 +231,7 @@ export class CloudflareQwenHandwritingProvider implements HandwritingDetectionPr
         };
       }
 
-      const image = await Image.decode(input.imageBytes);
+      const image = await Image.decode(input.imageBytes, { maxPixels: 16_000_000 });
       if (image.width < 32 || image.height < 32 || image.width * image.height > 16_000_000) {
         throw new Error("IMAGE_DIMENSIONS_UNSUPPORTED");
       }
@@ -278,7 +278,7 @@ export class CloudflareQwenHtrProvider implements ArabicHtrProvider {
   ) {}
 
   async transcribe(input: ArabicHtrRequest): Promise<ArabicHtrResult> {
-    const gate = sharedGate(this.config, this.config.htrEnabled, "HTR");
+    const gate = sharedGate(this.config, this.config.htrEnabled, "HTR", this.config.htrBaseUrl, this.config.htrModel, this.config.htrApiKey);
     if (gate) return {
       state: "PROVIDER_DISABLED", transcribedText: null, uncertainSpans: [],
       provider: null, model: null, errorCode: gate,
