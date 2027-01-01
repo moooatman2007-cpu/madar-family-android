@@ -741,7 +741,9 @@ export class OpenAiCompatibleGradingProvider implements AiGradingProvider {
           model: this.config.gradingModel,
           temperature: 0,
           max_completion_tokens: 4096,
-          options: { rejectIfBusy: true },
+          options: this.config.gradingBaseUrl.startsWith("https://api.cloudflare.com/client/v4/accounts/")
+            ? { rejectIfBusy: true }
+            : undefined,
           messages: [
             { role: "system", content: system },
             { role: "user", content: user },
