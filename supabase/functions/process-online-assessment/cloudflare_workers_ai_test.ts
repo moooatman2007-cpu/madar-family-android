@@ -56,10 +56,12 @@ Deno.test("Cloudflare vision provider extracts a bounded answer-only crop", asyn
   const inputBytes = await image.encodePNG();
   let calledUrl = "";
   let authHeader = "";
+  let requestBody: Record<string, unknown> = {};
 
   const fakeFetch: typeof fetch = async (input, init) => {
     calledUrl = String(input);
     authHeader = new Headers(init?.headers).get("Authorization") ?? "";
+    requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
     return chatResponse(JSON.stringify({
       schema_version: 1,
       handwriting_status: "HANDWRITTEN",
@@ -84,9 +86,49 @@ Deno.test("Cloudflare vision provider extracts a bounded answer-only crop", asyn
   assert(result.confidence === 0.99, "provider confidence should be preserved");
   assert(calledUrl.endsWith("/chat/completions"), "OpenAI-compatible Chat Completions endpoint expected");
   assert(authHeader === "Bearer test-token-never-real", "configured API token should be passed to Cloudflare");
+  const messages = requestBody.messages as Array<{ content: Array<{ image_url?: { url?: string } }> }>;
+  const sentImageUrl = messages[0].content.find((part) => part.image_url)?.image_url?.url ?? "";
+  assert(sentImageUrl.startsWith("data:image/jpeg;base64,"), "full page should be converted to compact JPEG before external localization");
+  assert(sentImageUrl.length < 20 * 1024 * 1024, "image data URL must remain below Cloudflare's 20 MiB URL ceiling");
+  assert((requestBody.options as { rejectIfBusy?: boolean }).rejectIfBusy === true,
+    "Cloudflare capacity queue should reject instead of holding the edge invocation");
 
   const crop = await Image.decode(result.answerCropBytes);
   assert(crop.width === 40 && crop.height === 30, "crop must match the localized answer rectangle");
+});
+
+Deno.test("Cloudflare page localization downsizes and compresses large scan inputs before sending", async () => {
+  const image = new Image(4000, 200);
+  image.fill(0xffffffff);
+  const inputBytes = await image.encodePNG();
+  let sentDataUrl = "";
+
+  const fakeFetch: typeof fetch = async (_input, init) => {
+    const body = JSON.parse(String(init?.body)) as {
+      messages: Array<{ content: Array<{ image_url?: { url?: string } }> }>;
+    };
+    sentDataUrl = body.messages[0].content.find((part) => part.image_url)?.image_url?.url ?? "";
+    return chatResponse(JSON.stringify({
+      schema_version: 1,
+      handwriting_status: "HANDWRITTEN",
+      image_quality: "GOOD",
+      answer_region: { x: 0.25, y: 0.25, width: 0.5, height: 0.5 },
+      confidence: 0.99,
+    }));
+  };
+
+  const result = await new CloudflareQwenHandwritingProvider(config(), fakeFetch).analyze({
+    ...identity,
+    questionPrompt: "اكتب الإجابة.",
+    mimeType: "image/png",
+    imageBytes: inputBytes,
+  });
+
+  assert(result.state === "COMPLETED", "large page should still be localized after safe compression");
+  assert(sentDataUrl.startsWith("data:image/jpeg;base64,"), "large PNG scan must be normalized to JPEG");
+  assert(sentDataUrl.length < 20 * 1024 * 1024, "compressed data URL must fit the provider request limit");
+  const crop = await Image.decode(result.answerCropBytes!);
+  assert(crop.width === 1600, "the normalized rectangle should be applied to the resized page");
 });
 
 Deno.test("Cloudflare vision provider routes low confidence to review without producing a crop", async () => {
