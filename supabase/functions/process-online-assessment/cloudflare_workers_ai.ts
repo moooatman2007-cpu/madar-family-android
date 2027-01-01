@@ -67,6 +67,57 @@ function validRect(value: unknown): NormalizedRect | null {
   return rect;
 }
 
+const MAX_CLOUDFLARE_IMAGE_URL_CHARS = 20 * 1024 * 1024;
+const MAX_CLOUDFLARE_IMAGE_BYTES = 14 * 1024 * 1024;
+const MAX_LOCALIZATION_LONG_EDGE = 3200;
+
+interface PreparedPageImage {
+  image: Image;
+  bytes: Uint8Array;
+}
+
+async function preparePageImage(inputBytes: Uint8Array): Promise<PreparedPageImage> {
+  if (inputBytes.byteLength < 32 || inputBytes.byteLength > 25 * 1024 * 1024) {
+    throw new Error("IMAGE_SIZE_INVALID");
+  }
+  const image = await Image.decode(inputBytes, { maxPixels: 16_000_000 });
+  if (image.width < 32 || image.height < 32 || image.width * image.height > 16_000_000) {
+    throw new Error("IMAGE_DIMENSIONS_UNSUPPORTED");
+  }
+
+  const longEdge = Math.max(image.width, image.height);
+  const initialScale = Math.min(1, MAX_LOCALIZATION_LONG_EDGE / longEdge);
+  if (initialScale < 1) image.scale(initialScale);
+
+  // 4:4:4 chroma and flat quantization retain fine Arabic letter strokes and dots.
+  let bytes = await image.encodeJPEG({
+    quality: 92,
+    quantization: "flat",
+    subsampling: "4:4:4",
+    progressive: true,
+    background: 0xffffffff,
+  });
+
+  if (bytes.byteLength > MAX_CLOUDFLARE_IMAGE_BYTES) {
+    image.scale(0.85);
+    bytes = await image.encodeJPEG({
+      quality: 85,
+      quantization: "flat",
+      subsampling: "4:4:4",
+      progressive: true,
+      background: 0xffffffff,
+    });
+  }
+
+  const base64Length = 4 * Math.ceil(bytes.byteLength / 3);
+  const dataUrlLength = "data:image/jpeg;base64,".length + base64Length;
+  if (bytes.byteLength > MAX_CLOUDFLARE_IMAGE_BYTES || dataUrlLength > MAX_CLOUDFLARE_IMAGE_URL_CHARS) {
+    throw new Error("IMAGE_TOO_LARGE_AFTER_SAFE_COMPRESSION");
+  }
+
+  return { image, bytes };
+}
+
 function disabledHandwriting(reason: string): HandwritingDetectionResult {
   return {
     state: "PROVIDER_DISABLED",
@@ -171,9 +222,7 @@ export class CloudflareQwenHandwritingProvider implements HandwritingDetectionPr
     if (gate) return disabledHandwriting(gate);
 
     try {
-      if (input.imageBytes.byteLength < 32 || input.imageBytes.byteLength > 25 * 1024 * 1024) {
-        throw new Error("IMAGE_SIZE_INVALID");
-      }
+      const prepared = await preparePageImage(input.imageBytes);
       const prompt = [
         "You are a conservative school-exam handwriting page inspector.",
         "Inspect the supplied page for the student's handwritten answer to the printed question.",
@@ -192,7 +241,7 @@ export class CloudflareQwenHandwritingProvider implements HandwritingDetectionPr
           role: "user",
           content: [
             { type: "text", text: prompt + " Page order: " + input.pageOrder + ". Question: " + input.questionPrompt.slice(0, 4000) },
-            { type: "image_url", image_url: { url: "data:" + input.mimeType + ";base64," + toBase64(input.imageBytes) } },
+            { type: "image_url", image_url: { url: "data:image/jpeg;base64," + toBase64(prepared.bytes) } },
           ],
         }],
         this.config.timeoutMs,
@@ -232,10 +281,8 @@ export class CloudflareQwenHandwritingProvider implements HandwritingDetectionPr
         };
       }
 
-      const image = await Image.decode(input.imageBytes, { maxPixels: 16_000_000 });
-      if (image.width < 32 || image.height < 32 || image.width * image.height > 16_000_000) {
-        throw new Error("IMAGE_DIMENSIONS_UNSUPPORTED");
-      }
+      // Crop from the exact resized pixels that were used for the model's normalized coordinates.
+      const image = prepared.image;
       const left = Math.max(0, Math.floor(rect.x * image.width));
       const top = Math.max(0, Math.floor(rect.y * image.height));
       const right = Math.min(image.width, Math.ceil((rect.x + rect.width) * image.width));
