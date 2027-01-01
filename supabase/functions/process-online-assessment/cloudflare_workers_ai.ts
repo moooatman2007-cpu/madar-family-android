@@ -170,7 +170,7 @@ export class CloudflareQwenHandwritingProvider implements HandwritingDetectionPr
     if (gate) return disabledHandwriting(gate);
 
     try {
-      if (input.imageBytes.byteLength < 128 || input.imageBytes.byteLength > 25 * 1024 * 1024) {
+      if (input.imageBytes.byteLength < 32 || input.imageBytes.byteLength > 25 * 1024 * 1024) {
         throw new Error("IMAGE_SIZE_INVALID");
       }
       const prompt = [
@@ -245,7 +245,7 @@ export class CloudflareQwenHandwritingProvider implements HandwritingDetectionPr
         throw new Error("ANSWER_CROP_DIMENSIONS_INVALID");
       }
       const cropBytes = await image.extract(left, top, cropWidth, cropHeight).encodePNG();
-      if (cropBytes.byteLength < 100 || cropBytes.byteLength > 12 * 1024 * 1024) {
+      if (cropBytes.byteLength < 32 || cropBytes.byteLength > 12 * 1024 * 1024) {
         throw new Error("ANSWER_CROP_SIZE_INVALID");
       }
       return {
