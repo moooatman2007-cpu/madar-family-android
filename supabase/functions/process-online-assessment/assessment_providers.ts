@@ -1,4 +1,5 @@
 import { normalizeArabicHtrTextV1 } from "./assessment_text_normalization.ts";
+import { CloudflareQwenHandwritingProvider, CloudflareQwenHtrProvider } from "./cloudflare_workers_ai.ts";
 import {
   parseEssayGradingSuggestionV1,
   type EssayGradingSuggestionV1,
@@ -52,24 +53,37 @@ function normalizeBaseUrl(value: string): string {
 export function readProviderConfig(env: EnvReader): ProviderConfig {
   const rawTimeout = Number(readString(env, "MADAR_AI_PROVIDER_TIMEOUT_MS") || "45000");
   const timeoutMs = Number.isFinite(rawTimeout) ? Math.min(90000, Math.max(5000, Math.floor(rawTimeout))) : 45000;
+  const cloudflareAccountId = readString(env, "MADAR_CLOUDFLARE_ACCOUNT_ID");
+  const cloudflareApiToken = readString(env, "MADAR_CLOUDFLARE_API_TOKEN");
+  const cloudflareConfigured = Boolean(cloudflareAccountId && cloudflareApiToken);
+  const cloudflareBaseUrl = cloudflareAccountId
+    ? "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(cloudflareAccountId) + "/ai/v1"
+    : "";
+  const cloudflareModel = readString(env, "MADAR_CLOUDFLARE_MODEL") || "@cf/qwen/qwen3.8-27b";
+  const handwritingProvider = readString(env, "MADAR_HANDWRITING_PROVIDER") ||
+    (cloudflareConfigured ? "cloudflare-qwen-vision" : "");
+  const htrProvider = readString(env, "MADAR_HTR_PROVIDER") ||
+    (cloudflareConfigured ? "cloudflare-qwen-htr" : "");
+  const gradingProvider = readString(env, "MADAR_GRADING_PROVIDER") ||
+    (cloudflareConfigured ? "openai-compatible" : "");
   return {
     externalProcessingEnabled: readBoolean(env, "MADAR_EXTERNAL_PROCESSING_ENABLED"),
     studentDataProcessingApproved: readBoolean(env, "MADAR_STUDENT_DATA_PROCESSING_APPROVED"),
     handwritingEnabled: readBoolean(env, "MADAR_HANDWRITING_ENABLED"),
-    handwritingProvider: readString(env, "MADAR_HANDWRITING_PROVIDER"),
-    handwritingBaseUrl: normalizeBaseUrl(readString(env, "MADAR_HANDWRITING_BASE_URL")),
-    handwritingModel: readString(env, "MADAR_HANDWRITING_MODEL"),
-    handwritingApiKey: readString(env, "MADAR_HANDWRITING_API_KEY"),
+    handwritingProvider,
+    handwritingBaseUrl: normalizeBaseUrl(readString(env, "MADAR_HANDWRITING_BASE_URL") || cloudflareBaseUrl),
+    handwritingModel: readString(env, "MADAR_HANDWRITING_MODEL") || cloudflareModel,
+    handwritingApiKey: readString(env, "MADAR_HANDWRITING_API_KEY") || cloudflareApiToken,
     htrEnabled: readBoolean(env, "MADAR_HTR_ENABLED"),
-    htrProvider: readString(env, "MADAR_HTR_PROVIDER"),
-    htrBaseUrl: normalizeBaseUrl(readString(env, "MADAR_HTR_BASE_URL")),
-    htrModel: readString(env, "MADAR_HTR_MODEL"),
-    htrApiKey: readString(env, "MADAR_HTR_API_KEY"),
+    htrProvider,
+    htrBaseUrl: normalizeBaseUrl(readString(env, "MADAR_HTR_BASE_URL") || cloudflareBaseUrl),
+    htrModel: readString(env, "MADAR_HTR_MODEL") || cloudflareModel,
+    htrApiKey: readString(env, "MADAR_HTR_API_KEY") || cloudflareApiToken,
     gradingEnabled: readBoolean(env, "MADAR_GRADING_ENABLED"),
-    gradingProvider: readString(env, "MADAR_GRADING_PROVIDER"),
-    gradingBaseUrl: normalizeBaseUrl(readString(env, "MADAR_GRADING_BASE_URL")),
-    gradingModel: readString(env, "MADAR_GRADING_MODEL"),
-    gradingApiKey: readString(env, "MADAR_GRADING_API_KEY"),
+    gradingProvider,
+    gradingBaseUrl: normalizeBaseUrl(readString(env, "MADAR_GRADING_BASE_URL") || cloudflareBaseUrl),
+    gradingModel: readString(env, "MADAR_GRADING_MODEL") || cloudflareModel,
+    gradingApiKey: readString(env, "MADAR_GRADING_API_KEY") || cloudflareApiToken,
     timeoutMs,
   };
 }
@@ -96,7 +110,7 @@ export function handwritingProviderGate(config: ProviderConfig): ProviderGate | 
   if (!config.handwritingProvider || !config.handwritingBaseUrl || !config.handwritingModel || !config.handwritingApiKey) {
     return { state: "PROVIDER_NOT_CONFIGURED", reason: "HANDWRITING_PROVIDER_CONFIGURATION_INCOMPLETE" };
   }
-  if (config.handwritingProvider !== "madar-json-v1") {
+  if (config.handwritingProvider !== "madar-json-v1" && config.handwritingProvider !== "cloudflare-qwen-vision") {
     return { state: "PROVIDER_NOT_CONFIGURED", reason: "HANDWRITING_PROVIDER_UNSUPPORTED" };
   }
   return null;
@@ -109,7 +123,7 @@ export function htrProviderGate(config: ProviderConfig): ProviderGate | null {
   if (!config.htrProvider || !config.htrBaseUrl || !config.htrModel || !config.htrApiKey) {
     return { state: "PROVIDER_NOT_CONFIGURED", reason: "HTR_PROVIDER_CONFIGURATION_INCOMPLETE" };
   }
-  if (!["mubsir-vllm", "warraq-bridge-v1"].includes(config.htrProvider)) {
+  if (!["mubsir-vllm", "warraq-bridge-v1", "cloudflare-qwen-htr"].includes(config.htrProvider)) {
     return { state: "PROVIDER_NOT_CONFIGURED", reason: "HTR_PROVIDER_UNSUPPORTED" };
   }
   return null;
@@ -756,14 +770,17 @@ export class OpenAiCompatibleGradingProvider implements AiGradingProvider {
 }
 
 export function createHandwritingProvider(config: ProviderConfig): HandwritingDetectionProvider {
-  return config.handwritingProvider === "madar-json-v1"
-    ? new MadarHandwritingJsonProvider(config)
-    : new DisabledHandwritingDetectionProvider();
+  switch (config.handwritingProvider) {
+    case "madar-json-v1": return new MadarHandwritingJsonProvider(config);
+    case "cloudflare-qwen-vision": return new CloudflareQwenHandwritingProvider(config);
+    default: return new DisabledHandwritingDetectionProvider();
+  }
 }
 export function createHtrProvider(config: ProviderConfig): ArabicHtrProvider {
   switch (config.htrProvider) {
     case "mubsir-vllm": return new MubsirVllmHtrProvider(config);
     case "warraq-bridge-v1": return new WarraqTransformersBridgeProvider(config);
+    case "cloudflare-qwen-htr": return new CloudflareQwenHtrProvider(config);
     default: return new DisabledArabicHtrProvider();
   }
 }
